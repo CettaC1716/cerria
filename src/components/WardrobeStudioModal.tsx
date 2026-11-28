@@ -60,7 +60,6 @@ import {
   DEFAULT_WARDROBE_ANIM_SET_ID,
   EMPTY_WARDROBE_DRAFT,
   WARDROBE_CLOTHING_TINT_SWATCHES,
-  WARDROBE_STUDIO_ITEMS,
   applyItemSelectionToDraft,
   collectUnownedItemsInDraft,
   createSavedPresetFromDraft,
@@ -719,15 +718,24 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
             item.collection.toLowerCase().includes(q),
         )
       : activeItems;
-    const staticSets = WARDROBE_STUDIO_ITEMS.filter(
-      (item) =>
-        item.slot === 'set' &&
-        Boolean(item.glbPath) &&
-        isWardrobeItemCompatibleWithGender(item, characterGender),
-    );
+    // Set GLBs are only queued where set thumbnails are actually displayed: in the
+    // 'set' category grid they already arrive via filteredActive, and on the
+    // Character tab the Curated Characters orbs read thumbMap by each preset's
+    // primary item (setId ?? topId). The previous blanket append of all ~10 set
+    // GLBs (~9.1 MB) to EVERY category's queue starved visible items behind
+    // mega-downloads that no visible card was waiting on.
+    const extraTargets: WardrobeCatalogItem[] = [];
+    if (activeCategory !== 'set' && activeBottomTab === 'character') {
+      for (const preset of visibleBuiltInPresets) {
+        const primaryId = preset.draft.setId ?? preset.draft.topId;
+        if (!primaryId) continue;
+        const primaryItem = getWardrobeCatalogItemById(primaryId);
+        if (primaryItem?.glbPath) extraTargets.push(primaryItem);
+      }
+    }
     const seenIds = new Set<string>();
     const targets: WardrobeCatalogItem[] = [];
-    for (const item of [...filteredActive.slice(0, outfitVisibleLimit), ...staticSets]) {
+    for (const item of [...filteredActive.slice(0, outfitVisibleLimit), ...extraTargets]) {
       if (!item.glbPath || seenIds.has(item.id)) continue;
       seenIds.add(item.id);
       targets.push(item);
@@ -743,16 +751,37 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
       setThumbMap((prev) => ({ ...prev, ...initial }));
     }
 
+    // Bounded-concurrency worker pool (5 lanes) instead of the previous strictly
+    // serial await loop, which made the grid's total latency the SUM of every
+    // GLB fetch + parse. The rasterizer dedupes in-flight loads per glbPath and
+    // its WebGL render step is fully synchronous, so parallel lanes only overlap
+    // network/parse work — never the shared renderer. Each finished thumbnail
+    // still lands in state immediately (cards appear progressively), and the
+    // `cancelled` flag remains the staleness guard: once this effect run is
+    // superseded (category/filter/sort/search/limit/tab change), its lanes stop
+    // and never write into thumbMap.
     (async () => {
-      for (const item of targets) {
-        if (cancelled) return;
-        if (!item.glbPath || getCachedWardrobeItemThumbnail(item.glbPath)) continue;
-        const url = await renderWardrobeItemThumbnail(item.glbPath);
-        if (cancelled) return;
-        if (url) {
-          setThumbMap((prev) => (prev[item.id] ? prev : { ...prev, [item.id]: url }));
-        }
+      let nextIndex = 0;
+      const laneCount = Math.min(5, targets.length);
+      const lanes: Promise<void>[] = [];
+      for (let lane = 0; lane < laneCount; lane += 1) {
+        lanes.push(
+          (async () => {
+            while (!cancelled) {
+              const item = targets[nextIndex];
+              nextIndex += 1;
+              if (!item) return;
+              if (!item.glbPath || getCachedWardrobeItemThumbnail(item.glbPath)) continue;
+              const url = await renderWardrobeItemThumbnail(item.glbPath);
+              if (cancelled) return;
+              if (url) {
+                setThumbMap((prev) => (prev[item.id] ? prev : { ...prev, [item.id]: url }));
+              }
+            }
+          })(),
+        );
       }
+      await Promise.all(lanes);
     })();
 
     return () => {
@@ -762,6 +791,8 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
     isOpen,
     characterGender,
     activeCategory,
+    activeBottomTab,
+    visibleBuiltInPresets,
     ownedApparelIds,
     filterMode,
     sortMode,

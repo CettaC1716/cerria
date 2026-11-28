@@ -6515,6 +6515,7 @@ export const CITY_TRAFFIC_SIGNAL_POLE_SPECS: readonly CityTrafficSignalPoleSpec[
 
 export type CityTrafficSignKind =
   | 'tram_lane_only'
+  | 'one_way'
   | 'stop'
   | 'do_not_enter'
   | 'no_parking'
@@ -6617,6 +6618,69 @@ export const CITY_TRAFFIC_SIGN_SPECS: readonly CityTrafficSignSpec[] = [
     label: 'BEACHFRONT ->',
     subLabel: '<- CENTRAL PLAZA',
   },
+
+  // ---------------------------------------------------------------------------
+  // Traffic-Law Signage Expansion (29 Nov 2026, City Planner): visualizes the
+  // owner's traffic law — left-lane driving, the tram ring is ONE-WAY in the
+  // tram's direction of travel (eastbound north edge, southbound east edge,
+  // westbound south edge, northbound west edge), all other roads two-way.
+  // Every placement machine-validated against the same rules the signage test
+  // enforces: >= 0.35m off asphalt (<= 0.65m on tram sidewalk strips), never on
+  // a zebra zone, >= 6.0m from every other sign, >= 3.5m from signal poles,
+  // >= 3.0m from every streetlamp, clear of building/prop footprints.
+  // ---------------------------------------------------------------------------
+
+  // ONE WAY — ring outer curb strip, plate parallel to the road, face toward
+  // the carriageway; on the outer curb this rotY convention makes the painted
+  // arrow point exactly along the tram's one-way flow on each leg (2 per leg;
+  // the west leg's north-end sign stands just around the NW corner on the
+  // north leg's west end — the corner curb itself is a lamp + pedestrian
+  // route chokepoint, see buddiesClickToWalkRules.test.ts route clearance).
+  { id: 'sign_oneway_north_w', kind: 'one_way', x: -38.0, y: 0.085, z: -56.42, rotY: 0 },
+  { id: 'sign_oneway_north_e', kind: 'one_way', x: 34.0, y: 0.085, z: -56.42, rotY: 0 },
+  { id: 'sign_oneway_south_e', kind: 'one_way', x: 38.0, y: 0.085, z: 56.42, rotY: Math.PI },
+  { id: 'sign_oneway_south_w', kind: 'one_way', x: -34.0, y: 0.085, z: 56.42, rotY: Math.PI },
+  { id: 'sign_oneway_east_n', kind: 'one_way', x: 74.38, y: 0.085, z: -32.0, rotY: -Math.PI / 2 },
+  { id: 'sign_oneway_east_s', kind: 'one_way', x: 74.38, y: 0.085, z: 26.0, rotY: -Math.PI / 2 },
+  { id: 'sign_oneway_north_entry', kind: 'one_way', x: -52.0, y: 0.085, z: -56.42, rotY: 0 },
+  { id: 'sign_oneway_west_s', kind: 'one_way', x: -74.32, y: 0.085, z: 44.0, rotY: Math.PI / 2 },
+
+  // DO NOT ENTER — counter-tram approaches to the ring: the 6 commercial
+  // avenue mouths (driver's-left curb of the lane heading toward the ring,
+  // just past the z = +/-58 zebra row; avenue-center mouths shifted a few
+  // metres deeper where curb lamps / the existing boulevard crossing signs
+  // hold the corner) and the 2 East Harbor spur mouths.
+  { id: 'sign_dne_ave_west_s', kind: 'do_not_enter', x: -65.7, y: 0.085, z: 61.2, rotY: 0 },
+  { id: 'sign_dne_ave_center_s', kind: 'do_not_enter', x: -5.7, y: 0.085, z: 63.2, rotY: 0 },
+  { id: 'sign_dne_ave_east_s', kind: 'do_not_enter', x: 54.3, y: 0.085, z: 61.2, rotY: 0 },
+  { id: 'sign_dne_ave_west_n', kind: 'do_not_enter', x: -54.3, y: 0.085, z: -64.5, rotY: Math.PI },
+  { id: 'sign_dne_ave_center_n', kind: 'do_not_enter', x: 5.7, y: 0.085, z: -64.5, rotY: Math.PI },
+  { id: 'sign_dne_ave_east_n', kind: 'do_not_enter', x: 65.7, y: 0.085, z: -61.2, rotY: Math.PI },
+  { id: 'sign_dne_harbor_s', kind: 'do_not_enter', x: 75.5, y: 0.085, z: 19.5, rotY: Math.PI / 2 },
+  { id: 'sign_dne_harbor_n', kind: 'do_not_enter', x: 76.4, y: 0.085, z: -19.3, rotY: Math.PI / 2 },
+
+  // PEDESTRIAN CROSSWALK — avenue zebra row (z = +/-58) crossings that had no
+  // crossing sign yet (the 3 signalized crossings already carry theirs). The
+  // avenue-west north crossing is casino-valet territory and intentionally
+  // left unsigned; avenue-west south's sign stands on the west curb as an
+  // advance warning because the east curb there is rental-lot frontage, and
+  // avenue-east south's sign sits 7m deeper on its curb because the corner
+  // itself is the pedestrian desire line toward the harbor (click-to-walk
+  // route clearance, buddiesClickToWalkRules.test.ts).
+  { id: 'sign_ped_ave_west_s', kind: 'pedestrian_crosswalk', x: -65.7, y: 0.085, z: 68.5, rotY: 0 },
+  { id: 'sign_ped_ave_center_s', kind: 'pedestrian_crosswalk', x: 5.7, y: 0.085, z: 64.5, rotY: 0 },
+  { id: 'sign_ped_ave_east_s', kind: 'pedestrian_crosswalk', x: 65.7, y: 0.085, z: 67.5, rotY: 0 },
+  { id: 'sign_ped_ave_center_n', kind: 'pedestrian_crosswalk', x: -5.7, y: 0.085, z: -61.2, rotY: Math.PI },
+  { id: 'sign_ped_ave_east_n', kind: 'pedestrian_crosswalk', x: 54.3, y: 0.085, z: -61.2, rotY: Math.PI },
+
+  // SPEED LIMIT 30 — mid-avenue slow-zone reminders on all 3 commercial
+  // avenues, both mirrored halves (joins the 2 existing plaza speed signs).
+  { id: 'sign_speed_ave_west_s', kind: 'speed_limit_30', x: -65.7, y: 0.085, z: 84.0, rotY: 0 },
+  { id: 'sign_speed_ave_center_s', kind: 'speed_limit_30', x: -5.7, y: 0.085, z: 84.0, rotY: 0 },
+  { id: 'sign_speed_ave_east_s', kind: 'speed_limit_30', x: 54.3, y: 0.085, z: 84.0, rotY: 0 },
+  { id: 'sign_speed_ave_west_n', kind: 'speed_limit_30', x: -54.3, y: 0.085, z: -84.0, rotY: Math.PI },
+  { id: 'sign_speed_ave_center_n', kind: 'speed_limit_30', x: 5.7, y: 0.085, z: -84.0, rotY: Math.PI },
+  { id: 'sign_speed_ave_east_n', kind: 'speed_limit_30', x: 65.7, y: 0.085, z: -84.0, rotY: Math.PI },
 ];
 
 export function createInitialPlazaTrafficSignalState(

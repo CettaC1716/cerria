@@ -490,6 +490,286 @@ export function evaluateRoadNetworkSdf(worldX: number, worldZ: number): number {
   );
 }
 
+// =============================================================================
+// ROAD CENTERLINE CLASSIFICATION (scooter lane pathfinding)
+// =============================================================================
+
+/** No classified road primitive dominates this point. */
+export const ROAD_PRIMITIVE_NONE = -1;
+/** Point lies on a road excluded from lane rules (casino valet loop / coastal hill road). */
+export const ROAD_PRIMITIVE_EXCLUDED = -2;
+/** The one-way City Tram ring band. */
+export const ROAD_PRIMITIVE_TRAM_RING = 1;
+export const ROAD_PRIMITIVE_AVENUE_WEST = 2;
+export const ROAD_PRIMITIVE_AVENUE_CENTER = 3;
+export const ROAD_PRIMITIVE_AVENUE_EAST = 4;
+export const ROAD_PRIMITIVE_REAR_ROAD = 5;
+export const ROAD_PRIMITIVE_HARBOR_SPUR = 6;
+export const ROAD_PRIMITIVE_S_CURVE = 7;
+
+export interface RoadClassification {
+  /** Dominant road primitive id (one of the ROAD_PRIMITIVE_* constants). */
+  primitiveId: number;
+  /** Unit tangent of the centerline in its canonical orientation. */
+  tangentX: number;
+  tangentZ: number;
+  /**
+   * Signed lateral offset from the centerline in meters.
+   * Positive = LEFT of the canonical tangent (left vector = (tangentZ, -tangentX)).
+   * For the tram ring the canonical tangent IS the tram direction of travel,
+   * so positive offset = outside of the loop = left of travel.
+   */
+  lateralOffsetM: number;
+  /** Road half width in meters. */
+  halfWidthM: number;
+  /** Unsigned distance to the centerline in meters. */
+  centerlineDistM: number;
+  /** True when the dominant primitive is the one-way tram ring band. */
+  isTramRoad: boolean;
+  /** True when on a road surface (centerlineDistM <= halfWidthM + 0.15). */
+  onRoad: boolean;
+  /**
+   * Tram-ring data independent of dominance: at avenue x ring crossings the
+   * avenue wins dominance (its centerline passes through the band), but the
+   * one-way veto must still see the ring there. Tangent = tram direction of
+   * travel; dist = unsigned distance to the ring centerline.
+   */
+  tramTangentX: number;
+  tramTangentZ: number;
+  tramCenterlineDistM: number;
+  tramHalfWidthM: number;
+}
+
+interface RoadPrimitiveSegmentSpec {
+  id: number;
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  halfWidth: number;
+}
+
+function roadSegment(
+  id: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  halfWidth: number,
+): RoadPrimitiveSegmentSpec {
+  return { id, ax, az, bx, bz, halfWidth };
+}
+
+function mirroredRoadSegments(
+  id: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  halfWidth: number,
+): RoadPrimitiveSegmentSpec[] {
+  return [
+    roadSegment(id, ax, az, bx, bz, halfWidth),
+    roadSegment(id, ax, -az, bx, -bz, halfWidth),
+  ];
+}
+
+/**
+ * Centerline segments transcribed 1:1 from the analytic terms of
+ * `evaluateRoadNetworkSdf` / `evalMirroredCentralSCurveDist`, in REAL world
+ * coordinates (the S-curve west bend s1..s3 exists on the North side only;
+ * every other mirrored term is emitted for both z signs explicitly).
+ * The casino valet loop and the coastal hill road are deliberately absent:
+ * they are single-lane geometry and stay unshaped (see classifyRoadAt).
+ */
+const ROAD_PRIMITIVE_SEGMENTS: readonly RoadPrimitiveSegmentSpec[] = [
+  // 4-Block Commercial Avenues (half-width 5.2m), canonical tangent away from the ring
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_AVENUE_WEST, -60.0, 52.0, -60.0, 108.0, 5.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_AVENUE_CENTER, 0.0, 52.0, 0.0, 108.0, 5.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_AVENUE_EAST, 60.0, 52.0, 60.0, 108.0, 5.2),
+  // Rear Promenade Road (half-width 3.9m)
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_REAR_ROAD, -60.0, 108.0, 96.0, 108.0, 3.9),
+  // East Harbor Dock Entrance Spurs (half-width 3.9m)
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_HARBOR_SPUR, 70.0, 15.0, 76.5, 15.0, 3.9),
+  // Central S-Curve (half-width 4.2m): West Wind Farm S-Bend, North side only
+  roadSegment(ROAD_PRIMITIVE_S_CURVE, -66.5, -15.0, -52.0, -15.0, 4.2),
+  roadSegment(ROAD_PRIMITIVE_S_CURVE, -52.0, -15.0, -41.0, -26.0, 4.2),
+  roadSegment(ROAD_PRIMITIVE_S_CURVE, -41.0, -26.0, -25.0, -26.0, 4.2),
+  // Central S-Curve: mirrored body (segments listed in (x, |z|) space in the SDF)
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_S_CURVE, -25.0, 26.0, -14.2, 15.6, 4.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_S_CURVE, -14.2, 0.0, -14.2, 15.6, 4.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_S_CURVE, -14.2, 15.6, 8.0, 15.6, 4.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_S_CURVE, 8.0, 15.6, 18.5, 26.5, 4.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_S_CURVE, 18.5, 26.5, 43.5, 26.5, 4.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_S_CURVE, -25.0, 26.0, -18.0, 33.0, 4.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_S_CURVE, -18.0, 33.0, -18.0, 49.5, 4.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_S_CURVE, 19.0, 26.5, 19.0, 49.5, 4.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_S_CURVE, 43.5, 26.5, 54.5, 15.0, 4.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_S_CURVE, 54.5, 15.0, 66.5, 15.0, 4.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_S_CURVE, 42.0, 26.5, 42.0, 49.5, 4.2),
+];
+
+// Tram ring band centerline: midway between the outer curb (rounded box
+// (73.9, 55.9, R 11.9)) and the inner curb (rounded box (62.2, 44.2, R 6.2))
+// of `evaluateRoadNetworkSdf` term 1 -> rounded box (68.05, 50.05, R 9.05),
+// half width (73.9 - 62.2) / 2 = 5.85m. The tram track itself runs at
+// (65, 47, R 9) on the inner portion of the band.
+const TRAM_RING_CENTERLINE_HX = 68.05;
+const TRAM_RING_CENTERLINE_HZ = 50.05;
+const TRAM_RING_CENTERLINE_R = 9.05;
+const TRAM_RING_HALF_WIDTH_M = 5.85;
+
+/**
+ * Classifies a world point against the road network's centerlines so the
+ * scooter pathfinder can apply lane rules (left-lane travel + the one-way
+ * tram ring). Pure analytic geometry in real world coordinates — never the
+ * |z|-mirrored SDF frame, whose tangent signs flip on the South half.
+ *
+ * Dominance follows the same min() structure as `evaluateRoadNetworkSdf`:
+ * the primitive with the smallest (centerlineDist - halfWidth) wins.
+ * Points on the casino valet loop or the coastal hill road (and on no
+ * classified road) report ROAD_PRIMITIVE_EXCLUDED: two-way, unshaped.
+ */
+export function classifyRoadAt(worldX: number, worldZ: number): RoadClassification {
+  let bestId = ROAD_PRIMITIVE_NONE;
+  let bestBandSdf = Infinity;
+  let bestTangentX = 0;
+  let bestTangentZ = 0;
+  let bestOffset = 0;
+  let bestHalfWidth = 0;
+  let bestCenterlineDist = Infinity;
+
+  // 1. Tram ring (rounded-rect centerline; SDF value = signed centerline
+  // distance). Always evaluated: the veto needs the ring tangent even where
+  // another primitive dominates (avenue x ring crossings).
+  // Outward gradient of the centerline SDF (numeric; exact on straights,
+  // radial on corner arcs). Tram travel tangent = (-gz, gx): eastbound on
+  // the North edge, southbound East, westbound South, northbound West.
+  const ringDist = sdRoundedBox2D(
+    worldX,
+    worldZ,
+    0.0,
+    0.0,
+    TRAM_RING_CENTERLINE_HX,
+    TRAM_RING_CENTERLINE_HZ,
+    TRAM_RING_CENTERLINE_R,
+  );
+  const ringCenterlineDist = Math.abs(ringDist);
+  const ringBandSdf = ringCenterlineDist - TRAM_RING_HALF_WIDTH_M;
+  let tramTangentX = 1;
+  let tramTangentZ = 0;
+  {
+    const eps = 0.05;
+    const gx =
+      (sdRoundedBox2D(worldX + eps, worldZ, 0.0, 0.0, TRAM_RING_CENTERLINE_HX, TRAM_RING_CENTERLINE_HZ, TRAM_RING_CENTERLINE_R) -
+        sdRoundedBox2D(worldX - eps, worldZ, 0.0, 0.0, TRAM_RING_CENTERLINE_HX, TRAM_RING_CENTERLINE_HZ, TRAM_RING_CENTERLINE_R)) /
+      (2 * eps);
+    const gz =
+      (sdRoundedBox2D(worldX, worldZ + eps, 0.0, 0.0, TRAM_RING_CENTERLINE_HX, TRAM_RING_CENTERLINE_HZ, TRAM_RING_CENTERLINE_R) -
+        sdRoundedBox2D(worldX, worldZ - eps, 0.0, 0.0, TRAM_RING_CENTERLINE_HX, TRAM_RING_CENTERLINE_HZ, TRAM_RING_CENTERLINE_R)) /
+      (2 * eps);
+    const gLen = Math.hypot(gx, gz);
+    if (gLen > 1e-6) {
+      tramTangentX = -gz / gLen;
+      tramTangentZ = gx / gLen;
+      if (ringBandSdf < bestBandSdf) {
+        bestId = ROAD_PRIMITIVE_TRAM_RING;
+        bestBandSdf = ringBandSdf;
+        bestTangentX = tramTangentX;
+        bestTangentZ = tramTangentZ;
+        // Left of tram travel = outward normal, so the signed SDF value
+        // itself is the left-positive lateral offset.
+        bestOffset = ringDist;
+        bestHalfWidth = TRAM_RING_HALF_WIDTH_M;
+        bestCenterlineDist = ringCenterlineDist;
+      }
+    }
+  }
+
+  // 2. Segment primitives
+  for (let i = 0; i < ROAD_PRIMITIVE_SEGMENTS.length; i++) {
+    const seg = ROAD_PRIMITIVE_SEGMENTS[i];
+    const bax = seg.bx - seg.ax;
+    const baz = seg.bz - seg.az;
+    const segLenSq = bax * bax + baz * baz;
+    const segLen = Math.sqrt(segLenSq);
+    const pax = worldX - seg.ax;
+    const paz = worldZ - seg.az;
+    const h = Math.max(0, Math.min(1, (pax * bax + paz * baz) / (segLenSq + 1e-6)));
+    const cx = seg.ax + bax * h;
+    const cz = seg.az + baz * h;
+    const dx = worldX - cx;
+    const dz = worldZ - cz;
+    const dist = Math.hypot(dx, dz);
+    const bandSdf = dist - seg.halfWidth;
+    if (bandSdf < bestBandSdf) {
+      const ux = bax / segLen;
+      const uz = baz / segLen;
+      bestId = seg.id;
+      bestBandSdf = bandSdf;
+      bestTangentX = ux;
+      bestTangentZ = uz;
+      // Left of canonical tangent (ux, uz) is (uz, -ux).
+      bestOffset = dx * uz - dz * ux;
+      bestHalfWidth = seg.halfWidth;
+      bestCenterlineDist = dist;
+    }
+  }
+
+  if (bestId !== ROAD_PRIMITIVE_NONE && bestBandSdf <= 0.15) {
+    return {
+      primitiveId: bestId,
+      tangentX: bestTangentX,
+      tangentZ: bestTangentZ,
+      lateralOffsetM: bestOffset,
+      halfWidthM: bestHalfWidth,
+      centerlineDistM: bestCenterlineDist,
+      isTramRoad: bestId === ROAD_PRIMITIVE_TRAM_RING,
+      onRoad: true,
+      tramTangentX,
+      tramTangentZ,
+      tramCenterlineDistM: ringCenterlineDist,
+      tramHalfWidthM: TRAM_RING_HALF_WIDTH_M,
+    };
+  }
+
+  // 3. Excluded single-lane roads (no lane rules, no one-way veto)
+  if (
+    evaluateGrandCasinoValetLoopSdf(worldX, worldZ) <= 0.15 ||
+    evaluateCoastalHillRoadSample(worldX, worldZ).roadSdfM <= 0.15
+  ) {
+    return {
+      primitiveId: ROAD_PRIMITIVE_EXCLUDED,
+      tangentX: 0,
+      tangentZ: 0,
+      lateralOffsetM: 0,
+      halfWidthM: 0,
+      centerlineDistM: bestCenterlineDist,
+      isTramRoad: false,
+      onRoad: true,
+      tramTangentX,
+      tramTangentZ,
+      tramCenterlineDistM: ringCenterlineDist,
+      tramHalfWidthM: TRAM_RING_HALF_WIDTH_M,
+    };
+  }
+
+  return {
+    primitiveId: ROAD_PRIMITIVE_NONE,
+    tangentX: 0,
+    tangentZ: 0,
+    lateralOffsetM: 0,
+    halfWidthM: 0,
+    centerlineDistM: bestCenterlineDist,
+    isTramRoad: false,
+    onRoad: false,
+    tramTangentX,
+    tramTangentZ,
+    tramCenterlineDistM: ringCenterlineDist,
+    tramHalfWidthM: TRAM_RING_HALF_WIDTH_M,
+  };
+}
+
 export interface ZebraCrosswalkZoneSpec {
   cx: number;
   cz: number;

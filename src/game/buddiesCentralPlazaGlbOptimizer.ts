@@ -4,6 +4,10 @@ import {
   upgradeMeshToBlitzWorldMaterial,
   type BlitzWindUniforms,
 } from './buddiesBlitzShadersAndAssets';
+import {
+  computeDeterministicWindowSeed,
+  tagCityWindowMesh,
+} from './buddiesNightLightingRules';
 
 export interface PlazaBuildingGlowUniforms {
   uNightFactor: { value: number };
@@ -55,6 +59,8 @@ const OPAQUE_TINTED_GLASS_RE = /glass_upper_tinted|upper.*glass|tinted.*glass/i;
 const WINDOW_DISPLAY_RE = /window_bakery_display|cafe_warm_interior|bakery.*display|interior.*glow/i;
 const PRACTICAL_LIGHT_RE = /(?:^|_)(?:light|lantern|sconce|bulb|lamp_glow|hollywood)(?:_|$)/i;
 const WALL_DECAL_SIGN_RE = /(?:^|_)(?:sign|chalkboard|menu|poster|aframe|mirror_vanity|door_open_sign)(?:_|$)/i;
+/** Subset of wall decals that are true illuminated signage (fascia/parapet/A-frame/open signs) — chalkboards, menus, posters & vanity mirrors stay unlit. */
+const SIGNAGE_MATERIAL_RE = /(?:^|_)sign(?:_|$)/i;
 
 function classifyGlbMaterialRole(
   mat: THREE.Material,
@@ -545,6 +551,17 @@ export function optimizeCentralPlazaBuildingGlb(
     mergedMesh.frustumCulled = true;
     mergedMesh.userData.plazaGlbOptimized = true;
     mergedMesh.userData.plazaGlowRole = bucket.role;
+    // True signage (Sign_Cerria_* fascia/parapet faces, open signs) gets a night emissive
+    // path through the city window registry's always-on 'signage' kind; the registry drives
+    // the merged mesh's material emissive from the scene night factor each frame.
+    if (bucket.role === 'wall_decal_sign' && SIGNAGE_MATERIAL_RE.test(bucket.material.name || '')) {
+      const signSpecId = `${options.buildingId}-sign-${safeMatName}`;
+      tagCityWindowMesh(mergedMesh, {
+        id: signSpecId,
+        kind: 'signage',
+        seed: computeDeterministicWindowSeed(signSpecId),
+      });
+    }
     // Upgrade outdoor opaque building architecture to Blitz sky/moonlight shader (matching Grand Casino & Municipal Hall)
     if (
       options.windUniforms &&

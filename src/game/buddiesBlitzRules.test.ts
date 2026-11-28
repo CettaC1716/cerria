@@ -6876,9 +6876,14 @@ test('computeNpcDialoguePortraitPose frames roaming citizens like Hana (right-si
 
 test('Mapped Traffic Signal Poles & Road Signage clear roadways, crosswalks, stairs, and pedestrian walkways cleanly', () => {
   assert.equal(CITY_TRAFFIC_SIGNAL_POLE_SPECS.length, 6);
+  // Upper bound raised 24 -> 47 on 29 Nov 2026 for the City Planner traffic-law
+  // signage expansion: +27 signs (8 one-way ring, 8 do-not-enter at avenue/harbor
+  // approaches, 5 pedestrian-crosswalk on the avenue zebra row, 6 speed-limit-30
+  // mid-avenue), each still machine-checked below for curb-strip placement,
+  // >= 6.0m sign spacing, and signal-pole clearance.
   assert.ok(
-    CITY_TRAFFIC_SIGN_SPECS.length >= 14 && CITY_TRAFFIC_SIGN_SPECS.length <= 24,
-    `Expected curated clutter-free signage count in [14..24], got ${CITY_TRAFFIC_SIGN_SPECS.length}`,
+    CITY_TRAFFIC_SIGN_SPECS.length >= 14 && CITY_TRAFFIC_SIGN_SPECS.length <= 47,
+    `Expected curated clutter-free signage count in [14..47], got ${CITY_TRAFFIC_SIGN_SPECS.length}`,
   );
   assert.equal(
     CITY_TRAFFIC_SIGN_SPECS.some((s) => s.kind === 'no_parking'),

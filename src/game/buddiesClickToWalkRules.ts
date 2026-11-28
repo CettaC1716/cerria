@@ -58,6 +58,7 @@ import {
   CUTAWAY_ROOM_BOUNDS,
 } from './buddiesMerchantPricing';
 import {
+  classifyRoadAt,
   evaluateNwLakeSdf,
   evaluateOuterEmbankmentSdf,
   evaluateRoadNetworkSdf,
@@ -246,6 +247,35 @@ export interface CityNavGridOptions {
   >;
 }
 
+/**
+ * Per-cell road-lane raster for scooter mode, sampled from `classifyRoadAt`
+ * at cell centers in real world coordinates. Powers the left-lane cost
+ * shaping and the one-way tram-ring veto in `findCityPathAStar` and the
+ * lane legality gate in `smoothCityWaypoints`. Null for foot grids.
+ */
+export interface CityLaneRaster {
+  /** Dominant road primitive id per cell (ROAD_PRIMITIVE_* constants). */
+  primitiveId: Int16Array;
+  /** Canonical centerline tangent per cell. */
+  tangentX: Float32Array;
+  tangentZ: Float32Array;
+  /** Signed lateral offset from the centerline (positive = left of canonical tangent). */
+  lateralOffsetM: Float32Array;
+  /** Unsigned distance to the centerline. */
+  centerlineDistM: Float32Array;
+  /** Road half width of the dominant primitive. */
+  halfWidthM: Float32Array;
+  /**
+   * 1 when the cell lies on the one-way tram ring band (incl. one-cell
+   * margin), regardless of which primitive dominates — avenue x ring
+   * crossing cells are avenue-dominated but still tram road.
+   */
+  isTramRoad: Uint8Array;
+  /** Tram direction of travel per cell (for the one-way veto). */
+  tramTangentX: Float32Array;
+  tramTangentZ: Float32Array;
+}
+
 export interface CityNavGridHandle {
   grid: AStarNavGrid;
   audited: AuditedWorldCollidersSet;
@@ -253,6 +283,8 @@ export interface CityNavGridHandle {
   stairMask: Uint8Array;
   mode: 'foot' | 'scooter';
   worldMode: WorldMode;
+  /** Scooter lane raster (left-lane shaping + tram one-way veto); null in foot mode. */
+  lane?: CityLaneRaster | null;
 }
 
 export interface CitySnapPointResult {
@@ -599,6 +631,44 @@ export function buildCityNavGrid(options: CityNavGridOptions = {}): CityNavGridH
   grid.cellCosts = cellCosts;
   grid.minCellCost = minCost;
 
+  // Scooter lane raster: classify every cell center against the road
+  // centerlines (real world coordinates, never mirrored math). The tram
+  // flag carries a one-cell margin past the band half width so the one-way
+  // veto also covers the first row of asphalt-edge cells.
+  let lane: CityLaneRaster | null = null;
+  if (mode === 'scooter') {
+    lane = {
+      primitiveId: new Int16Array(totalCells),
+      tangentX: new Float32Array(totalCells),
+      tangentZ: new Float32Array(totalCells),
+      lateralOffsetM: new Float32Array(totalCells),
+      centerlineDistM: new Float32Array(totalCells),
+      halfWidthM: new Float32Array(totalCells),
+      isTramRoad: new Uint8Array(totalCells),
+      tramTangentX: new Float32Array(totalCells),
+      tramTangentZ: new Float32Array(totalCells),
+    };
+    for (let row = 0; row < grid.rows; row++) {
+      const wz = grid.minZ + (row + 0.5) * grid.cellSize;
+      for (let col = 0; col < grid.cols; col++) {
+        const wx = grid.minX + (col + 0.5) * grid.cellSize;
+        const idx = row * grid.cols + col;
+        const cls = classifyRoadAt(wx, wz);
+        lane.primitiveId[idx] = cls.primitiveId;
+        lane.tangentX[idx] = cls.tangentX;
+        lane.tangentZ[idx] = cls.tangentZ;
+        lane.lateralOffsetM[idx] = cls.lateralOffsetM;
+        lane.centerlineDistM[idx] = cls.centerlineDistM;
+        lane.halfWidthM[idx] = cls.halfWidthM;
+        lane.tramTangentX[idx] = cls.tramTangentX;
+        lane.tramTangentZ[idx] = cls.tramTangentZ;
+        if (cls.tramCenterlineDistM <= cls.tramHalfWidthM + cellSize) {
+          lane.isTramRoad[idx] = 1;
+        }
+      }
+    }
+  }
+
   // Rasterize audited OBBs height-aware (preserving open base gates and never blocking upper
   // terraces above retaining walls or lower-terrace structures)
   const obbs = audited.obbs;
@@ -657,6 +727,7 @@ export function buildCityNavGrid(options: CityNavGridOptions = {}): CityNavGridH
     stairMask,
     mode,
     worldMode,
+    lane,
   };
 }
 
@@ -935,6 +1006,59 @@ function octileDistance(ax: number, az: number, bx: number, bz: number): number 
   return Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz);
 }
 
+/** A step into a tram-ring cell is vetoed when its heading opposes the tram tangent beyond this dot tolerance. */
+const SCOOTER_TRAM_VETO_DOT = -0.05;
+
+/**
+ * Bounded left-lane cost factor as a smooth (piecewise-linear) function of
+ * the effective lateral offset from the road centerline, in half-width
+ * units: x1.00 in the left-lane target band (+0.5), ~x1.18 on the
+ * centerline, x1.27 at the right mid-lane, x1.35 at the right curb, and
+ * x1.08 at the left curb. The factor is deliberately bounded and distance
+ * remains the base cost, so route ranking stays distance-dominant: the
+ * search returns the shortest legal route up to this shaping factor.
+ * A smooth function (never binary) is required at 1.25m cells — a hard
+ * lane band would make routes zigzag between cells.
+ */
+function scooterLaneFactorFromOffset(effectiveOffsetM: number, halfWidthM: number): number {
+  const u = clamp(effectiveOffsetM / halfWidthM, -1, 1);
+  if (u >= 0.5) return 1.0 + (u - 0.5) * 0.16; // 0.5 -> 1.00, 1.0 -> 1.08
+  if (u >= 0) return 1.18 - u * 0.36; // 0 -> 1.18, 0.5 -> 1.00
+  if (u >= -0.5) return 1.18 - u * 0.18; // -0.5 -> 1.27, 0 -> 1.18
+  return 1.27 - (u + 0.5) * 0.16; // -1 -> 1.35, -0.5 -> 1.27
+}
+
+/**
+ * Left-lane shaping factor for one scooter A* step. Applies only when both
+ * step cells agree on the same classified road primitive (junction tangents
+ * are discontinuous) and the step runs mostly along the road rather than
+ * crossing it. The stored offset is relative to the primitive's canonical
+ * tangent, so it is mirrored when the step travels against that tangent.
+ */
+function scooterLaneStepFactor(
+  lane: CityLaneRaster,
+  currIdx: number,
+  nextIdx: number,
+  headX: number,
+  headZ: number,
+): number {
+  const prim = lane.primitiveId[nextIdx];
+  if (prim <= 0 || prim !== lane.primitiveId[currIdx]) return 1.0;
+  const halfWidth = lane.halfWidthM[nextIdx];
+  if (halfWidth <= 0) return 1.0;
+  if (
+    lane.centerlineDistM[nextIdx] > halfWidth + 0.75 ||
+    lane.centerlineDistM[currIdx] > halfWidth + 0.75
+  ) {
+    return 1.0;
+  }
+  const align = headX * lane.tangentX[nextIdx] + headZ * lane.tangentZ[nextIdx];
+  if (Math.abs(align) < 0.35) return 1.0;
+  const avgOffset = 0.5 * (lane.lateralOffsetM[currIdx] + lane.lateralOffsetM[nextIdx]);
+  const effectiveOffset = align >= 0 ? avgOffset : -avgOffset;
+  return scooterLaneFactorFromOffset(effectiveOffset, halfWidth);
+}
+
 /**
  * Fast elevation-aware A* over `CityNavGridHandle` using pooled typed buffers.
  * Never crosses retaining-wall vertical drops (`> 0.92m`, or `> 1.45m` in staircase corridors).
@@ -953,6 +1077,7 @@ export function findCityPathAStar(
   totalCost: number;
 } {
   const { grid, elevations, stairMask } = nav;
+  const laneRaster = nav.mode === 'scooter' ? (nav.lane ?? null) : null;
   const cols = grid.cols;
   const rows = grid.rows;
   const totalCells = cols * rows;
@@ -1044,10 +1169,34 @@ export function findCityPathAStar(
         continue;
       }
 
+      // Scooter traffic rules (the lane raster exists only in scooter mode).
+      // The tram ring is ONE-WAY: a step into a tram cell against the tram
+      // direction is vetoed outright — legality is a property of the step,
+      // so no illegal step is ever taken and the result is the shortest
+      // LEGAL route (a counter-tram click detours around the loop in the
+      // tram direction or via legal two-way shortcuts). Classified roads
+      // additionally carry the bounded left-lane shaping factor. Note the
+      // per-cell gScore is heading-blind: sound for the step veto, and a
+      // benign bounded approximation for the soft shaping.
+      let laneFactor = 1.0;
+      if (laneRaster) {
+        const invStep = 1 / stepCost;
+        const headX = dx * invStep;
+        const headZ = dz * invStep;
+        if (laneRaster.isTramRoad[nIdx] !== 0) {
+          const tramDot =
+            headX * laneRaster.tramTangentX[nIdx] + headZ * laneRaster.tramTangentZ[nIdx];
+          if (tramDot < SCOOTER_TRAM_VETO_DOT) {
+            continue;
+          }
+        }
+        laneFactor = scooterLaneStepFactor(laneRaster, currIdx, nIdx, headX, headZ);
+      }
+
       const costScale = grid.cellCosts
         ? 0.5 * (grid.cellCosts[currIdx] + grid.cellCosts[nIdx])
         : 1.0;
-      const tentativeG = currG + stepCost * costScale;
+      const tentativeG = currG + stepCost * costScale * laneFactor;
       if (tentativeG + 1e-6 < sharedGScore[nIdx]) {
         sharedGScore[nIdx] = tentativeG;
         sharedParent[nIdx] = currIdx;
@@ -1204,6 +1353,80 @@ function checkCitySegmentContinuous(
 }
 
 /**
+ * Lane legality of one straight smoother chord (scooter mode): the chord
+ * must never run against the tram direction on a tram-ring cell, must not
+ * string-pull a compliant A* path across the centerline of the road
+ * primitive its anchor sits on (deep side flip relative to the anchor's
+ * effective offset), and must not degrade the lane position the A* path
+ * itself achieved (mean effective offset of the chord vs of the raw
+ * subpath it replaces) — otherwise a straight corridor chord would undo
+ * the A*'s deliberate jog into the left lane. Sampled against the lane
+ * raster at ~0.55m steps.
+ */
+function isScooterSegmentLaneLegal(
+  nav: CityNavGridHandle,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  rawMeanEffOffset: number | null,
+): boolean {
+  const lane = nav.lane;
+  if (!lane) return true;
+  const { grid } = nav;
+  const dx = bx - ax;
+  const dz = bz - az;
+  const segLen = Math.hypot(dx, dz);
+  if (segLen <= 0.05) return true;
+  const headX = dx / segLen;
+  const headZ = dz / segLen;
+
+  const aCell = worldToNavGridCell(grid, ax, az);
+  const aIdx = aCell.gz * grid.cols + aCell.gx;
+  const anchorPrim = lane.primitiveId[aIdx];
+  let anchorEffOffset = 0;
+  let hasAnchorRef = false;
+  if (anchorPrim > 0) {
+    const align = headX * lane.tangentX[aIdx] + headZ * lane.tangentZ[aIdx];
+    if (Math.abs(align) >= 0.35) {
+      anchorEffOffset = align >= 0 ? lane.lateralOffsetM[aIdx] : -lane.lateralOffsetM[aIdx];
+      hasAnchorRef = true;
+    }
+  }
+
+  const steps = Math.max(1, Math.ceil(segLen / 0.55));
+  let chordEffSum = 0;
+  let chordEffCount = 0;
+  for (let s = 1; s < steps; s++) {
+    const t = s / steps;
+    const px = ax + dx * t;
+    const pz = az + dz * t;
+    const c = worldToNavGridCell(grid, px, pz);
+    const idx = c.gz * grid.cols + c.gx;
+    if (lane.isTramRoad[idx] !== 0) {
+      const tramDot = headX * lane.tramTangentX[idx] + headZ * lane.tramTangentZ[idx];
+      if (tramDot < SCOOTER_TRAM_VETO_DOT) return false;
+    }
+    if (lane.primitiveId[idx] > 0) {
+      const align = headX * lane.tangentX[idx] + headZ * lane.tangentZ[idx];
+      if (Math.abs(align) >= 0.35) {
+        const effOffset = align >= 0 ? lane.lateralOffsetM[idx] : -lane.lateralOffsetM[idx];
+        chordEffSum += effOffset;
+        chordEffCount++;
+        if (hasAnchorRef && lane.primitiveId[idx] === anchorPrim) {
+          if (anchorEffOffset > 0.75 && effOffset < -0.75) return false;
+          if (anchorEffOffset < -0.75 && effOffset > 0.75) return false;
+        }
+      }
+    }
+  }
+  if (rawMeanEffOffset !== null && chordEffCount >= 3) {
+    if (chordEffSum / chordEffCount < rawMeanEffOffset - 0.6) return false;
+  }
+  return true;
+}
+
+/**
  * Line-of-sight string-pulling smoother over A* waypoints, honoring audited OBBs, circular basins,
  * water boundaries, retaining-wall elevation drops, and sidewalk/road cost budgets.
  */
@@ -1226,7 +1449,42 @@ export function smoothCityWaypoints(
     : null;
 
   const isScooterAsphaltBoundary = nav.mode === 'scooter' && nodeCosts !== null;
+  const useLaneGate = nav.mode === 'scooter' && nav.lane != null;
   const ASPHALT_COST_THRESHOLD = 0.42;
+
+  // Prefix sums of per-point effective lane offsets along the raw path, so
+  // the lane gate can compare any chord against the raw subpath it replaces
+  // in O(1). A point contributes only when it sits on a classified road and
+  // the path runs mostly along that road there.
+  let lanePrefixSum: Float64Array | null = null;
+  let lanePrefixCount: Int32Array | null = null;
+  if (useLaneGate) {
+    const lane = nav.lane!;
+    lanePrefixSum = new Float64Array(pts.length + 1);
+    lanePrefixCount = new Int32Array(pts.length + 1);
+    for (let i = 0; i < pts.length; i++) {
+      let eff: number | null = null;
+      const c = worldToNavGridCell(grid, pts[i].x, pts[i].z);
+      const idx = c.gz * grid.cols + c.gx;
+      if (lane.primitiveId[idx] > 0) {
+        const pPrev = pts[Math.max(0, i - 1)];
+        const pNext = pts[Math.min(pts.length - 1, i + 1)];
+        let hx = pNext.x - pPrev.x;
+        let hz = pNext.z - pPrev.z;
+        const hl = Math.hypot(hx, hz);
+        if (hl > 1e-6) {
+          hx /= hl;
+          hz /= hl;
+          const align = hx * lane.tangentX[idx] + hz * lane.tangentZ[idx];
+          if (Math.abs(align) >= 0.35) {
+            eff = align >= 0 ? lane.lateralOffsetM[idx] : -lane.lateralOffsetM[idx];
+          }
+        }
+      }
+      lanePrefixSum[i + 1] = lanePrefixSum[i] + (eff ?? 0);
+      lanePrefixCount[i + 1] = lanePrefixCount[i] + (eff !== null ? 1 : 0);
+    }
+  }
 
   const smoothed: Array<{ x: number; z: number }> = [];
   let anchor = 0;
@@ -1271,7 +1529,19 @@ export function smoothCityWaypoints(
           pts[cand].x,
           pts[cand].z,
           maxAllowed,
-        )
+        ) &&
+        (!useLaneGate ||
+          isScooterSegmentLaneLegal(
+            nav,
+            pts[anchor].x,
+            pts[anchor].z,
+            pts[cand].x,
+            pts[cand].z,
+            lanePrefixCount![cand + 1] - lanePrefixCount![anchor] > 0
+              ? (lanePrefixSum![cand + 1] - lanePrefixSum![anchor]) /
+                  (lanePrefixCount![cand + 1] - lanePrefixCount![anchor])
+              : null,
+          ))
       ) {
         passingCands.push(cand);
       }

@@ -1489,7 +1489,7 @@ export function buildCityRentalLotsVisuals(options?: {
           mat.name === SHOP_BILLBOARD_MESH_SPEC.materialName)
       ) {
         if ('emissiveIntensity' in mat) {
-          mat.emissiveIntensity = lastNightFactor01 * 0.82;
+          mat.emissiveIntensity = lastNightFactor01 * 1.05;
           node.activeBillboardMats.push(mat);
         }
       }
@@ -1638,11 +1638,11 @@ export function buildCityRentalLotsVisuals(options?: {
     sharedShopMats.fixtureLampMat.emissiveIntensity = 0.05 + n * 1.85;
 
     // 4. Downward Overhead Billboard Spotlight Light-Wash Cone (0 overdraw during daytime)
-    sharedShopMats.billboardWashMat.opacity = n * 0.44;
+    sharedShopMats.billboardWashMat.opacity = n * 0.55;
     sharedShopMats.billboardWashMat.visible = n > 0.02;
 
     // 5. Active Rooftop Billboard Faces (spotlight-lit vibrancy at night)
-    const bbEmissive = n * 0.82;
+    const bbEmissive = n * 1.05;
     for (let i = 0; i < lotNodes.length; i++) {
       const mats = lotNodes[i].activeBillboardMats;
       for (let m = 0; m < mats.length; m++) {

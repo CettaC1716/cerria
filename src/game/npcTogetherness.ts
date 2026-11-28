@@ -164,7 +164,7 @@ export const CITY_LIFE_ANCHORS: Readonly<Record<string, CityLifeAnchor>> = {
     z: -16.05,
     yaw: Math.PI,
     activity: 'sit_relax',
-    seatLiftY: 0.02,
+    seatLiftY: 0.07,
     district: 'central_plaza',
   },
   plaza_bench_mid: {
@@ -174,7 +174,7 @@ export const CITY_LIFE_ANCHORS: Readonly<Record<string, CityLifeAnchor>> = {
     z: -17.65,
     yaw: Math.PI,
     activity: 'sit_relax',
-    seatLiftY: 0.02,
+    seatLiftY: 0.07,
     district: 'central_plaza',
   },
   plaza_bench_south: {
@@ -184,7 +184,7 @@ export const CITY_LIFE_ANCHORS: Readonly<Record<string, CityLifeAnchor>> = {
     z: -24.85,
     yaw: Math.PI,
     activity: 'sit_relax',
-    seatLiftY: 0.02,
+    seatLiftY: 0.07,
     district: 'central_plaza',
   },
   clock_tower_bench: {
@@ -194,7 +194,7 @@ export const CITY_LIFE_ANCHORS: Readonly<Record<string, CityLifeAnchor>> = {
     z: -30.41,
     yaw: 0.0,
     activity: 'sit_relax',
-    seatLiftY: -0.05,
+    seatLiftY: 0.1,
     district: 'central_plaza',
   },
   oasis_bench_north: {

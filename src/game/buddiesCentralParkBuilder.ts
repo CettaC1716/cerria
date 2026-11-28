@@ -58,6 +58,8 @@ export interface BuildCentralBotanicalParkOptions {
       minShadowCasterSpan?: number;
     },
   ) => void;
+  /** Forwarded to the plaza building ctx; fired when an async plaza GLB (or fallback) mounts. */
+  onAsyncGlbMounted?: () => void;
 }
 
 export interface CentralBotanicalParkHandle {
@@ -2285,6 +2287,7 @@ export function buildCentralBotanicalPark3D(
     upgradeMeshToBlitzWorldMaterial,
     createBlitzStrokeMesh,
     bakeStaticGroupMeshes,
+    onAsyncGlbMounted,
   } = options;
 
   const root = new THREE.Group();
@@ -3005,6 +3008,7 @@ export function buildCentralBotanicalPark3D(
     pondReedCollectors,
     shrubCollectors,
     plazaBuildingGlowUniforms,
+    onAsyncGlbMounted,
   };
 
   // Vintage Cafe exterior is the owner-supplied GLB, replacing the Boutique

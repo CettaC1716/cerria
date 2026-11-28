@@ -23246,6 +23246,16 @@ function paintTrafficSignFaceCanvas(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('TRAM ONLY', 256, 408);
+    } else if (kind === 'one_way') {
+      // One-Way (tram ring): bold white arrow + label on the shared blue face.
+      // Canvas-right (+X local) is the travel direction: outer-curb rotY
+      // conventions in CITY_TRAFFIC_SIGN_SPECS aim it along the tram flow.
+      drawHighwayDirectionArrow(ctx, 256, 218, 'right', 2.05, '#ffffff');
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 68px "Helvetica Neue", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ONE WAY', 256, 404);
     } else if (kind === 'halte_stop') {
       drawVectorTramPictogram(ctx, 256, 174, 1.02, '#ffffff', '#19549c', true);
       ctx.fillStyle = '#ffffff';
@@ -24008,6 +24018,43 @@ export function createCurvedPlanetEnvironment(
         return mAlong * mPerp;
       }
 
+      // Painted direction arrow (~3.5m long) centered at "center", pointing
+      // along unit "dir": straight shaft + triangular head, anisotropic AA.
+      float evalRoadDirectionArrow(vec2 p, vec2 center, vec2 dir, vec4 gradP) {
+        vec2 local = p - center;
+        if (abs(local.x) > 2.3 || abs(local.y) > 2.3) return 0.0;
+        vec2 perpDir = vec2(-dir.y, dir.x);
+        float u = dot(local, dir);
+        float v = dot(local, perpDir);
+        float aaU = max(abs(dot(gradP.xy, dir)) + abs(dot(gradP.zw, dir)), 0.004);
+        float aaV = max(abs(dot(gradP.xy, perpDir)) + abs(dot(gradP.zw, perpDir)), 0.004);
+        // Shaft: u in [-1.75, 0.30], half-width 0.30
+        float dShaftAlong = max(-1.75 - u, u - 0.30);
+        float shaft = (1.0 - smoothstep(-aaU, aaU, dShaftAlong))
+                    * (1.0 - smoothstep(-aaV, aaV, abs(v) - 0.30));
+        // Head: triangle u in [0.30, 1.75], half-width tapering 1.00 -> 0.0
+        float headHalf = 1.00 * clamp((1.75 - u) / 1.45, 0.0, 1.0);
+        float dHeadAlong = max(0.30 - u, u - 1.75);
+        float head = (1.0 - smoothstep(-aaU, aaU, dHeadAlong))
+                   * (1.0 - smoothstep(-aaV, aaV, abs(v) - headHalf));
+        return max(shaft, head);
+      }
+
+      // Solid stop bar (0.42m thick) centered at "center", spanning
+      // +/- halfLen along X (alongX) or along Z, with anisotropic AA.
+      float evalStopBarMask(vec2 p, vec2 center, float halfLen, bool alongX, vec4 gradP) {
+        vec2 local = p - center;
+        float along = alongX ? local.x : local.y;
+        float thin = alongX ? local.y : local.x;
+        if (abs(along) > halfLen + 0.30 || abs(thin) > 0.55) return 0.0;
+        float aaX = max(abs(gradP.x) + abs(gradP.z), 0.004);
+        float aaY = max(abs(gradP.y) + abs(gradP.w), 0.004);
+        float aaAlong = alongX ? aaX : aaY;
+        float aaThin = alongX ? aaY : aaX;
+        return (1.0 - smoothstep(-aaAlong, aaAlong, abs(along) - halfLen))
+             * (1.0 - smoothstep(-aaThin, aaThin, abs(thin) - 0.21));
+      }
+
       vec2 evalAllRoadCenterMarkings(vec2 p, vec4 gradP) {
         vec2 mp = vec2(p.x, abs(p.y));
         vec2 ap = abs(p);
@@ -24146,7 +24193,37 @@ export function createCurvedPlanetEnvironment(
           }
         }
 
-        return vec2(max(tramDash, singleDash), carLaneDivider);
+        // 3. Painted ONE-WAY Direction Arrows on the Tram Lane (centerline
+        //    |x| = 65.0 / |z| = 47.0), pointing along the tram's direction of
+        //    travel — the ring is one-way: eastbound on the north edge,
+        //    southbound on the east edge, westbound on the south edge,
+        //    northbound on the west edge. Centers sit clear of every zebra
+        //    crossing and signalized approach clear zone on their leg.
+        float dirArrows = 0.0;
+        // North edge (tram eastbound, +X)
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-40.0, -47.0), vec2(1.0, 0.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-21.0, -47.0), vec2(1.0, 0.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-2.0, -47.0), vec2(1.0, 0.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(24.0, -47.0), vec2(1.0, 0.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(43.0, -47.0), vec2(1.0, 0.0), gradP));
+        // South edge (tram westbound, -X)
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-38.0, 47.0), vec2(-1.0, 0.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-24.0, 47.0), vec2(-1.0, 0.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(24.0, 47.0), vec2(-1.0, 0.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(38.0, 47.0), vec2(-1.0, 0.0), gradP));
+        // West edge (tram northbound, -Z)
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-65.0, -30.0), vec2(0.0, -1.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-65.0, -19.0), vec2(0.0, -1.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-65.0, 3.0), vec2(0.0, -1.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-65.0, 16.0), vec2(0.0, -1.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-65.0, 29.0), vec2(0.0, -1.0), gradP));
+        // East edge (tram southbound, +Z)
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(65.0, -29.0), vec2(0.0, 1.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(65.0, -16.0), vec2(0.0, 1.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(65.0, 14.0), vec2(0.0, 1.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(65.0, 27.0), vec2(0.0, 1.0), gradP));
+
+        return vec2(max(tramDash, singleDash), max(carLaneDivider, dirArrows));
       }
 
       void main() {
@@ -24465,6 +24542,54 @@ export function createCurvedPlanetEnvironment(
             float yEastSb = 1.0 - smoothstep(-aaY, aaY, abs(p.y - -3.20) - 0.21);
             float yEastNb = 1.0 - smoothstep(-aaY, aaY, abs(p.y - 3.20) - 0.21);
             tramStopBar = max(tramStopBar, max(fullSpanEastM * yEastSb, carOnlyEastM * yEastNb));
+          }
+
+          // Stop Bars at the Unsignalized Zebra Crossings (City Planner, 29 Nov 2026):
+          // one bar per approach lane, ~0.85m upstream of the zebra edge, spanning
+          // only the approach half of the road (left-hand traffic: the approach
+          // lane is the left half for the direction of travel).
+          // 4) Commercial Avenue crossings on the z = +/-58 zebra row (traffic along Z)
+          if (abs(p.y) > 51.0 && abs(p.y) < 64.5 && abs(p.x) < 67.0) {
+            // South row: -Z approach on the west half, +Z approach on the east half
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-62.65, 61.05), 2.35, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-57.35, 54.95), 2.35, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-2.65, 61.05), 2.35, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(2.65, 54.95), 2.35, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(57.35, 61.05), 2.35, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(62.65, 54.95), 2.35, true, gradP));
+            // North row: -Z approach on the west half, +Z approach on the east half
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-62.65, -54.95), 2.35, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-57.35, -61.05), 2.35, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-2.65, -54.95), 2.35, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(2.65, -61.05), 2.35, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(57.35, -54.95), 2.35, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(62.65, -61.05), 2.35, true, gradP));
+          }
+          // 5) S-Curve Connector crossings on the z = +/-42 zebra row (traffic along Z)
+          if (abs(p.y) > 36.5 && abs(p.y) < 47.5 && p.x > -24.0 && p.x < 48.0) {
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-15.85, 39.0), 1.85, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-20.15, 45.0), 1.85, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(21.15, 39.0), 1.85, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(16.85, 45.0), 1.85, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(44.15, 39.0), 1.85, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(39.85, 45.0), 1.85, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-20.15, -39.0), 1.85, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-15.85, -45.0), 1.85, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(16.85, -39.0), 1.85, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(21.15, -45.0), 1.85, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(39.85, -39.0), 1.85, true, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(44.15, -45.0), 1.85, true, gradP));
+          }
+          // 6) S-Curve mouth crossings at (+/-60, +/-15) (traffic along X, bars run along Z)
+          if (abs(p.y) > 9.0 && abs(p.y) < 21.0 && abs(p.x) > 54.0 && abs(p.x) < 66.5) {
+            // West mouth (-60, -15), North-only branch
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-63.05, -17.15), 1.85, false, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-56.95, -12.85), 1.85, false, gradP));
+            // East mouths (60, +/-15)
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(56.95, 12.85), 1.85, false, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(63.05, 17.15), 1.85, false, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(56.95, -17.15), 1.85, false, gradP));
+            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(63.05, -12.85), 1.85, false, gradP));
           }
 
           // Crisp subtle white shoulder edge lines along highway borders (roadSdf inside curb band)

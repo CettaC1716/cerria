@@ -15,7 +15,18 @@ import {
 } from './buddiesBeautySalonRules';
 import { CAFE_INTERIOR_BOUNDS, CAFE_INTERIOR_SEAT_SPOTS } from './buddiesCafeRules';
 import { CASINO_INTERIOR_BOUNDS, CASINO_INTERIOR_SEAT_SPOTS } from './buddiesGrandCasinoRules';
-import { evaluateNwLakeSdf, evaluateRoadNetworkSdf } from './buddiesPlanetCurvature';
+import {
+  ROAD_PRIMITIVE_AVENUE_CENTER,
+  ROAD_PRIMITIVE_EXCLUDED,
+  ROAD_PRIMITIVE_TRAM_RING,
+  classifyRoadAt,
+  evaluateNwLakeSdf,
+  evaluateRoadNetworkSdf,
+} from './buddiesPlanetCurvature';
+import {
+  COASTAL_HILL_EVAL_SEGMENTS,
+  evaluateCoastalHillRoadSample,
+} from './buddiesCoastalHillsRules';
 import {
   CITY_MINIMAP_POIS,
   CITY_NAV_MAX_COORD,
@@ -702,12 +713,49 @@ test('scooter mode routes along the shortest asphalt road network to the road po
     plazaToSouthFrac >= 0.65,
     `Expected Plaza -> South Residence scooter route to ride asphalt roads (>= 65%), got ${(plazaToSouthFrac * 100).toFixed(1)}%`,
   );
-  // Confirm shorter southern asphalt collector (z > 0) is chosen over northern collector (z < 0)
-  const maxNegativeZ = Math.min(...plazaToSouthPlan.waypoints.map((w) => w.z));
-  assert.ok(
-    maxNegativeZ > -10,
-    `Expected shortest southern asphalt route (z > -10), but routed north to z=${maxNegativeZ.toFixed(1)}`,
-  );
+  // Traffic-rule era (one-way tram ring + left-lane shaping): the NORTHERN
+  // collector is now the shortest LEGAL corridor for this OD pair — the old
+  // southern line entered via a short wrong-way stretch of the West ring
+  // edge, and the forced-southern legal route measures ~240m vs ~245m for
+  // the northern one (a ~2% raw-length gap, inside the bounded x1.00-x1.35
+  // lane-shaping factor, which the northern route wins on lane compliance).
+  // What must hold: the route contains ZERO wrong-way travel on tram cells.
+  {
+    const pts = [
+      { x: plazaToSouthPlan.startX, z: plazaToSouthPlan.startZ },
+      ...plazaToSouthPlan.waypoints,
+    ];
+    let wrongWayM = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const dx = pts[i + 1].x - pts[i].x;
+      const dz = pts[i + 1].z - pts[i].z;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen <= 0) continue;
+      const hx = dx / segLen;
+      const hz = dz / segLen;
+      const steps = Math.max(1, Math.ceil(segLen / 0.5));
+      const stepLen = segLen / steps;
+      for (let s = 0; s < steps; s++) {
+        const t = (s + 0.5) / steps;
+        const cls = classifyRoadAt(pts[i].x + dx * t, pts[i].z + dz * t);
+        if (
+          cls.tramCenterlineDistM <= cls.tramHalfWidthM + 0.5 &&
+          hx * cls.tramTangentX + hz * cls.tramTangentZ < -0.05
+        ) {
+          wrongWayM += stepLen;
+        }
+      }
+    }
+    assert.equal(
+      wrongWayM,
+      0,
+      `Plaza -> South Residence route must not travel against the tram, got ${wrongWayM.toFixed(1)}m wrong-way`,
+    );
+    assert.ok(
+      plazaToSouthPlan.totalDistanceM < 280,
+      `Expected a collector corridor route (< 280m), got ${plazaToSouthPlan.totalDistanceM.toFixed(1)}m`,
+    );
+  }
   const southClr = verifyRouteClearOfStructures(
     scooterNav,
     plazaToSouthPlan.waypoints,
@@ -725,5 +773,206 @@ test('scooter mode routes along the shortest asphalt road network to the road po
   );
   assert.ok(
     measureAsphaltFraction(northRoadPlan.startX, northRoadPlan.startZ, northRoadPlan.waypoints) >= 0.90,
+  );
+});
+
+test('classifyRoadAt recovers centerlines, tram direction and lane-rule exclusions', () => {
+  // Tram ring North edge: tangent is the tram direction of travel (eastbound)
+  const ringNorth = classifyRoadAt(0, -47.0);
+  assert.equal(ringNorth.primitiveId, ROAD_PRIMITIVE_TRAM_RING);
+  assert.equal(ringNorth.isTramRoad, true);
+  assert.ok(
+    Math.abs(ringNorth.tangentX - 1) < 0.05 && Math.abs(ringNorth.tangentZ) < 0.05,
+    `Expected eastbound tram tangent on North edge, got (${ringNorth.tangentX}, ${ringNorth.tangentZ})`,
+  );
+  // Tram ring East edge centerline: southbound; left of travel = outward (+x)
+  const ringEast = classifyRoadAt(68.05, 0);
+  assert.equal(ringEast.isTramRoad, true);
+  assert.ok(
+    Math.abs(ringEast.tangentZ - 1) < 0.05 && Math.abs(ringEast.tangentX) < 0.05,
+    `Expected southbound tram tangent on East edge, got (${ringEast.tangentX}, ${ringEast.tangentZ})`,
+  );
+  const ringEastOuter = classifyRoadAt(71.0, 0);
+  assert.ok(ringEastOuter.lateralOffsetM > 0, 'Outer half of the ring is left of tram travel');
+
+  // Two-way avenue: classified, not tram, half width 5.2m
+  const avenue = classifyRoadAt(2.0, 80.0);
+  assert.equal(avenue.primitiveId, ROAD_PRIMITIVE_AVENUE_CENTER);
+  assert.equal(avenue.isTramRoad, false);
+  assert.ok(Math.abs(avenue.halfWidthM - 5.2) < 1e-6);
+
+  // Avenue x ring crossing cell: the avenue dominates dominance, but the
+  // tram-ring data must still be visible for the one-way veto
+  const crossing = classifyRoadAt(0, -53.125);
+  assert.equal(crossing.primitiveId, ROAD_PRIMITIVE_AVENUE_CENTER);
+  assert.ok(
+    crossing.tramCenterlineDistM <= crossing.tramHalfWidthM,
+    'Crossing cell must still register as tram ring for the veto',
+  );
+
+  // Excluded single-lane geometry: Grand Casino valet loop west arc
+  const valet = classifyRoadAt(-73.5, -70.6);
+  assert.equal(valet.primitiveId, ROAD_PRIMITIVE_EXCLUDED);
+  assert.equal(valet.isTramRoad, false);
+
+  // Excluded: a coastal hill road midpoint away from the rear-road entrance
+  // (the first spline midpoints still overlap the rear road's band and are
+  // legitimately classified as that road)
+  let coastalFound = false;
+  for (let i = 0; i + 1 < COASTAL_HILL_EVAL_SEGMENTS.length; i++) {
+    const a = COASTAL_HILL_EVAL_SEGMENTS[i];
+    const b = COASTAL_HILL_EVAL_SEGMENTS[i + 1];
+    const mx = (a.x + b.x) * 0.5;
+    const mz = (a.az + b.az) * 0.5;
+    if (evaluateCoastalHillRoadSample(mx, mz).roadSdfM > -1) continue;
+    if (classifyRoadAt(mx, mz).primitiveId === ROAD_PRIMITIVE_EXCLUDED) {
+      coastalFound = true;
+      break;
+    }
+  }
+  assert.equal(coastalFound, true, 'Expected a coastal hill road point to classify as EXCLUDED');
+
+  // Off-road point (open ground south of the S-curve west bend) is NONE
+  assert.ok(evaluateRoadNetworkSdf(-31.0, -38.0) > 0.5);
+  const lawn = classifyRoadAt(-31.0, -38.0);
+  assert.equal(lawn.onRoad, false);
+});
+
+test('scooter lane rules: left-lane travel, one-way tram ring veto, shortest-among-legal detour', () => {
+  const scooterNav = buildCityNavGrid({ mode: 'scooter', worldMode: 'safezone' });
+  const footNav = buildCityNavGrid({ mode: 'foot', worldMode: 'safezone' });
+  assert.ok(scooterNav.lane != null, 'Scooter grid must carry the lane raster');
+  assert.equal(footNav.lane ?? null, null, 'Foot grid must not carry the lane raster');
+
+  interface LaneStats {
+    totalM: number;
+    onRoadM: number;
+    leftLaneM: number;
+    tramM: number;
+    tramLeftLaneM: number;
+    tramWrongWayM: number;
+    avenueM: number;
+    avenueLeftLaneM: number;
+  }
+
+  // Samples a planned route at 0.5m and scores it against classifyRoadAt:
+  // effective offset is the lateral offset mirrored by the travel heading,
+  // so "left lane" always means left of the direction actually travelled.
+  const sampleRoute = (
+    startX: number,
+    startZ: number,
+    waypoints: ReadonlyArray<{ x: number; z: number }>,
+  ): LaneStats => {
+    const stats: LaneStats = {
+      totalM: 0,
+      onRoadM: 0,
+      leftLaneM: 0,
+      tramM: 0,
+      tramLeftLaneM: 0,
+      tramWrongWayM: 0,
+      avenueM: 0,
+      avenueLeftLaneM: 0,
+    };
+    const pts = [{ x: startX, z: startZ }, ...waypoints];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const dx = pts[i + 1].x - pts[i].x;
+      const dz = pts[i + 1].z - pts[i].z;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen <= 0) continue;
+      const hx = dx / segLen;
+      const hz = dz / segLen;
+      const steps = Math.max(1, Math.ceil(segLen / 0.5));
+      const stepLen = segLen / steps;
+      for (let s = 0; s < steps; s++) {
+        const t = (s + 0.5) / steps;
+        const sx = pts[i].x + dx * t;
+        const sz = pts[i].z + dz * t;
+        stats.totalM += stepLen;
+        const cls = classifyRoadAt(sx, sz);
+        if (cls.primitiveId > 0 && cls.onRoad) {
+          const align = hx * cls.tangentX + hz * cls.tangentZ;
+          if (Math.abs(align) >= 0.35) {
+            const effOff = align >= 0 ? cls.lateralOffsetM : -cls.lateralOffsetM;
+            stats.onRoadM += stepLen;
+            if (effOff > 0) stats.leftLaneM += stepLen;
+            if (cls.primitiveId === ROAD_PRIMITIVE_AVENUE_CENTER && Math.abs(sz) >= 58 && Math.abs(sz) <= 102) {
+              stats.avenueM += stepLen;
+              if (effOff > 0) stats.avenueLeftLaneM += stepLen;
+            }
+          }
+        }
+        if (cls.tramCenterlineDistM <= cls.tramHalfWidthM + 0.5) {
+          stats.tramM += stepLen;
+          const tramDot = hx * cls.tramTangentX + hz * cls.tramTangentZ;
+          if (tramDot < -0.05) stats.tramWrongWayM += stepLen;
+          if (cls.primitiveId === ROAD_PRIMITIVE_TRAM_RING) {
+            const align = hx * cls.tangentX + hz * cls.tangentZ;
+            if (Math.abs(align) >= 0.35) {
+              const effOff = align >= 0 ? cls.lateralOffsetM : -cls.lateralOffsetM;
+              if (effOff > 0) stats.tramLeftLaneM += stepLen;
+            }
+          }
+        }
+      }
+    }
+    return stats;
+  };
+
+  // 1. With-tram ride along the North ring edge: legal direction, and the
+  //    scooter must ride the LEFT (outer) half of the band, not the tram track
+  const withTram = planCityClickToWalkRoute(scooterNav, -60, -50, 60, -50);
+  assert.equal(withTram.reachable, true);
+  const withTramStats = sampleRoute(withTram.startX, withTram.startZ, withTram.waypoints);
+  assert.equal(
+    withTramStats.tramWrongWayM,
+    0,
+    `With-tram ride must never oppose the tram, got ${withTramStats.tramWrongWayM.toFixed(1)}m wrong-way`,
+  );
+  assert.ok(withTramStats.tramM > 100, 'With-tram ride should stay on the ring band');
+  assert.ok(
+    withTramStats.tramLeftLaneM / withTramStats.tramM >= 0.8,
+    `Expected >= 80% of the ring ride in the left lane, got ${((withTramStats.tramLeftLaneM / withTramStats.tramM) * 100).toFixed(1)}%`,
+  );
+
+  // 2. Counter-tram click along the North edge: the direct line is illegal
+  //    (tram runs eastbound there). The route must stay reachable via a
+  //    legal detour, contain ZERO wrong-way travel on the ring, and be
+  //    longer than the 120m illegal straight line but far shorter than a
+  //    full one-way loop (~430m) — i.e. the shortest legal alternative.
+  const counter = planCityClickToWalkRoute(scooterNav, 60, -50, -60, -50);
+  assert.equal(counter.reachable, true);
+  const counterStats = sampleRoute(counter.startX, counter.startZ, counter.waypoints);
+  assert.equal(
+    counterStats.tramWrongWayM,
+    0,
+    `Counter-tram click must produce zero wrong-way ring travel, got ${counterStats.tramWrongWayM.toFixed(1)}m`,
+  );
+  assert.ok(
+    counter.totalDistanceM > 140,
+    `Legal detour must exceed the 120m illegal straight line, got ${counter.totalDistanceM.toFixed(1)}m`,
+  );
+  assert.ok(
+    counter.totalDistanceM < 300,
+    `Legal detour should use two-way shortcuts, not the full loop, got ${counter.totalDistanceM.toFixed(1)}m`,
+  );
+
+  // 3. Two-way avenue ride (South Residence -> North Residence along x=0):
+  //    the bulk of the avenue distance must be ridden in the left lane
+  const avenueRide = planCityClickToWalkRoute(scooterNav, 0, 100, 0, -100);
+  assert.equal(avenueRide.reachable, true);
+  const avenueStats = sampleRoute(avenueRide.startX, avenueRide.startZ, avenueRide.waypoints);
+  assert.ok(avenueStats.avenueM > 60, 'Avenue ride should spend most distance on the avenue');
+  assert.ok(
+    avenueStats.avenueLeftLaneM / avenueStats.avenueM >= 0.65,
+    `Expected >= 65% of avenue distance in the left lane, got ${((avenueStats.avenueLeftLaneM / avenueStats.avenueM) * 100).toFixed(1)}%`,
+  );
+
+  // 4. Foot mode is untouched by traffic rules: a pedestrian may still walk
+  //    straight west along the North edge (no veto, no lane raster)
+  const footPlan = planCityClickToWalkRoute(footNav, 60, -50, -60, -50);
+  assert.equal(footPlan.reachable, true);
+  assert.ok(
+    footPlan.totalDistanceM < 150,
+    `Foot route along the North edge should stay direct, got ${footPlan.totalDistanceM.toFixed(1)}m`,
   );
 });

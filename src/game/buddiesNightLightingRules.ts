@@ -6,7 +6,8 @@ export type CityWindowKind =
   | 'storefront'
   | 'civic'
   | 'dormer'
-  | 'conservatory';
+  | 'conservatory'
+  | 'signage';
 
 export type CityWindowGlowRoomState = 'on' | 'dim' | 'warm-amber' | 'off';
 
@@ -162,6 +163,16 @@ function resolveRoomProfile(
   const uIntensity = seedToUnit01(seed, 3);
   const dayTintHex = DAY_GLASS_COLORS[Math.floor(seedToUnit01(seed, 4) * DAY_GLASS_COLORS.length)];
 
+  if (kind === 'signage') {
+    // Landmark signage is brand-lit: every sign turns on at dusk and stays lit all night.
+    return {
+      profile: 'on',
+      emissiveHex: BRIGHT_WARM_COLORS[Math.floor(uColor * BRIGHT_WARM_COLORS.length)],
+      peakIntensity: 0.85 + uIntensity * 0.15,
+      dayTintHex,
+    };
+  }
+
   if (kind === 'civic') {
     // Public halls stay mostly lit (~88%) with warm inviting interior tungsten.
     if (uProfile < 0.56) {
@@ -305,7 +316,11 @@ function evaluateStaggeredNightWindowGlowInto(
   const uPhase = seedToUnit01(seed, 8);
 
   const turnOnThreshold =
-    kind === 'civic' ? 0.055 + uThreshold * 0.22 : 0.06 + uThreshold * 0.34;
+    kind === 'signage'
+      ? 0.05 + uThreshold * 0.1
+      : kind === 'civic'
+        ? 0.055 + uThreshold * 0.22
+        : 0.06 + uThreshold * 0.34;
   const fadeSpan = 0.22 + uSpan * 0.14;
   const duskActivation01 = smoothstep(turnOnThreshold, turnOnThreshold + fadeSpan, n);
 

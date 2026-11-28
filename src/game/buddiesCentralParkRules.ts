@@ -410,16 +410,27 @@ export function evaluateCentralParkElevation(worldX: number, worldZ: number): nu
 export const CENTRAL_PARK_SEAT_SPOTS: readonly CentralParkSeatSpotSpec[] = (() => {
   const spots: CentralParkSeatSpotSpec[] = [];
   for (const bench of CENTRAL_PARK_BENCHES) {
-    const yaw = Math.PI / 2 - bench.rotY;
+    // Both bench geometries put the backrest at local -Z, so the bench front in
+    // world space is (sin rotY, cos rotY). Character facing follows
+    // (cos yaw, -sin yaw), so the sitter's yaw must be rotY - PI/2 to face along
+    // the bench front. (PI/2 - rotY is the mirror: it faces rotY=0 benches into
+    // their backrest and diagonal benches 90 degrees off.)
+    const yaw = bench.rotY - Math.PI / 2;
     const fwdX = Math.sin(bench.rotY);
     const fwdZ = Math.cos(bench.rotY);
-    const frontShift = bench.style === 'solid_wave' ? 0.16 : 0.14;
+    // Measured seat-plank centers ahead of the bench origin: classic teak slats
+    // center at local z +0.065 (x1.58 group scale = 0.10), wave seat surface
+    // (top y 0.78) spans z +0.38..-0.14 (center +0.12, unscaled).
+    const frontShift = bench.style === 'solid_wave' ? 0.12 : 0.1;
     spots.push({
       id: bench.id,
       x: Number((bench.x + fwdX * frontShift).toFixed(2)),
       z: Number((bench.z + fwdZ * frontShift).toFixed(2)),
       yaw: Number(yaw.toFixed(4)),
-      seatLiftY: bench.style === 'solid_wave' ? 0.05 : 0.04,
+      // Seat tops above the plaza floor: wave 0.78 + 0.02 base = 0.80 (required
+      // lift ~0.00 against the 0.63 pelvis calibration + 0.178 chair ease);
+      // classic teak ~0.83 (required ~0.02-0.04).
+      seatLiftY: bench.style === 'solid_wave' ? 0.0 : 0.04,
       indicatorHeightY: 1.32,
       standUpX: Number((bench.x + fwdX * 1.35).toFixed(2)),
       standUpZ: Number((bench.z + fwdZ * 1.35).toFixed(2)),

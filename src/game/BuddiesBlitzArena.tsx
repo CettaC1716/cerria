@@ -695,7 +695,10 @@ import {
   type LocalPedestrianAvoidanceResult,
   type PedestrianAvoidanceCapsule2D,
 } from './buddiesCharacterCollisionRules';
-import { updateCityWindowNightLighting } from './buddiesNightLightingRules';
+import {
+  invalidateCityWindowNightLightingCache,
+  updateCityWindowNightLighting,
+} from './buddiesNightLightingRules';
 import {
   COMMERCIAL_BLOCK_PERIMETERS,
   buildPlacedShopBuildingColliders,
@@ -1836,13 +1839,13 @@ export const BuddiesBlitzArena: React.FC<BuddiesBlitzArenaProps> = React.memo(({
 
     const LOBBY_SEAT_SPOTS: readonly LobbySeatSpot[] = [
       // North-East Integrated Concrete Planter Benches + Aligned Vintage Park Benches along East-North Promenade
-      { id: 'lobby_bench_en_1', x: -81.23, z: -24.85, yaw: Math.PI, seatLiftY: 0.02, indicatorHeightY: 1.32 },
-      { id: 'lobby_bench_en_2', x: -81.23, z: -23.25, yaw: Math.PI, seatLiftY: 0.02, indicatorHeightY: 1.32 },
+      { id: 'lobby_bench_en_1', x: -81.23, z: -24.85, yaw: Math.PI, seatLiftY: 0.07, indicatorHeightY: 1.32 },
+      { id: 'lobby_bench_en_2', x: -81.23, z: -23.25, yaw: Math.PI, seatLiftY: 0.07, indicatorHeightY: 1.32 },
       // Municipal Hall & Clock Tower Cast-Iron Promenade Bench (1.25x -> ~0.78m seat height)
       { id: 'lobby_civic_bench_side', x: -86.24, z: -30.41, yaw: 0, seatLiftY: 0.10, indicatorHeightY: 1.24 },
       // Vintage Park Bench & Planter Box next to East-North Vintage Lamppost
-      { id: 'lobby_vintage_bench_1', x: -81.23, z: -17.65, yaw: Math.PI, seatLiftY: 0.02, indicatorHeightY: 1.32 },
-      { id: 'lobby_vintage_bench_2', x: -81.23, z: -16.05, yaw: Math.PI, seatLiftY: 0.02, indicatorHeightY: 1.32 },
+      { id: 'lobby_vintage_bench_1', x: -81.23, z: -17.65, yaw: Math.PI, seatLiftY: 0.07, indicatorHeightY: 1.32 },
+      { id: 'lobby_vintage_bench_2', x: -81.23, z: -16.05, yaw: Math.PI, seatLiftY: 0.07, indicatorHeightY: 1.32 },
       // North Grand Casino Staging Promenade Vintage Park Benches (bench-only, facing East +X toward Valet Loop)
       { id: 'casino_vintage_bench_s', x: -78.59, z: -56.6, yaw: 0.0, seatLiftY: 0.12, indicatorHeightY: 1.42 },
       { id: 'casino_vintage_bench_n', x: -78.59, z: -84.6, yaw: 0.0, seatLiftY: 0.12, indicatorHeightY: 1.42 },
@@ -1861,8 +1864,8 @@ export const BuddiesBlitzArena: React.FC<BuddiesBlitzArenaProps> = React.memo(({
       { id: 'park_bench_525', x: -47.5, z: 10.2, yaw: 0.0, seatLiftY: 0.0, indicatorHeightY: 1.25 },
       { id: 'park_bench_526', x: -44.2, z: -2.0, yaw: 0.0, seatLiftY: 0.0, indicatorHeightY: 1.25 },
       { id: 'park_bench_527', x: -44.2, z: 2.0, yaw: 0.0, seatLiftY: 0.0, indicatorHeightY: 1.25 },
-      { id: 'park_bench_528', x: -9.5, z: -44.6, yaw: Math.PI / 2, seatLiftY: 0.0, indicatorHeightY: 1.25 },
-      { id: 'park_bench_529', x: -9.5, z: 44.6, yaw: -Math.PI / 2, seatLiftY: 0.0, indicatorHeightY: 1.25 },
+      { id: 'park_bench_528', x: -9.5, z: -41.8, yaw: Math.PI / 2, seatLiftY: 0.0, indicatorHeightY: 1.25 },
+      { id: 'park_bench_529', x: -9.5, z: 41.8, yaw: -Math.PI / 2, seatLiftY: 0.0, indicatorHeightY: 1.25 },
       // Beachfront Harbor Pergola Timber Plank Bench (`Laying_—_Runway_Catwalk_Stylish_#20` lounge pose)
       {
         id: 'beach_pergola_bench_1',
@@ -5078,8 +5081,8 @@ export const BuddiesBlitzArena: React.FC<BuddiesBlitzArenaProps> = React.memo(({
         Math.hypot(x - -47.5, z - 10.2) < 1.5 ||
         Math.hypot(x - -44.2, z - -2.0) < 1.5 ||
         Math.hypot(x - -44.2, z - 2.0) < 1.5 ||
-        Math.hypot(x - -9.5, z - -44.6) < 1.5 ||
-        Math.hypot(x - -9.5, z - 44.6) < 1.5
+        Math.hypot(x - -9.5, z - -41.8) < 1.5 ||
+        Math.hypot(x - -9.5, z - 41.8) < 1.5
       ) {
         return 0.12;
       }
@@ -7811,6 +7814,10 @@ export const BuddiesBlitzArena: React.FC<BuddiesBlitzArenaProps> = React.memo(({
       upgradeMeshToBlitzWorldMaterial,
       createBlitzStrokeMesh,
       bakeStaticGroupMeshes,
+      // Plaza GLBs mount asynchronously inside the already-scanned park subtree, so the
+      // night-window registry must be invalidated once per mount to discover their
+      // tagged signage on the next frame's update.
+      onAsyncGlbMounted: () => invalidateCityWindowNightLightingCache(scene),
     });
     centralPark.setCanopyShadowsEnabled(activeFoliageShadowsEnabled);
     scene.add(centralPark.group);

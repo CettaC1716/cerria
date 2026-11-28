@@ -5,7 +5,8 @@ export type CityWindowKind =
   | 'storefront'
   | 'civic'
   | 'dormer'
-  | 'conservatory';
+  | 'conservatory'
+  | 'signage';
 
 export interface CityWindowSpec {
   id: string;

@@ -1388,14 +1388,23 @@ export function buildBeautySalonStudio3D(ctx: UrbanPlazaBuildingsContext): void 
   });
 
   // Crisp "GLOW STUDIO" Signboards on Front (+Z) & Left (-X) Frieze
-  ctx.addPart(grp, new THREE.PlaneGeometry(5.40, 0.72), '#ffffff', [1.15, 4.21, PODIUM_HALF_D + 0.042], [0, 0, 0], {
-    map: glowStudioSignTex,
-  });
+  // Both boards share one canvas texture (and therefore one material), so they share a
+  // single 'signage' spec: the night registry lights them as one brand sign without cloning.
+  const glowStudioSignSpec = createCityWindowSpec('salon-sign-glow-studio', 'signage', '#ffffff', 1, 0);
+  tagCityWindowMesh(
+    ctx.addPart(grp, new THREE.PlaneGeometry(5.40, 0.72), '#ffffff', [1.15, 4.21, PODIUM_HALF_D + 0.042], [0, 0, 0], {
+      map: glowStudioSignTex,
+    }),
+    glowStudioSignSpec,
+  );
   ctx.addPart(grp, createMiteredSignFrameGeo(5.40, 0.72, 0.06, 0.03), COL_SALON_BLUSH_DARK, [1.15, 4.21, PODIUM_HALF_D + 0.028]);
 
-  ctx.addPart(grp, new THREE.PlaneGeometry(4.10, 0.72), '#ffffff', [-PODIUM_HALF_W - 0.042, 4.21, -1.05], [0, -Math.PI * 0.5, 0], {
-    map: glowStudioSignTex,
-  });
+  tagCityWindowMesh(
+    ctx.addPart(grp, new THREE.PlaneGeometry(4.10, 0.72), '#ffffff', [-PODIUM_HALF_W - 0.042, 4.21, -1.05], [0, -Math.PI * 0.5, 0], {
+      map: glowStudioSignTex,
+    }),
+    glowStudioSignSpec,
+  );
   ctx.addPart(grp, createMiteredSignFrameGeo(4.10, 0.72, 0.06, 0.03), COL_SALON_BLUSH_DARK, [-PODIUM_HALF_W - 0.028, 4.21, -1.05], [0, -Math.PI * 0.5, 0]);
 
   // Glowing Sconces, Topiary Trees, Rainwater Downspout & 2 Sidewalk A-Frame Chalkboard Easels
@@ -1645,17 +1654,28 @@ export function buildBeautySalonStudio3D(ctx: UrbanPlazaBuildingsContext): void 
   );
 
   // Top Parapet Signage: "BEAUTY & GLOW" (Front + Rear) and "BEAUTY & CARE" (Left 3/4 Isometric side)
-  ctx.addPart(grp, new THREE.PlaneGeometry(6.80, 0.74), '#ffffff', [0, 9.01, halfUD + 0.114], [0, 0, 0], {
-    map: beautyGlowSignTex,
-  });
+  // Same shared-texture/shared-spec treatment as the frieze boards above ('signage' kind).
+  const beautyGlowSignSpec = createCityWindowSpec('salon-sign-beauty-glow', 'signage', '#ffffff', 1, 0);
+  tagCityWindowMesh(
+    ctx.addPart(grp, new THREE.PlaneGeometry(6.80, 0.74), '#ffffff', [0, 9.01, halfUD + 0.114], [0, 0, 0], {
+      map: beautyGlowSignTex,
+    }),
+    beautyGlowSignSpec,
+  );
   ctx.addPart(grp, createMiteredSignFrameGeo(6.80, 0.74, 0.055, 0.026), COL_SALON_BLUSH_DARK, [0, 9.01, halfUD + 0.100]);
-  ctx.addPart(grp, new THREE.PlaneGeometry(6.80, 0.74), '#ffffff', [0, 9.01, -halfUD - 0.114], [0, Math.PI, 0], {
-    map: beautyGlowSignTex,
-  });
+  tagCityWindowMesh(
+    ctx.addPart(grp, new THREE.PlaneGeometry(6.80, 0.74), '#ffffff', [0, 9.01, -halfUD - 0.114], [0, Math.PI, 0], {
+      map: beautyGlowSignTex,
+    }),
+    beautyGlowSignSpec,
+  );
   ctx.addPart(grp, createMiteredSignFrameGeo(6.80, 0.74, 0.055, 0.026), COL_SALON_BLUSH_DARK, [0, 9.01, -halfUD - 0.100], [0, Math.PI, 0]);
-  ctx.addPart(grp, new THREE.PlaneGeometry(4.60, 0.74), '#ffffff', [-halfUW - 0.114, 9.01, 0], [0, -Math.PI * 0.5, 0], {
-    map: beautyCareSignTex,
-  });
+  tagCityWindowMesh(
+    ctx.addPart(grp, new THREE.PlaneGeometry(4.60, 0.74), '#ffffff', [-halfUW - 0.114, 9.01, 0], [0, -Math.PI * 0.5, 0], {
+      map: beautyCareSignTex,
+    }),
+    createCityWindowSpec('salon-sign-beauty-care', 'signage', '#ffffff', 1, 0),
+  );
   ctx.addPart(grp, createMiteredSignFrameGeo(4.60, 0.74, 0.055, 0.026), COL_SALON_BLUSH_DARK, [-halfUW - 0.100, 9.01, 0], [0, -Math.PI * 0.5, 0]);
 
   // Walkable Landscaped Rooftop Garden
@@ -1715,10 +1735,14 @@ export function buildBeautySalonStudioGlb3D(ctx: UrbanPlazaBuildingsContext): vo
           nodeName === 'AFrame_Wood_Wood_Boutique_Oak' && c.x < -2.0,
       });
       grp.add(gltf.scene);
+      ctx.onAsyncGlbMounted?.();
     },
     undefined,
     () => {
-      if (grp.parent === ctx.staticGroup) buildBeautySalonStudio3D(ctx);
+      if (grp.parent === ctx.staticGroup) {
+        buildBeautySalonStudio3D(ctx);
+        ctx.onAsyncGlbMounted?.();
+      }
     },
   );
 }

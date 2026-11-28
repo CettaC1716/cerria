@@ -79,8 +79,13 @@ import {
   CRITICAL_UI_IMAGE_URLS,
   computeUnifiedPreloadProgress,
   preloadAllUiAndKioskImages,
+  preloadAndDecodeSingleImage,
   type PreloadProgressInput,
 } from './game/buddiesAssetPreloader';
+// Same dressing-room backdrop asset the Wardrobe Studio modal renders; importing it
+// here yields the identical content-hashed URL so the idle preload below warms the
+// exact file the modal's <img> will request.
+import wardrobeStudioBackdropUrl from './assets/images/wardrobe_dressing_room_studio_1795152181264.jpg';
 // ============================================================================
 // ON-DEMAND LAZY MODAL CODE-SPLITTING HELPERS
 // Splits ~1.35 MB of heavy UI/3D-preview/minigame modals out of the initial
@@ -1042,6 +1047,21 @@ export default function App() {
   useEffect(() => {
     if (!isPreloadComplete) return;
     void import('./components/CityTransitKioskModal');
+  }, [isPreloadComplete]);
+
+  // Idle-warm the Wardrobe Studio once the boot preload gate has passed (never
+  // during boot, so it cannot delay gameplay): fetch its lazy chunk, decode its
+  // backdrop photo, and start the external catalog fetch so opening the studio
+  // no longer pays all three costs serially at click time. Every leg dedupes
+  // with the open-time path — import() resolves the same chunk the lazy modal
+  // will request, the image preloader caches per URL, and
+  // loadExternalWardrobeCatalogs() returns one shared in-flight promise — so
+  // opening the studio mid-preload reuses this work instead of refetching.
+  useEffect(() => {
+    if (!isPreloadComplete) return;
+    void import('./components/WardrobeStudioModal');
+    void preloadAndDecodeSingleImage(wardrobeStudioBackdropUrl);
+    void loadExternalWardrobeCatalogs();
   }, [isPreloadComplete]);
   const [walletConnectInput, setWalletConnectInput] = useState<string>(() => {
     if (typeof window !== 'undefined') {

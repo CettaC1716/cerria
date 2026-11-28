@@ -67,6 +67,13 @@ export interface UrbanPlazaBuildingsContext {
     colors: THREE.Color[];
   };
   plazaBuildingGlowUniforms?: PlazaBuildingGlowUniforms;
+  /**
+   * Fired when async GLB content (or its procedural fallback) has been mounted into
+   * `staticGroup`, so the host can invalidate the night-window registry cache: the
+   * registry only rescans new top-level scene children, and these mounts land inside
+   * the already-scanned park subtree.
+   */
+  onAsyncGlbMounted?: () => void;
 }
 
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
@@ -2565,26 +2572,38 @@ export function buildCozyBitesCafePavilion3D(ctx: UrbanPlazaBuildingsContext): v
   ctx.addPart(grp, createBeveledBox(1.26, 0.07, 1.06, 0.010), '#8f836f', [1.95, 7.14, -0.45]);
 
   // High-Res "COZY BITES & SIPS" Signboard Plaques seated inside continuous mitered frames (`y = 6.00m`)
-  ctx.addPart(grp, new THREE.PlaneGeometry(5.6, 0.72), '#ffffff', [0, 6.00, halfD + 0.12], [0, 0, 0], {
-    map: signTex,
-  });
+  // All three plaques share one canvas texture (and therefore one material), so they share a
+  // single 'signage' spec: the night registry lights them as one brand sign without cloning.
+  const bitesSignSpec = createCityWindowSpec('cozy-bites-sign', 'signage', '#ffffff', 1, 0);
+  tagCityWindowMesh(
+    ctx.addPart(grp, new THREE.PlaneGeometry(5.6, 0.72), '#ffffff', [0, 6.00, halfD + 0.12], [0, 0, 0], {
+      map: signTex,
+    }),
+    bitesSignSpec,
+  );
   ctx.addPart(grp, createMiteredSignFrameGeo(5.6, 0.72, 0.11, 0.08), '#d8cbb2', [0, 6.00, halfD + 0.11]);
-  ctx.addPart(
-    grp,
-    new THREE.PlaneGeometry(5.4, 0.72),
-    '#ffffff',
-    [halfW + 0.12, 6.00, 0],
-    [0, Math.PI * 0.5, 0],
-    { map: signTex },
+  tagCityWindowMesh(
+    ctx.addPart(
+      grp,
+      new THREE.PlaneGeometry(5.4, 0.72),
+      '#ffffff',
+      [halfW + 0.12, 6.00, 0],
+      [0, Math.PI * 0.5, 0],
+      { map: signTex },
+    ),
+    bitesSignSpec,
   );
   ctx.addPart(grp, createMiteredSignFrameGeo(5.4, 0.72, 0.11, 0.08), '#d8cbb2', [halfW + 0.11, 6.00, 0], [0, Math.PI * 0.5, 0]);
-  ctx.addPart(
-    grp,
-    new THREE.PlaneGeometry(5.4, 0.72),
-    '#ffffff',
-    [-halfW - 0.12, 6.00, 0],
-    [0, -Math.PI * 0.5, 0],
-    { map: signTex },
+  tagCityWindowMesh(
+    ctx.addPart(
+      grp,
+      new THREE.PlaneGeometry(5.4, 0.72),
+      '#ffffff',
+      [-halfW - 0.12, 6.00, 0],
+      [0, -Math.PI * 0.5, 0],
+      { map: signTex },
+    ),
+    bitesSignSpec,
   );
   ctx.addPart(grp, createMiteredSignFrameGeo(5.4, 0.72, 0.11, 0.08), '#d8cbb2', [-halfW - 0.11, 6.00, 0], [0, -Math.PI * 0.5, 0]);
 
@@ -2902,6 +2921,7 @@ export function buildCozyBitesCafePavilionGlb3D(ctx: UrbanPlazaBuildingsContext)
         },
       });
       grp.add(gltf.scene);
+      ctx.onAsyncGlbMounted?.();
     },
     undefined,
     () => {
@@ -2909,6 +2929,7 @@ export function buildCozyBitesCafePavilionGlb3D(ctx: UrbanPlazaBuildingsContext)
       ctx.staticGroup.remove(grp);
       ctx.staticGroup.remove(tablesGrp);
       buildCozyBitesCafePavilion3D(ctx);
+      ctx.onAsyncGlbMounted?.();
     },
   );
 }
@@ -3007,12 +3028,14 @@ export function buildVintageCafeGlb3D(ctx: UrbanPlazaBuildingsContext): void {
         glassWarmTintHex: '#ffe0a3',
       });
       grp.add(gltf.scene);
+      ctx.onAsyncGlbMounted?.();
     },
     undefined,
     () => {
       if (grp.parent !== ctx.staticGroup) return;
       ctx.staticGroup.remove(grp);
       buildBoutiqueRooftopTower3D(ctx);
+      ctx.onAsyncGlbMounted?.();
     },
   );
 }
