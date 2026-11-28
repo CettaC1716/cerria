@@ -4,7 +4,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createWiredGltfLoader } from './buddiesGltfDecoders';
 import {
   buildAnatomicalCharacterColliders,
   buildSecondaryVertexInjection,
@@ -267,7 +268,7 @@ async function loadRealGlbInNode(filePath: string): Promise<GLTF> {
     },
   };
 
-  const loader = new GLTFLoader();
+  const loader = createWiredGltfLoader();
   loader.setDRACOLoader(dracoLoader as unknown as never);
   const buf = fs.readFileSync(path.resolve(filePath));
   const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);

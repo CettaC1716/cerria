@@ -5,7 +5,8 @@ import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createWiredGltfLoader } from './buddiesGltfDecoders';
 import {
   ANATOMICAL_SKIN_SHADER_PARAMS,
   EAR_OUTLINE_PARAMS,
@@ -243,7 +244,7 @@ async function parseRealGlbInNode(relPath: string): Promise<GLTF> {
   if (typeof g.createImageBitmap === 'undefined') {
     g.createImageBitmap = async () => ({ width: 2, height: 2, close() {} });
   }
-  const loader = new GLTFLoader();
+  const loader = createWiredGltfLoader();
   loader.setDRACOLoader(new NodeDracoLoader());
   const buf = fs.readFileSync(path.resolve(process.cwd(), relPath));
   return loader.parseAsync(

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as vm from 'node:vm';
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createWiredGltfLoader } from './buddiesGltfDecoders';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import {
   applyCitizenClothingTint,
@@ -732,7 +733,7 @@ test('Per-NPC idleClipOverrideName binds mira_idle.001 strictly to Mira and publ
     miraBuf.byteOffset,
     miraBuf.byteOffset + miraBuf.byteLength,
   );
-  const parsedMiraAnimGltf = await new GLTFLoader().parseAsync(miraArrayBuf, '');
+  const parsedMiraAnimGltf = await createWiredGltfLoader().parseAsync(miraArrayBuf, '');
   const parsedMiraClip = parsedMiraAnimGltf.animations[0];
   assert.ok(parsedMiraClip, 'GLTFLoader must parse Mira idle animation clip');
   assert.ok(
@@ -821,7 +822,7 @@ test('Per-NPC idleClipOverrideName binds bima_idle.001 strictly to Bima and publ
     bimaBuf.byteOffset,
     bimaBuf.byteOffset + bimaBuf.byteLength,
   );
-  const parsedBimaAnimGltf = await new GLTFLoader().parseAsync(bimaArrayBuf, '');
+  const parsedBimaAnimGltf = await createWiredGltfLoader().parseAsync(bimaArrayBuf, '');
   const parsedBimaClip = parsedBimaAnimGltf.animations[0];
   assert.ok(parsedBimaClip, 'GLTFLoader must parse Bima idle animation clip');
   assert.ok(
@@ -907,7 +908,7 @@ test('Per-NPC idleClipOverrideName binds raka_idle.001 strictly to Raka and matc
     rakaBuf.byteOffset,
     rakaBuf.byteOffset + rakaBuf.byteLength,
   );
-  const parsedRakaAnimGltf = await new GLTFLoader().parseAsync(rakaArrayBuf, '');
+  const parsedRakaAnimGltf = await createWiredGltfLoader().parseAsync(rakaArrayBuf, '');
   const parsedRakaClip = parsedRakaAnimGltf.animations[0];
   assert.ok(parsedRakaClip, 'GLTFLoader must parse Raka idle animation clip');
 
@@ -989,7 +990,7 @@ test('Per-NPC runClipOverrideName binds kenji_run.001 strictly to Kenji and publ
     kenjiBuf.byteOffset,
     kenjiBuf.byteOffset + kenjiBuf.byteLength,
   );
-  const parsedKenjiAnimGltf = await new GLTFLoader().parseAsync(kenjiArrayBuf, '');
+  const parsedKenjiAnimGltf = await createWiredGltfLoader().parseAsync(kenjiArrayBuf, '');
   const parsedKenjiClip = parsedKenjiAnimGltf.animations[0];
   assert.ok(parsedKenjiClip, 'GLTFLoader must parse Kenji run animation clip');
   assert.ok(
@@ -1064,7 +1065,7 @@ test('Per-NPC runClipOverrideName binds kenji_run.001 strictly to Kenji and publ
 });
 
 test('Personal PelvisRoot clips are not poisoned into Mixamo Armature stubs when useMixamoLocomotionSuite is enabled', async () => {
-  const loader = new GLTFLoader();
+  const loader = createWiredGltfLoader();
   const parseGlb = async (filePath: string): Promise<GLTF> => {
     const buf = fs.readFileSync(filePath);
     return loader.parseAsync(
@@ -1216,7 +1217,7 @@ test('Tari costume GLB equips full 5-part ensemble cleanly while preserving base
     ? 'public/assets/outfit/tari/tari-costume.glb'
     : '../BuddiesBlitz-scooter-anim/public/assets/outfit/tari/tari-costume.glb';
   const buf = fs.readFileSync(glbPath);
-  const loader = new GLTFLoader();
+  const loader = createWiredGltfLoader();
   const prevSelf = (globalThis as Record<string, unknown>).self;
   const prevCreateImageBitmap = (globalThis as Record<string, unknown>).createImageBitmap;
   (globalThis as Record<string, unknown>).self = globalThis;
@@ -1493,7 +1494,7 @@ async function assertFourStateAnimPackRigIsolation(opts: {
     packBuf.byteOffset,
     packBuf.byteOffset + packBuf.byteLength,
   );
-  const parsedPack = await new GLTFLoader().parseAsync(packArrayBuf, '');
+  const parsedPack = await createWiredGltfLoader().parseAsync(packArrayBuf, '');
   const clipMappings: Array<[string, string]> = [
     [`Idle_${sourceSuffix}`, `${targetPrefix}_idle.001`],
     [`Walk_${sourceSuffix}`, `${targetPrefix}_walk.001`],
@@ -1919,7 +1920,7 @@ const sharedTestDracoLoader = createNodeDracoLoaderForTest();
 
 async function loadRealDracoGlbForTest(filePath: string): Promise<GLTF> {
   const buf = fs.readFileSync(filePath);
-  const loader = new GLTFLoader();
+  const loader = createWiredGltfLoader();
   loader.setDRACOLoader(sharedTestDracoLoader);
   const prevSelf = (globalThis as Record<string, unknown>).self;
   const prevCreateImageBitmap = (globalThis as Record<string, unknown>).createImageBitmap;
