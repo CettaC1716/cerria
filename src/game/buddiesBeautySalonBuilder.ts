@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { wireGltfDecoders } from './buddiesGltfDecoders';
 import { attachClearStorefrontGlassNightShader } from './buddiesNightLightingRules';
 import {
   createCityWindowSpec,
@@ -1718,7 +1719,7 @@ export function buildBeautySalonStudioGlb3D(ctx: UrbanPlazaBuildingsContext): vo
 
   if (typeof window === 'undefined') return; // node/tests: skip async load
   const glowUniforms = ctx.plazaBuildingGlowUniforms ?? createPlazaBuildingGlowUniforms();
-  new GLTFLoader().load(
+  wireGltfDecoders(new GLTFLoader()).load(
     GLOW_STUDIO_SALON_GLB_PATH,
     (gltf) => {
       if (grp.parent !== ctx.staticGroup) return;

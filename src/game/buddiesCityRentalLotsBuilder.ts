@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { wireGltfDecoders } from './buddiesGltfDecoders';
 import type { IndividualCommanderBaseState } from './buddiesBlitzRules';
 import {
   upgradeMeshToBlitzWorldMaterial,
@@ -1298,7 +1299,7 @@ export function buildCityRentalLotsVisuals(options?: {
   // Clean manicured lot turf pad for empty lots flush at +0.09m block elevation
   const emptyLotTurfMat = regMat(new THREE.MeshLambertMaterial({ color: '#6ec44a' }));
 
-  const gltfLoader = new GLTFLoader();
+  const gltfLoader = wireGltfDecoders(new GLTFLoader());
   const textureLoader = new THREE.TextureLoader();
   const glbTemplateCache = new Map<ShopBuildingFormId, Promise<THREE.Group | null>>();
   const resolvedGlbTemplates = new Map<ShopBuildingFormId, THREE.Group>();

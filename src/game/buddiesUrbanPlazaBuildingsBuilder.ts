@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { wireGltfDecoders } from './buddiesGltfDecoders';
 import { CENTRAL_PARK_MASTERPLAN } from './buddiesCentralParkRules';
 import { createUnifiedWaterSurfaceMaterial, type BlitzWindUniforms } from './buddiesBlitzShadersAndAssets';
 import {
@@ -2899,7 +2900,7 @@ export function buildCozyBitesCafePavilionGlb3D(ctx: UrbanPlazaBuildingsContext)
     'Table_Iron_Metal_Wrought_Iron',
     'Table_Oak_Wood_Honey_Oak',
   ];
-  new GLTFLoader().load(
+  wireGltfDecoders(new GLTFLoader()).load(
     BITES_SIPS_PAVILION_GLB_PATH,
     (gltf) => {
       if (grp.parent !== ctx.staticGroup) return;
@@ -3016,7 +3017,7 @@ export function buildVintageCafeGlb3D(ctx: UrbanPlazaBuildingsContext): void {
 
   if (typeof window === 'undefined') return; // node/tests: skip async load
   const glowUniforms = ctx.plazaBuildingGlowUniforms ?? createPlazaBuildingGlowUniforms();
-  new GLTFLoader().load(
+  wireGltfDecoders(new GLTFLoader()).load(
     VINTAGE_CAFE_GLB_PATH,
     (gltf) => {
       if (grp.parent !== ctx.staticGroup) return;

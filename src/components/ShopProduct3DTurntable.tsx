@@ -3,6 +3,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
+  registerGltfDecoderRenderer,
+  wireGltfDecoders,
+} from '../game/buddiesGltfDecoders';
+import {
   SHOP_BILLBOARD_MESH_SPEC,
   type ShopBuildingFormId,
   type ShopBuildingFormSpec,
@@ -1164,6 +1168,7 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
       alpha: true,
       powerPreference: 'high-performance',
     });
+    registerGltfDecoderRenderer(renderer);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
@@ -1583,7 +1588,7 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
 };
 
 // Module-level GLB template cache so switching between Home and Shop tabs is instant (0 re-downloads)
-const dioramaGltfLoader = new GLTFLoader();
+const dioramaGltfLoader = wireGltfDecoders(new GLTFLoader());
 const dioramaGlbTemplateCache = new Map<string, Promise<THREE.Group | null>>();
 
 function loadCachedDioramaBuildingGlb(glbPath: string): Promise<THREE.Group | null> {
@@ -1903,6 +1908,7 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
       alpha: true,
       powerPreference: 'high-performance',
     });
+    registerGltfDecoderRenderer(renderer);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;

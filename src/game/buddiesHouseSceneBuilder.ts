@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { wireGltfDecoders } from './buddiesGltfDecoders';
 
 /** Public path of the owner-supplied Glass Modern house scene GLB. */
 export const GLASS_MODERN_HOUSE_GLB_PATH = '/assets/houses/glass_modern_house.glb';
@@ -176,7 +177,7 @@ export function buildGlassModernHouseScene(
   };
 
   if (typeof window !== 'undefined') {
-    new GLTFLoader().load(
+    wireGltfDecoders(new GLTFLoader()).load(
       GLASS_MODERN_HOUSE_GLB_PATH,
       (gltf) => {
         if (!root.parent) return; // room was torn down meanwhile

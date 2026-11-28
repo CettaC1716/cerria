@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { GLTFLoader, GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import {
@@ -41,6 +42,11 @@ import {
 import type { ScooterRiderRigPose } from './buddiesScooterRidePose';
 import { createOrnateBronzeLampKit } from './buddiesOrnateBronzeLampAsset';
 import { computeCityIlluminationLevels } from './buddiesCityLightingAndTrafficRules';
+import {
+  createWiredGltfLoader,
+  getSharedGltfKtx2Loader,
+  registerGltfDecoderRenderer,
+} from './buddiesGltfDecoders';
 import { buildCoastalBeachClub3D } from './buddiesBeachClubBuilder';
 import {
   applySkinnedMeshSafeBoundingSphere,
@@ -6137,10 +6143,14 @@ export async function loadAllRealBlitzAssets(
   const ktx2Loader = new KTX2Loader(manager);
   ktx2Loader.setTranscoderPath('/basis/');
   ktx2Loader.detectSupport(renderer);
+  // Satellite builders share one KTX2Loader (see buddiesGltfDecoders.ts);
+  // register this renderer once so their compressed textures can transcode.
+  registerGltfDecoderRenderer(renderer);
 
   const gltfLoader = new GLTFLoader(manager);
   gltfLoader.setDRACOLoader(dracoLoader);
   gltfLoader.setKTX2Loader(ktx2Loader);
+  gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 
   const loadGltf = (url: string): Promise<GLTF> =>
     new Promise((resolve, reject) => {
@@ -6201,7 +6211,7 @@ export async function loadAllRealBlitzAssets(
 
   // Standalone animation-only GLB overrides (baked offline onto Mixamo bone tracks, with
   // Hips height/arc already normalized to rig units so runtime skips heavy FBXLoader parsing).
-  const animOnlyGltfLoader = new GLTFLoader();
+  const animOnlyGltfLoader = createWiredGltfLoader();
   type AnimationPackEntry<K extends string = string> = {
     sourceClipName?: string;
     targetClipName: K;
@@ -17130,6 +17140,8 @@ export function loadModularApparelGltf(assetUrl: string): Promise<GLTF | null> {
   }
   const loader = new GLTFLoader();
   loader.setDRACOLoader(getSharedModularApparelDracoLoader());
+  loader.setKTX2Loader(getSharedGltfKtx2Loader());
+  loader.setMeshoptDecoder(MeshoptDecoder);
   const promise = new Promise<GLTF | null>((resolve) => {
     loader.load(
       normalizedUrl,
