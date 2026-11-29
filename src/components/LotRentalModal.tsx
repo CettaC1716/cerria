@@ -323,7 +323,7 @@ export const LotRentalModal: React.FC<LotRentalModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[392px] max-h-[86vh] flex flex-col rounded-[28px] bg-gradient-to-b from-[#171d2c]/92 via-[#111622]/90 to-[#0c101a]/94 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_24px_70px_rgba(0,0,0,0.58)] backdrop-blur-2xl text-white overflow-hidden"
+        className="w-full max-w-[392px] max-h-[86vh] flex flex-col rounded-[28px] bg-gradient-to-b from-[#171d2c]/86 via-[#111622]/84 to-[#0c101a]/88 border border-white/22 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_24px_70px_rgba(0,0,0,0.58)] text-white overflow-hidden"
       >
         {/* Top Frosted Header (Cerria OS App Sheet Style) */}
         <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3.5 border-b border-white/10 bg-white/[0.03] shrink-0">

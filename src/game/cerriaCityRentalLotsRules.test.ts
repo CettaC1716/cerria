@@ -13,9 +13,12 @@ import {
   SHOP_BUILDING_FORM_IDS,
   STANDARD_SHOP_FOOTPRINT_SPEC,
   buildPlacedShopBuildingColliders,
+  buildCityRentalLotMapCardInfo,
+  computeCityRentalLotFrontCameraPose,
   computePlacedShopCollidersSignature,
   computeStandardShopPlacementForLot,
   evaluateCityRentalLotConflict,
+  getAdjacentCityRentalLotId,
   resolveCityRentalLotsState,
 } from './cerriaCityRentalLotsRules';
 
@@ -166,3 +169,98 @@ test('buildPlacedShopBuildingColliders generates solid wall-only OBB colliders s
   });
   assert.equal(buildPlacedShopBuildingColliders(previewResolved).length, 16);
 });
+
+test('computeCityRentalLotFrontCameraPose positions camera on building front with 35-45 deg elevation and 3/4 diagonal offset', () => {
+  for (const lot of CITY_RENTAL_LOTS) {
+    const pose = computeCityRentalLotFrontCameraPose(lot);
+    assert.equal(pose.lookAtPos.x, lot.x);
+    assert.equal(pose.lookAtPos.z, lot.z);
+    assert.equal(pose.lookAtPos.y, 4.5);
+    assert.equal(pose.fov, 42);
+
+    // Camera height is above lookAt
+    assert.ok(pose.cameraPos.y > pose.lookAtPos.y);
+
+    // Compute elevation angle
+    const dx = pose.cameraPos.x - pose.lookAtPos.x;
+    const dy = pose.cameraPos.y - pose.lookAtPos.y;
+    const dz = pose.cameraPos.z - pose.lookAtPos.z;
+    const groundDist = Math.hypot(dx, dz);
+    const elevationDeg = (Math.atan2(dy, groundDist) * 180) / Math.PI;
+
+    // Must be between 35 and 45 degrees
+    assert.ok(
+      elevationDeg >= 35 && elevationDeg <= 45,
+      `Lot ${lot.slotId} elevation ${elevationDeg} must be 35-45 deg`,
+    );
+
+    // Dot product with frontDir must be positive (camera is positioned in front of the building)
+    const frontDot = (dx * lot.frontDirX + dz * (lot.frontDirZ || 0)) / groundDist;
+    assert.ok(
+      frontDot > 0.5,
+      `Lot ${lot.slotId} camera must be on front side facing avenue (dot=${frontDot})`,
+    );
+
+    // Distance must frame the 19m building and billboard clearly
+    const dist3D = Math.hypot(dx, dy, dz);
+    assert.ok(dist3D >= 24 && dist3D <= 40, `Distance ${dist3D} should be between 24m and 40m`);
+  }
+});
+
+test('buildCityRentalLotMapCardInfo builds real shop and empty lot card contents without fake metrics', () => {
+  const lot = CITY_RENTAL_LOTS[0];
+
+  // 1. Empty lot stop
+  const emptyInfo = buildCityRentalLotMapCardInfo({
+    lot,
+    rentalRecord: null,
+    storefrontConfig: null,
+  });
+  assert.equal(emptyInfo.hasShop, false);
+  assert.equal(emptyInfo.shopName, `Lot ${lot.shortCode}`);
+  assert.equal(emptyInfo.itemCountLine, 'Empty lot');
+  assert.equal(emptyInfo.isAvailableForRent, true);
+  assert.ok(emptyInfo.features.length >= 3);
+
+  // 2. Active shop with real storefront items
+  const shopInfo = buildCityRentalLotMapCardInfo({
+    lot,
+    rentalRecord: {
+      renterAccountId: 'player.near',
+      placedBuildingFormId: 'canopy_storefront_2story',
+      expiresAtMs: Date.now() + 10000000,
+      termDays: 30,
+    },
+    storefrontConfig: {
+      brandName: 'Cerria Botanica',
+      brandCategory: 'ROASTERY & BOTANICALS',
+      seasonSubtitle: 'Artisan craft roasts and plant goods.',
+      items: [
+        { id: 'it_1', title: 'Pour-Over Blend', categoryLabel: 'Artisan Coffee' },
+        { id: 'it_2', title: 'Ceramic Mug', categoryLabel: 'Tableware' },
+        { id: 'it_3', title: 'Ficus Bonsai', categoryLabel: 'Plants' },
+      ],
+    },
+  });
+  assert.equal(shopInfo.hasShop, true);
+  assert.equal(shopInfo.shopName, 'Cerria Botanica');
+  assert.equal(shopInfo.categoryLabel, 'ROASTERY & BOTANICALS');
+  assert.equal(shopInfo.itemCount, 3);
+  assert.equal(shopInfo.itemCountLine, 'ROASTERY & BOTANICALS · 3 items');
+  assert.equal(shopInfo.description, 'Artisan craft roasts and plant goods.');
+  assert.deepEqual(shopInfo.features, ['Artisan Coffee', 'Tableware', 'Plants']);
+  assert.equal(shopInfo.specTiles.length, 3);
+  assert.equal(shopInfo.specTiles[0].title, 'Artisan Coffee');
+  assert.equal(shopInfo.specTiles[0].subtitle, '1 item in store');
+  assert.equal(shopInfo.metricHeadline, '3');
+  assert.equal(shopInfo.isAvailableForRent, false);
+
+  // 3. Deterministic lot-order stepping never skips empty lots
+  assert.equal(getAdjacentCityRentalLotId('north', 'lot-n-01', 1), 'lot-n-02');
+  assert.equal(getAdjacentCityRentalLotId('north', 'lot-n-08', 1), 'lot-n-01');
+  assert.equal(getAdjacentCityRentalLotId('north', 'lot-n-01', -1), 'lot-n-08');
+  assert.equal(getAdjacentCityRentalLotId('south', 'lot-s-04', 1), 'lot-s-05');
+  assert.equal(getAdjacentCityRentalLotId('south', 'lot-s-01', -1), 'lot-s-08');
+});
+
+

@@ -2741,42 +2741,112 @@ class SoundEngine {
     brownNoise.start(now, Math.random() * 0.4, 0.21);
   }
 
+  /** Per-category timestamps (ms) for UI sound rate-limiting / anti-spam. */
+  private _uiSoundLastPlayedMs = new Map<string, number>();
+
   /**
-   * Creates a warm 1400Hz low-pass BiquadFilterNode routed directly to destination
+   * Checks anti-spam cooldown for a UI sound key. Returns true and records
+   * the timestamp when enough time has elapsed; false when throttled.
+   */
+  public canPlayUiSound(key: string, cooldownMs: number, nowMs = performance.now()): boolean {
+    const prev = this._uiSoundLastPlayedMs.get(key);
+    if (prev !== undefined && nowMs - prev < cooldownMs) {
+      return false;
+    }
+    this._uiSoundLastPlayedMs.set(key, nowMs);
+    return true;
+  }
+
+  /**
+   * Subtle organic pitch jitter (±2.5% default) so repeated UI taps never sound robotic.
+   */
+  private jitterUiPitch(baseHz: number, spread = 0.025): number {
+    return baseHz * (1 + (Math.random() * 2 - 1) * spread);
+  }
+
+  /**
+   * Creates a warm low-pass BiquadFilterNode routed directly to destination
    * (bypassing the combat compressor) for "Warm Cozy Plaza UI" SFX.
    */
-  private createWarmUiLowpass(ctx: AudioContext, now: number): BiquadFilterNode {
+  private createWarmUiLowpass(ctx: AudioContext, now: number, cutoffHz = 1450): BiquadFilterNode {
     const lpf = ctx.createBiquadFilter();
     lpf.type = 'lowpass';
-    lpf.frequency.setValueAtTime(1400, now);
+    lpf.frequency.setValueAtTime(cutoffHz, now);
     lpf.Q.setValueAtTime(0.7, now);
     lpf.connect(ctx.destination);
     return lpf;
   }
 
   /**
-   * 1. Warm Cozy UI Click: "soft wood/bubble tap"
-   * Pure sine 340Hz -> 180Hz, duration 35ms, peak gain 0.04 (scaled by masterVolume),
-   * 7ms soft linear attack + smooth exponential release through 1400Hz lowpass filter.
+   * Safe UI audio preflight: respects mute, master volume, unlocked context state,
+   * and per-key anti-spam cooldown.
+   */
+  private prepareUiAudio(
+    key: string,
+    cooldownMs: number,
+  ): { ctx: AudioContext; vol: number; now: number } | null {
+    const ctx = this.ensureCtx();
+    if (!ctx || this._muted) return null;
+    if (ctx.state === 'suspended') {
+      // Avoid queuing stale oscillators before the first user gesture unlocks audio
+      return null;
+    }
+    const vol = clamp(this._masterVolume, 0, 1);
+    if (vol <= 0.0001) return null;
+    if (!this.canPlayUiSound(key, cooldownMs)) return null;
+    return { ctx, vol, now: ctx.currentTime };
+  }
+
+  /**
+   * 0. Ultra-soft UI Hover: feathery wooden touch (22ms, 70ms cooldown).
+   */
+  public playUiHover(): void {
+    const prep = this.prepareUiAudio('ui_hover', 70);
+    if (!prep) return;
+    const { ctx, vol, now } = prep;
+
+    const dur = 0.022;
+    const peakGain = Math.max(0.0002, 0.012 * vol);
+    const lpf = this.createWarmUiLowpass(ctx, now, 1600);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    const startHz = this.jitterUiPitch(520, 0.02);
+    osc.frequency.setValueAtTime(startHz, now);
+    osc.frequency.exponentialRampToValueAtTime(startHz * 1.12, now + dur);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peakGain, now + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    osc.connect(gain);
+    gain.connect(lpf);
+    osc.start(now);
+    osc.stop(now + dur + 0.004);
+  }
+
+  /**
+   * 1. Warm Cozy UI Click: "soft wood/bubble tap" with subtle organic pitch variation.
+   * Pure sine ~340Hz -> ~185Hz, duration 34ms, peak gain 0.036, 40ms cooldown.
    */
   public playUiClick(): void {
-    const ctx = this.ensureCtx();
-    if (!ctx || this._muted) return;
-    const vol = clamp(this._masterVolume, 0, 1);
-    if (vol <= 0.0001) return;
+    const prep = this.prepareUiAudio('ui_click', 40);
+    if (!prep) return;
+    const { ctx, vol, now } = prep;
 
-    const now = ctx.currentTime;
-    const dur = 0.035;
+    const dur = 0.034;
     const attack = 0.006;
-    const peakGain = Math.max(0.0002, 0.04 * vol);
+    const peakGain = Math.max(0.0002, 0.036 * vol);
 
     const lpf = this.createWarmUiLowpass(ctx, now);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
+    const startHz = this.jitterUiPitch(340, 0.025);
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(340, now);
-    osc.frequency.exponentialRampToValueAtTime(180, now + dur);
+    osc.frequency.setValueAtTime(startHz, now);
+    osc.frequency.exponentialRampToValueAtTime(startHz * 0.54, now + dur);
 
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(peakGain, now + attack);
@@ -2789,19 +2859,171 @@ class SoundEngine {
   }
 
   /**
+   * 1B. Aesthetic Tab / Menu Switch: flowing warm wooden marimba glide.
+   * Direction +1 glides upward (420->525Hz); -1 glides gently downward (485->390Hz).
+   */
+  public playUiTabSwitch(direction: -1 | 1 = 1): void {
+    const prep = this.prepareUiAudio('ui_tab', 65);
+    if (!prep) return;
+    const { ctx, vol, now } = prep;
+
+    const dur = 0.056;
+    const peakGain = Math.max(0.0002, 0.034 * vol);
+    const lpf = this.createWarmUiLowpass(ctx, now, 1650);
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+
+    const startHz = this.jitterUiPitch(direction >= 0 ? 420 : 485, 0.02);
+    const endHz = direction >= 0 ? startHz * 1.24 : startHz * 0.81;
+    osc.frequency.setValueAtTime(startHz, now);
+    osc.frequency.exponentialRampToValueAtTime(endHz, now + dur);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peakGain, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    osc.connect(gain);
+    gain.connect(lpf);
+    osc.start(now);
+    osc.stop(now + dur + 0.005);
+  }
+
+  /**
+   * 1C. Panel / Modal Open: airy ascending perfect-fifth dyad (E4 + B4, 95ms).
+   */
+  public playUiPanelOpen(): void {
+    const prep = this.prepareUiAudio('ui_panel_open', 120);
+    if (!prep) return;
+    const { ctx, vol, now } = prep;
+
+    const lpf = this.createWarmUiLowpass(ctx, now, 1550);
+    const tones = [
+      { freq: 329.63, delay: 0, dur: 0.085, gainScale: 0.028 },
+      { freq: 493.88, delay: 0.022, dur: 0.095, gainScale: 0.024 },
+    ];
+    for (const t of tones) {
+      const t0 = now + t.delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(t.freq, t0);
+      osc.frequency.exponentialRampToValueAtTime(t.freq * 1.03, t0 + t.dur);
+
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(Math.max(0.0002, t.gainScale * vol), t0 + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + t.dur);
+
+      osc.connect(gain);
+      gain.connect(lpf);
+      osc.start(t0);
+      osc.stop(t0 + t.dur + 0.005);
+    }
+  }
+
+  /**
+   * 1D. Panel / Modal Close: soft descending wooden breath (A4 -> D4, 75ms).
+   */
+  public playUiPanelClose(): void {
+    const prep = this.prepareUiAudio('ui_panel_close', 120);
+    if (!prep) return;
+    const { ctx, vol, now } = prep;
+
+    const dur = 0.075;
+    const peakGain = Math.max(0.0002, 0.028 * vol);
+    const lpf = this.createWarmUiLowpass(ctx, now, 1300);
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(285, now + dur);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peakGain, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    osc.connect(gain);
+    gain.connect(lpf);
+    osc.start(now);
+    osc.stop(now + dur + 0.005);
+  }
+
+  /**
+   * 1E. Soft Chat / Notification Bubble Pop: gentle D5 -> G5 droplet (220ms anti-spam).
+   */
+  public playUiChatPop(): void {
+    const prep = this.prepareUiAudio('ui_chat_pop', 220);
+    if (!prep) return;
+    const { ctx, vol, now } = prep;
+
+    const dur = 0.068;
+    const peakGain = Math.max(0.0002, 0.034 * vol);
+    const lpf = this.createWarmUiLowpass(ctx, now, 1750);
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    const f0 = this.jitterUiPitch(587.33, 0.015);
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(f0 * 1.334, now + dur);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peakGain, now + 0.007);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    osc.connect(gain);
+    gain.connect(lpf);
+    osc.start(now);
+    osc.stop(now + dur + 0.005);
+  }
+
+  /**
+   * 1F. Warm Checkout / Purchase / Lease Success: soothing 3-note Rhodes major-9th arpeggio.
+   */
+  public playUiSuccess(): void {
+    const prep = this.prepareUiAudio('ui_success', 250);
+    if (!prep) return;
+    const { ctx, vol, now } = prep;
+
+    const lpf = this.createWarmUiLowpass(ctx, now, 1800);
+    const notes: ReadonlyArray<{ freq: number; delay: number; dur: number; scale: number }> = [
+      { freq: 523.25, delay: 0.0, dur: 0.09, scale: 0.038 }, // C5
+      { freq: 659.25, delay: 0.055, dur: 0.10, scale: 0.042 }, // E5
+      { freq: 783.99, delay: 0.11, dur: 0.14, scale: 0.046 }, // G5
+      { freq: 1174.66, delay: 0.155, dur: 0.18, scale: 0.024 }, // D6 shimmer
+    ];
+
+    for (const n of notes) {
+      const t0 = now + n.delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, t0);
+
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(Math.max(0.0002, n.scale * vol), t0 + 0.009);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + n.dur);
+
+      osc.connect(gain);
+      gain.connect(lpf);
+      osc.start(t0);
+      osc.stop(t0 + n.dur + 0.006);
+    }
+  }
+
+  /**
    * 2. Warm Cozy UI Confirm: "warm marimba/rhodes chime" 2 soft ascending notes
-   * Pure sine 440Hz -> 587.33Hz [A4 -> D5], total duration ~110ms, peak gain 0.05,
-   * 7ms soft linear attack + smooth exponential release through 1400Hz lowpass filter.
+   * Pure sine 440Hz -> 587.33Hz [A4 -> D5], total duration ~110ms, peak gain 0.045, 80ms cooldown.
    */
   public playUiConfirm(): void {
-    const ctx = this.ensureCtx();
-    if (!ctx || this._muted) return;
-    const vol = clamp(this._masterVolume, 0, 1);
-    if (vol <= 0.0001) return;
+    const prep = this.prepareUiAudio('ui_confirm', 80);
+    if (!prep) return;
+    const { ctx, vol, now } = prep;
 
-    const now = ctx.currentTime;
     const lpf = this.createWarmUiLowpass(ctx, now);
-    const peakGain = Math.max(0.0002, 0.05 * vol);
+    const peakGain = Math.max(0.0002, 0.045 * vol);
 
     const notes: ReadonlyArray<{ freq: number; startOffset: number; dur: number }> = [
       { freq: 440, startOffset: 0.0, dur: 0.055 }, // A4
@@ -2830,27 +3052,24 @@ class SoundEngine {
 
   /**
    * 3. Warm Cozy UI Cancel: "soft muted drop"
-   * Pure sine 300Hz -> 210Hz, duration 70ms, peak gain 0.035,
-   * 7ms soft linear attack + smooth exponential release through 1400Hz lowpass filter.
+   * Pure sine 290Hz -> 205Hz, duration 68ms, peak gain 0.032, 80ms cooldown.
    */
   public playUiCancel(): void {
-    const ctx = this.ensureCtx();
-    if (!ctx || this._muted) return;
-    const vol = clamp(this._masterVolume, 0, 1);
-    if (vol <= 0.0001) return;
+    const prep = this.prepareUiAudio('ui_cancel', 80);
+    if (!prep) return;
+    const { ctx, vol, now } = prep;
 
-    const now = ctx.currentTime;
-    const dur = 0.07;
+    const dur = 0.068;
     const attack = 0.007;
-    const peakGain = Math.max(0.0002, 0.035 * vol);
+    const peakGain = Math.max(0.0002, 0.032 * vol);
 
     const lpf = this.createWarmUiLowpass(ctx, now);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(300, now);
-    osc.frequency.exponentialRampToValueAtTime(210, now + dur);
+    osc.frequency.setValueAtTime(290, now);
+    osc.frequency.exponentialRampToValueAtTime(205, now + dur);
 
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(peakGain, now + attack);

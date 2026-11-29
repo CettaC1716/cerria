@@ -1239,7 +1239,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       );
       return;
     }
-    soundEngine.playUiClick();
+    soundEngine.playUiSuccess();
     onAtomicPurchase({
       items: [
         {
@@ -1280,7 +1280,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       );
       return;
     }
-    soundEngine.playUiClick();
+    soundEngine.playUiSuccess();
     if (settlement) {
       onAtomicPurchase({
         items: respiteLines.map((l) => ({
@@ -1545,14 +1545,14 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       type="button"
                       data-west-plaza-dept={dept.id}
                       onClick={() => {
-                        soundEngine.playUiClick();
+                        soundEngine.playUiTabSwitch(1);
                         setActiveWestPlazaDept(dept.id);
                         const firstItem = westPlazaDepts[dept.id].items[0];
                         if (firstItem) setSelectedItemId(firstItem.id);
                         setQuantity(1);
                         setActiveTab('shop');
                       }}
-                      className={`px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-[transform,opacity,background-color,color] duration-150 active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0 ${
                         isActive ? 'text-white shadow-sm' : 'hover:opacity-80'
                       }`}
                       style={{
@@ -1581,7 +1581,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                         type="button"
                         data-central-plaza-dept={dept.id}
                         onClick={() => {
-                          soundEngine.playUiClick();
+                          soundEngine.playUiTabSwitch(1);
                           setActiveCentralPlazaDept(dept.id);
                           setActiveSubGroupFilter('All');
                           const firstItem = centralPlazaDepts[dept.id].items[0];
@@ -1589,7 +1589,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                           setQuantity(1);
                           setActiveTab('shop');
                         }}
-                        className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                        className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-[transform,opacity,background-color,color] duration-150 active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0 ${
                           isActive ? 'text-white shadow-sm' : 'hover:opacity-80'
                         }`}
                         style={{
@@ -1625,10 +1625,10 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                         type="button"
                         data-storefront-tab={tab.id}
                         onClick={() => {
-                          soundEngine.playUiClick();
+                          soundEngine.playUiTabSwitch(1);
                           setActiveTab(tab.id);
                         }}
-                        className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                        className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-[transform,opacity,background-color,color] duration-150 active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0 ${
                           isActive ? 'text-white shadow-sm' : 'hover:opacity-80'
                         }`}
                         style={{

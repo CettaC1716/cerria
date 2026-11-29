@@ -641,11 +641,11 @@ const PLANET_TERRAIN_GLSL_SNIPPET = /* glsl */ `
     float dGrandCasino = 50.0;
     if (p.x <= -62.5 && p.y <= -36.8 && p.y >= -105.5) {
       float dMainPerimeter = sdRoundedBox2D(p, vec2(-88.9, -70.6), vec2(12.75, 20.45), 0.8);
-      float dMedianIsland = sdRoundedBox2D(p, vec2(-67.4, -70.6), vec2(3.45, 4.7), 2.45);
-      float westEdgeX = -76.58 - 0.87 * smoothstep(-46.8, -50.2, p.y);
+      float dMedianIsland = sdRoundedBox2D(p, vec2(-68.015, -70.6), vec2(2.785, 4.7), 2.45);
+      float westEdgeX = -76.58 - 2.25 * (1.0 - smoothstep(-38.1, -42.5, p.y)) - 0.87 * smoothstep(-46.8, -50.2, p.y);
       float dTramClear = 11.85 - length(vec2(min(p.x + 62.0, 0.0), min(p.y + 44.0, 0.0)));
       float dSeSidewalk = max(
-        max(westEdgeX - p.x, p.x + 63.85),
+        max(westEdgeX - p.x, p.x + 65.23),
         max(max(p.y + 37.5, -68.6 - p.y), dTramClear)
       );
       float dNorthGarden1 = sdSegment2D(p, vec2(-92.1, -90.8), vec2(-83.6, -97.6)) - 5.8;
@@ -22768,25 +22768,6 @@ function createCChannelRailGeo(
   return geo;
 }
 
-function createTrafficSignGussetGeo(): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  shape.moveTo(0.062, 0.032);
-  shape.lineTo(0.215, 0.032);
-  shape.lineTo(0.215, 0.052);
-  shape.lineTo(0.082, 0.305);
-  shape.lineTo(0.062, 0.305);
-  shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.026,
-    bevelEnabled: true,
-    bevelThickness: 0.003,
-    bevelSize: 0.002,
-    bevelSegments: 1,
-  });
-  geo.translate(0, 0, -0.013);
-  return geo;
-}
-
 function createChamferedSquareBaseplateGeo(
   size: number,
   thickness: number,
@@ -23524,44 +23505,38 @@ export function buildCityTrafficSignsGroup(
     return cached;
   };
 
-  // Shared Post, Baseplate, Collar & U-Bolt Hardware Geometries
-  const signBaseplateLowerGeo = trackSignGeo(createChamferedSquareBaseplateGeo(0.52, 0.026, 0.044));
-  const signBaseplateStepGeo = trackSignGeo(createChamferedSquareBaseplateGeo(0.34, 0.014, 0.032));
-  const signWeldCollarGeo = trackSignGeo(new THREE.CylinderGeometry(0.088, 0.104, 0.044, 16));
-  const signGussetGeo = trackSignGeo(createTrafficSignGussetGeo());
-  const signWasherGeo = trackSignGeo(new THREE.CylinderGeometry(0.030, 0.030, 0.008, 12));
-  const signAnchorNutGeo = trackSignGeo(new THREE.CylinderGeometry(0.021, 0.021, 0.022, 6));
-  const signAnchorStudGeo = trackSignGeo(new THREE.CylinderGeometry(0.011, 0.011, 0.014, 8));
+  // Shared Post, Baseplate, Collar & U-Bolt Hardware Geometries (Urban Sidewalk Scale: ~3.28m total height)
+  const signBaseplateLowerGeo = trackSignGeo(createChamferedSquareBaseplateGeo(0.34, 0.022, 0.032));
+  const signBaseplateStepGeo = trackSignGeo(createChamferedSquareBaseplateGeo(0.24, 0.012, 0.024));
+  const signWeldCollarGeo = trackSignGeo(new THREE.CylinderGeometry(0.064, 0.078, 0.036, 14));
+  const signWasherGeo = trackSignGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.006, 10));
+  const signAnchorNutGeo = trackSignGeo(new THREE.CylinderGeometry(0.016, 0.016, 0.018, 6));
+  const signAnchorStudGeo = trackSignGeo(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 8));
 
-  const signPostGeo = trackSignGeo(new THREE.CylinderGeometry(0.064, 0.067, 5.75, 18));
+  const signPostGeo = trackSignGeo(new THREE.CylinderGeometry(0.044, 0.048, 3.22, 16));
   {
     const uv = signPostGeo.getAttribute('uv');
     if (uv) {
       for (let i = 0; i < uv.count; i++) {
-        uv.setY(i, uv.getY(i) * 12.0);
+        uv.setY(i, uv.getY(i) * 7.0);
       }
       uv.needsUpdate = true;
     }
   }
-  const signCapCollarGeo = trackSignGeo(new THREE.CylinderGeometry(0.072, 0.070, 0.024, 18));
-  const signCapDomeGeo = trackSignGeo(new THREE.CylinderGeometry(0.046, 0.072, 0.034, 18));
+  const signCapCollarGeo = trackSignGeo(new THREE.CylinderGeometry(0.052, 0.050, 0.020, 16));
+  const signCapDomeGeo = trackSignGeo(new THREE.CylinderGeometry(0.032, 0.052, 0.028, 16));
 
-  const signCollarBandGeo = trackSignGeo(new THREE.CylinderGeometry(0.076, 0.076, 0.056, 16));
-  const signCollarEarGeo = trackSignGeo(new RoundedBoxGeometry(0.072, 0.044, 0.032, 1, 0.008));
-  const signCollarBoltGeo = trackSignGeo(new THREE.CylinderGeometry(0.010, 0.010, 0.056, 8));
-  signCollarBoltGeo.rotateX(Math.PI / 2);
-  const signCollarNutGeo = trackSignGeo(new THREE.CylinderGeometry(0.017, 0.017, 0.012, 6));
-  signCollarNutGeo.rotateX(Math.PI / 2);
+  const signCollarBandGeo = trackSignGeo(new THREE.CylinderGeometry(0.054, 0.054, 0.040, 14));
 
-  const signMountCollarGeo = trackSignGeo(new THREE.CylinderGeometry(0.069, 0.069, 0.046, 16));
-  const signUBoltArcGeo = trackSignGeo(new THREE.TorusGeometry(0.078, 0.012, 8, 18, Math.PI));
+  const signMountCollarGeo = trackSignGeo(new THREE.CylinderGeometry(0.052, 0.052, 0.038, 14));
+  const signUBoltArcGeo = trackSignGeo(new THREE.TorusGeometry(0.056, 0.009, 6, 14, Math.PI));
   signUBoltArcGeo.rotateX(-Math.PI / 2);
-  const signUBoltLegSingleGeo = trackSignGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.088, 8));
+  const signUBoltLegSingleGeo = trackSignGeo(new THREE.CylinderGeometry(0.009, 0.009, 0.068, 6));
   signUBoltLegSingleGeo.rotateX(Math.PI / 2);
-  const signUBoltLegDualGeo = trackSignGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.168, 8));
+  const signUBoltLegDualGeo = trackSignGeo(new THREE.CylinderGeometry(0.009, 0.009, 0.128, 6));
   signUBoltLegDualGeo.rotateX(Math.PI / 2);
-  const signSaddlePlateGeo = trackSignGeo(new RoundedBoxGeometry(0.22, 0.044, 0.014, 1, 0.004));
-  const signSecurityNutGeo = trackSignGeo(new THREE.CylinderGeometry(0.019, 0.019, 0.016, 6));
+  const signSaddlePlateGeo = trackSignGeo(new RoundedBoxGeometry(0.16, 0.036, 0.012, 1, 0.004));
+  const signSecurityNutGeo = trackSignGeo(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 6));
   signSecurityNutGeo.rotateX(Math.PI / 2);
 
   const cChannelCache = new Map<number, THREE.BufferGeometry>();
@@ -23598,45 +23573,34 @@ export function buildCityTrafficSignsGroup(
     signGrp.rotation.y = sSpec.rotY;
     citySignsGroup.add(signGrp);
 
-    // 1. Flanged 0.52m Square Beveled Galvanized Steel Baseplate + 4 Tapered Gussets + 4 Zinc Anchor Bolts
+    // 1. Compact 0.34m Square Beveled Galvanized Steel Baseplate + Weld Collar + 4 Zinc Anchor Bolts
     addSignPart(signGrp, signBaseplateLowerGeo, signPbr.galvanizedMat, [0, 0, 0], [0, 0, 0], false);
-    addSignPart(signGrp, signBaseplateStepGeo, signPbr.galvanizedMat, [0, 0.032, 0], [0, 0, 0], false);
-    addSignPart(signGrp, signWeldCollarGeo, signPbr.galvanizedMat, [0, 0.062, 0], [0, 0, 0], false);
-    for (const rotG of [0, Math.PI / 2, Math.PI, -Math.PI / 2] as const) {
-      addSignPart(signGrp, signGussetGeo, signPbr.galvanizedMat, [0, 0, 0], [0, rotG, 0], false);
-    }
+    addSignPart(signGrp, signBaseplateStepGeo, signPbr.galvanizedMat, [0, 0.025, 0], [0, 0, 0], false);
+    addSignPart(signGrp, signWeldCollarGeo, signPbr.galvanizedMat, [0, 0.048, 0], [0, 0, 0], false);
     for (const [bx, bz] of [
-      [-0.185, -0.185],
-      [0.185, -0.185],
-      [-0.185, 0.185],
-      [0.185, 0.185],
+      [-0.12, -0.12],
+      [0.12, -0.12],
+      [-0.12, 0.12],
+      [0.12, 0.12],
     ] as const) {
-      addSignPart(signGrp, signWasherGeo, signPbr.zincHardwareMat, [bx, 0.039, bz], [0, 0, 0], false);
-      addSignPart(signGrp, signAnchorNutGeo, signPbr.zincHardwareMat, [bx, 0.054, bz], [0, 0, 0], false);
-      addSignPart(signGrp, signAnchorStudGeo, signPbr.zincHardwareMat, [bx, 0.072, bz], [0, 0, 0], false);
+      addSignPart(signGrp, signWasherGeo, signPbr.zincHardwareMat, [bx, 0.031, bz], [0, 0, 0], false);
+      addSignPart(signGrp, signAnchorNutGeo, signPbr.zincHardwareMat, [bx, 0.043, bz], [0, 0, 0], false);
+      addSignPart(signGrp, signAnchorStudGeo, signPbr.zincHardwareMat, [bx, 0.056, bz], [0, 0, 0], false);
     }
 
-    // 2. Tubular Galvanized Steel Post (~5.75m shaft, ~5.82m total cap) + 2 Anti-Twist Clamping Collars
-    addSignPart(signGrp, signPostGeo, signPbr.galvanizedMat, [0, 2.905, 0], [0, 0, 0], true);
-    addSignPart(signGrp, signCapCollarGeo, signPbr.galvanizedMat, [0, 5.792, 0], [0, 0, 0], false);
-    addSignPart(signGrp, signCapDomeGeo, signPbr.galvanizedMat, [0, 5.821, 0], [0, 0, 0], false);
-    for (const clampY of [2.25, 4.10]) {
-      addSignPart(signGrp, signCollarBandGeo, signPbr.galvanizedMat, [0, clampY, 0], [0, 0, 0], false);
-      for (const xSide of [-1, 1] as const) {
-        addSignPart(signGrp, signCollarEarGeo, signPbr.galvanizedMat, [xSide * 0.088, clampY, 0], [0, 0, 0], false);
-        addSignPart(signGrp, signCollarBoltGeo, signPbr.zincHardwareMat, [xSide * 0.102, clampY, 0], [0, 0, 0], false);
-        addSignPart(signGrp, signCollarNutGeo, signPbr.zincHardwareMat, [xSide * 0.102, clampY, 0.022], [0, 0, 0], false);
-        addSignPart(signGrp, signCollarNutGeo, signPbr.zincHardwareMat, [xSide * 0.102, clampY, -0.022], [0, 0, 0], false);
-      }
-    }
+    // 2. Proportional Tubular Galvanized Steel Post (~3.22m shaft, ~3.28m cap) + subtle mid-post collar
+    addSignPart(signGrp, signPostGeo, signPbr.galvanizedMat, [0, 1.64, 0], [0, 0, 0], true);
+    addSignPart(signGrp, signCapCollarGeo, signPbr.galvanizedMat, [0, 3.255, 0], [0, 0, 0], false);
+    addSignPart(signGrp, signCapDomeGeo, signPbr.galvanizedMat, [0, 3.280, 0], [0, 0, 0], false);
+    addSignPart(signGrp, signCollarBandGeo, signPbr.galvanizedMat, [0, 1.65, 0], [0, 0, 0], false);
 
     const addMountBracketAt = (yRib: number, ribLength: number, dualSided: boolean) => {
       addSignPart(signGrp, signMountCollarGeo, signPbr.galvanizedMat, [0, yRib, 0], [0, 0, 0], false);
-      addSignPart(signGrp, getCChannelGeo(ribLength), signPbr.zincHardwareMat, [0, yRib, 0.066], [0, 0, 0], false);
-      addSignPart(signGrp, signSaddlePlateGeo, signPbr.zincHardwareMat, [0, yRib, 0.058], [0, 0, 0], false);
+      addSignPart(signGrp, getCChannelGeo(ribLength), signPbr.zincHardwareMat, [0, yRib, 0.048], [0, 0, 0], false);
+      addSignPart(signGrp, signSaddlePlateGeo, signPbr.zincHardwareMat, [0, yRib, 0.042], [0, 0, 0], false);
       if (dualSided) {
-        addSignPart(signGrp, getCChannelGeo(ribLength), signPbr.zincHardwareMat, [0, yRib, -0.066], [0, Math.PI, 0], false);
-        addSignPart(signGrp, signSaddlePlateGeo, signPbr.zincHardwareMat, [0, yRib, -0.058], [0, 0, 0], false);
+        addSignPart(signGrp, getCChannelGeo(ribLength), signPbr.zincHardwareMat, [0, yRib, -0.048], [0, Math.PI, 0], false);
+        addSignPart(signGrp, signSaddlePlateGeo, signPbr.zincHardwareMat, [0, yRib, -0.042], [0, 0, 0], false);
       } else {
         addSignPart(signGrp, signUBoltArcGeo, signPbr.zincHardwareMat, [0, yRib, 0], [0, 0, 0], false);
       }
@@ -23645,33 +23609,32 @@ export function buildCityTrafficSignsGroup(
           signGrp,
           dualSided ? signUBoltLegDualGeo : signUBoltLegSingleGeo,
           signPbr.zincHardwareMat,
-          [xSide * 0.078, yRib, dualSided ? 0 : 0.044],
+          [xSide * 0.056, yRib, dualSided ? 0 : 0.032],
           [0, 0, 0],
           false,
         );
-        addSignPart(signGrp, signSecurityNutGeo, signPbr.zincHardwareMat, [xSide * 0.078, yRib, 0.068], [0, 0, 0], false);
-        addSignPart(signGrp, signSecurityNutGeo, signPbr.zincHardwareMat, [xSide * 0.102, yRib, 0.048], [0, 0, 0], false);
+        addSignPart(signGrp, signSecurityNutGeo, signPbr.zincHardwareMat, [xSide * 0.056, yRib, 0.050], [0, 0, 0], false);
         if (dualSided) {
-          addSignPart(signGrp, signSecurityNutGeo, signPbr.zincHardwareMat, [xSide * 0.078, yRib, -0.068], [0, 0, 0], false);
-          addSignPart(signGrp, signSecurityNutGeo, signPbr.zincHardwareMat, [xSide * 0.102, yRib, -0.048], [0, 0, 0], false);
+          addSignPart(signGrp, signSecurityNutGeo, signPbr.zincHardwareMat, [xSide * 0.056, yRib, -0.050], [0, 0, 0], false);
         }
       }
     };
 
+    const SIGN_PLATE_SCALE = 0.86;
     if (sSpec.kind === 'street_wayfinding') {
-      // Twin Stacked Rounded Blades: Emerald Green Upper (y=5.25m) + Highway Blue Lower (y=4.65m)
+      // Twin Stacked Rounded Blades: Emerald Green Upper (y=3.00m) + Highway Blue Lower (y=2.58m)
       const rows: ReadonlyArray<{ dy: number; variant: 'green' | 'blue'; text: string }> = [
-        { dy: 5.25, variant: 'green', text: sSpec.label ?? 'CENTRAL PLAZA ->' },
-        { dy: 4.65, variant: 'blue', text: sSpec.subLabel ?? '<- TRAM STOP T1' },
+        { dy: 3.00, variant: 'green', text: sSpec.label ?? 'CENTRAL PLAZA ->' },
+        { dy: 2.58, variant: 'blue', text: sSpec.subLabel ?? '<- TRAM STOP T1' },
       ];
       for (const row of rows) {
-        addMountBracketAt(row.dy, 1.42 * 1.20, true);
+        addMountBracketAt(row.dy, 1.42 * SIGN_PLATE_SCALE, true);
         const frontMat = createWayfindingBladeMat(row.text, row.variant);
         const backMat = createWayfindingBladeMat(flipWayfindingArrowLabel(row.text), row.variant);
         for (const zDir of [1, -1] as const) {
           const bladeGrp = new THREE.Group();
-          bladeGrp.position.set(0, row.dy, zDir * 0.102);
-          bladeGrp.scale.setScalar(1.20);
+          bladeGrp.position.set(0, row.dy, zDir * 0.078);
+          bladeGrp.scale.setScalar(SIGN_PLATE_SCALE);
           if (zDir < 0) bladeGrp.rotation.y = Math.PI;
           signGrp.add(bladeGrp);
           addSignPart(bladeGrp, wayfindingBladeGeos.bodyGeo, signPbr.brushedAluminumMat, [0, 0, 0], [0, 0, 0], true);
@@ -23689,7 +23652,7 @@ export function buildCityTrafficSignsGroup(
       continue;
     }
 
-    // 3. Single-Plate Signs at Global Scale (y = 3.74m) + 2 Horizontal C-Channel Stiffeners + Rear U-Bolts
+    // 3. Single-Plate Signs at Urban Sidewalk Scale (y = 2.68m) + 2 Horizontal C-Channel Stiffeners + Rear U-Bolts
     const isDiamond = sSpec.kind === 'tram_crossing' || sSpec.kind === 'sharp_curve';
     const isRound =
       sSpec.kind === 'do_not_enter' ||
@@ -23717,13 +23680,14 @@ export function buildCityTrafficSignsGroup(
             { dy: -0.22, len: 0.70 },
             { dy: 0.22, len: 0.70 },
           ];
+    const singleHeadY = 2.68;
     for (const rib of ribSpecs) {
-      addMountBracketAt(5.15 + rib.dy * 1.20, rib.len * 1.20, false);
+      addMountBracketAt(singleHeadY + rib.dy * SIGN_PLATE_SCALE, rib.len * SIGN_PLATE_SCALE, false);
     }
 
     const headGrp = new THREE.Group();
-    headGrp.position.set(0, 5.15, 0.102);
-    headGrp.scale.setScalar(1.20);
+    headGrp.position.set(0, singleHeadY, 0.078);
+    headGrp.scale.setScalar(SIGN_PLATE_SCALE);
     if (isDiamond) {
       headGrp.rotation.z = Math.PI / 4;
     }
@@ -24221,6 +24185,7 @@ export function createCurvedPlanetEnvironment(
         // South edge (tram westbound, -X)
         dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-38.0, 47.0), vec2(-1.0, 0.0), gradP));
         dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-24.0, 47.0), vec2(-1.0, 0.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(0.0, 47.0), vec2(-1.0, 0.0), gradP));
         dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(24.0, 47.0), vec2(-1.0, 0.0), gradP));
         dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(38.0, 47.0), vec2(-1.0, 0.0), gradP));
         // West edge (tram northbound, -Z)
@@ -24234,6 +24199,15 @@ export function createCurvedPlanetEnvironment(
         dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(65.0, -16.0), vec2(0.0, 1.0), gradP));
         dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(65.0, 14.0), vec2(0.0, 1.0), gradP));
         dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(65.0, 27.0), vec2(0.0, 1.0), gradP));
+        // Outer car-lane ONE-WAY arrows (aligned clockwise with the ring's one-way traffic law)
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-30.0, -52.85), vec2(1.0, 0.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(34.0, -52.85), vec2(1.0, 0.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-30.0, 52.85), vec2(-1.0, 0.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(30.0, 52.85), vec2(-1.0, 0.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-70.85, -24.0), vec2(0.0, -1.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-70.85, 22.0), vec2(0.0, -1.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(70.85, -24.0), vec2(0.0, 1.0), gradP));
+        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(70.85, 22.0), vec2(0.0, 1.0), gradP));
 
         return vec2(max(tramDash, singleDash), max(carLaneDivider, dirArrows));
       }
@@ -24509,7 +24483,7 @@ export function createCurvedPlanetEnvironment(
           // Wet-asphalt rain darkening prior to road-paint layering
           asphaltCol *= mix(1.0, 0.68, uRainFactor);
 
-          // Zebra Crosswalks across key intersections (synced 1:1 to ZEBRA_CROSSWALK_ZONES, total 13 city zones + 2 Casino throat zones)
+          // Zebra Crosswalks across key intersections (synced 1:1 to ZEBRA_CROSSWALK_ZONES, total 11 city zones + 2 Casino throat zones)
           vec2 mp = vec2(p.x, abs(p.y));
           vec2 zc = vec2(0.0);
           zc = max(zc, evalZebraCrosswalk(mp, vec2(-18.0, 42.0), vec2(3.2, 2.2), true, gradP));
@@ -24520,40 +24494,32 @@ export function createCurvedPlanetEnvironment(
           zc = max(zc, evalZebraCrosswalk(p, vec2(-68.05, -8.6), vec2(5.2, 2.2), true, gradP));
           zc = max(zc, evalZebraCrosswalk(p, vec2(9.8, -50.05), vec2(2.2, 5.2), false, gradP));
           zc = max(zc, evalZebraCrosswalk(p, vec2(68.05, 0.0), vec2(5.2, 2.2), true, gradP));
-          zc = max(zc, evalZebraCrosswalk(mp, vec2(-60.0, 58.0), vec2(3.2, 2.2), true, gradP));
-          zc = max(zc, evalZebraCrosswalk(mp, vec2(-30.0, 58.0), vec2(3.2, 2.2), true, gradP));
-          zc = max(zc, evalZebraCrosswalk(mp, vec2(0.0, 58.0), vec2(3.2, 2.2), true, gradP));
-          zc = max(zc, evalZebraCrosswalk(mp, vec2(30.0, 58.0), vec2(3.2, 2.2), true, gradP));
-          zc = max(zc, evalZebraCrosswalk(mp, vec2(60.0, 58.0), vec2(3.2, 2.2), true, gradP));
-          // Grand Casino Valet Drop-Off Loop Throat Crosswalks (North & South junctions along x = -65.45)
-          zc = max(zc, evalZebraCrosswalk(p, vec2(-65.45, -63.25), vec2(1.35, 2.15), false, gradP));
-          zc = max(zc, evalZebraCrosswalk(p, vec2(-65.45, -77.95), vec2(1.35, 2.15), false, gradP));
+          zc = max(zc, evalZebraCrosswalk(mp, vec2(-60.0, 58.0), vec2(4.6, 2.2), true, gradP));
+          zc = max(zc, evalZebraCrosswalk(mp, vec2(0.0, 58.0), vec2(4.6, 2.2), true, gradP));
+          zc = max(zc, evalZebraCrosswalk(mp, vec2(60.0, 58.0), vec2(4.6, 2.2), true, gradP));
+          // Grand Casino Valet Drop-Off Loop Throat Crosswalks (North & South junctions along x = -66.75, clear of widened Ave 1)
+          zc = max(zc, evalZebraCrosswalk(p, vec2(-66.75, -63.25), vec2(1.35, 2.15), false, gradP));
+          zc = max(zc, evalZebraCrosswalk(p, vec2(-66.75, -77.95), vec2(1.35, 2.15), false, gradP));
 
-          // Solid Off-White Stop Bars upstream of Signalized Plaza North, North Residence & East Harbor Crosswalks (anisotropic AA)
+          // Solid Off-White Stop Bars upstream of Signalized Plaza North, North Residence & East Harbor Crosswalks (ONE-WAY clockwise ring)
           float tramStopBar = 0.0;
-          // 1) Central Plaza West North signalized approaches (tram northbound -Z + two-way outer car lane)
-          if (p.x >= -73.50 && p.x <= -62.55 && p.y >= -12.00 && p.y <= -4.80) {
+          // 1) Central Plaza West North signalized approach (one-way northbound -Z across both tram & outer car lanes)
+          if (p.x >= -73.50 && p.x <= -62.55 && p.y >= -6.20 && p.y <= -4.60) {
             float fullSpanM = 1.0 - smoothstep(-aaX, aaX, abs(p.x - -68.03) - 5.25); // [-73.28 .. -62.78]
-            float carOnlyM = 1.0 - smoothstep(-aaX, aaX, abs(p.x - -70.68) - 2.60);  // [-73.28 .. -68.08]
             float yNbNorth = 1.0 - smoothstep(-aaY, aaY, abs(p.y - -5.40) - 0.21);
-            float ySbNorth = 1.0 - smoothstep(-aaY, aaY, abs(p.y - -11.40) - 0.21);
-            tramStopBar = max(fullSpanM * yNbNorth, carOnlyM * ySbNorth);
+            tramStopBar = fullSpanM * yNbNorth;
           }
-          // 2) North Residence Crosswalk signalized approaches (tram eastbound +X + two-way outer car lane)
-          if (p.y >= -55.50 && p.y <= -44.55 && p.x >= 6.00 && p.x <= 13.60) {
+          // 2) North Residence Crosswalk signalized approach (one-way eastbound +X across both tram & outer car lanes)
+          if (p.y >= -55.50 && p.y <= -44.55 && p.x >= 5.80 && p.x <= 7.40) {
             float fullSpanNorthM = 1.0 - smoothstep(-aaY, aaY, abs(p.y - -50.03) - 5.25); // [-55.28 .. -44.78]
-            float carOnlyNorthM = 1.0 - smoothstep(-aaY, aaY, abs(p.y - -52.68) - 2.60);  // [-55.28 .. -50.08]
             float xEbNorth = 1.0 - smoothstep(-aaX, aaX, abs(p.x - 6.60) - 0.21);
-            float xWbNorth = 1.0 - smoothstep(-aaX, aaX, abs(p.x - 13.00) - 0.21);
-            tramStopBar = max(tramStopBar, max(fullSpanNorthM * xEbNorth, carOnlyNorthM * xWbNorth));
+            tramStopBar = max(tramStopBar, fullSpanNorthM * xEbNorth);
           }
-          // 3) East Harbor Crosswalk signalized approaches (tram southbound +Z + two-way outer car lane)
-          if (p.x >= 62.55 && p.x <= 73.50 && abs(p.y) <= 3.75) {
+          // 3) East Harbor Crosswalk signalized approach (one-way southbound +Z across both tram & outer car lanes)
+          if (p.x >= 62.55 && p.x <= 73.50 && p.y >= -4.00 && p.y <= -2.40) {
             float fullSpanEastM = 1.0 - smoothstep(-aaX, aaX, abs(p.x - 68.03) - 5.25); // [62.78 .. 73.28]
-            float carOnlyEastM = 1.0 - smoothstep(-aaX, aaX, abs(p.x - 70.68) - 2.60);  // [68.08 .. 73.28]
             float yEastSb = 1.0 - smoothstep(-aaY, aaY, abs(p.y - -3.20) - 0.21);
-            float yEastNb = 1.0 - smoothstep(-aaY, aaY, abs(p.y - 3.20) - 0.21);
-            tramStopBar = max(tramStopBar, max(fullSpanEastM * yEastSb, carOnlyEastM * yEastNb));
+            tramStopBar = max(tramStopBar, fullSpanEastM * yEastSb);
           }
 
           // Stop Bars at the Unsignalized Zebra Crossings (City Planner, 29 Nov 2026):
@@ -32501,28 +32467,28 @@ export function createCurvedPlanetEnvironment(
       return pts;
     };
 
-    const swThIn1 = Math.acos(-1.93 / 11.93);
-    const swThOut0 = Math.acos(-1.93 / 16.33);
+    const swThIn1 = Math.acos(-3.23 / 11.93);
+    const swThOut0 = Math.acos(-3.23 / 16.33);
     const swThOut1 = Math.acos(-11.93 / 16.33);
-    const swOuterZRoad = 44.0 + Math.sqrt(16.33 * 16.33 - 1.93 * 1.93);
+    const swOuterZRoad = 44.0 + Math.sqrt(16.33 * 16.33 - 3.23 * 3.23);
     addSidewalkSlabPoly([
       ...sampleArcXZ(-62.0, 44.0, 11.93, Math.PI, swThIn1, 14),
-      [-63.93, swOuterZRoad],
+      [-65.23, swOuterZRoad],
       ...sampleArcXZ(-62.0, 44.0, 16.33, swThOut0, swThOut1, 14).slice(1),
     ]);
     addSidewalkCurbRun(
       [
         [-73.93, 44.0],
-        ...sampleArcXZ(-62.0, 44.0, 12.03, Math.PI, swThIn1, 14).slice(1),
-        [-64.03, swOuterZRoad - 0.1],
-        ...sampleArcXZ(-62.0, 44.0, 16.23, swThOut0, swThOut1, 14).slice(1),
+        ...sampleArcXZ(-62.0, 44.0, 12.03, Math.PI, Math.acos(-3.33 / 12.03), 14).slice(1),
+        [-65.33, swOuterZRoad - 0.1],
+        ...sampleArcXZ(-62.0, 44.0, 16.23, Math.acos(-3.33 / 16.23), swThOut1, 14).slice(1),
       ],
       false,
     );
 
-    // 4. NE Curved Outer Corner + East-North Sidewalk (around (+62, -44) from x = +63.93 to z = -18.93)
-    const neThIn0 = -Math.acos(1.93 / 11.93);
-    const neThOut1 = -Math.acos(1.93 / 16.33);
+    // 4. NE Curved Outer Corner + East-North Sidewalk (around (+62, -44) from x = +65.23 to z = -18.93)
+    const neThIn0 = -Math.acos(3.23 / 11.93);
+    const neThOut1 = -Math.acos(3.23 / 16.33);
     addSidewalkSlabPoly([
       ...sampleArcXZ(62.0, -44.0, 11.93, neThIn0, 0.0, 14),
       [73.93, -18.93],
@@ -32531,24 +32497,24 @@ export function createCurvedPlanetEnvironment(
     ]);
     addSidewalkCurbRun(
       [
-        [64.03, -44.0 - Math.sqrt(12.03 * 12.03 - 2.03 * 2.03)],
-        ...sampleArcXZ(62.0, -44.0, 12.03, -Math.acos(2.03 / 12.03), 0.0, 14).slice(1),
+        [65.33, -44.0 - Math.sqrt(12.03 * 12.03 - 3.33 * 3.33)],
+        ...sampleArcXZ(62.0, -44.0, 12.03, -Math.acos(3.33 / 12.03), 0.0, 14).slice(1),
         [74.03, -19.03],
         [78.23, -19.03],
-        ...sampleArcXZ(62.0, -44.0, 16.23, 0.0, -Math.acos(2.03 / 16.23), 14),
+        ...sampleArcXZ(62.0, -44.0, 16.23, 0.0, -Math.acos(3.33 / 16.23), 14),
       ],
       true,
     );
 
     // 5. East-South Sidewalk + SE Curved Corner framing Beach Club Wave Promenade & SE Beachfront Curb
-    const seThIn1 = Math.acos(1.93 / 11.93);
-    const seThOut0 = Math.acos(1.93 / 16.33);
+    const seThIn1 = Math.acos(3.23 / 11.93);
+    const seThOut0 = Math.acos(3.23 / 16.33);
     const seThOutClip = Math.acos(13.02 / 16.33);
-    const seOuterZRoad = 44.0 + Math.sqrt(16.33 * 16.33 - 1.93 * 1.93);
+    const seOuterZRoad = 44.0 + Math.sqrt(16.33 * 16.33 - 3.23 * 3.23);
     const seBeachJoinZ = 44.0 + Math.sqrt(16.33 * 16.33 - 13.02 * 13.02);
     addSidewalkSlabPoly([
       ...sampleArcXZ(62.0, 44.0, 11.93, 0.0, seThIn1, 14),
-      [63.93, seOuterZRoad],
+      [65.23, seOuterZRoad],
       ...sampleArcXZ(62.0, 44.0, 16.33, seThOut0, seThOutClip, 10).slice(1),
       [75.02, 45.45],
       [78.33, 45.45],
@@ -32562,9 +32528,9 @@ export function createCurvedPlanetEnvironment(
         [78.23, 19.03],
         [74.03, 19.03],
         [74.03, 44.0],
-        ...sampleArcXZ(62.0, 44.0, 12.03, 0.0, Math.acos(2.03 / 12.03), 14).slice(1),
-        [64.03, seOuterZRoad - 0.1],
-        ...sampleArcXZ(62.0, 44.0, 16.23, Math.acos(2.03 / 16.23), Math.acos(13.02 / 16.23), 10).slice(
+        ...sampleArcXZ(62.0, 44.0, 12.03, 0.0, Math.acos(3.33 / 12.03), 14).slice(1),
+        [65.33, seOuterZRoad - 0.1],
+        ...sampleArcXZ(62.0, 44.0, 16.23, Math.acos(3.33 / 16.23), Math.acos(13.02 / 16.23), 10).slice(
           1,
         ),
         [75.02, seBeachJoinZ - 0.05],
@@ -32753,6 +32719,9 @@ export function createCurvedPlanetEnvironment(
   const sigPlazaRedMat = new THREE.MeshBasicMaterial({ color: 0x381014 });
   const sigPlazaAmberMat = new THREE.MeshBasicMaterial({ color: 0x382908 });
   const sigPlazaGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+  const sigNorthRedMat = new THREE.MeshBasicMaterial({ color: 0x381014 });
+  const sigNorthAmberMat = new THREE.MeshBasicMaterial({ color: 0x382908 });
+  const sigNorthGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
   const sigEastRedMat = new THREE.MeshBasicMaterial({ color: 0x381014 });
   const sigEastAmberMat = new THREE.MeshBasicMaterial({ color: 0x382908 });
   const sigEastGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
@@ -32764,6 +32733,8 @@ export function createCurvedPlanetEnvironment(
   const sigPedPlazaNorthStopMat = makePedPanelMat(pedStopTex, 0xffffff);
   const sigPedPlazaSouthWalkMat = makePedPanelMat(pedWalkTex, 0x1e2e24);
   const sigPedPlazaSouthStopMat = makePedPanelMat(pedStopTex, 0xffffff);
+  const sigPedNorthWalkMat = makePedPanelMat(pedWalkTex, 0x1e2e24);
+  const sigPedNorthStopMat = makePedPanelMat(pedStopTex, 0xffffff);
   const sigPedEastWalkMat = makePedPanelMat(pedWalkTex, 0x1e2e24);
   const sigPedEastStopMat = makePedPanelMat(pedStopTex, 0xffffff);
 
@@ -32789,6 +32760,9 @@ export function createCurvedPlanetEnvironment(
     const poleGrp = new THREE.Group();
     poleGrp.name = `TrafficSignalPole_${poleSpec.id}`;
     poleGrp.position.set(poleSpec.x, poleSpec.y, poleSpec.z);
+    if (poleSpec.rotY) {
+      poleGrp.rotation.y = poleSpec.rotY;
+    }
     plazaSignalsGroup.add(poleGrp);
 
     const { armDirX, armReachM, boomHeightY, zone } = poleSpec;
@@ -32858,9 +32832,24 @@ export function createCurvedPlanetEnvironment(
     addLobbyPart(poleGrp, new THREE.BoxGeometry(0.46, 1.24, 0.32), '#111827', [headX, headCenterY, 0], [0, 0, 0], 0.009);
     addLobbyPart(poleGrp, new THREE.BoxGeometry(0.24, 0.36, 0.38), '#334155', [headX, headCenterY + 0.04, 0], [0, 0, 0], 0.005);
 
-    const redMat = zone === 'east_harbor' ? sigEastRedMat : sigPlazaRedMat;
-    const amberMat = zone === 'east_harbor' ? sigEastAmberMat : sigPlazaAmberMat;
-    const greenMat = zone === 'east_harbor' ? sigEastGreenMat : sigPlazaGreenMat;
+    const redMat =
+      zone === 'east_harbor'
+        ? sigEastRedMat
+        : zone === 'north_residence'
+        ? sigNorthRedMat
+        : sigPlazaRedMat;
+    const amberMat =
+      zone === 'east_harbor'
+        ? sigEastAmberMat
+        : zone === 'north_residence'
+        ? sigNorthAmberMat
+        : sigPlazaAmberMat;
+    const greenMat =
+      zone === 'east_harbor'
+        ? sigEastGreenMat
+        : zone === 'north_residence'
+        ? sigNorthGreenMat
+        : sigPlazaGreenMat;
     const aspectRows = [
       { dy: 0.37, mat: redMat },
       { dy: 0.0, mat: amberMat },
@@ -32891,13 +32880,13 @@ export function createCurvedPlanetEnvironment(
       zone === 'plaza_north'
         ? sigPedPlazaNorthStopMat
         : zone === 'north_residence'
-        ? sigPedPlazaNorthStopMat
+        ? sigPedNorthStopMat
         : sigPedEastStopMat;
     const pedWalkMat =
       zone === 'plaza_north'
         ? sigPedPlazaNorthWalkMat
         : zone === 'north_residence'
-        ? sigPedPlazaNorthWalkMat
+        ? sigPedNorthWalkMat
         : sigPedEastWalkMat;
 
     // Twin flanking housings at y = 2.18m (matching front elevation flanking boxes in blueprint)
@@ -32950,6 +32939,8 @@ export function createCurvedPlanetEnvironment(
     plazaPhase: PlazaTrafficSignalPhase;
     plazaNorthWalkAllowed: boolean;
     plazaSouthWalkAllowed: boolean;
+    northPhase?: PlazaTrafficSignalPhase;
+    northWalkAllowed?: boolean;
     eastPhase: PlazaTrafficSignalPhase;
     eastWalkAllowed: boolean;
   }) => {
@@ -32961,6 +32952,14 @@ export function createCurvedPlanetEnvironment(
     sigPedPlazaNorthStopMat.color.setHex(params.plazaNorthWalkAllowed ? 0x2c1418 : 0xffffff);
     sigPedPlazaSouthWalkMat.color.setHex(params.plazaSouthWalkAllowed ? 0xffffff : 0x1e2e24);
     sigPedPlazaSouthStopMat.color.setHex(params.plazaSouthWalkAllowed ? 0x2c1418 : 0xffffff);
+
+    const northPhase = params.northPhase ?? params.plazaPhase;
+    const northWalk = params.northWalkAllowed ?? params.plazaNorthWalkAllowed;
+    sigNorthRedMat.color.setHex(northPhase === 'tram_red' ? 0xff2e3b : 0x381014);
+    sigNorthAmberMat.color.setHex(northPhase === 'tram_amber' ? 0xfbbf24 : 0x382908);
+    sigNorthGreenMat.color.setHex(northPhase === 'tram_green' ? 0x22c55e : 0x092e1a);
+    sigPedNorthWalkMat.color.setHex(northWalk ? 0xffffff : 0x1e2e24);
+    sigPedNorthStopMat.color.setHex(northWalk ? 0x2c1418 : 0xffffff);
 
     sigEastRedMat.color.setHex(params.eastPhase === 'tram_red' ? 0xff2e3b : 0x381014);
     sigEastAmberMat.color.setHex(params.eastPhase === 'tram_amber' ? 0xfbbf24 : 0x382908);

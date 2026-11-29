@@ -109,18 +109,18 @@ export const GRAND_CASINO_MASTERPLAN = {
     roadJoinX: -60.0,
     southThroatZ: -63.25,
     northThroatZ: -77.95,
-    // Throat Zebra Crosswalks (stripes running East-West for N-S roadside pedestrians)
+    // Throat Zebra Crosswalks (stripes running East-West for N-S roadside pedestrians, clear of widened x=-65.20 Ave 1)
     throatCrosswalks: [
-      { cx: -65.45, cz: -63.25, hx: 1.35, hz: 2.15 },
-      { cx: -65.45, cz: -77.95, hx: 1.35, hz: 2.15 },
+      { cx: -66.75, cz: -63.25, hx: 1.35, hz: 2.15 },
+      { cx: -66.75, cz: -77.95, hx: 1.35, hz: 2.15 },
     ],
-    // D-Shaped Landscaped Median Island between Valet Loop and x = -60.0 Main Road
+    // D-Shaped Landscaped Median Island between Valet Loop and widened x = -60.0 Main Road (west curb at x = -65.23)
     medianIsland: {
       minX: -70.8,
-      maxX: -63.95,
+      maxX: -65.23,
       minZ: -75.25,
       maxZ: -65.95,
-      topiaryX: -65.55,
+      topiaryX: -66.8,
       topiaryZs: [-73.55, -71.58, -69.62, -67.65] as readonly number[],
     },
   },
@@ -155,8 +155,8 @@ export const GRAND_CASINO_MASTERPLAN = {
   streetLamps: [
     { id: 'casino_lamp_se', x: -76.85, z: -53.2 },
     { id: 'casino_lamp_ne', x: -76.85, z: -88.0 },
-    { id: 'casino_lamp_median_s', x: -65.15, z: -66.55 },
-    { id: 'casino_lamp_median_n', x: -65.15, z: -74.65 },
+    { id: 'casino_lamp_median_s', x: -65.75, z: -66.55 },
+    { id: 'casino_lamp_median_n', x: -65.75, z: -74.65 },
     { id: 'casino_lamp_garden_n1', x: -76.8, z: -93.4 },
     { id: 'casino_lamp_garden_n2', x: -75.2, z: -99.2 },
   ] as const,
@@ -239,16 +239,19 @@ export function evaluateGrandCasinoPavedPlatformSdf(px: number, pz: number): num
   }
   // 1. Main Building + Wrap-Around North/South/West/East Sidewalks
   const dMainPerimeter = sdRoundedBox2D(px, pz, -88.9, -70.6, 12.75, 20.45, 0.8);
-  // 2. D-Shaped Landscaped Median Curb Island & Porte-Cochere Outer Pier Apron
-  const dMedianIsland = sdRoundedBox2D(px, pz, -67.4, -70.6, 3.45, 4.7, 2.45);
+  // 2. D-Shaped Landscaped Median Curb Island & Porte-Cochere Outer Pier Apron (flush with widened Ave 1 curb x = -65.23)
+  const dMedianIsland = sdRoundedBox2D(px, pz, -68.015, -70.6, 2.785, 4.7, 2.45);
   // 3. Flush Central Plaza Connector + Full Road-Hugging SE Sidewalk Plaza
-  //    (spans from West curb `x = -76.58` out to `dWest` `x = -73.85`, curved `dCornerW` `R = 11.85`,
-  //    `dBaseWestOuter` `x = -63.85`, and South Valet Loop throat `z = -60.55 .. -68.60`)
-  const westEdgeX = -76.58 - 0.87 * smoothstep(-46.8, -50.2, pz);
+  //    (tapers smoothly from widened West Plaza edge `x = -78.83` at `z = -38.10` to `-76.58` at `z = -42.50`,
+  //    preserving the West green lawn at `(-78, -45)` while hugging widened `dBaseWestOuter` `x = -65.23`)
+  const westEdgeX =
+    -76.58 -
+    2.25 * (1.0 - smoothstep(-38.1, -42.5, pz)) -
+    0.87 * smoothstep(-46.8, -50.2, pz);
   const dTramClear =
     11.85 - Math.hypot(Math.min(px + 62.0, 0.0), Math.min(pz + 44.0, 0.0));
   const dSeSidewalk = Math.max(
-    Math.max(westEdgeX - px, px + 63.85),
+    Math.max(westEdgeX - px, px + 65.23),
     Math.max(Math.max(pz + 37.5, -68.6 - pz), dTramClear),
   );
   // 4. Curved North Formal Garden Court tapering along the NW hillside
@@ -274,12 +277,12 @@ const GRAND_CASINO_SIDEWALK_POLYGON: ReadonlyArray<readonly [number, number]> = 
     [-73.93, -44.00],
   ];
   const tramArcTheta0 = Math.PI;
-  const tramArcTheta1 = Math.acos(-1.93 / 11.93);
+  const tramArcTheta1 = Math.acos(-3.23 / 11.93);
   for (let s = 1; s <= 14; s++) {
     const th = tramArcTheta0 + (s / 14) * (tramArcTheta1 - tramArcTheta0);
     pts.push([-62.0 + Math.cos(th) * 11.93, -44.0 - Math.sin(th) * 11.93]);
   }
-  pts.push([-63.93, -60.56]);
+  pts.push([-65.23, -60.56]);
   for (let s = 0; s <= 12; s++) {
     const ang = Math.PI * 0.5 + (s / 12) * (Math.PI * 0.5);
     pts.push([
@@ -299,7 +302,8 @@ const GRAND_CASINO_SIDEWALK_POLYGON: ReadonlyArray<readonly [number, number]> = 
     [-101.55, -50.20],
     [-77.45, -50.20],
     [-76.58, -46.80],
-    [-76.58, -38.10],
+    [-76.58, -42.50],
+    [-78.83, -38.10],
   );
   return pts;
 })();

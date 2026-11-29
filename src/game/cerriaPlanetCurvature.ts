@@ -779,11 +779,12 @@ export interface ZebraCrosswalkZoneSpec {
 }
 
 /**
- * Exact 13 Zebra Crosswalk zones matching the GLSL terrain shader
+ * Exact 11 Zebra Crosswalk zones matching the GLSL terrain shader
  * (`evalZebraCrosswalk` in cerriaShadersAndAssets.ts):
  * - West S-curve crosswalk (-60.0, -15.0) is North-only (South branch closed into park & sidewalk)
  * - Single North Plaza crosswalk (-68.05, -8.60) so the 2-car tram stops flush behind it alongside shifted Central Plaza Halte
  * - Signalized North Residence crosswalk (9.80, -50.05) across the North Ring Road beside North Residence Halte
+ * - Commercial Avenues 1, 3, 5 (x = -60, 0, +60) widened to 10.4m (hx = 4.6m); retired x = ±30 divider crosswalks removed
  */
 export const ZEBRA_CROSSWALK_ZONES: readonly ZebraCrosswalkZoneSpec[] = [
   { cx: -18.0, cz: 42.0, hx: 3.2, hz: 2.2, mirroredZ: true },
@@ -794,11 +795,9 @@ export const ZEBRA_CROSSWALK_ZONES: readonly ZebraCrosswalkZoneSpec[] = [
   { cx: -68.05, cz: -8.6, hx: 5.2, hz: 2.2, mirroredZ: false },
   { cx: 9.8, cz: -50.05, hx: 2.2, hz: 5.2, mirroredZ: false },
   { cx: 68.05, cz: 0.0, hx: 5.2, hz: 2.2, mirroredZ: false },
-  { cx: -60.0, cz: 58.0, hx: 3.2, hz: 2.2, mirroredZ: true },
-  { cx: -30.0, cz: 58.0, hx: 3.2, hz: 2.2, mirroredZ: true },
-  { cx: 0.0, cz: 58.0, hx: 3.2, hz: 2.2, mirroredZ: true },
-  { cx: 30.0, cz: 58.0, hx: 3.2, hz: 2.2, mirroredZ: true },
-  { cx: 60.0, cz: 58.0, hx: 3.2, hz: 2.2, mirroredZ: true },
+  { cx: -60.0, cz: 58.0, hx: 4.6, hz: 2.2, mirroredZ: true },
+  { cx: 0.0, cz: 58.0, hx: 4.6, hz: 2.2, mirroredZ: true },
+  { cx: 60.0, cz: 58.0, hx: 4.6, hz: 2.2, mirroredZ: true },
 ];
 
 /**

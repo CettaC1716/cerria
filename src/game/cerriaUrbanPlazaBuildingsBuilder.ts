@@ -2576,33 +2576,47 @@ export function buildCozyBitesCafePavilion3D(ctx: UrbanPlazaBuildingsContext): v
   // All three plaques share one canvas texture (and therefore one material), so they share a
   // single 'signage' spec: the night registry lights them as one brand sign without cloning.
   const bitesSignSpec = createCityWindowSpec('cozy-bites-sign', 'signage', '#ffffff', 1, 0);
+  const applySignPolygonOffset = (mesh: THREE.Mesh): THREE.Mesh => {
+    if (mesh.material instanceof THREE.Material) {
+      mesh.material.polygonOffset = true;
+      mesh.material.polygonOffsetFactor = -1;
+      mesh.material.polygonOffsetUnits = -2;
+    }
+    return mesh;
+  };
   tagCityWindowMesh(
-    ctx.addPart(grp, new THREE.PlaneGeometry(5.6, 0.72), '#ffffff', [0, 6.00, halfD + 0.12], [0, 0, 0], {
-      map: signTex,
-    }),
+    applySignPolygonOffset(
+      ctx.addPart(grp, new THREE.PlaneGeometry(5.6, 0.72), '#ffffff', [0, 6.00, halfD + 0.12], [0, 0, 0], {
+        map: signTex,
+      }),
+    ),
     bitesSignSpec,
   );
   ctx.addPart(grp, createMiteredSignFrameGeo(5.6, 0.72, 0.11, 0.08), '#d8cbb2', [0, 6.00, halfD + 0.11]);
   tagCityWindowMesh(
-    ctx.addPart(
-      grp,
-      new THREE.PlaneGeometry(5.4, 0.72),
-      '#ffffff',
-      [halfW + 0.12, 6.00, 0],
-      [0, Math.PI * 0.5, 0],
-      { map: signTex },
+    applySignPolygonOffset(
+      ctx.addPart(
+        grp,
+        new THREE.PlaneGeometry(5.4, 0.72),
+        '#ffffff',
+        [halfW + 0.12, 6.00, 0],
+        [0, Math.PI * 0.5, 0],
+        { map: signTex },
+      ),
     ),
     bitesSignSpec,
   );
   ctx.addPart(grp, createMiteredSignFrameGeo(5.4, 0.72, 0.11, 0.08), '#d8cbb2', [halfW + 0.11, 6.00, 0], [0, Math.PI * 0.5, 0]);
   tagCityWindowMesh(
-    ctx.addPart(
-      grp,
-      new THREE.PlaneGeometry(5.4, 0.72),
-      '#ffffff',
-      [-halfW - 0.12, 6.00, 0],
-      [0, -Math.PI * 0.5, 0],
-      { map: signTex },
+    applySignPolygonOffset(
+      ctx.addPart(
+        grp,
+        new THREE.PlaneGeometry(5.4, 0.72),
+        '#ffffff',
+        [-halfW - 0.12, 6.00, 0],
+        [0, -Math.PI * 0.5, 0],
+        { map: signTex },
+      ),
     ),
     bitesSignSpec,
   );
@@ -2784,9 +2798,11 @@ export function buildCozyBitesCafePavilion3D(ctx: UrbanPlazaBuildingsContext): v
   addCafeShowcaseBay([1.99, 0, -halfD + 0.33], Math.PI, 3.70);
 
   // Wall-Mounted Chalkboard Menu Plaque seated cleanly in mitered wooden frame (right of West door) + Sconces
-  ctx.addPart(grp, new THREE.PlaneGeometry(0.96, 1.24), '#ffffff', [2.55, 2.42, halfD + 0.035], [0, 0, 0], {
-    map: menuTex,
-  });
+  applySignPolygonOffset(
+    ctx.addPart(grp, new THREE.PlaneGeometry(0.96, 1.24), '#ffffff', [2.55, 2.42, halfD + 0.035], [0, 0, 0], {
+      map: menuTex,
+    }),
+  );
   ctx.addPart(grp, createMiteredSignFrameGeo(0.96, 1.24, 0.08, 0.06), '#785233', [2.55, 2.42, halfD + 0.025]);
   buildCafeWallSconce(grp, ctx, [-0.22, 2.82, halfD], 0);
   buildCafeWallSconce(grp, ctx, [1.82, 2.82, halfD], 0);
@@ -2814,9 +2830,11 @@ export function buildCozyBitesCafePavilion3D(ctx: UrbanPlazaBuildingsContext): v
     [0.22, 0, 0],
     { map: honeyOakTex, castShadow: recvShadow, receiveShadow: recvShadow },
   );
-  ctx.addPart(afGrp, new THREE.PlaneGeometry(0.56, 0.78), '#ffffff', [0, 0.52, 0.17], [-0.22, 0, 0], {
-    map: menuTex,
-  });
+  applySignPolygonOffset(
+    ctx.addPart(afGrp, new THREE.PlaneGeometry(0.56, 0.78), '#ffffff', [0, 0.52, 0.17], [-0.22, 0, 0], {
+      map: menuTex,
+    }),
+  );
 
   // Corner Boxwood Planters flanking Cafe corners
   buildUrnBoxwoodPlanter(grp, ctx, [-3.82, 0, halfD + 0.36], 0.94, 'sphere');

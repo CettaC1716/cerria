@@ -11,7 +11,6 @@ import {
 import { clampAudioVolumePct } from '../game/cerriaRealEstateKioskRules';
 import { formatClock24h } from '../game/cerriaWeatherSystem';
 import { soundEngine } from '../game/audio';
-import { CERRIA_CITY_NAME } from '../lib/cerriaBrand';
 
 export interface HudWeatherAudioControls {
   isMusicMuted: boolean;
@@ -219,17 +218,25 @@ export function HudWeatherAndTimeControl({
           data-hud-audio-mixer={audioControls ? 'true' : undefined}
           onPointerDown={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
-          className={`absolute ${popoverAlign === 'left' ? 'left-0' : 'right-0'} ${
-            popoverPlacement === 'bottom' ? 'top-full mt-2.5' : 'bottom-full mb-2.5'
-          } z-50 w-[316px] max-h-[82vh] overflow-y-auto rounded-[28px] bg-gradient-to-b from-[#171d2c]/86 via-[#111622]/84 to-[#0c101a]/88 text-white border border-white/22 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_24px_70px_rgba(0,0,0,0.58)]`}
+          className={`cerria-popover-enter absolute ${popoverAlign === 'left' ? 'left-0' : 'right-0'} ${
+            popoverPlacement === 'bottom' ? 'top-full mt-2' : 'bottom-full mb-2'
+          } z-50 w-[256px] max-h-[76vh] overflow-y-auto rounded-[20px] bg-gradient-to-b from-[#171d2c]/86 via-[#111622]/84 to-[#0c101a]/88 text-white border border-white/22 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_24px_70px_rgba(0,0,0,0.58)]`}
         >
-          {/* Top Clock + Weather Header (matching BLITZ OS translucent dark glass header) */}
-          <div className="px-4 pt-3.5 pb-3 border-b border-white/12">
-            <div className="flex items-center justify-between gap-2 mb-2.5">
-              <span className="text-[11px] font-semibold tracking-wide text-white/70">
-                {audioControls ? 'Environment & Audio' : 'Weather & Time'}
-              </span>
-              <div className="flex items-center gap-1.5 shrink-0">
+          {/* Compact Top Clock + Weather Header */}
+          <div className="px-3 pt-2.5 pb-2 border-b border-white/10">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-baseline gap-1.5 min-w-0">
+                <span
+                  data-weather-clock-label="true"
+                  className="text-[17px] font-bold leading-none tracking-tight font-mono tabular-nums text-white"
+                >
+                  {clockLabel}
+                </span>
+                <span className="text-[10px] font-semibold text-white/70 truncate">
+                  {timeMeta.label} · {weatherMeta.label}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   data-weather-quick-cycle-btn="true"
@@ -238,7 +245,7 @@ export function HudWeatherAndTimeControl({
                     onCycleTimePhase();
                   }}
                   title="Cycle Time Phase [L]"
-                  className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full bg-white/12 hover:bg-white/22 text-[10px] font-semibold text-amber-200 border border-white/20 cursor-pointer transition-colors active:scale-95"
+                  className="inline-flex items-center gap-1 h-5 px-2 rounded-full bg-white/12 hover:bg-white/22 text-[9.5px] font-semibold text-amber-200 border border-white/18 cursor-pointer transition-colors active:scale-95"
                 >
                   <RefreshCw className="w-2.5 h-2.5 stroke-[2.2]" aria-hidden="true" />
                   <span>Phase</span>
@@ -250,42 +257,19 @@ export function HudWeatherAndTimeControl({
                     setIsOpen(false);
                   }}
                   aria-label="Close Weather & Time Menu"
-                  className="h-6 px-2.5 rounded-full bg-white/12 hover:bg-white/22 text-[10px] font-semibold text-white/90 border border-white/20 cursor-pointer transition-colors active:scale-95"
+                  className="h-5 px-2 rounded-full bg-white/12 hover:bg-white/22 text-[9.5px] font-semibold text-white/90 border border-white/18 cursor-pointer transition-colors active:scale-95"
                 >
-                  Done
+                  &times;
                 </button>
-              </div>
-            </div>
-
-            <div className="flex items-end justify-between gap-3">
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-white/65">
-                  {timeMeta.fullLabel}
-                </div>
-                <div
-                  data-weather-clock-label="true"
-                  className="text-[28px] font-semibold leading-none tracking-tight font-mono tabular-nums text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)] mt-0.5"
-                >
-                  {clockLabel}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 text-right">
-                <div>
-                  <div className="text-xs font-semibold text-white/95">{weatherMeta.label}</div>
-                  <div className="text-[10px] text-white/65">{CERRIA_CITY_NAME}</div>
-                </div>
-                <span aria-hidden="true" className="text-2xl leading-none drop-shadow">
-                  {weatherMeta.icon}
-                </span>
               </div>
             </div>
           </div>
 
-          {/* Flat Glass Sections separated only by subtle hairlines (no inner cards) */}
-          <div className="px-4 pb-3.5 divide-y divide-white/12">
+          {/* Compact Flat Sections separated by subtle hairlines */}
+          <div className="px-3 pb-2.5 divide-y divide-white/10">
             {/* Auto Cycle Toggle */}
-            <label className="py-2.5 flex items-center justify-between gap-3 cursor-pointer">
-              <span className="text-[12px] font-semibold text-white/92">Auto Cycle (24h)</span>
+            <label className="py-1.5 flex items-center justify-between gap-2 cursor-pointer">
+              <span className="text-[11px] font-semibold text-white/88">Auto Cycle (24h)</span>
               <span className="relative inline-flex items-center shrink-0">
                 <input
                   type="checkbox"
@@ -299,14 +283,14 @@ export function HudWeatherAndTimeControl({
                 />
                 <span
                   aria-hidden="true"
-                  className={`w-9 h-5 rounded-full transition-colors duration-200 flex items-center px-0.5 border ${
+                  className={`w-8 h-4 rounded-full transition-colors duration-200 flex items-center px-0.5 border ${
                     autoCycleEnabled
                       ? 'bg-emerald-400/90 border-emerald-300/60'
                       : 'bg-white/15 border-white/20'
                   }`}
                 >
                   <span
-                    className={`w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                    className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform duration-200 ${
                       autoCycleEnabled ? 'translate-x-3.5' : 'translate-x-0'
                     }`}
                   />
@@ -315,14 +299,14 @@ export function HudWeatherAndTimeControl({
             </label>
 
             {/* Time of Day */}
-            <div className="py-3 space-y-2.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-white/75">Time ({timeMeta.label})</span>
+            <div className="py-2 space-y-1.5">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="font-semibold text-white/70">Time ({timeMeta.label})</span>
                 <span className="font-mono tabular-nums font-semibold text-amber-300">
                   {clockLabel}
                 </span>
               </div>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-4 gap-1">
                 {TIME_PHASE_ITEMS.map((item) => {
                   const isActive = lightingPreset === item.key;
                   return (
@@ -334,13 +318,13 @@ export function HudWeatherAndTimeControl({
                         soundEngine.playUiClick();
                         onSelectTimePhase(item.key);
                       }}
-                      className={`py-2 px-1 rounded-[14px] border text-[10.5px] flex flex-col items-center justify-center gap-1 cursor-pointer transition-all active:scale-95 ${
+                      className={`py-1.5 px-1 rounded-[10px] border text-[9.5px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-all active:scale-95 ${
                         isActive
-                          ? 'bg-gradient-to-br from-amber-300 to-orange-500 text-slate-950 border-amber-200/70 font-bold shadow-[0_6px_16px_rgba(245,158,11,0.35)]'
-                          : 'bg-white/[0.09] hover:bg-white/[0.16] text-white/85 border-white/12 font-medium'
+                          ? 'bg-gradient-to-br from-amber-300 to-orange-500 text-slate-950 border-amber-200/70 font-bold shadow-[0_4px_12px_rgba(245,158,11,0.3)]'
+                          : 'bg-white/[0.08] hover:bg-white/[0.15] text-white/85 border-white/12 font-medium'
                       }`}
                     >
-                      <span aria-hidden="true" className="text-[13px] leading-none">
+                      <span aria-hidden="true" className="text-[11px] leading-none">
                         {item.icon}
                       </span>
                       <span className="leading-none">{item.label}</span>
@@ -357,17 +341,17 @@ export function HudWeatherAndTimeControl({
                 data-weather-hour-slider="true"
                 value={Number(timeOfDayHours.toFixed(2))}
                 onChange={(e) => onChangeTimeOfDayHours(Number(e.currentTarget.value))}
-                className="w-full h-1.5 accent-amber-400 bg-white/18 rounded-full cursor-pointer"
+                className="w-full h-1 accent-amber-400 bg-white/18 rounded-full cursor-pointer"
               />
             </div>
 
             {/* Weather + City Lights */}
-            <div className="py-3 space-y-2.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-white/75">Weather</span>
+            <div className="py-2 space-y-1.5">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="font-semibold text-white/70">Weather</span>
                 <span className="font-semibold text-sky-300">{weatherMeta.label}</span>
               </div>
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-4 gap-1">
                 {WEATHER_ITEMS.map((item) => {
                   const isActive = weatherCondition === item.key;
                   return (
@@ -379,13 +363,13 @@ export function HudWeatherAndTimeControl({
                         soundEngine.playUiClick();
                         onSelectWeatherCondition(item.key);
                       }}
-                      className={`py-2 px-1 rounded-[14px] border text-[10.5px] flex flex-col items-center justify-center gap-1 cursor-pointer transition-all active:scale-95 ${
+                      className={`py-1.5 px-1 rounded-[10px] border text-[9.5px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-all active:scale-95 ${
                         isActive
-                          ? 'bg-gradient-to-br from-sky-400 to-blue-600 text-white border-sky-300/60 font-bold shadow-[0_6px_16px_rgba(56,189,248,0.35)]'
-                          : 'bg-white/[0.09] hover:bg-white/[0.16] text-white/85 border-white/12 font-medium'
+                          ? 'bg-gradient-to-br from-sky-400 to-blue-600 text-white border-sky-300/60 font-bold shadow-[0_4px_12px_rgba(56,189,248,0.3)]'
+                          : 'bg-white/[0.08] hover:bg-white/[0.15] text-white/85 border-white/12 font-medium'
                       }`}
                     >
-                      <span aria-hidden="true" className="text-[13px] leading-none">
+                      <span aria-hidden="true" className="text-[11px] leading-none">
                         {item.icon}
                       </span>
                       <span className="leading-none">{item.label}</span>
@@ -395,7 +379,7 @@ export function HudWeatherAndTimeControl({
               </div>
 
               {weatherCondition === 'hujan' && (
-                <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                <div className="grid grid-cols-2 gap-1 pt-0.5">
                   <button
                     type="button"
                     data-weather-rain-tier="ringan"
@@ -403,7 +387,7 @@ export function HudWeatherAndTimeControl({
                       soundEngine.playUiClick();
                       onSelectRainIntensityTier('ringan');
                     }}
-                    className={`px-2 py-1.5 rounded-xl border text-[10.5px] cursor-pointer transition-all ${
+                    className={`px-2 py-1 rounded-lg border text-[9.5px] cursor-pointer transition-all ${
                       rainIntensityTier === 'ringan'
                         ? 'bg-sky-400 text-slate-950 border-sky-300/70 font-bold shadow-sm'
                         : 'bg-white/[0.08] hover:bg-white/[0.15] text-white/85 border-white/12 font-medium'
@@ -418,7 +402,7 @@ export function HudWeatherAndTimeControl({
                       soundEngine.playUiClick();
                       onSelectRainIntensityTier('deras');
                     }}
-                    className={`px-2 py-1.5 rounded-xl border text-[10.5px] cursor-pointer transition-all ${
+                    className={`px-2 py-1 rounded-lg border text-[9.5px] cursor-pointer transition-all ${
                       rainIntensityTier === 'deras'
                         ? 'bg-sky-500 text-white border-sky-300/70 font-bold shadow-sm'
                         : 'bg-white/[0.08] hover:bg-white/[0.15] text-white/85 border-white/12 font-medium'
@@ -430,13 +414,13 @@ export function HudWeatherAndTimeControl({
               )}
 
               {/* City Lights (50% - 250%) */}
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between gap-2 text-[11px]">
+              <div className="space-y-1 pt-0.5">
+                <div className="flex items-center justify-between gap-2 text-[10px]">
                   <label
                     htmlFor={`hud-city-lights-${contextId}`}
-                    className="flex items-center gap-1.5 font-medium text-white/85 whitespace-nowrap"
+                    className="flex items-center gap-1 font-medium text-white/85 whitespace-nowrap"
                   >
-                    <Sun className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                    <Sun className="w-3 h-3 text-amber-300" aria-hidden="true" />
                     <span>City Lights</span>
                   </label>
                   <span
@@ -587,8 +571,10 @@ export function HudWeatherAndTimeControl({
         onClick={(e) => {
           e.currentTarget.blur();
           if (isOpen) {
+            soundEngine.playUiPanelClose();
             setIsOpen(false);
           } else {
+            soundEngine.playUiPanelOpen();
             openPopover();
           }
         }}

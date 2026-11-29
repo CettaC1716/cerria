@@ -700,9 +700,12 @@ import {
   updateCityWindowNightLighting,
 } from './cerriaNightLightingRules';
 import {
+  CITY_RENTAL_LOTS,
   COMMERCIAL_BLOCK_PERIMETERS,
   buildPlacedShopBuildingColliders,
+  computeCityRentalLotFrontCameraPose,
   computePlacedShopCollidersSignature,
+  getAdjacentCityRentalLotId,
   resolveCityRentalLotsState,
 } from './cerriaCityRentalLotsRules';
 import {
@@ -2008,7 +2011,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           return { variant, peerLiftY: spec.peerLiftY };
         }
       }
-      return { variant: 'chair', peerLiftY: isSitting ? 0.128 : 0 };
+      return { variant: 'chair', peerLiftY: isSitting ? 0.178 : 0 };
     };
 
     const getLobbySeatStandUpPos = (spot: LobbySeatSpot) => {
@@ -5087,12 +5090,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         return 0.12;
       }
       if (
-        Math.hypot(x - 96.2, z - 81.8) < 1.5 ||
-        Math.hypot(x - 96.2, z - 85.0) < 1.5 ||
-        Math.hypot(x - 96.2, z - 88.2) < 1.5 ||
-        Math.hypot(x - 97.5, z - 49.5) < 1.5
+        Math.hypot(x - 112.2, z - 81.8) < 1.5 ||
+        Math.hypot(x - 112.2, z - 85.0) < 1.5 ||
+        Math.hypot(x - 112.2, z - 88.2) < 1.5 ||
+        Math.hypot(x - 113.5, z - 49.5) < 1.5
       ) {
-        return 0.05;
+        return -0.12;
       }
       return 0;
     };
@@ -5111,8 +5114,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           : npc.preset.waypoints[prevIdx];
       const seatFacingYaw = arrivedStop?.yaw ?? fallbackYaw;
       const seatShift = npc.isSitting ? resolveAmbientSeatBackShift(posX, posZ) : 0;
-      const renderX = seatShift > 0 ? posX - Math.cos(seatFacingYaw) * seatShift : posX;
-      const renderZ = seatShift > 0 ? posZ + Math.sin(seatFacingYaw) * seatShift : posZ;
+      const renderX = seatShift !== 0 ? posX - Math.cos(seatFacingYaw) * seatShift : posX;
+      const renderZ = seatShift !== 0 ? posZ + Math.sin(seatFacingYaw) * seatShift : posZ;
       const groundY = getTerrainElevation(renderX, renderZ);
       return { seatFacingYaw, renderX, groundY, renderZ };
     };
@@ -9092,6 +9095,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     let cityViewSavedPlayerLookAt: Vec3 = { x: -75, y: 1.6, z: 0 };
     let cityViewSavedPlayerFov = CERRIA_CONSTANTS.camera.fov;
     let cityViewLastAnchorSig = '';
+    let cityViewFocusedLotId: string | null = null;
+    let cityViewLotFlyActive = false;
+    let cityViewLotFlyStartMs = 0;
+    const cityViewLotFlyDurationMs = 720;
+    let cityViewLotFlyStartCamPos: Vec3 = { x: 0, y: 90, z: 90 };
+    let cityViewLotFlyStartLookAt: Vec3 = { x: 0, y: 0, z: 0 };
+    let cityViewLotFlyStartFov = 42;
     const scratchCityAnchorProj = new THREE.Vector3();
     const cityRayClickPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -2.5);
 
@@ -9952,6 +9962,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       const nextTarget: CityViewTargetId = detail.target ?? 'kota';
       cityViewTarget = nextTarget;
       cityViewOrbit = getCityViewDefaultOrbit(nextTarget);
+      cityViewFocusedLotId = null;
+      cityViewLotFlyActive = false;
       cityViewExitingToPlayer = false;
       cityViewFlyActive = true;
       cityViewFlyStartMs = performance.now();
@@ -9971,11 +9983,36 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       cityViewLastAnchorSig = '';
       window.dispatchEvent(
         new CustomEvent('city-view-anchors-updated', {
-          detail: { active: null, neighbors: [] },
+          detail: { active: null, neighbors: [], lotButtons: [], lotNeighborPills: [] },
         }),
       );
     };
     window.addEventListener('sync-city-view-mode', onSyncCityViewMode);
+
+    const onFocusCityRentalLot = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ lotId: string }>).detail;
+      if (!detail?.lotId || npcCameraMode !== 'city_view') return;
+      const lot = CITY_RENTAL_LOTS.find((l) => l.slotId === detail.lotId);
+      if (!lot) return;
+      cityViewFocusedLotId = lot.slotId;
+      cityViewFlyActive = false;
+      cityViewLotFlyActive = true;
+      cityViewLotFlyStartMs = performance.now();
+      cityViewLotFlyStartCamPos = {
+        x: camera.position.x,
+        y: camera.position.y,
+        z: camera.position.z,
+      };
+      cityViewLotFlyStartLookAt = hasLastRenderedCamPose
+        ? { ...lastRenderedLookAt }
+        : {
+            x: lot.x,
+            y: 6.5,
+            z: lot.z,
+          };
+      cityViewLotFlyStartFov = camera.fov || 42;
+    };
+    window.addEventListener('city-view-focus-lot', onFocusCityRentalLot);
 
     // =========================================================================
     // 3D GUIDED TUTORIAL WAYPOINT PATH (`hana` -> `kiosk` -> `none`)
@@ -22933,6 +22970,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           );
         }
       }
+      const focusedLotSpec = cityViewFocusedLotId
+        ? CITY_RENTAL_LOTS.find((l) => l.slotId === cityViewFocusedLotId) ?? null
+        : null;
+      const focusedLotPose = focusedLotSpec
+        ? computeCityRentalLotFrontCameraPose(focusedLotSpec)
+        : null;
+
       const cityViewTargetPose =
         npcCameraMode === 'city_view'
           ? cityViewExitingToPlayer
@@ -22941,15 +22985,78 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 lookAtPos: cityViewSavedPlayerLookAt,
                 fov: cityViewSavedPlayerFov,
               }
-            : computeCityViewOrbitCameraPose({
-                target: cityViewTarget,
-                yaw: cityViewOrbit.yaw,
-                pitch: cityViewOrbit.pitch,
-                dist: cityViewOrbit.dist,
-                panX: cityViewOrbit.panX,
-                panZ: cityViewOrbit.panZ,
-              })
+            : focusedLotPose
+              ? focusedLotPose
+              : computeCityViewOrbitCameraPose({
+                  target: cityViewTarget,
+                  yaw: cityViewOrbit.yaw,
+                  pitch: cityViewOrbit.pitch,
+                  dist: cityViewOrbit.dist,
+                  panX: cityViewOrbit.panX,
+                  panZ: cityViewOrbit.panZ,
+                })
           : null;
+
+      const cityViewLotFlyResult =
+        npcCameraMode === 'city_view' && cityViewLotFlyActive && focusedLotPose
+          ? (() => {
+              // Level Cerria-style orbital glide (no upward arc lift / melambung):
+              // interpolates lookAt horizontally and camera yaw/pitch/dist smoothly along the shortest arc.
+              const p01 = clamp((now - cityViewLotFlyStartMs) / cityViewLotFlyDurationMs, 0, 1);
+              // Smooth cubic ease-out for crisp lateral glide
+              const eased01 = 1 - Math.pow(1 - p01, 3);
+
+              const sLook = cityViewLotFlyStartLookAt;
+              const tLook = focusedLotPose.lookAtPos;
+              const lookAtPos: Vec3 = {
+                x: sLook.x + (tLook.x - sLook.x) * eased01,
+                y: sLook.y + (tLook.y - sLook.y) * eased01,
+                z: sLook.z + (tLook.z - sLook.z) * eased01,
+              };
+
+              const sDx = cityViewLotFlyStartCamPos.x - sLook.x;
+              const sDy = cityViewLotFlyStartCamPos.y - sLook.y;
+              const sDz = cityViewLotFlyStartCamPos.z - sLook.z;
+              const sDist = Math.hypot(sDx, sDy, sDz) || 35;
+              const sPitch = Math.asin(clamp(sDy / sDist, -0.98, 0.98));
+              const sYaw = Math.atan2(sDx, sDz);
+
+              const tDx = focusedLotPose.cameraPos.x - tLook.x;
+              const tDy = focusedLotPose.cameraPos.y - tLook.y;
+              const tDz = focusedLotPose.cameraPos.z - tLook.z;
+              const tDist = Math.hypot(tDx, tDy, tDz) || 35;
+              const tPitch = Math.asin(clamp(tDy / tDist, -0.98, 0.98));
+              const tYaw = Math.atan2(tDx, tDz);
+
+              // Shortest angular delta for smooth left/right yaw pan
+              let dYaw = tYaw - sYaw;
+              while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+              while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+
+              const yaw = sYaw + dYaw * eased01;
+              const pitch = sPitch + (tPitch - sPitch) * eased01;
+              const dist = sDist + (tDist - sDist) * eased01;
+              const cosP = Math.cos(pitch);
+
+              const cameraPos: Vec3 = {
+                x: lookAtPos.x + Math.sin(yaw) * cosP * dist,
+                y: lookAtPos.y + Math.sin(pitch) * dist,
+                z: lookAtPos.z + Math.cos(yaw) * cosP * dist,
+              };
+
+              return {
+                cameraPos,
+                lookAtPos,
+                fov: cityViewLotFlyStartFov + (focusedLotPose.fov - cityViewLotFlyStartFov) * eased01,
+                eased01,
+                isComplete: p01 >= 1,
+              };
+            })()
+          : null;
+      if (cityViewLotFlyResult?.isComplete) {
+        cityViewLotFlyActive = false;
+      }
+
       const cityViewFlyResult =
         npcCameraMode === 'city_view' && cityViewFlyActive && cityViewTargetPose
           ? computeCityViewFlyPose({
@@ -22972,7 +23079,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
       const cityViewPoseNow =
         npcCameraMode === 'city_view' && cityViewTargetPose
-          ? cityViewFlyResult ?? {
+          ? cityViewLotFlyResult ??
+            cityViewFlyResult ?? {
               ...cityViewTargetPose,
               eased01: 1,
               isComplete: true,
@@ -29526,12 +29634,126 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               topPct: +topPct.toFixed(1),
             };
           };
-          const activeAnchor = projectAnchor(dSpec);
-          const neighborAnchors = dSpec.neighborIds
-            .map((nid) => projectAnchor(getCityViewDistrictById(nid)))
-            .filter((x): x is NonNullable<typeof x> => x !== null);
-          const sig = `${dSpec.id}|${activeAnchor?.leftPct ?? ''},${activeAnchor?.topPct ?? ''}|${neighborAnchors
+          const activeAnchor = cityViewFocusedLotId ? null : projectAnchor(dSpec);
+          const neighborAnchors = cityViewFocusedLotId
+            ? []
+            : dSpec.neighborIds
+                .map((nid) => projectAnchor(getCityViewDistrictById(nid)))
+                .filter((x): x is NonNullable<typeof x> => x !== null);
+
+          // Project floating lot buttons when selected district is North Residence or South Residence
+          const isNorthRes = dSpec.id === 'north_residence';
+          const isSouthRes = dSpec.id === 'south_residence';
+          const lotAnchors: Array<{
+            slotId: string;
+            side: 'north' | 'south';
+            leftPct: number;
+            topPct: number;
+          }> = [];
+          const lotNeighborPills: Array<{
+            slotId: string;
+            side: 'north' | 'south';
+            align: 'left' | 'right';
+            leftPct: number;
+            topPct: number;
+          }> = [];
+
+          if (isNorthRes || isSouthRes) {
+            const targetSide = isNorthRes ? 'north' : 'south';
+            const lotsForDistrict = CITY_RENTAL_LOTS.filter((l) => l.side === targetSide);
+            for (let li = 0; li < lotsForDistrict.length; li++) {
+              const lot = lotsForDistrict[li];
+              // Project slightly above building rooftop (~14.5m)
+              scratchCityAnchorProj.set(lot.x, 14.5, lot.z).project(camera);
+              if (scratchCityAnchorProj.z >= -1 && scratchCityAnchorProj.z <= 1) {
+                const leftPct = (scratchCityAnchorProj.x * 0.5 + 0.5) * 100;
+                const topPct = (-scratchCityAnchorProj.y * 0.5 + 0.5) * 100;
+                if (leftPct >= 2 && leftPct <= 98 && topPct >= 5 && topPct <= 95) {
+                  lotAnchors.push({
+                    slotId: lot.slotId,
+                    side: lot.side,
+                    leftPct: +leftPct.toFixed(1),
+                    topPct: +topPct.toFixed(1),
+                  });
+                }
+              }
+            }
+
+            // When a lot is focused, compute Left & Right Neighbor Pills from the
+            // nearest adjacent buildings visible on the left and right of the current
+            // camera view (falling back to adjacent lot order if one side has no lot in front).
+            if (cityViewFocusedLotId) {
+              const focusedLot = lotsForDistrict.find((l) => l.slotId === cityViewFocusedLotId);
+              if (focusedLot) {
+                const otherLots = lotsForDistrict.filter((l) => l.slotId !== focusedLot.slotId);
+                const projectedOthers = otherLots.map((lot) => {
+                  scratchCityAnchorProj.set(lot.x, 10.5, lot.z).project(camera);
+                  const inFront = scratchCityAnchorProj.z >= -1 && scratchCityAnchorProj.z <= 1;
+                  const rawLeft = inFront
+                    ? (scratchCityAnchorProj.x * 0.5 + 0.5) * 100
+                    : scratchCityAnchorProj.x >= 0
+                      ? 120
+                      : -20;
+                  const rawTop = inFront
+                    ? (-scratchCityAnchorProj.y * 0.5 + 0.5) * 100
+                    : 46;
+                  const dist = Math.hypot(lot.x - focusedLot.x, lot.z - focusedLot.z);
+                  return { lot, inFront, rawLeft, rawTop, dist };
+                });
+
+                // Prefer nearest lots that are in front of the camera on the left (< 50%) and right (>= 50%)
+                const leftVisible = projectedOthers
+                  .filter((p) => p.inFront && p.rawLeft < 48)
+                  .sort((a, b) => a.dist - b.dist);
+                const rightVisible = projectedOthers
+                  .filter((p) => p.inFront && p.rawLeft >= 52)
+                  .sort((a, b) => a.dist - b.dist);
+
+                let leftPick: (typeof projectedOthers)[number] | null = leftVisible[0] ?? null;
+                let rightPick: (typeof projectedOthers)[number] | null = rightVisible[0] ?? null;
+
+                // Fallback to nearest lot in district order if either side has no visible building
+                if (!leftPick) {
+                  const prevId = getAdjacentCityRentalLotId(targetSide, focusedLot.slotId, -1);
+                  leftPick =
+                    projectedOthers.find((p) => p.lot.slotId === prevId && p.lot.slotId !== rightPick?.lot.slotId) ??
+                    projectedOthers.find((p) => p.lot.slotId !== rightPick?.lot.slotId) ??
+                    null;
+                }
+                if (!rightPick) {
+                  const nextId = getAdjacentCityRentalLotId(targetSide, focusedLot.slotId, 1);
+                  rightPick =
+                    projectedOthers.find((p) => p.lot.slotId === nextId && p.lot.slotId !== leftPick?.lot.slotId) ??
+                    projectedOthers.find((p) => p.lot.slotId !== leftPick?.lot.slotId) ??
+                    null;
+                }
+
+                if (leftPick) {
+                  lotNeighborPills.push({
+                    slotId: leftPick.lot.slotId,
+                    side: targetSide,
+                    align: 'left',
+                    leftPct: +clamp(leftPick.rawLeft, 12, 24).toFixed(1),
+                    topPct: +clamp(leftPick.rawTop, 36, 56).toFixed(1),
+                  });
+                }
+                if (rightPick && rightPick.lot.slotId !== leftPick?.lot.slotId) {
+                  lotNeighborPills.push({
+                    slotId: rightPick.lot.slotId,
+                    side: targetSide,
+                    align: 'right',
+                    leftPct: +clamp(rightPick.rawLeft, 76, 88).toFixed(1),
+                    topPct: +clamp(rightPick.rawTop, 36, 56).toFixed(1),
+                  });
+                }
+              }
+            }
+          }
+
+          const sig = `${dSpec.id}|${cityViewFocusedLotId ?? ''}|${activeAnchor?.leftPct ?? ''},${activeAnchor?.topPct ?? ''}|${neighborAnchors
             .map((n) => `${n.id}:${n.leftPct},${n.topPct}`)
+            .join(';')}|lots:${lotAnchors.map((l) => `${l.slotId}:${l.leftPct},${l.topPct}`).join(';')}|np:${lotNeighborPills
+            .map((p) => `${p.slotId}:${p.align}:${p.leftPct},${p.topPct}`)
             .join(';')}`;
           if (sig !== cityViewLastAnchorSig) {
             cityViewLastAnchorSig = sig;
@@ -29540,6 +29762,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 detail: {
                   active: activeAnchor,
                   neighbors: neighborAnchors,
+                  lotButtons: lotAnchors,
+                  lotNeighborPills,
                 },
               }),
             );
@@ -29549,7 +29773,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             cityViewLastAnchorSig = '';
             window.dispatchEvent(
               new CustomEvent('city-view-anchors-updated', {
-                detail: { active: null, neighbors: [] },
+                detail: { active: null, neighbors: [], lotButtons: [] },
               }),
             );
           }
@@ -38163,14 +38387,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       const winStore = window as unknown as {
         __CERRIA_KIOSK_THUMBNAILS__?: Record<string, string>;
       };
-      const SNAP_W = 640;
-      const SNAP_H = 360;
-      const snapCam = new THREE.PerspectiveCamera(46, SNAP_W / SNAP_H, 0.15, 280);
+      const SNAP_W = 1280;
+      const SNAP_H = 720;
+      const snapCam = new THREE.PerspectiveCamera(42, SNAP_W / SNAP_H, 0.15, 360);
       const snapRt = new THREE.WebGLRenderTarget(SNAP_W, SNAP_H, {
         minFilter: THREE.LinearFilter,
         magFilter: THREE.LinearFilter,
         format: THREE.RGBAFormat,
         type: THREE.UnsignedByteType,
+        samples: isSoftwareGl ? 0 : 4,
       });
       snapRt.texture.colorSpace = THREE.SRGBColorSpace;
       const pixelBuf = new Uint8Array(SNAP_W * SNAP_H * 4);
@@ -38184,7 +38409,23 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
       const imgData = offCtx.createImageData(SNAP_W, SNAP_H);
 
-      // Save scene state before snapshot capture
+      // Save scene lighting, sky, and fog so thumbnails are ALWAYS captured in bright sunny midday
+      // even if the player's current weather is Foggy, Rainy, Dusk, or Night.
+      const prevSceneFog = scene.fog;
+      const prevSceneBg = scene.background;
+      const prevDirIntensity = dirLight.intensity;
+      const prevDirColor = dirLight.color.clone();
+      const prevHemiIntensity = hemiLight.intensity;
+      const prevHemiSkyColor = hemiLight.color.clone();
+      const prevHemiGroundColor = hemiLight.groundColor.clone();
+
+      scene.background = new THREE.Color('#7fd8ff');
+      scene.fog = new THREE.Fog('#b9ddff', 160, 380);
+      dirLight.intensity = 2.25;
+      dirLight.color.set('#fff1d0');
+      hemiLight.intensity = 1.18;
+      hemiLight.color.set('#f8f7ee');
+      hemiLight.groundColor.set('#987e60');
       const prevRenderTarget = renderer.getRenderTarget();
       const prevPlayerVis = playerUnit ? playerUnit.root.visible : false;
       const prevSelRingVis = characterSelectionRing.visible;
@@ -38374,7 +38615,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           }
         }
         offCtx.putImageData(imgData, 0, 0);
-        return offCanvas.toDataURL('image/jpeg', 0.88);
+        return offCanvas.toDataURL('image/jpeg', 0.94);
       };
 
       const renderOutdoorSpot = (
@@ -38414,63 +38655,63 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           p.padGroup.visible = false;
         });
 
-        // 1. travel_districts & central_plaza (West Plaza): Park City Tram at West Plaza Halte & capture Arcade Promenade
+        // 1. travel_districts & central_plaza (West Plaza): Aesthetic 3/4 wide shot of City Tram & West Plaza Halte Promenade
         const halteLeadDist = findCityTramLeadDistanceNearHalte();
         cityTram.update(halteLeadDist, 0, -61.03, 0.0, 0);
         thumbnails.travel_districts = renderOutdoorSpot(
-          [-53.8, 5.2, 8.8],
-          [-64.8, 2.0, -0.4],
-          46,
+          [-45.5, 8.8, 16.5],
+          [-64.0, 2.8, -1.5],
+          42,
         );
         thumbnails.central_plaza = renderOutdoorSpot(
-          [-78.5, 6.0, 9.2],
-          [-103.5, 4.2, -3.5],
-          48,
+          [-72.0, 9.2, 16.0],
+          [-96.0, 3.8, -2.5],
+          42,
         );
         // 1B. central_park (Central Plaza): Clear promenade view across Civic Cascade Fountain to Glow Salon & Cerria Bites & Sips
         thumbnails.central_park = renderOutdoorSpot(
-          [15.2, 4.1, -5.5],
-          [33.0, 2.4, 5.8],
-          48,
+          [11.0, 7.6, -11.5],
+          [32.0, 2.8, 4.5],
+          42,
         );
 
         // 2. beachfront_harbor: Beachfront Harbor Halte Stop, tram rail & sunlit coastal palms
         thumbnails.beachfront_harbor = renderOutdoorSpot(
-          [52.2, 4.6, 35.8],
-          [63.5, 2.2, 27.2],
-          46,
+          [46.5, 7.8, 41.5],
+          [63.5, 2.6, 27.2],
+          42,
         );
 
         // 3. kai_fish_market: Coastal timber boardwalk pier, Kai Fish Market kiosk, surfboard rack & ocean
         thumbnails.kai_fish_market = renderOutdoorSpot(
-          [94.2, 5.2, 67.2],
-          [82.2, 2.1, 58.8],
-          46,
+          [99.5, 8.2, 72.5],
+          [82.2, 2.4, 58.8],
+          42,
         );
 
         // 4. north_residence: Row of residential houses & Halte boulevard at North Residence
         thumbnails.north_residence = renderOutdoorSpot(
-          [-16.0, 6.8, -42.5],
-          [4.5, 2.5, -62.0],
-          48,
+          [-18.0, 9.5, -38.5],
+          [4.5, 3.0, -64.0],
+          42,
         );
 
         // 5. south_residence: Row of residential houses & Halte avenue at South Residence
         thumbnails.south_residence = renderOutdoorSpot(
-          [-52.0, 6.8, 42.5],
-          [-30.0, 2.5, 62.0],
-          48,
+          [-54.0, 9.5, 38.5],
+          [-28.0, 3.0, 64.0],
+          42,
         );
-        thumbnails._version = '2026_11_v2';
+        thumbnails._version = '2026_11_v4_sunny_hd';
 
-        // 6. shop_exchange: Central Plaza Kiosk & Exchange Pavilion Counter (clean 3D scene)
+        // 6. shop_exchange: Aesthetic 3/4 wide shot of West Plaza Civic Arcade & Exchange facade
         thumbnails.shop_exchange = renderOutdoorSpot(
-          [-81.8, 3.85, -14.8],
-          [-90.2, 2.25, -23.6],
-          44,
+          [-71.5, 7.2, -9.5],
+          [-91.5, 3.4, -22.5],
+          42,
         );
 
-        // 7. warzone_arena: Elevated overview of Warzone Arena Red vs Blue Bastions & Crate Pads
+        // 7. warzone_arena: Crisp elevated 3/4 establishing shot of Warzone Arena Bastions & Crate Pads
         syncMilitaryBasePlotsVisuals(blueBase.baseGroup, showcaseBluePlots, 'blue', false);
         syncMilitaryBasePlotsVisuals(redBase.baseGroup, showcaseRedPlots, 'red', false);
         publicWarzonePads.forEach((p) => {
@@ -38483,12 +38724,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           p.padGroup.visible = true;
         });
         thumbnails.warzone_arena = renderOutdoorSpot(
-          [-36.0, 15.2, 22.0],
-          [-10.0, 2.2, 58.0],
-          48,
+          [-26.0, 14.5, 32.0],
+          [-8.0, 2.8, 60.0],
+          42,
         );
 
-        // 8. my_house: Clean Sample House Interior without characters
+        // 8. my_house: Architectural 3/4 living-room composition of Modern Glass Apartment interior
         syncHousePlacedFurnitureMeshes();
         const prevSampleZonesVis = sampleHouseZonesGrp ? sampleHouseZonesGrp.visible : false;
         if (cafeInterior) cafeInterior.root.visible = false;
@@ -38499,16 +38740,16 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         glassModernHouseScene.setRoofCeilingVisible(true);
         if (sampleHouseZonesGrp) sampleHouseZonesGrp.visible = true;
         applyHouseDaylightVisuals(13.0, 0);
-        snapCam.fov = 48;
+        snapCam.fov = 44;
         snapCam.up.set(0, 1, 0);
-        snapCam.position.set(3.5, HOUSE_ORIGIN_Y + 2.55, 3.5);
-        snapCam.lookAt(-0.8, HOUSE_ORIGIN_Y + 1.05, -1.2);
+        snapCam.position.set(4.8, HOUSE_ORIGIN_Y + 2.35, 4.9);
+        snapCam.lookAt(-0.4, HOUSE_ORIGIN_Y + 1.15, -0.8);
         thumbnails.my_house = renderCurrentViewToDataUrl();
         glassModernHouseScene.setRoofCeilingVisible(prevHouseRoofVis);
         if (sampleHouseZonesGrp) sampleHouseZonesGrp.visible = prevSampleZonesVis;
 
         // 9. jobs_cafe & cafe_glasshouse: Clean Glasshouse Cafe view (reuse interior when loaded,
-        // otherwise capture exterior Glasshouse Cafe landmark so startup stays lazy)
+        // otherwise capture aesthetic 3/4 exterior of Glasshouse Cafe Pavilion without umbrella clutter)
         houseInteriorRoomGrp.visible = false;
         if (casinoInterior) casinoInterior.root.visible = false;
         let cafeSnapUrl: string;
@@ -38526,19 +38767,26 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           cafeInterior.floorSpotIndicators.forEach((s) => {
             s.coinRoot.visible = false;
           });
-          snapCam.fov = 46;
+          snapCam.fov = 44;
           snapCam.up.set(0, 1, 0);
           snapCam.position.set(2.35, CAFE_ORIGIN_Y + 2.42, 2.15);
           snapCam.lookAt(-0.55, CAFE_ORIGIN_Y + 1.25, -2.65);
           cafeSnapUrl = renderCurrentViewToDataUrl();
         } else {
-          cafeSnapUrl = renderOutdoorSpot([-81.2, 6.8, 13.8], [-88.3, 4.0, 23.2], 46);
+          cafeSnapUrl = renderOutdoorSpot([-72.5, 8.8, 10.5], [-88.3, 4.2, 23.2], 42);
         }
         thumbnails.jobs_cafe = cafeSnapUrl;
         thumbnails.cafe_glasshouse = cafeSnapUrl;
         thumbnails.jobs = cafeSnapUrl;
       } finally {
-        // Restore all scene visibility, base plots, and render target
+        // Restore all scene visibility, lighting, sky, fog, base plots, and render target
+        scene.fog = prevSceneFog;
+        scene.background = prevSceneBg;
+        dirLight.intensity = prevDirIntensity;
+        dirLight.color.copy(prevDirColor);
+        hemiLight.intensity = prevHemiIntensity;
+        hemiLight.color.copy(prevHemiSkyColor);
+        hemiLight.groundColor.copy(prevHemiGroundColor);
         renderer.setRenderTarget(prevRenderTarget);
         snapRt.dispose();
         syncMilitaryBasePlotsVisuals(
@@ -38934,7 +39182,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           playerZ: playerUnit.z,
           preferNearPlayer: Boolean(cmd.preferNearPlayer),
           occupiedBySeatId: collectOccupiedSeatsMap(),
-          extraSeats: LOBBY_SEAT_SPOTS,
+          extraSeats: LOBBY_SEAT_SPOTS.filter((s) => !s.sitVariant || s.sitVariant === 'chair'),
         });
         if (!bestSeat) return;
         endWalkTogetherNow();
@@ -39292,6 +39540,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       window.removeEventListener('pose-inspect-open-state', onPoseInspectOpenState);
       window.removeEventListener('sync-npc-camera-mode', onSyncNpcCameraMode);
       window.removeEventListener('sync-city-view-mode', onSyncCityViewMode);
+      window.removeEventListener('city-view-focus-lot', onFocusCityRentalLot);
       scene.remove(cityViewFocusRingGroup);
       cityViewFocusRingGeo.dispose();
       cityViewFocusRingMat.dispose();

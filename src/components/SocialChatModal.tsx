@@ -1073,13 +1073,13 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                     type="button"
                     data-social-tab={tab.id}
                     onClick={() => {
-                      soundEngine.playUiClick();
+                      soundEngine.playUiTabSwitch(1);
                       setActiveTab(tab.id);
                       if (tab.id === 'private') {
                         onClearUnreadPrivate?.();
                       }
                     }}
-                    className={`relative rounded-full font-semibold cursor-pointer transition-all ${
+                    className={`relative rounded-full font-semibold cursor-pointer transition-[transform,background-color,color] duration-150 active:scale-[0.97] ${
                       embeddedInPhone ? 'px-2.5 py-1 text-[10.5px]' : 'px-3 py-1.5 text-[11px]'
                     } ${
                       active

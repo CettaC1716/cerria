@@ -636,6 +636,9 @@ export function buildGlowingDoorFloorArrowPad(): {
     opacity: 0.78,
     side: THREE.DoubleSide,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const outerRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 28), pulseMat);
   outerRing.rotation.x = -Math.PI / 2;
@@ -649,6 +652,9 @@ export function buildGlowingDoorFloorArrowPad(): {
     opacity: 0.35,
     side: THREE.DoubleSide,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const innerDisc = new THREE.Mesh(new THREE.CircleGeometry(0.46, 24), innerDiscMat);
   innerDisc.rotation.x = -Math.PI / 2;
@@ -1063,6 +1069,9 @@ export function buildBotanicalGlasshouseCafeInterior(): CafeInteriorSceneHandle 
       opacity: 0.55,
       side: THREE.DoubleSide,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
   );
   baristaReadyGlow.rotation.x = -Math.PI / 2;

@@ -395,12 +395,12 @@ test('traffic vehicles obey Plaza & East traffic signals, yield to City Tram, ho
   assert.ok(bestTramDelta < 1.0, 'Could not find tram east crossing point');
   const tramBlockingEast = evaluateCityTramConsistState(tramAtEastDist);
 
-  // Place an S-curve car approaching (x=65, z=-13.4) from west (around x=58.8, z=-13.4, facing +X)
+  // Place an S-curve car approaching (x=65, z=-16.6) from west (around x=58.8, z=-16.6, facing +X in LHT lane)
   let scApproachDist = 0;
   let bestDelta = Infinity;
   for (let d = 0; d < scurveTrack.totalLength; d += 0.25) {
     const s = sampleTrafficTrackAtDistance(scurveTrack, d);
-    if (s.x > 55 && s.x < 62 && Math.abs(s.z + 13.4) < 1.5 && s.forwardX > 0.7) {
+    if (s.x > 55 && s.x < 62 && Math.abs(s.z + 16.6) < 1.5 && s.forwardX > 0.7) {
       const delta = Math.abs(s.x - 58.8);
       if (delta < bestDelta) {
         bestDelta = delta;

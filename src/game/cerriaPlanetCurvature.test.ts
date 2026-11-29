@@ -362,8 +362,8 @@ test('applyTerrainSculptBrush raises, lowers, and flattens terrain elevation cle
   assert.equal(sample.finalY, 0);
 });
 
-test('isPointOnZebraCrosswalk and isPointOnAsphaltRoadOrZebraCross detect all 13 zebra crosswalks and asphalt highways accurately', () => {
-  assert.equal(ZEBRA_CROSSWALK_ZONES.length, 13);
+test('isPointOnZebraCrosswalk and isPointOnAsphaltRoadOrZebraCross detect all 11 zebra crosswalks and asphalt highways accurately', () => {
+  assert.equal(ZEBRA_CROSSWALK_ZONES.length, 11);
   for (const zone of ZEBRA_CROSSWALK_ZONES) {
     assert.equal(isPointOnZebraCrosswalk(zone.cx, zone.cz), true);
     assert.equal(isPointOnAsphaltRoadOrZebraCross(zone.cx, zone.cz), true);
@@ -372,9 +372,13 @@ test('isPointOnZebraCrosswalk and isPointOnAsphaltRoadOrZebraCross detect all 13
       assert.equal(isPointOnAsphaltRoadOrZebraCross(zone.cx, -zone.cz), true);
     }
   }
-  // Deleted South Plaza & West-South S-curve crosswalks must NOT register
+  // Deleted South Plaza, West-South S-curve, and retired x=±30 commercial divider crosswalks must NOT register
   assert.equal(isPointOnZebraCrosswalk(-68.05, 8.6), false);
   assert.equal(isPointOnZebraCrosswalk(-60.0, 15.0), false);
+  assert.equal(isPointOnZebraCrosswalk(-30.0, 58.0), false);
+  assert.equal(isPointOnZebraCrosswalk(30.0, 58.0), false);
+  assert.equal(isPointOnZebraCrosswalk(-30.0, -58.0), false);
+  assert.equal(isPointOnZebraCrosswalk(30.0, -58.0), false);
   // New North Residence crosswalk must register
   assert.equal(isPointOnZebraCrosswalk(9.8, -50.05), true);
 

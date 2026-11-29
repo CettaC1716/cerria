@@ -120,7 +120,7 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
       'warzone_arena',
     ];
     const hasAllDistrictSnapshots =
-      store?._version === '2026_11_v2' &&
+      store?._version === '2026_11_v4_sunny_hd' &&
       Boolean(store?.travel_districts) &&
       requiredDistrictKeys.every((key) => Boolean(store?.[key]));
     if (hasAllDistrictSnapshots) return;
@@ -285,7 +285,7 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
   };
 
   const handleOpenPublicApartmentsBrowser = () => {
-    soundEngine.playUiClick();
+    soundEngine.playUiTabSwitch(1);
     setBrowserSectionTitle('PUBLIC APARTMENTS · OPEN RESIDENCES');
     setApartmentSearchQuery('');
     if (publicApartments.length > 0) {
@@ -295,12 +295,12 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
   };
 
   const handleClickShopExchange = () => {
-    soundEngine.playUiClick();
+    soundEngine.playUiTabSwitch(1);
     onOpenShopAndExchange();
   };
 
   const handleOpenJobsBrowser = () => {
-    soundEngine.playUiClick();
+    soundEngine.playUiTabSwitch(1);
     setBrowserSectionTitle('JOBS · SELECT WORKPLACE');
     setLevelView('jobs');
   };
@@ -317,7 +317,7 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
 
   const handleConfirmEnter = () => {
     if (isAlreadyAtSelected) return;
-    soundEngine.playUiClick();
+    soundEngine.playUiConfirm();
     recordRecentStation(selectedDestination.id);
     onConfirmEnterDestination(selectedDestination);
   };
@@ -341,9 +341,9 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
       aria-label="City Transit Self-Service Kiosk"
       data-teleport-kiosk-modal="true"
       data-transit-kiosk-level={levelView}
-      className="fixed inset-0 z-[105] flex items-center justify-center p-2.5 sm:p-5 bg-black/25 pointer-events-auto select-none"
+      className="cerria-backdrop-fade fixed inset-0 z-[105] flex items-center justify-center p-2.5 sm:p-5 bg-black/25 pointer-events-auto select-none"
       onClick={() => {
-        soundEngine.playUiClick();
+        soundEngine.playUiPanelClose();
         onClose();
       }}
     >
@@ -351,9 +351,10 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
         appLabel="TRANSIT OS"
         title={headerTitle}
         subtitle={headerSubtitle}
-        headerIcon={<TrainFront className="w-4 h-4" aria-hidden="true" />}
+        headerIcon={<TrainFront className="w-5 h-5" aria-hidden="true" />}
+        surfaceVariant="cerria_frosted"
         maxWidthClass="max-w-[960px]"
-        heightClass="max-h-[92vh]"
+        heightClass="h-[min(560px,88vh)]"
         onClose={onClose}
         closeAriaLabel="Close City Transit Kiosk"
         closeButtonProps={{ 'data-teleport-kiosk-close': 'true' }}
@@ -363,10 +364,10 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
               type="button"
               data-transit-kiosk-back="true"
               onClick={() => {
-                soundEngine.playUiClick();
+                soundEngine.playUiTabSwitch(-1);
                 setLevelView('grid');
               }}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/15 font-semibold text-xs uppercase tracking-wide cursor-pointer active:scale-95 transition-all shrink-0"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/15 font-semibold text-xs uppercase tracking-wide cursor-pointer active:scale-95 transition-[transform,background-color,border-color] duration-150 shrink-0"
             >
               <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Back</span>
@@ -498,24 +499,15 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
             </div>
           </div>
         ) : levelView === 'grid' ? (
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-white/60">
-                SELECT DESTINATION OR CITIZEN SERVICE
-              </div>
-              <div className="px-3 py-1 rounded-full bg-white/[0.08] border border-white/15 text-[11px] font-semibold uppercase tracking-wide text-white/80">
-                CURRENT STATION: {originSpec.title}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              {/* CARD 1: TRAVEL & DISTRICTS */}
+          <div key="kiosk-view-grid" className="cerria-tab-enter flex-1 min-h-0 flex flex-col p-3.5 sm:p-4 overflow-y-auto sm:overflow-hidden">
+            <div className="grid grid-cols-1 sm:grid-cols-6 sm:grid-rows-2 gap-3 flex-1 min-h-0">
+              {/* CARD 1: TRAVEL & DISTRICTS (Top-Left, 3 cols) */}
               <button
                 type="button"
                 data-transit-card="travel_districts"
                 data-teleport-option="safezone"
                 onClick={handleOpenTravelBrowser}
-                className="group relative h-[156px] sm:h-[168px] rounded-2xl bg-slate-900/70 border border-white/15 shadow-md hover:border-sky-400/60 hover:shadow-[0_12px_30px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 transition-all text-left overflow-hidden flex flex-col justify-between cursor-pointer"
+                className="sm:col-span-3 group relative min-h-[144px] sm:min-h-0 rounded-2xl bg-slate-900/70 border border-white/15 shadow-md hover:border-sky-400/60 hover:shadow-[0_12px_30px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 transition-all text-left overflow-hidden flex flex-col justify-between cursor-pointer"
               >
                 <img
                   src={kioskThumbnails.travel_districts || '/docs/hero-2-tram-station.jpg'}
@@ -524,76 +516,31 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-slate-950/15" />
 
-                <div className="relative z-10 p-3.5 flex items-center justify-between">
-                  <span className="px-2.5 py-1 rounded-full bg-sky-500/90 text-white text-[10px] font-bold uppercase tracking-wider shadow-xs">
+                <div className="relative z-10 p-3 flex items-center justify-between">
+                  <span className="px-2.5 py-0.5 rounded-full bg-sky-500/90 text-white text-[10px] font-bold uppercase tracking-wider shadow-xs">
                     THE CITY NETWORK
                   </span>
-                  <span className="px-2.5 py-1 rounded-full bg-slate-900/75 text-white border border-white/20 text-[10px] font-bold uppercase">
+                  <span className="px-2.5 py-0.5 rounded-full bg-slate-900/75 text-white border border-white/20 text-[10px] font-bold uppercase">
                     {districtDestinationCount} DISTRICTS
                   </span>
                 </div>
 
-                <div className="relative z-10 p-4 pt-0">
-                  <div className="text-lg sm:text-xl font-extrabold uppercase tracking-tight text-white">
+                <div className="relative z-10 p-3.5 pt-0">
+                  <div className="text-base sm:text-lg font-extrabold uppercase tracking-tight text-white">
                     TRAVEL &amp; DISTRICTS
                   </div>
-                  <p className="mt-1 text-xs font-medium text-slate-200/90 line-clamp-2">
+                  <p className="mt-0.5 text-[11.5px] font-medium text-slate-200/90 line-clamp-2">
                     Fast-travel by City Tram across Central Plaza, Central Park, Beachfront Harbor, NW Fishing Lake, and Residences.
                   </p>
                 </div>
               </button>
 
-              {/* CARD 2: WARZONE ARENA */}
-              <button
-                type="button"
-                data-transit-card="warzone_arena"
-                data-teleport-option="warzone"
-                onClick={handleOpenWarzoneBrowser}
-                className="group relative h-[156px] sm:h-[168px] rounded-2xl bg-slate-900/70 border border-white/15 shadow-md hover:border-amber-400/60 hover:shadow-[0_12px_30px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 transition-all text-left overflow-hidden flex flex-col justify-between cursor-pointer"
-              >
-                <img
-                  src={kioskThumbnails.warzone_arena || '/docs/hero-7-crate-stacking-pad.jpg'}
-                  alt="Warzone Arena"
-                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-slate-950/15" />
-
-                <div className="relative z-10 p-3.5 flex items-center justify-between gap-2">
-                  <span className="px-2.5 py-1 rounded-full bg-amber-400/95 text-slate-950 text-[10px] font-bold uppercase tracking-wider shadow-xs">
-                    MINI-GAME
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      data-transit-warzone-blue-count="true"
-                      className="px-2.5 py-0.5 rounded-full bg-sky-500/90 text-white text-[10px] font-bold uppercase"
-                    >
-                      BLUE {blueTeamOnlineCount}/10
-                    </span>
-                    <span
-                      data-transit-warzone-red-count="true"
-                      className="px-2.5 py-0.5 rounded-full bg-rose-500/90 text-white text-[10px] font-bold uppercase"
-                    >
-                      RED {redTeamOnlineCount}/10
-                    </span>
-                  </div>
-                </div>
-
-                <div className="relative z-10 p-4 pt-0">
-                  <div className="text-lg sm:text-xl font-extrabold uppercase tracking-tight text-white">
-                    WARZONE ARENA
-                  </div>
-                  <p className="mt-1 text-xs font-medium text-slate-200/90 line-clamp-2">
-                    Deploy into the Red vs Blue tactical combat arena with weapons, vehicles, and crate logistics.
-                  </p>
-                </div>
-              </button>
-
-              {/* CARD 3: PUBLIC APARTMENT */}
+              {/* CARD 2: PUBLIC APARTMENT (Top-Right, 3 cols) */}
               <button
                 type="button"
                 data-transit-card="public_apartment"
                 onClick={handleOpenPublicApartmentsBrowser}
-                className="group relative h-[156px] sm:h-[168px] rounded-2xl bg-slate-900/70 border border-white/15 shadow-md hover:border-emerald-400/60 hover:shadow-[0_12px_30px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 transition-all text-left overflow-hidden flex flex-col justify-between cursor-pointer"
+                className="sm:col-span-3 group relative min-h-[144px] sm:min-h-0 rounded-2xl bg-slate-900/70 border border-white/15 shadow-md hover:border-emerald-400/60 hover:shadow-[0_12px_30px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 transition-all text-left overflow-hidden flex flex-col justify-between cursor-pointer"
               >
                 <img
                   src={kioskThumbnails.my_house || '/assets/kiosk/glass_modern_interior.jpg'}
@@ -602,31 +549,31 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-slate-950/15" />
 
-                <div className="relative z-10 p-3.5 flex items-center justify-between">
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/90 text-white text-[10px] font-bold uppercase tracking-wider shadow-xs">
+                <div className="relative z-10 p-3 flex items-center justify-between gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/90 text-white text-[10px] font-bold uppercase tracking-wider shadow-xs">
                     OPEN RESIDENCES
                   </span>
-                  <span className="px-2.5 py-1 rounded-full bg-slate-900/75 text-white border border-white/20 text-[10px] font-bold uppercase">
+                  <span className="px-2.5 py-0.5 rounded-full bg-slate-900/75 text-white border border-white/20 text-[10px] font-bold uppercase">
                     {publicApartments.length} PUBLIC
                   </span>
                 </div>
 
-                <div className="relative z-10 p-4 pt-0">
-                  <div className="text-lg sm:text-xl font-extrabold uppercase tracking-tight text-white">
+                <div className="relative z-10 p-3.5 pt-0">
+                  <div className="text-base sm:text-lg font-extrabold uppercase tracking-tight text-white">
                     PUBLIC APARTMENT
                   </div>
-                  <p className="mt-1 text-xs font-medium text-slate-200/90 line-clamp-2">
-                    Tour open public apartments and city model residences. Access your own apartment anytime via Smartphone → My Apartment.
+                  <p className="mt-0.5 text-[11.5px] font-medium text-slate-200/90 line-clamp-2">
+                    Tour open public apartments and city model residences. Access your own apartment anytime via Smartphone &rarr; My Apartment.
                   </p>
                 </div>
               </button>
 
-              {/* CARD 4: DEX & MARKETPLACE */}
+              {/* CARD 3: DEX & MARKETPLACE (Bottom-Left, 2 cols) */}
               <button
                 type="button"
                 data-transit-card="shop_exchange"
                 onClick={handleClickShopExchange}
-                className="group relative h-[156px] sm:h-[168px] rounded-2xl bg-slate-900/70 border border-white/15 shadow-md hover:border-emerald-400/60 hover:shadow-[0_12px_30px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 transition-all text-left overflow-hidden flex flex-col justify-between cursor-pointer"
+                className="sm:col-span-2 group relative min-h-[144px] sm:min-h-0 rounded-2xl bg-slate-900/70 border border-white/15 shadow-md hover:border-emerald-400/60 hover:shadow-[0_12px_30px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 transition-all text-left overflow-hidden flex flex-col justify-between cursor-pointer"
               >
                 <img
                   src={kioskThumbnails.shop_exchange || '/docs/hero-4-hana-exchange.jpg'}
@@ -635,31 +582,31 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-slate-950/15" />
 
-                <div className="relative z-10 p-3.5 flex items-center justify-between">
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/90 text-slate-950 text-[10px] font-bold uppercase tracking-wider shadow-xs">
-                    CRYPTO &amp; NFT DEX
+                <div className="relative z-10 p-3 flex items-center justify-between gap-1.5">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/90 text-slate-950 text-[9.5px] font-bold uppercase tracking-wider shadow-xs truncate">
+                    CRYPTO &amp; DEX
                   </span>
-                  <span className="px-2.5 py-1 rounded-full bg-slate-900/75 text-white border border-white/20 text-[10px] font-bold uppercase">
+                  <span className="px-2 py-0.5 rounded-full bg-slate-900/75 text-white border border-white/20 text-[9.5px] font-bold uppercase shrink-0">
                     NEAR / RESPITE
                   </span>
                 </div>
 
-                <div className="relative z-10 p-4 pt-0">
-                  <div className="text-lg sm:text-xl font-extrabold uppercase tracking-tight text-white">
+                <div className="relative z-10 p-3.5 pt-0">
+                  <div className="text-base font-extrabold uppercase tracking-tight text-white">
                     DEX &amp; MARKETPLACE
                   </div>
-                  <p className="mt-1 text-xs font-medium text-slate-200/90 line-clamp-2">
-                    Live candlestick chart, NEAR to RESPITE swap terminal, and P2P Fish &amp; Collector NFT marketplace.
+                  <p className="mt-0.5 text-[11px] font-medium text-slate-200/90 line-clamp-2">
+                    Live candlestick chart, swap terminal, and player marketplace.
                   </p>
                 </div>
               </button>
 
-              {/* CARD 5: JOBS */}
+              {/* CARD 4: JOBS (Bottom-Center, 2 cols) */}
               <button
                 type="button"
                 data-transit-card="jobs"
                 onClick={handleOpenJobsBrowser}
-                className="group relative h-[156px] sm:h-[168px] rounded-2xl bg-slate-900/70 border border-white/15 shadow-md hover:border-emerald-400/60 hover:shadow-[0_12px_30px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 transition-all text-left overflow-hidden flex flex-col justify-between cursor-pointer"
+                className="sm:col-span-2 group relative min-h-[144px] sm:min-h-0 rounded-2xl bg-slate-900/70 border border-white/15 shadow-md hover:border-emerald-400/60 hover:shadow-[0_12px_30px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 transition-all text-left overflow-hidden flex flex-col justify-between cursor-pointer"
               >
                 <img
                   src={
@@ -672,25 +619,70 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-slate-950/15" />
 
-                <div className="relative z-10 p-3.5 flex items-center justify-between">
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/90 text-white text-[10px] font-bold uppercase tracking-wider shadow-xs">
+                <div className="relative z-10 p-3 flex items-center justify-between gap-1.5">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/90 text-white text-[9.5px] font-bold uppercase tracking-wider shadow-xs truncate">
                     WORK &amp; EARN XP
                   </span>
-                  <span className="px-2.5 py-1 rounded-full bg-slate-900/75 text-white border border-white/20 text-[10px] font-bold uppercase">
+                  <span className="px-2 py-0.5 rounded-full bg-slate-900/75 text-white border border-white/20 text-[9.5px] font-bold uppercase shrink-0">
                     {cafeJobStatus
                       ? cafeJobStatus.workerName
-                        ? `ON SHIFT: ${cafeJobStatus.workerName.toUpperCase()}`
+                        ? `ON SHIFT`
                         : 'APRON FREE'
                       : '1 JOB OPEN'}
                   </span>
                 </div>
 
-                <div className="relative z-10 p-4 pt-0">
-                  <div className="text-lg sm:text-xl font-extrabold uppercase tracking-tight text-white">
+                <div className="relative z-10 p-3.5 pt-0">
+                  <div className="text-base font-extrabold uppercase tracking-tight text-white">
                     JOBS
                   </div>
-                  <p className="mt-1 text-xs font-medium text-slate-200/90 line-clamp-2">
-                    Take a barista shift at the Glasshouse Cafe — prepare and serve 3 orders before the timer runs out to earn XP.
+                  <p className="mt-0.5 text-[11px] font-medium text-slate-200/90 line-clamp-2">
+                    Take a barista shift at the Glasshouse Cafe and earn XP.
+                  </p>
+                </div>
+              </button>
+
+              {/* CARD 5: WARZONE ARENA (Bottom-Right, 2 cols) */}
+              <button
+                type="button"
+                data-transit-card="warzone_arena"
+                data-teleport-option="warzone"
+                onClick={handleOpenWarzoneBrowser}
+                className="sm:col-span-2 group relative min-h-[144px] sm:min-h-0 rounded-2xl bg-slate-900/70 border border-white/15 shadow-md hover:border-amber-400/60 hover:shadow-[0_12px_30px_rgba(0,0,0,0.45)] hover:-translate-y-0.5 transition-all text-left overflow-hidden flex flex-col justify-between cursor-pointer"
+              >
+                <img
+                  src={kioskThumbnails.warzone_arena || '/docs/hero-7-crate-stacking-pad.jpg'}
+                  alt="Warzone Arena"
+                  className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-slate-950/15" />
+
+                <div className="relative z-10 p-3 flex items-center justify-between gap-1.5">
+                  <span className="px-2 py-0.5 rounded-full bg-amber-400/95 text-slate-950 text-[9.5px] font-bold uppercase tracking-wider shadow-xs shrink-0">
+                    MINI-GAME
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <span
+                      data-transit-warzone-blue-count="true"
+                      className="px-1.5 py-0.5 rounded-full bg-sky-500/90 text-white text-[9.5px] font-bold uppercase"
+                    >
+                      B {blueTeamOnlineCount}/10
+                    </span>
+                    <span
+                      data-transit-warzone-red-count="true"
+                      className="px-1.5 py-0.5 rounded-full bg-rose-500/90 text-white text-[9.5px] font-bold uppercase"
+                    >
+                      R {redTeamOnlineCount}/10
+                    </span>
+                  </div>
+                </div>
+
+                <div className="relative z-10 p-3.5 pt-0">
+                  <div className="text-base font-extrabold uppercase tracking-tight text-white">
+                    WARZONE ARENA
+                  </div>
+                  <p className="mt-0.5 text-[11px] font-medium text-slate-200/90 line-clamp-2">
+                    Deploy into the Red vs Blue tactical combat arena.
                   </p>
                 </div>
               </button>

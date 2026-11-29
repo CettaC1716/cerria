@@ -6554,17 +6554,15 @@ export const CITY_TRAFFIC_SIGN_SPECS: readonly CityTrafficSignSpec[] = [
   { id: 'sign_halte_plaza', kind: 'halte_stop', x: -61.84, y: 0.26, z: -2.98, rotY: -Math.PI / 2 },
   { id: 'sign_halte_north_res', kind: 'halte_stop', x: -6.35, y: 0.085, z: -43.72, rotY: 0 },
   { id: 'sign_halte_south_res', kind: 'halte_stop', x: -46.30, y: 0.085, z: 43.72, rotY: Math.PI },
-  { id: 'sign_halte_harbor', kind: 'halte_stop', x: 56.25, y: 0.26, z: 21.0, rotY: Math.PI / 2 },
+  { id: 'sign_halte_harbor', kind: 'halte_stop', x: 61.40, y: 0.26, z: 21.0, rotY: Math.PI / 2 },
 
-  // Symmetric Pedestrian & Crosswalk Warnings on Outer Curb Strips (zero stair/crosswalk obstruction)
-  { id: 'sign_pedwarn_plaza_n', kind: 'pedestrian_warning', x: -74.32, y: 0.085, z: -17.8, rotY: Math.PI },
+  // Symmetric Pedestrian & Crosswalk Warnings on Outer Curb Strips (facing oncoming one-way clockwise ring traffic)
+  { id: 'sign_pedwarn_plaza_n', kind: 'pedestrian_warning', x: -74.32, y: 0.085, z: -17.8, rotY: 0 },
   { id: 'sign_pedwarn_plaza_s', kind: 'pedestrian_warning', x: -74.32, y: 0.085, z: 17.8, rotY: 0 },
-  { id: 'sign_ped_north_blvd', kind: 'pedestrian_crosswalk', x: 21.85, y: 0.085, z: -56.42, rotY: Math.PI / 2 },
-  { id: 'sign_ped_south_blvd', kind: 'pedestrian_crosswalk', x: -6.25, y: 0.085, z: 56.42, rotY: -Math.PI / 2 },
+  { id: 'sign_ped_north_blvd', kind: 'pedestrian_crosswalk', x: 21.85, y: 0.085, z: -56.42, rotY: -Math.PI / 2 },
+  { id: 'sign_ped_south_blvd', kind: 'pedestrian_crosswalk', x: -6.25, y: 0.085, z: 56.42, rotY: Math.PI / 2 },
 
-  // Essential Urban Slow-Zone & Harbor Tram Crossing Alerts
-  { id: 'sign_speed_30_plaza_n', kind: 'speed_limit_30', x: -74.32, y: 0.085, z: -35.5, rotY: Math.PI },
-  { id: 'sign_speed_30_plaza_s', kind: 'speed_limit_30', x: -74.32, y: 0.085, z: 35.5, rotY: 0 },
+  // Essential Harbor Tram Crossing Alert (facing oncoming one-way clockwise ring traffic)
   { id: 'sign_warn_harbor_n_in', kind: 'tram_crossing', x: 74.38, y: 0.085, z: -25.0, rotY: Math.PI },
 
   // Twin-Blade Emerald Wayfinding Signposts (blades oriented parallel to sidewalk curb!)
@@ -6630,26 +6628,15 @@ export const CITY_TRAFFIC_SIGN_SPECS: readonly CityTrafficSignSpec[] = [
   // >= 3.0m from every streetlamp, clear of building/prop footprints.
   // ---------------------------------------------------------------------------
 
-  // ONE WAY — ring outer curb strip, plate parallel to the road, face toward
-  // the carriageway; on the outer curb this rotY convention makes the painted
-  // arrow point exactly along the tram's one-way flow on each leg (2 per leg;
-  // the west leg's north-end sign stands just around the NW corner on the
-  // north leg's west end — the corner curb itself is a lamp + pedestrian
-  // route chokepoint, see cerriaClickToWalkRules.test.ts route clearance).
-  { id: 'sign_oneway_north_w', kind: 'one_way', x: -38.0, y: 0.085, z: -56.42, rotY: 0 },
-  { id: 'sign_oneway_north_e', kind: 'one_way', x: 34.0, y: 0.085, z: -56.42, rotY: 0 },
-  { id: 'sign_oneway_south_e', kind: 'one_way', x: 38.0, y: 0.085, z: 56.42, rotY: Math.PI },
-  { id: 'sign_oneway_south_w', kind: 'one_way', x: -34.0, y: 0.085, z: 56.42, rotY: Math.PI },
-  { id: 'sign_oneway_east_n', kind: 'one_way', x: 74.38, y: 0.085, z: -32.0, rotY: -Math.PI / 2 },
-  { id: 'sign_oneway_east_s', kind: 'one_way', x: 74.38, y: 0.085, z: 26.0, rotY: -Math.PI / 2 },
+  // ONE WAY — 1 curated corner/entry sign per clockwise ring leg (plate parallel
+  // to the road, face toward carriageway, zero redundant mid-straight clutter).
   { id: 'sign_oneway_north_entry', kind: 'one_way', x: -52.0, y: 0.085, z: -56.42, rotY: 0 },
+  { id: 'sign_oneway_east_n', kind: 'one_way', x: 74.38, y: 0.085, z: -32.0, rotY: -Math.PI / 2 },
+  { id: 'sign_oneway_south_e', kind: 'one_way', x: 38.0, y: 0.085, z: 56.42, rotY: Math.PI },
   { id: 'sign_oneway_west_s', kind: 'one_way', x: -74.32, y: 0.085, z: 44.0, rotY: Math.PI / 2 },
 
-  // DO NOT ENTER — counter-tram approaches to the ring: the 6 commercial
-  // avenue mouths (driver's-left curb of the lane heading toward the ring,
-  // just past the z = +/-58 zebra row; avenue-center mouths shifted a few
-  // metres deeper where curb lamps / the existing boulevard crossing signs
-  // hold the corner) and the 2 East Harbor spur mouths.
+  // DO NOT ENTER — counter-tram approaches to the ring at the 6 commercial
+  // avenue mouths and 2 East Harbor spur mouths.
   { id: 'sign_dne_ave_west_s', kind: 'do_not_enter', x: -65.7, y: 0.085, z: 61.2, rotY: 0 },
   { id: 'sign_dne_ave_center_s', kind: 'do_not_enter', x: -5.7, y: 0.085, z: 63.2, rotY: 0 },
   { id: 'sign_dne_ave_east_s', kind: 'do_not_enter', x: 54.3, y: 0.085, z: 61.2, rotY: 0 },
@@ -6659,28 +6646,11 @@ export const CITY_TRAFFIC_SIGN_SPECS: readonly CityTrafficSignSpec[] = [
   { id: 'sign_dne_harbor_s', kind: 'do_not_enter', x: 75.5, y: 0.085, z: 19.5, rotY: Math.PI / 2 },
   { id: 'sign_dne_harbor_n', kind: 'do_not_enter', x: 76.4, y: 0.085, z: -19.3, rotY: Math.PI / 2 },
 
-  // PEDESTRIAN CROSSWALK — avenue zebra row (z = +/-58) crossings that had no
-  // crossing sign yet (the 3 signalized crossings already carry theirs). The
-  // avenue-west north crossing is casino-valet territory and intentionally
-  // left unsigned; avenue-west south's sign stands on the west curb as an
-  // advance warning because the east curb there is rental-lot frontage, and
-  // avenue-east south's sign sits 7m deeper on its curb because the corner
-  // itself is the pedestrian desire line toward the harbor (click-to-walk
-  // route clearance, cerriaClickToWalkRules.test.ts).
-  { id: 'sign_ped_ave_west_s', kind: 'pedestrian_crosswalk', x: -65.7, y: 0.085, z: 68.5, rotY: 0 },
-  { id: 'sign_ped_ave_center_s', kind: 'pedestrian_crosswalk', x: 5.7, y: 0.085, z: 64.5, rotY: 0 },
-  { id: 'sign_ped_ave_east_s', kind: 'pedestrian_crosswalk', x: 65.7, y: 0.085, z: 67.5, rotY: 0 },
+  // PEDESTRIAN CROSSWALK — north avenue zebra row intersections (south avenues
+  // already have clear zebra markings + intersection approach signage without
+  // crowding rental-lot frontages).
   { id: 'sign_ped_ave_center_n', kind: 'pedestrian_crosswalk', x: -5.7, y: 0.085, z: -61.2, rotY: Math.PI },
   { id: 'sign_ped_ave_east_n', kind: 'pedestrian_crosswalk', x: 54.3, y: 0.085, z: -61.2, rotY: Math.PI },
-
-  // SPEED LIMIT 30 — mid-avenue slow-zone reminders on all 3 commercial
-  // avenues, both mirrored halves (joins the 2 existing plaza speed signs).
-  { id: 'sign_speed_ave_west_s', kind: 'speed_limit_30', x: -65.7, y: 0.085, z: 84.0, rotY: 0 },
-  { id: 'sign_speed_ave_center_s', kind: 'speed_limit_30', x: -5.7, y: 0.085, z: 84.0, rotY: 0 },
-  { id: 'sign_speed_ave_east_s', kind: 'speed_limit_30', x: 54.3, y: 0.085, z: 84.0, rotY: 0 },
-  { id: 'sign_speed_ave_west_n', kind: 'speed_limit_30', x: -54.3, y: 0.085, z: -84.0, rotY: Math.PI },
-  { id: 'sign_speed_ave_center_n', kind: 'speed_limit_30', x: 5.7, y: 0.085, z: -84.0, rotY: Math.PI },
-  { id: 'sign_speed_ave_east_n', kind: 'speed_limit_30', x: 65.7, y: 0.085, z: -84.0, rotY: Math.PI },
 ];
 
 export function createInitialPlazaTrafficSignalState(
@@ -15512,7 +15482,7 @@ export const CITY_AMBIENT_NPC_PRESETS: readonly CityAmbientNpcPreset[] = [
     runOverrideClip: 'nadia_run.001',
     sitOverrideClip: 'nadia_sit.001',
     waypoints: [
-      { x: -81.23, z: -24.85, yaw: Math.PI, moveMode: 'walk', activity: 'sit_relax', label: 'PLAZA BENCH REST', durationSec: 25.0, seatLiftY: 0.02 },
+      { x: -81.23, z: -24.85, yaw: Math.PI, moveMode: 'walk', activity: 'sit_relax', label: 'PLAZA BENCH REST', durationSec: 25.0, seatLiftY: 0.07 },
       { x: -97.05, z: 4.3, yaw: Math.PI, moveMode: 'walk', activity: 'sightseeing', label: 'BROWSING FASHION BOUTIQUE', durationSec: 18.0 },
       { x: -95.65, z: -5.3, yaw: Math.PI, moveMode: 'walk', activity: 'sightseeing', label: 'VIEWING INTERIOR DESIGNS', durationSec: 17.0 },
       { x: -90.55, z: 20.8, yaw: -Math.PI / 2, moveMode: 'walk', activity: 'cafe_hangout', label: 'BUYING CARAMEL LATTE', durationSec: 10.5, holdingCafeItemId: 'latte' },
@@ -15576,7 +15546,7 @@ export const CITY_AMBIENT_NPC_PRESETS: readonly CityAmbientNpcPreset[] = [
       { x: -52.4, z: 59.0, yaw: Math.PI / 2, moveMode: 'walk', activity: 'sightseeing', label: 'SOUTH SHOPPING AVENUE (WEST)', durationSec: 14.0 },
       { x: -7.6, z: 59.0, yaw: -Math.PI / 2, moveMode: 'walk', activity: 'walk_patrol', label: 'SOUTH SHOPPING BOULEVARD', durationSec: 10.0 },
       { x: -80.5, z: 58.0, yaw: 0.0, moveMode: 'walk', activity: 'walk_patrol', label: 'PROMENADE WEST END', durationSec: 10.0 },
-      { x: -86.24, z: -30.41, yaw: 0.0, moveMode: 'walk', activity: 'sit_relax', label: 'CLOCK TOWER REST', durationSec: 20.0, seatLiftY: -0.05 },
+      { x: -86.24, z: -30.41, yaw: 0.0, moveMode: 'walk', activity: 'sit_relax', label: 'CLOCK TOWER REST', durationSec: 20.0, seatLiftY: 0.10 },
     ],
   },
   {
@@ -15599,10 +15569,10 @@ export const CITY_AMBIENT_NPC_PRESETS: readonly CityAmbientNpcPreset[] = [
     waypoints: [
       { x: -90.55, z: 22.15, yaw: -Math.PI / 2, moveMode: 'walk', activity: 'cafe_hangout', label: 'ENTERING GLASSHOUSE CAFE', durationSec: 12.0 },
       { x: -87.45, z: 16.2, yaw: -Math.PI * 0.45, moveMode: 'walk', activity: 'cafe_hangout', label: 'GLASSHOUSE CAFE TERRACE', durationSec: 16.0, holdingCafeItemId: 'iced_latte' },
-      { x: -81.23, z: -16.05, yaw: Math.PI, moveMode: 'walk', activity: 'sit_relax', label: 'WEST PLAZA BENCH SNACK', durationSec: 24.0, seatLiftY: 0.02, holdingCafeItemId: 'iced_latte' },
+      { x: -81.23, z: -16.05, yaw: Math.PI, moveMode: 'walk', activity: 'sit_relax', label: 'WEST PLAZA BENCH SNACK', durationSec: 24.0, seatLiftY: 0.07, holdingCafeItemId: 'iced_latte' },
       { x: -86.55, z: 15.2, yaw: 0.0, moveMode: 'walk', activity: 'cafe_hangout', label: 'GLASSHOUSE PATIO', durationSec: 16.0 },
-      { x: -81.23, z: -17.65, yaw: Math.PI, moveMode: 'walk', activity: 'sit_relax', label: 'WEST PLAZA BENCH BREAK', durationSec: 24.0, seatLiftY: 0.02 },
-      { x: -86.24, z: -30.41, yaw: 0.0, moveMode: 'walk', activity: 'sit_relax', label: 'WEST PLAZA CLOCK TOWER', durationSec: 22.0, seatLiftY: -0.05 },
+      { x: -81.23, z: -17.65, yaw: Math.PI, moveMode: 'walk', activity: 'sit_relax', label: 'WEST PLAZA BENCH BREAK', durationSec: 24.0, seatLiftY: 0.07 },
+      { x: -86.24, z: -30.41, yaw: 0.0, moveMode: 'walk', activity: 'sit_relax', label: 'WEST PLAZA CLOCK TOWER', durationSec: 22.0, seatLiftY: 0.10 },
       { x: -44.2, z: -2.0, yaw: 0.0, moveMode: 'walk', activity: 'sit_relax', label: 'OASIS LAKE BENCH BREAK', durationSec: 20.0, seatLiftY: 0.0 },
     ],
   },

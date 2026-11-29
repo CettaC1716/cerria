@@ -218,7 +218,7 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
   const phaseLabel = PHASE_DISPLAY[lightingPreset] ?? 'Daytime';
 
   const openInPhone = (app: SmartphoneAppId) => {
-    soundEngine.playUiClick();
+    soundEngine.playUiTabSwitch(1);
     onNavigateApp(app);
   };
 
@@ -335,7 +335,7 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
       data-smartphone-expanded={isExpanded ? 'true' : 'false'}
       onPointerDown={(e) => {
         if ((isExpanded || isPhoneOverlay) && e.target === e.currentTarget) {
-          soundEngine.playUiClick();
+          soundEngine.playUiPanelClose();
           onClose();
         }
       }}
@@ -605,7 +605,11 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
               type="button"
               data-smartphone-nav-back="true"
               onClick={() => {
-                soundEngine.playUiClick();
+                if (canGoBack) {
+                  soundEngine.playUiTabSwitch(-1);
+                } else {
+                  soundEngine.playUiPanelClose();
+                }
                 onGoBack();
               }}
               aria-label="Back"
@@ -623,12 +627,12 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
               type="button"
               data-smartphone-nav-home="true"
               onClick={() => {
-                soundEngine.playUiClick();
+                soundEngine.playUiTabSwitch(-1);
                 onGoHome();
               }}
               aria-label="Home"
               title="Home"
-              className={`w-12 h-7 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-90 ${
+              className={`w-12 h-7 rounded-full flex items-center justify-center transition-[transform,background-color,color] duration-150 cursor-pointer active:scale-90 ${
                 isDarkShell
                   ? 'bg-white/22 text-white ring-1 ring-white/35'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-950'

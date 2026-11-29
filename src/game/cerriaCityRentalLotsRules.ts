@@ -1028,3 +1028,212 @@ export function computePlacedShopCollidersSignature(
   }
   return sig || 'none';
 }
+
+/**
+ * Computes the front-facing 3/4 camera pose framing a specific rental lot building
+ * from its avenue-facing front side at an elevated 35-45 degree angle.
+ */
+export interface CityRentalLotSpecTile {
+  title: string;
+  subtitle: string;
+}
+
+export interface CityRentalLotMapCardInfo {
+  lotId: string;
+  shortCode: string;
+  side: 'north' | 'south';
+  facingRoadLabel: string;
+  hasShop: boolean;
+  shopName: string;
+  categoryLabel: string;
+  badgeText: string;
+  metricHeadline: string;
+  metricSubline: string;
+  itemCount: number;
+  itemCountLine: string;
+  description: string;
+  features: string[];
+  specTiles: CityRentalLotSpecTile[];
+  buildingFormId: ShopBuildingFormId | null;
+  buildingFormName: string;
+  isAvailableForRent: boolean;
+  accentHex: string;
+}
+
+/**
+ * Steps through the 8 lots of North Residence or South Residence in deterministic lot order
+ * (lot-n-01..08 or lot-s-01..08), never skipping empty lots.
+ */
+export function getAdjacentCityRentalLotId(
+  side: 'north' | 'south',
+  currentLotId: string | null,
+  direction: -1 | 1,
+): string {
+  const lots = CITY_RENTAL_LOTS.filter((l) => l.side === side);
+  if (lots.length === 0) return side === 'north' ? 'lot-n-01' : 'lot-s-01';
+  if (!currentLotId) {
+    return direction > 0 ? lots[0].slotId : lots[lots.length - 1].slotId;
+  }
+  const idx = lots.findIndex((l) => l.slotId === currentLotId);
+  if (idx < 0) return lots[0].slotId;
+  return lots[(idx + direction + lots.length) % lots.length].slotId;
+}
+
+/**
+ * Builds deterministic map button and Cerria-style info card content for a given lot
+ * based on current rental store and storefront catalog.
+ */
+export function buildCityRentalLotMapCardInfo(params: {
+  lot: CityRentalLotSpec;
+  rentalRecord: {
+    renterAccountId: string;
+    placedBuildingFormId: ShopBuildingFormId | null;
+    expiresAtMs: number;
+    termDays: number;
+  } | null;
+  storefrontConfig: {
+    brandName?: string;
+    brandCategory?: string;
+    seasonSubtitle?: string;
+    items?: Array<{ id: string; title: string; categoryLabel?: string }>;
+  } | null;
+}): CityRentalLotMapCardInfo {
+  const { lot, rentalRecord, storefrontConfig } = params;
+  const placedFormId = rentalRecord?.placedBuildingFormId ?? null;
+  const hasShop = Boolean(rentalRecord && placedFormId);
+  const buildingForm = SHOP_BUILDING_FORMS[placedFormId ?? lot.buildingVariantId];
+
+  if (hasShop && storefrontConfig) {
+    const rawItems = Array.isArray(storefrontConfig.items) ? storefrontConfig.items : [];
+    const itemCount = rawItems.length;
+    const category = storefrontConfig.brandCategory || 'RETAIL';
+    const shopName = storefrontConfig.brandName || buildingForm.name;
+
+    // Count items per real category to populate up to 4 feature tiles without invented numbers
+    const categoryCounts = new Map<string, number>();
+    for (let i = 0; i < rawItems.length; i++) {
+      const it = rawItems[i];
+      const key = (it.categoryLabel || it.title || '').trim();
+      if (!key) continue;
+      categoryCounts.set(key, (categoryCounts.get(key) ?? 0) + 1);
+    }
+    const entries = Array.from(categoryCounts.entries()).slice(0, 4);
+    const features = entries.map(([cat]) => cat);
+    const specTiles: CityRentalLotSpecTile[] = entries.map(([cat, count]) => ({
+      title: cat,
+      subtitle: `${count} ${count === 1 ? 'item' : 'items'} in store`,
+    }));
+
+    const description =
+      storefrontConfig.seasonSubtitle ||
+      buildingForm.subtitle ||
+      `Curated collection available on ${lot.facingRoadLabel}.`;
+
+    return {
+      lotId: lot.slotId,
+      shortCode: lot.shortCode,
+      side: lot.side,
+      facingRoadLabel: lot.facingRoadLabel,
+      hasShop: true,
+      shopName,
+      categoryLabel: category,
+      badgeText: `Lot ${lot.shortCode}`,
+      metricHeadline: `${itemCount}`,
+      metricSubline: `${itemCount === 1 ? 'item' : 'items'} available · ${description}`,
+      itemCount,
+      itemCountLine: `${category} · ${itemCount} ${itemCount === 1 ? 'item' : 'items'}`,
+      description,
+      features,
+      specTiles,
+      buildingFormId: placedFormId,
+      buildingFormName: buildingForm.name,
+      isAvailableForRent: false,
+      accentHex: buildingForm.palette.accentHex || '#38bdf8',
+    };
+  }
+
+  // Empty lot stop (first-class stop in lot order)
+  const districtLabel = lot.side === 'north' ? 'North Residence' : 'South Residence';
+  const specTiles: CityRentalLotSpecTile[] = [
+    { title: '20m × 20m', subtitle: '400 m² commercial plot' },
+    { title: lot.facingRoadLabel, subtitle: 'Direct avenue frontage' },
+    { title: districtLabel, subtitle: `Lot ${lot.shortCode}` },
+    { title: 'Available Now', subtitle: 'Ready for shop build' },
+  ];
+
+  return {
+    lotId: lot.slotId,
+    shortCode: lot.shortCode,
+    side: lot.side,
+    facingRoadLabel: lot.facingRoadLabel,
+    hasShop: false,
+    shopName: `Lot ${lot.shortCode}`,
+    categoryLabel: 'COMMERCIAL LOT',
+    badgeText: 'Available',
+    metricHeadline: '400 m²',
+    metricSubline: `20m × 20m corner-grade commercial lot on ${lot.facingRoadLabel}`,
+    itemCount: 0,
+    itemCountLine: 'Empty lot',
+    description: `20m × 20m commercial building lot located on ${lot.facingRoadLabel}. Available for lease.`,
+    features: specTiles.map((t) => `${t.title} · ${t.subtitle}`),
+    specTiles,
+    buildingFormId: null,
+    buildingFormName: buildingForm.name,
+    isAvailableForRent: true,
+    accentHex: '#a3e635',
+  };
+}
+
+/**
+ * Computes the front-facing 3/4 camera pose framing a specific rental lot building
+ * from its avenue-facing front side at an elevated 35-45 degree angle, pulled back
+ * and lowered slightly so the full building silhouette, ground entrance, and rooftop
+ * billboard are cleanly visible.
+ */
+export function computeCityRentalLotFrontCameraPose(lot: CityRentalLotSpec): {
+  cameraPos: { x: number; y: number; z: number };
+  lookAtPos: { x: number; y: number; z: number };
+  fov: number;
+} {
+  // Building center is placed at lot center (x, z) with ground at +0.09m.
+  // Lower lookAtY (4.5m) keeps the ground floor, entrance, and paving clearly in frame
+  // alongside the full facade and rooftop billboard.
+  const lookAtX = lot.x;
+  const lookAtY = 4.5;
+  const lookAtZ = lot.z;
+
+  // Front direction unit vector (nx, nz)
+  const frontDirX = lot.frontDirX;
+  const frontDirZ = lot.frontDirZ !== 0 ? lot.frontDirZ : 0;
+
+  // Orthogonal tangent vector along the avenue
+  // If front is along X (frontDirX = ±1, frontDirZ = 0), tangent is along Z
+  const tanX = -frontDirZ;
+  const tanZ = frontDirX;
+
+  // 3/4 angle: ~80% along front vector + ~38% diagonal offset along tangent
+  const diagX = frontDirX * 0.8 + tanX * 0.38;
+  const diagZ = frontDirZ * 0.8 + tanZ * 0.38;
+  const diagLen = Math.hypot(diagX, diagZ) || 1;
+  const normDiagX = diagX / diagLen;
+  const normDiagZ = diagZ / diagLen;
+
+  // Pulled back to 35m at 36 deg elevation so the full 19m building form and base are visible
+  const dist = 35.0;
+  const elevationAngleRad = (36 * Math.PI) / 180;
+  const cosElev = Math.cos(elevationAngleRad);
+  const sinElev = Math.sin(elevationAngleRad);
+
+  const cameraPos = {
+    x: lookAtX + normDiagX * cosElev * dist,
+    y: lookAtY + sinElev * dist,
+    z: lookAtZ + normDiagZ * cosElev * dist,
+  };
+
+  return {
+    cameraPos,
+    lookAtPos: { x: lookAtX, y: lookAtY, z: lookAtZ },
+    fov: 42,
+  };
+}
+

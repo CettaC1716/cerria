@@ -424,6 +424,11 @@ const RAW_CITY_LAMPS: readonly RawLampEntry[] = [
   { id: 'lamp_t1_park_es_1', tier: 1, district: 'inner_boulevard', x: 31.6, z: 32.0, rotY: 0 },
   { id: 'lamp_t1_park_es_2', tier: 1, district: 'inner_boulevard', x: 48.2, z: 34.2, rotY: 0 },
   { id: 'lamp_t1_park_es_3', tier: 1, district: 'inner_boulevard', x: 53.2, z: 33.2, rotY: 0 },
+  // SE Beachfront Harbor Boardwalk & Kai Fish Market Seaward Edge Bollards (batched into CityLamp_Tier1 InstancedMesh)
+  { id: 'lamp_t1_se_boardwalk_n', tier: 1, district: 'se_beach', x: 91.2, z: 53.5, rotY: 0 },
+  { id: 'lamp_t1_se_boardwalk_kai', tier: 1, district: 'se_beach', x: 91.2, z: 62.5, rotY: 0 },
+  { id: 'lamp_t1_se_boardwalk_mid', tier: 1, district: 'se_beach', x: 91.2, z: 77.5, rotY: 0 },
+  { id: 'lamp_t1_se_boardwalk_s', tier: 1, district: 'se_beach', x: 91.2, z: 93.5, rotY: 0 },
 
   // =========================================================================
   // TIER 2: WAIST-HEIGHT BRICK PEDESTAL LANTERNS (~1.10m) — 34 lamps
@@ -520,16 +525,16 @@ const RAW_CITY_LAMPS: readonly RawLampEntry[] = [
   { id: 'lamp_t3_scurve_sc', tier: 3, lampVariant: 'single', district: 'inner_boulevard', x: -13.0, z: 35.0, rotY: -Math.PI / 2 },
   { id: 'lamp_t3_scurve_ne', tier: 3, lampVariant: 'single', district: 'inner_boulevard', x: 26.2, z: -33.6, rotY: -Math.PI / 2 },
   { id: 'lamp_t3_scurve_se', tier: 3, lampVariant: 'single', district: 'inner_boulevard', x: 26.2, z: 33.6, rotY: -Math.PI / 2 },
-  // Residential Collector Avenues ('single', 100% N-S symmetric on green grass)
-  { id: 'lamp_t3_res_s_w30', tier: 3, lampVariant: 'single', district: 'residential', x: -25.35, z: 78.0, rotY: -Math.PI / 2 },
+  // Residential Collector Avenues ('single', 100% N-S symmetric on green grass verges clear of commercial lots & widened Ave 1/5)
+  { id: 'lamp_t3_res_s_w30', tier: 3, lampVariant: 'single', district: 'residential', x: -66.25, z: 91.5, rotY: Math.PI / 2 },
   { id: 'lamp_t3_res_s_0w', tier: 3, lampVariant: 'single', district: 'residential', x: -6.25, z: 78.0, rotY: Math.PI / 2 },
   { id: 'lamp_t3_res_s_0e', tier: 3, lampVariant: 'single', district: 'residential', x: 6.25, z: 78.0, rotY: -Math.PI / 2 },
-  { id: 'lamp_t3_res_s_e30', tier: 3, lampVariant: 'single', district: 'residential', x: 25.35, z: 78.0, rotY: Math.PI / 2 },
+  { id: 'lamp_t3_res_s_e30', tier: 3, lampVariant: 'single', district: 'residential', x: 66.25, z: 78.0, rotY: -Math.PI / 2 },
   { id: 'lamp_t3_res_s_e60', tier: 3, lampVariant: 'single', district: 'residential', x: 53.75, z: 78.0, rotY: Math.PI / 2 },
-  { id: 'lamp_t3_res_n_w30', tier: 3, lampVariant: 'single', district: 'residential', x: -25.35, z: -78.0, rotY: -Math.PI / 2 },
+  { id: 'lamp_t3_res_n_w30', tier: 3, lampVariant: 'single', district: 'residential', x: -66.25, z: -91.5, rotY: Math.PI / 2 },
   { id: 'lamp_t3_res_n_0w', tier: 3, lampVariant: 'single', district: 'residential', x: -6.25, z: -78.0, rotY: Math.PI / 2 },
   { id: 'lamp_t3_res_n_0e', tier: 3, lampVariant: 'single', district: 'residential', x: 6.25, z: -78.0, rotY: -Math.PI / 2 },
-  { id: 'lamp_t3_res_n_e30', tier: 3, lampVariant: 'single', district: 'residential', x: 25.35, z: -78.0, rotY: Math.PI / 2 },
+  { id: 'lamp_t3_res_n_e30', tier: 3, lampVariant: 'single', district: 'residential', x: 66.25, z: -78.0, rotY: -Math.PI / 2 },
   { id: 'lamp_t3_res_n_e60', tier: 3, lampVariant: 'single', district: 'residential', x: 53.75, z: -78.0, rotY: Math.PI / 2 },
   // Beach Club North & South Boulevard Verge Streetlamps (centered in palm bays, clear of z=±15 entrances)
   { id: 'lamp_t3_beach_club_nw', tier: 3, lampVariant: 'single', district: 'beach_club', x: 78.85, z: -77.0, rotY: -Math.PI / 2 },
@@ -1373,19 +1378,19 @@ const RING_CW_TRACK = compileTrafficTrack(
   7.32,
 );
 
-// 2. Outer Ring Outer Car Lane (CCW, dTramSigned = +2.22 -> |x|=72.22, |z|=54.22, R=10.22)
+// 2. Outer Ring Outer Car Lane (aligned ONE-WAY CW with city traffic law, dTramSigned = +2.22 -> |x|=72.22, |z|=54.22, R=10.22)
 const RING_CCW_TRACK = compileTrafficTrack(
   'ring_ccw',
   [
-    { x: -72.22, z: 54.22, filletRadius: 10.22 },
-    { x: 72.22, z: 54.22, filletRadius: 10.22 },
-    { x: 72.22, z: -54.22, filletRadius: 10.22 },
     { x: -72.22, z: -54.22, filletRadius: 10.22 },
+    { x: 72.22, z: -54.22, filletRadius: 10.22 },
+    { x: 72.22, z: 54.22, filletRadius: 10.22 },
+    { x: -72.22, z: 54.22, filletRadius: 10.22 },
   ],
   10.22,
 );
 
-// 3. Central Urban Plaza + East S-Curve Scenic Circuit (right-hand drive around enlarged Central Urban Plaza)
+// 3. Central Urban Plaza + East S-Curve Scenic Circuit (Left-Hand Traffic around enlarged Central Urban Plaza)
 const SCURVE_CENTRAL_TRACK = compileTrafficTrack(
   'scurve_central',
   offsetClosedPolylineRight(
@@ -1396,29 +1401,29 @@ const SCURVE_CENTRAL_TRACK = compileTrafficTrack(
       [18.5, -26.5],
       [19.0, -52.92],
       [42.0, -52.92],
-      [43.5, -26.5],
+      [42.0, -26.5],
       [54.5, -15.0],
       [70.92, -15.0],
       [70.92, 15.0],
       [54.5, 15.0],
-      [43.5, 26.5],
+      [42.0, 26.5],
       [42.0, 52.92],
       [19.0, 52.92],
       [18.5, 26.5],
       [8.0, 15.6],
     ],
-    CAR_LANE_OFFSET_M,
+    -CAR_LANE_OFFSET_M,
   ),
   3.6,
 );
 
-// 4. West Oasis & SW Boulevard Circuit (right-hand drive via West Ring, open North S-curve, Equator, open South x=-18 connector, & South Ring)
+// 4. West Oasis & SW Boulevard Circuit (Left-Hand Traffic via West Ring, open North S-curve, Equator, open South x=-18 connector, & South Ring)
 const SCURVE_WEST_TRACK = compileTrafficTrack(
   'scurve_west',
   offsetClosedPolylineRight(
     [
-      [-70.92, 52.92],
-      [-70.92, -15.0],
+      [-70.62, 52.62],
+      [-70.62, -15.0],
       [-52.0, -15.0],
       [-41.0, -26.0],
       [-25.0, -26.0],
@@ -1426,14 +1431,14 @@ const SCURVE_WEST_TRACK = compileTrafficTrack(
       [-14.2, 15.6],
       [-25.0, 26.0],
       [-18.0, 33.0],
-      [-18.0, 52.92],
+      [-18.0, 52.62],
     ],
-    CAR_LANE_OFFSET_M,
-  ).map((wp, idx) => (idx === 0 ? { ...wp, filletRadius: 7.32 } : wp)),
+    -CAR_LANE_OFFSET_M,
+  ).map((wp, idx) => (idx === 0 ? { ...wp, filletRadius: 10.22 } : wp)),
   3.6,
 );
 
-// 5. South Residential Estate Collector Loop (CCW along South Collector z=52.6 + x=±60 + Rear z=108)
+// 5. South Residential Estate Collector Loop (Left-Hand Traffic along South Collector z=52.6 + x=±60 + Rear z=108)
 const RESIDENTIAL_SOUTH_TRACK = compileTrafficTrack(
   'residential_south',
   offsetClosedPolylineRight(
@@ -1443,12 +1448,12 @@ const RESIDENTIAL_SOUTH_TRACK = compileTrafficTrack(
       [60.0, 108.0],
       [60.0, 52.62],
     ],
-    CAR_LANE_OFFSET_M,
+    -CAR_LANE_OFFSET_M,
   ),
   3.8,
 );
 
-// 6. North Residential Estate Collector Loop (CCW mirrored along North Collector z=-52.6 + x=±60 + Rear z=-108)
+// 6. North Residential Estate Collector Loop (Left-Hand Traffic along North Collector z=-52.6 + x=±60 + Rear z=-108)
 const RESIDENTIAL_NORTH_TRACK = compileTrafficTrack(
   'residential_north',
   offsetClosedPolylineRight(
@@ -1458,7 +1463,7 @@ const RESIDENTIAL_NORTH_TRACK = compileTrafficTrack(
       [-60.0, -108.0],
       [-60.0, -52.62],
     ],
-    CAR_LANE_OFFSET_M,
+    -CAR_LANE_OFFSET_M,
   ),
   3.8,
 );

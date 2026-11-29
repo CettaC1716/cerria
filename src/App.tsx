@@ -269,7 +269,12 @@ const MyThingsPanel = lazyNamedModal(
 );
 import type { MyThingsSectionId, PersonalWalletTabId } from './components/myThingsRules';
 import type { ShopBuildingFormId } from './game/cerriaCityRentalLotsRules';
-import { SHOP_BUILDING_FORMS } from './game/cerriaCityRentalLotsRules';
+import {
+  CITY_RENTAL_LOTS,
+  SHOP_BUILDING_FORMS,
+  buildCityRentalLotMapCardInfo,
+  getAdjacentCityRentalLotId,
+} from './game/cerriaCityRentalLotsRules';
 import {
   createEmptyLotRentalStore,
   sweepExpiredLotRentals,
@@ -303,6 +308,8 @@ const MyApartmentPhoneApp = lazyNamedModal(
   'MyApartmentPhoneApp',
 );
 import {
+  buildCentralPlazaDepartments,
+  buildWestPlazaDepartments,
   loadPersistedStorefrontCatalogMap,
   resolveLotStorefrontConfig,
   savePersistedStorefrontCatalogMap,
@@ -3465,7 +3472,7 @@ export default function App() {
           isNpc: false,
           distance: 0,
         };
-        soundEngine.playUiClick();
+        soundEngine.playUiChatPop();
         setUnreadPrivateCount((c) => c + 1);
         setLastUnreadPrivateSender(senderUser);
         setActivePrivateNotificationToast({
@@ -3823,19 +3830,53 @@ export default function App() {
     leftPct: number;
     topPct: number;
   };
+  type CityViewLotButtonNode = {
+    slotId: string;
+    side: 'north' | 'south';
+    leftPct: number;
+    topPct: number;
+  };
+  type CityViewLotNeighborPillNode = {
+    slotId: string;
+    side: 'north' | 'south';
+    align: 'left' | 'right';
+    leftPct: number;
+    topPct: number;
+  };
   const [cityViewActive, setCityViewActive] = useState<boolean>(false);
   const [cityViewTarget, setCityViewTarget] = useState<CityViewTargetId>('kota');
   const [cityViewAnchors, setCityViewAnchors] = useState<{
     active: CityViewAnchorNode | null;
     neighbors: CityViewAnchorNode[];
-  }>({ active: null, neighbors: [] });
+    lotButtons: CityViewLotButtonNode[];
+    lotNeighborPills: CityViewLotNeighborPillNode[];
+  }>({ active: null, neighbors: [], lotButtons: [], lotNeighborPills: [] });
+  const [cityViewSelectedLotId, setCityViewSelectedLotId] = useState<string | null>(null);
+  const [cityViewLotCardCollapsed, setCityViewLotCardCollapsed] = useState<boolean>(false);
   const cityViewInitialHashCheckedRef = useRef<boolean>(false);
+
+  const focusCityViewRentalLot = useCallback((lotId: string) => {
+    soundEngine.playUiTabSwitch(1);
+    setCityViewSelectedLotId(lotId);
+    setCityViewLotCardCollapsed(false);
+    window.dispatchEvent(
+      new CustomEvent('city-view-focus-lot', {
+        detail: { lotId },
+      }),
+    );
+  }, []);
 
   const selectCityViewTarget = useCallback(
     (nextTarget: CityViewTargetId, isInitialEnter = false) => {
-      soundEngine.playUiClick();
+      if (isInitialEnter) {
+        soundEngine.playUiPanelOpen();
+      } else {
+        soundEngine.playUiTabSwitch(1);
+      }
       setCityViewActive(true);
       setCityViewTarget(nextTarget);
+      setCityViewSelectedLotId(null);
+      setCityViewLotCardCollapsed(false);
       window.dispatchEvent(
         new CustomEvent('sync-city-view-mode', {
           detail: {
@@ -3864,9 +3905,11 @@ export default function App() {
 
   const exitCityViewMode = useCallback(() => {
     if (!cityViewActive) return;
-    soundEngine.playUiClick();
+    soundEngine.playUiPanelClose();
     setCityViewActive(false);
-    setCityViewAnchors({ active: null, neighbors: [] });
+    setCityViewSelectedLotId(null);
+    setCityViewLotCardCollapsed(false);
+    setCityViewAnchors({ active: null, neighbors: [], lotButtons: [], lotNeighborPills: [] });
     window.dispatchEvent(
       new CustomEvent('sync-city-view-mode', {
         detail: { action: 'exit' },
@@ -4022,12 +4065,16 @@ export default function App() {
         ev as CustomEvent<{
           active: CityViewAnchorNode | null;
           neighbors: CityViewAnchorNode[];
+          lotButtons?: CityViewLotButtonNode[];
+          lotNeighborPills?: CityViewLotNeighborPillNode[];
         }>
       ).detail;
       if (detail) {
         setCityViewAnchors({
           active: detail.active ?? null,
           neighbors: Array.isArray(detail.neighbors) ? detail.neighbors : [],
+          lotButtons: Array.isArray(detail.lotButtons) ? detail.lotButtons : [],
+          lotNeighborPills: Array.isArray(detail.lotNeighborPills) ? detail.lotNeighborPills : [],
         });
       }
     };
@@ -12061,6 +12108,7 @@ export default function App() {
         !isFullMapOverview &&
         !cityViewActive &&
         !isSelfieCameraOpen &&
+        activeTeleportKioskModal === 'none' &&
         onboardingStep === 'completed' &&
         !tramRideCutsceneUi?.active && (
         <div className="fixed inset-0 z-20 pointer-events-none">
@@ -16881,8 +16929,10 @@ export default function App() {
             data-city-view-hud="true"
             className="fixed inset-0 z-[60] pointer-events-none select-none overflow-hidden"
           >
-            {/* Floating 3D-Projected Active Place Label + Neighbor Switch Pills */}
-            {cityViewAnchors.active && (
+            {/* Floating 3D-Projected Active Place Label (hidden for West Plaza & Central Plaza which use the bottom-left hub card) */}
+            {cityViewAnchors.active &&
+              cityViewTarget !== 'plaza' &&
+              cityViewTarget !== 'central_plaza' && (
               <div
                 style={{
                   left: `${cityViewAnchors.active.leftPct}%`,
@@ -16948,14 +16998,554 @@ export default function App() {
               </button>
             ))}
 
+            {/* Floating 3D-Projected Neon Lot Buttons (shown in district overview; hidden once focused on a building so only left/right neighbor pills appear) */}
+            {(cityViewTarget === 'north_residence' || cityViewTarget === 'south_residence') &&
+              !cityViewSelectedLotId &&
+              cityViewAnchors.lotButtons.map((lotBtn) => {
+                const lotSpec = CITY_RENTAL_LOTS.find((l) => l.slotId === lotBtn.slotId);
+                if (!lotSpec) return null;
+                const rec = lotRentalStore.rentalsByLotId[lotBtn.slotId] ?? null;
+                const storeCfg = resolveLotStorefrontConfig(
+                  districtStorefrontMap,
+                  lotBtn.slotId,
+                  rec?.placedBuildingFormId ?? lotSpec.buildingVariantId,
+                );
+                const info = buildCityRentalLotMapCardInfo({
+                  lot: lotSpec,
+                  rentalRecord: rec,
+                  storefrontConfig: storeCfg,
+                });
+                const isFocused = cityViewSelectedLotId === lotBtn.slotId;
+
+                return (
+                  <button
+                    key={`city-view-lot-btn-${lotBtn.slotId}`}
+                    type="button"
+                    data-city-view-lot-btn={lotBtn.slotId}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.currentTarget.blur();
+                      focusCityViewRentalLot(lotBtn.slotId);
+                    }}
+                    style={{
+                      left: `${lotBtn.leftPct}%`,
+                      top: `${lotBtn.topPct}%`,
+                    }}
+                    className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-full -mt-1 px-3 py-1.5 rounded-[11px] backdrop-blur-md text-left cursor-pointer transition-all duration-200 ${
+                      isFocused
+                        ? 'bg-[#08101c]/95 text-[#38bdf8] border-2 border-[#38bdf8] shadow-[0_0_26px_rgba(56,189,248,0.9),0_0_12px_rgba(56,189,248,0.65),0_12px_32px_rgba(0,0,0,0.75)] scale-105 z-10'
+                        : 'bg-[#0b121e]/90 hover:bg-[#101929]/95 text-[#7dd3fc] hover:text-[#e0f2fe] border border-[#38bdf8]/60 hover:border-[#38bdf8] shadow-[0_0_14px_rgba(56,189,248,0.38),0_8px_22px_rgba(0,0,0,0.55)] hover:scale-105 active:scale-95'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 leading-tight">
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          isFocused
+                            ? 'bg-[#7dd3fc] shadow-[0_0_8px_#38bdf8]'
+                            : 'bg-[#38bdf8] shadow-[0_0_6px_#38bdf8]'
+                        }`}
+                      />
+                      <span className="text-[11.5px] font-bold tracking-wide drop-shadow-[0_0_8px_rgba(56,189,248,0.65)] truncate max-w-[160px]">
+                        {info.shopName}
+                      </span>
+                    </div>
+                    <div className="text-[10px] font-medium text-[#bae6fd]/85 drop-shadow-[0_0_4px_rgba(56,189,248,0.35)] leading-tight pl-3 mt-0.5 truncate max-w-[160px]">
+                      {info.itemCountLine}
+                    </div>
+                  </button>
+                );
+              })}
+
+            {/* Cerria-Style Floating Left & Right Neighbor Lot Pills (always visible when focused on a lot) */}
+            {(cityViewTarget === 'north_residence' || cityViewTarget === 'south_residence') &&
+              cityViewSelectedLotId &&
+              cityViewAnchors.lotNeighborPills.map((pill) => {
+                const lotSpec = CITY_RENTAL_LOTS.find((l) => l.slotId === pill.slotId);
+                if (!lotSpec) return null;
+                const rec = lotRentalStore.rentalsByLotId[pill.slotId] ?? null;
+                const storeCfg = resolveLotStorefrontConfig(
+                  districtStorefrontMap,
+                  pill.slotId,
+                  rec?.placedBuildingFormId ?? lotSpec.buildingVariantId,
+                );
+                const info = buildCityRentalLotMapCardInfo({
+                  lot: lotSpec,
+                  rentalRecord: rec,
+                  storefrontConfig: storeCfg,
+                });
+
+                return (
+                  <button
+                    key={`city-view-lot-neighbor-${pill.align}-${pill.slotId}`}
+                    type="button"
+                    data-city-view-lot-neighbor={pill.slotId}
+                    data-city-view-lot-neighbor-side={pill.align}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.currentTarget.blur();
+                      focusCityViewRentalLot(pill.slotId);
+                    }}
+                    style={{
+                      left: `${pill.leftPct}%`,
+                      top: `${pill.topPct}%`,
+                    }}
+                    className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 px-3 py-2 rounded-[11px] bg-[#0b121e]/90 hover:bg-[#101929]/95 text-[#7dd3fc] hover:text-[#e0f2fe] border border-[#38bdf8]/55 hover:border-[#38bdf8] backdrop-blur-md shadow-[0_0_16px_rgba(56,189,248,0.38),0_10px_26px_rgba(0,0,0,0.58)] text-left cursor-pointer transition-all duration-200 hover:scale-105 active:scale-95 z-10"
+                  >
+                    <div className="flex items-center gap-1.5 leading-tight">
+                      {pill.align === 'left' && (
+                        <span className="text-[11px] font-bold text-[#38bdf8]" aria-hidden="true">
+                          &larr;
+                        </span>
+                      )}
+                      <span className="text-[11.5px] font-bold tracking-wide drop-shadow-[0_0_8px_rgba(56,189,248,0.55)] truncate max-w-[165px]">
+                        {info.shopName}
+                      </span>
+                      {pill.align === 'right' && (
+                        <span className="text-[11px] font-bold text-[#38bdf8]" aria-hidden="true">
+                          &rarr;
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] font-medium text-[#bae6fd]/85 leading-tight mt-0.5 truncate max-w-[175px]">
+                      {info.itemCountLine}
+                    </div>
+                  </button>
+                );
+              })}
+
+            {/* Selected Shop / Empty Lot Info Card (Cerria Town Editorial Glass Layout, bottom-left) */}
+            {cityViewSelectedLotId &&
+              (() => {
+                const lotSpec = CITY_RENTAL_LOTS.find((l) => l.slotId === cityViewSelectedLotId);
+                if (!lotSpec) return null;
+                const rec = lotRentalStore.rentalsByLotId[lotSpec.slotId] ?? null;
+                const storeCfg = resolveLotStorefrontConfig(
+                  districtStorefrontMap,
+                  lotSpec.slotId,
+                  rec?.placedBuildingFormId ?? lotSpec.buildingVariantId,
+                );
+                const info = buildCityRentalLotMapCardInfo({
+                  lot: lotSpec,
+                  rentalRecord: rec,
+                  storefrontConfig: storeCfg,
+                });
+                const districtLots = CITY_RENTAL_LOTS.filter((l) => l.side === lotSpec.side);
+                const lotIndexInDistrict = districtLots.findIndex((l) => l.slotId === lotSpec.slotId);
+                const prevLotId = getAdjacentCityRentalLotId(lotSpec.side, lotSpec.slotId, -1);
+                const nextLotId = getAdjacentCityRentalLotId(lotSpec.side, lotSpec.slotId, 1);
+
+                if (cityViewLotCardCollapsed) {
+                  return (
+                    <button
+                      type="button"
+                      data-city-view-lot-reopen={lotSpec.slotId}
+                      style={{
+                        bottom: 'max(3.2rem, calc(var(--safe-bottom) + 2.4rem))',
+                        left: 'max(1.25rem, var(--safe-left))',
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        e.currentTarget.blur();
+                        soundEngine.playUiClick();
+                        setCityViewLotCardCollapsed(false);
+                      }}
+                      className="pointer-events-auto fixed z-20 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-b from-[#171d2c]/86 via-[#111622]/84 to-[#0c101a]/88 border border-white/22 hover:border-[#38bdf8] text-white text-xs font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_32px_rgba(0,0,0,0.52)] cursor-pointer transition-all active:scale-95"
+                    >
+                      <span className="font-bold text-[#7dd3fc]">{info.shopName}</span>
+                      <span className="text-white/40">&middot;</span>
+                      <span>Show Info &uarr;</span>
+                    </button>
+                  );
+                }
+
+                return (
+                  <section
+                    data-city-view-lot-card={lotSpec.slotId}
+                    style={{
+                      bottom: 'max(3.2rem, calc(var(--safe-bottom) + 2.4rem))',
+                      left: 'max(1.25rem, var(--safe-left))',
+                    }}
+                    className="pointer-events-auto fixed z-20 w-[min(450px,calc(100vw-2.5rem))] min-w-[300px] rounded-[24px] bg-gradient-to-b from-[#171d2c]/86 via-[#111622]/84 to-[#0c101a]/88 border border-white/22 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_24px_70px_rgba(0,0,0,0.58)] text-white overflow-hidden animate-in fade-in slide-in-from-bottom-3 duration-200"
+                  >
+                    {/* Header Row: Monogram Mark + Category Label + Large Shop Name + Close × */}
+                    <div className="px-[18px] pt-[15px] pb-2 flex items-center gap-2.5">
+                      <span
+                        className="flex-none w-9 h-9 rounded-xl border border-white/20 flex items-center justify-center text-xs font-black tracking-wider shadow-inner"
+                        style={{
+                          background: info.hasShop
+                            ? 'linear-gradient(135deg, rgba(56,189,248,0.28), rgba(14,165,233,0.12))'
+                            : 'linear-gradient(135deg, rgba(163,230,53,0.28), rgba(101,163,13,0.12))',
+                          color: info.hasShop ? '#7dd3fc' : '#bef264',
+                        }}
+                      >
+                        {info.shortCode}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[10.5px] font-bold tracking-[0.08em] uppercase text-[#a5f3fc]/85 truncate">
+                          {info.categoryLabel}
+                        </div>
+                        <h2 className="text-[18px] font-semibold tracking-[-0.3px] leading-tight text-white truncate">
+                          {info.shopName}
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Hide lot info card"
+                        title="Hide card"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          e.currentTarget.blur();
+                          soundEngine.playUiClick();
+                          setCityViewLotCardCollapsed(true);
+                        }}
+                        className="flex-none w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[#edf5ef] flex items-center justify-center text-base leading-none cursor-pointer transition-transform active:scale-95"
+                      >
+                        &times;
+                      </button>
+                    </div>
+
+                    {/* Big Metric + Plain Description Line + Lot Badge */}
+                    <div className="px-[18px] pt-1 pb-3 flex items-end justify-between gap-3">
+                      <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                        <strong className="text-[28px] sm:text-[32px] font-semibold tracking-[-0.8px] leading-none tabular-nums text-white">
+                          {info.metricHeadline}
+                        </strong>
+                        <span className="text-[12.5px] text-[#dce7e1] leading-snug line-clamp-2">
+                          {info.metricSubline}
+                        </span>
+                      </div>
+                      <span className="flex-none px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[10.5px] font-semibold text-[#e6efe9] whitespace-nowrap">
+                        {info.badgeText}
+                      </span>
+                    </div>
+
+                    {/* 2x2 Spec Grid (Cerria .features pattern) */}
+                    {info.specTiles.length > 0 && (
+                      <div className="px-[18px] py-2.5 border-t border-white/10 grid grid-cols-2 gap-x-3.5 gap-y-2.5">
+                        {info.specTiles.slice(0, 4).map((tile, idx) => (
+                          <div
+                            key={`spec-tile-${idx}`}
+                            className="flex items-center gap-2 min-w-0"
+                            title={`${tile.title} · ${tile.subtitle}`}
+                          >
+                            <span className="flex-none w-7 h-7 rounded-full border border-white/20 bg-white/5 flex items-center justify-center text-[10px] font-bold text-[#7dd3fc]">
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0 flex-1 leading-tight">
+                              <b className="block text-[12px] font-semibold text-[#eef5f0] truncate">
+                                {tile.title}
+                              </b>
+                              <small className="block text-[10.5px] text-[#c2d0c6] truncate">
+                                {tile.subtitle}
+                              </small>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Card Footer Actions: Lot Stepper + Primary CTA Pill */}
+                    <div className="px-[18px] py-2.5 border-t border-white/10 flex items-center justify-between gap-2.5 bg-black/15">
+                      <div className="flex items-center gap-1 text-[11px] text-[#c2d0c6]">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            e.currentTarget.blur();
+                            focusCityViewRentalLot(prevLotId);
+                          }}
+                          className="px-2 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer transition-colors"
+                          title="Previous lot"
+                        >
+                          &larr;
+                        </button>
+                        <span className="px-1.5 font-mono font-semibold text-white/85 whitespace-nowrap">
+                          {lotIndexInDistrict + 1} / {districtLots.length}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            e.currentTarget.blur();
+                            focusCityViewRentalLot(nextLotId);
+                          }}
+                          className="px-2 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer transition-colors"
+                          title="Next lot"
+                        >
+                          &rarr;
+                        </button>
+                      </div>
+
+                      {info.hasShop ? (
+                        <button
+                          type="button"
+                          data-city-view-enter-shop="true"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            e.currentTarget.blur();
+                            soundEngine.playUiConfirm();
+                            setCityViewSelectedLotId(null);
+                            setCityViewLotCardCollapsed(false);
+                            setSelectedRentalLotId(lotSpec.slotId);
+                            setIsLotRentalModalOpen(true);
+                          }}
+                          className="ml-auto px-4 py-1.5 rounded-full bg-[#f5efe6] hover:bg-white text-[#1b221e] font-semibold text-[12.5px] shadow-[0_6px_18px_rgba(0,0,0,0.28)] cursor-pointer transition-all hover:-translate-y-0.5 active:scale-95 inline-flex items-center gap-1.5 whitespace-nowrap"
+                        >
+                          <span>Enter Shop</span>
+                          <span aria-hidden="true">&rarr;</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          data-city-view-rent-lot="true"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            e.currentTarget.blur();
+                            soundEngine.playUiConfirm();
+                            setCityViewSelectedLotId(null);
+                            setCityViewLotCardCollapsed(false);
+                            setSelectedRentalLotId(lotSpec.slotId);
+                            setIsLotRentalModalOpen(true);
+                          }}
+                          className="ml-auto px-4 py-1.5 rounded-full bg-[#b8ff3c] hover:bg-[#ccf970] text-[#0f131c] font-bold text-[12.5px] shadow-[0_6px_18px_rgba(0,0,0,0.28)] cursor-pointer transition-all hover:-translate-y-0.5 active:scale-95 inline-flex items-center gap-1.5 whitespace-nowrap"
+                        >
+                          <span>Rent Lot</span>
+                          <span aria-hidden="true">&rarr;</span>
+                        </button>
+                      )}
+                    </div>
+                  </section>
+                );
+              })()}
+
+            {/* West Plaza (Hana) & Central Plaza (Nadia) District Flagship Info Card (Cerria-style) */}
+            {!cityViewSelectedLotId &&
+              (cityViewTarget === 'plaza' || cityViewTarget === 'central_plaza') &&
+              (() => {
+                const isWest = cityViewTarget === 'plaza';
+                const plazaId: DistrictPlazaStoreId = isWest ? 'WEST-PLAZA' : 'CENTRAL-PLAZA';
+                const westDepts = isWest ? buildWestPlazaDepartments() : null;
+                const centralDepts = !isWest ? buildCentralPlazaDepartments() : null;
+
+                const deptList = isWest
+                  ? [
+                      westDepts!.outfits,
+                      westDepts!.vehicles,
+                      westDepts!.apartments,
+                      westDepts!.furniture,
+                      westDepts!.shop_buildings,
+                    ]
+                  : [centralDepts!.glow, centralDepts!.bites_sips, centralDepts!.red_studio];
+
+                const totalItems = deptList.reduce((sum, d) => sum + d.items.length, 0);
+                const hubName = isWest
+                  ? 'West Plaza Commercial Hub'
+                  : 'Central Plaza Lifestyle Hub';
+                const categoryLine = isWest
+                  ? 'Hana · Commercial & Retail'
+                  : 'Nadia · Lifestyle & Hospitality';
+                const badgeText = isWest ? 'Managed by Hana' : 'Managed by Nadia';
+                const metricSubline = isWest
+                  ? 'items across outfits, vehicles, apartments, furniture & shop buildings'
+                  : 'items across beauty studio, artisan bites & sips, and motion studio';
+
+                const specTiles = isWest
+                  ? [
+                      {
+                        title: 'Fashion Boutique',
+                        subtitle: `${westDepts!.outfits.items.length} wardrobe items`,
+                      },
+                      {
+                        title: 'Urban Vehicles',
+                        subtitle: `${westDepts!.vehicles.items.length} city rides`,
+                      },
+                      {
+                        title: 'Apartments & Homes',
+                        subtitle: `${westDepts!.apartments.items.length + westDepts!.furniture.items.length} home items`,
+                      },
+                      {
+                        title: 'Shop Buildings',
+                        subtitle: `${westDepts!.shop_buildings.items.length} commercial forms`,
+                      },
+                    ]
+                  : [
+                      {
+                        title: 'Glow Studio',
+                        subtitle: `${centralDepts!.glow.items.length} beauty & care items`,
+                      },
+                      {
+                        title: 'Cerria Bites & Sips',
+                        subtitle: `${centralDepts!.bites_sips.items.length} bakery & coffee items`,
+                      },
+                      {
+                        title: 'Red Studio',
+                        subtitle: `${centralDepts!.red_studio.items.length} poses & dances`,
+                      },
+                      {
+                        title: 'Managed by Nadia',
+                        subtitle: 'Central Plaza flagship',
+                      },
+                    ];
+
+                if (cityViewLotCardCollapsed) {
+                  return (
+                    <button
+                      type="button"
+                      data-city-view-plaza-reopen={plazaId}
+                      style={{
+                        bottom: 'max(3.2rem, calc(var(--safe-bottom) + 2.4rem))',
+                        left: 'max(1.25rem, var(--safe-left))',
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        e.currentTarget.blur();
+                        soundEngine.playUiClick();
+                        setCityViewLotCardCollapsed(false);
+                      }}
+                      className="pointer-events-auto fixed z-20 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-b from-[#171d2c]/86 via-[#111622]/84 to-[#0c101a]/88 border border-white/22 hover:border-white/45 text-white text-xs font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_32px_rgba(0,0,0,0.52)] cursor-pointer transition-all active:scale-95"
+                    >
+                      <span className="font-bold text-white">{hubName}</span>
+                      <span className="text-white/40">&middot;</span>
+                      <span>Show Info &uarr;</span>
+                    </button>
+                  );
+                }
+
+                return (
+                  <section
+                    data-city-view-plaza-card={plazaId}
+                    style={{
+                      bottom: 'max(3.2rem, calc(var(--safe-bottom) + 2.4rem))',
+                      left: 'max(1.25rem, var(--safe-left))',
+                    }}
+                    className="pointer-events-auto fixed z-20 w-[min(450px,calc(100vw-2.5rem))] min-w-[300px] rounded-[24px] bg-gradient-to-b from-[#171d2c]/86 via-[#111622]/84 to-[#0c101a]/88 border border-white/22 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_24px_70px_rgba(0,0,0,0.58)] text-white overflow-hidden animate-in fade-in slide-in-from-bottom-3 duration-200"
+                  >
+                    {/* Header Row */}
+                    <div className="px-[18px] pt-[15px] pb-2 flex items-center gap-2.5">
+                      <span className="flex-none w-9 h-9 rounded-full bg-[#f5efe6] text-[#1b221e] border border-white/30 flex items-center justify-center text-xs font-black tracking-wide shadow-inner">
+                        {isWest ? 'WP' : 'CP'}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[10.5px] font-semibold tracking-wide text-[#dce7e1]/85 truncate">
+                          {categoryLine}
+                        </div>
+                        <h2 className="text-[18px] font-semibold tracking-[-0.3px] leading-tight text-white truncate">
+                          {hubName}
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Hide hub info card"
+                        title="Hide card"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          e.currentTarget.blur();
+                          soundEngine.playUiClick();
+                          setCityViewLotCardCollapsed(true);
+                        }}
+                        className="flex-none w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[#edf5ef] flex items-center justify-center text-base leading-none cursor-pointer transition-transform active:scale-95"
+                      >
+                        &times;
+                      </button>
+                    </div>
+
+                    {/* Big Metric + Plain Description Line + Manager Badge */}
+                    <div className="px-[18px] pt-1 pb-3 flex items-end justify-between gap-3">
+                      <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                        <strong className="text-[28px] sm:text-[32px] font-semibold tracking-[-0.8px] leading-none tabular-nums text-white">
+                          {totalItems}
+                        </strong>
+                        <span className="text-[12.5px] text-[#dce7e1] leading-snug line-clamp-2">
+                          {metricSubline}
+                        </span>
+                      </div>
+                      <span className="flex-none px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[10.5px] font-semibold text-[#e6efe9] whitespace-nowrap">
+                        {badgeText}
+                      </span>
+                    </div>
+
+                    {/* 2x2 Spec Grid */}
+                    <div className="px-[18px] py-2.5 border-t border-white/10 grid grid-cols-2 gap-x-3.5 gap-y-2.5">
+                      {specTiles.map((tile, idx) => (
+                        <div
+                          key={`plaza-spec-${idx}`}
+                          className="flex items-center gap-2 min-w-0"
+                          title={`${tile.title} · ${tile.subtitle}`}
+                        >
+                          <span className="flex-none w-7 h-7 rounded-full border border-white/25 bg-white/5 flex items-center justify-center text-[10px] font-bold text-[#e6efe9]">
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0 flex-1 leading-tight">
+                            <b className="block text-[12px] font-semibold text-[#eef5f0] truncate">
+                              {tile.title}
+                            </b>
+                            <small className="block text-[10.5px] text-[#c2d0c6] truncate">
+                              {tile.subtitle}
+                            </small>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Footer Actions */}
+                    <div className="px-[18px] py-2.5 border-t border-white/10 flex items-center justify-end gap-2 bg-black/15">
+                      <button
+                        type="button"
+                        data-city-view-walk-here="true"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          e.currentTarget.blur();
+                          const dSpec = CITY_VIEW_DISTRICTS.find((d) => d.id === cityViewTarget);
+                          if (!dSpec) return;
+                          soundEngine.playUiConfirm();
+                          window.dispatchEvent(
+                            new CustomEvent('click-to-walk-navigate', {
+                              detail: {
+                                x: dSpec.lookAtPos.x,
+                                z: dSpec.lookAtPos.z,
+                                rawX: dSpec.lookAtPos.x,
+                                rawZ: dSpec.lookAtPos.z,
+                                label: dSpec.label,
+                                source: 'minimap',
+                              },
+                            }),
+                          );
+                          exitCityViewMode();
+                        }}
+                        className="px-3.5 py-1.5 rounded-full bg-[#b8ff3c] hover:bg-[#a3e635] text-[#0f131c] border border-[#14161d] font-bold text-[12px] shadow-[0_6px_18px_rgba(0,0,0,0.22)] cursor-pointer transition-all hover:-translate-y-0.5 active:scale-95 inline-flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Navigation className="w-3 h-3" />
+                        <span>{equippedScooterKind ? 'Ride here' : 'Walk here'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-city-view-enter-plaza-shop={plazaId}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          e.currentTarget.blur();
+                          soundEngine.playUiConfirm();
+                          setDistrictStorefrontMap(loadPersistedStorefrontCatalogMap());
+                          setWestPlazaInitialDept(null);
+                          setActiveDistrictPlazaCatalog(plazaId);
+                        }}
+                        className="px-4 py-1.5 rounded-full bg-[#f5efe6] hover:bg-white text-[#1b221e] font-semibold text-[12.5px] shadow-[0_6px_18px_rgba(0,0,0,0.28)] cursor-pointer transition-all hover:-translate-y-0.5 active:scale-95 inline-flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <span>Enter Shop</span>
+                        <span aria-hidden="true">&rarr;</span>
+                      </button>
+                    </div>
+                  </section>
+                );
+              })()}
+
             {/* Adaptive Top Header Bar inside City View (Never collides on Phone / Tablet / Desktop) */}
             <div
               style={{ top: 'max(0.65rem, var(--safe-top))' }}
               className="pointer-events-none fixed inset-x-2.5 sm:inset-x-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2"
             >
-              {/* District & Kota Overview Pills (Horizontal scroll on Phone, Wrap on Tablet/Desktop) */}
+              {/* District & Kota Overview Pills (Cerria-style frameless floating pills — no outer dark card box) */}
               <div className="pointer-events-auto order-2 sm:order-1 max-w-full sm:max-w-[540px]">
-                <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 p-1.5 sm:p-2 rounded-2xl bg-[#0f131c]/90 border border-white/15 shadow-[0_12px_32px_rgba(0,0,0,0.35)] overflow-x-auto no-scrollbar">
+                <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 [text-shadow:0_1px_10px_rgba(10,18,13,0.75)]">
                   <button
                     type="button"
                     data-city-view-pill="kota"
@@ -16963,10 +17553,10 @@ export default function App() {
                       e.currentTarget.blur();
                       selectCityViewTarget('kota');
                     }}
-                    className={`px-3 py-1 rounded-full text-[11px] font-bold tracking-wide whitespace-nowrap shrink-0 cursor-pointer transition-all ${
+                    className={`px-3 py-1 rounded-full text-[12px] font-medium tracking-wide whitespace-nowrap shrink-0 cursor-pointer border transition-all backdrop-blur-sm ${
                       cityViewTarget === 'kota'
-                        ? 'bg-white text-[#0f131c] shadow-sm'
-                        : 'bg-white/10 text-white/85 hover:bg-white/20'
+                        ? 'bg-white/25 border-white/35 text-white font-semibold shadow-[0_4px_14px_rgba(0,0,0,0.22)]'
+                        : 'bg-black/20 border-transparent text-white/80 hover:text-white hover:bg-white/15'
                     }`}
                   >
                     City
@@ -16982,10 +17572,10 @@ export default function App() {
                           e.currentTarget.blur();
                           selectCityViewTarget(dist.id);
                         }}
-                        className={`px-3 py-1 rounded-full text-[11px] font-bold tracking-wide whitespace-nowrap shrink-0 cursor-pointer transition-all ${
+                        className={`px-3 py-1 rounded-full text-[12px] font-medium tracking-wide whitespace-nowrap shrink-0 cursor-pointer border transition-all backdrop-blur-sm ${
                           isActive
-                            ? 'bg-white text-[#0f131c] shadow-sm'
-                            : 'bg-white/10 text-white/85 hover:bg-white/20'
+                            ? 'bg-white/25 border-white/35 text-white font-semibold shadow-[0_4px_14px_rgba(0,0,0,0.22)]'
+                            : 'bg-black/20 border-transparent text-white/80 hover:text-white hover:bg-white/15'
                         }`}
                       >
                         {dist.label}

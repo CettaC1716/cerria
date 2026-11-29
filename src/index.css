@@ -1249,4 +1249,76 @@ html.hud-blur-lite .casino-glassmorph-scrim {
   .bj-card-deal-anim {
     animation: bjCardDealIn 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
+
+  /* ============================================================================
+     CERRIA UI/UX COMPOSITOR-ONLY MOTION TOKENS (transform & opacity only, 60 FPS)
+     ============================================================================ */
+  @keyframes cerriaTabEnter {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, 6px, 0);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  @keyframes cerriaModalEnter {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, 10px, 0) scale(0.975);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
+  @keyframes cerriaPopoverEnter {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0) scale(0.96);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
+  @keyframes cerriaBackdropFadeIn {
+    0% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+
+  .cerria-tab-enter {
+    animation: cerriaTabEnter 165ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: transform, opacity;
+  }
+
+  .cerria-modal-enter {
+    animation: cerriaModalEnter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    will-change: transform, opacity;
+  }
+
+  .cerria-popover-enter {
+    animation: cerriaPopoverEnter 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    will-change: transform, opacity;
+  }
+
+  .cerria-backdrop-fade {
+    animation: cerriaBackdropFadeIn 150ms ease-out both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cerria-tab-enter,
+    .cerria-modal-enter,
+    .cerria-popover-enter {
+      animation: cerriaBackdropFadeIn 80ms ease-out both;
+    }
+  }
 }

@@ -10,6 +10,7 @@ import {
   type CityLampSpec,
   type WeatherEnvStateContract,
 } from './cerriaCityLightingAndTrafficRules';
+import { CITY_RENTAL_LOTS } from './cerriaCityRentalLotsRules';
 import { FASHION_APPAREL_KIOSK_LAYOUT } from './cerriaFashionKioskRules';
 import { GRAND_CASINO_MASTERPLAN } from './cerriaGrandCasinoRules';
 import { computeInstancedBoundingVolumes } from './cerriaHubRenderOptimizer';
@@ -157,6 +158,24 @@ export const POINT_LIGHT_AUDIT_SPECS = {
       decay: 1.52,
       poolRadius: 7.0,
       priorityWeight: 0.96,
+    },
+    commercial_shop_storefront: {
+      capOffsetY: -0.28,
+      colorHex: '#ffe0a2',
+      baseIntensity: 2.05,
+      distance: 13.0,
+      decay: 1.50,
+      poolRadius: 7.5,
+      priorityWeight: 0.98,
+    },
+    coastal_harbor_landmark: {
+      capOffsetY: -0.28,
+      colorHex: '#ffd88a',
+      baseIntensity: 2.25,
+      distance: 14.0,
+      decay: 1.50,
+      poolRadius: 8.2,
+      priorityWeight: 1.02,
     },
   },
 } as const;
@@ -770,6 +789,67 @@ export function buildAuditedOutdoorLightManifest(): readonly AuditedProximityLig
       hasBuiltinGroundPool: false,
     },
   );
+
+  // 7. North & South Residence Commercial Shop Storefronts (lot-n-01..08, lot-s-01..08)
+  // Uses existing 4-slot pooled outdoor PointLight so avatars walking past lit shops get warm dynamic bounce (0 extra PointLights).
+  const shopSpec = POINT_LIGHT_AUDIT_SPECS.outdoorCategories.commercial_shop_storefront;
+  for (const lot of CITY_RENTAL_LOTS) {
+    anchors.push({
+      id: `commercial_shop_${lot.slotId}`,
+      category: 'commercial_shop_storefront',
+      district: 'residential',
+      x: Number((lot.x + lot.frontDirX * 8.6).toFixed(3)),
+      y: 3.32,
+      z: Number((lot.z + lot.frontDirZ * 8.6).toFixed(3)),
+      groundY: 0.105,
+      capOffsetY: shopSpec.capOffsetY,
+      colorHex: shopSpec.colorHex,
+      baseIntensity: shopSpec.baseIntensity,
+      distance: shopSpec.distance,
+      decay: shopSpec.decay,
+      poolRadius: shopSpec.poolRadius,
+      priorityWeight: shopSpec.priorityWeight,
+      hasBuiltinGroundPool: true,
+    });
+  }
+
+  // 8. Beachfront Harbor, Kai Fish Market, Stilt Cabin & Northern Dermaga Over-Water Pier
+  const coastalSpec = POINT_LIGHT_AUDIT_SPECS.outdoorCategories.coastal_harbor_landmark;
+  const coastalLandmarks: Array<{
+    id: string;
+    district: string;
+    x: number;
+    y: number;
+    z: number;
+    groundY: number;
+    poolRadius?: number;
+  }> = [
+    { id: 'se_kai_fish_market', district: 'se_beach', x: 84.6, y: 3.2, z: 60.0, groundY: 0.82, poolRadius: 8.6 },
+    { id: 'se_beach_pergola', district: 'se_beach', x: 84.2, y: 3.4, z: 88.5, groundY: 0.82, poolRadius: 8.4 },
+    { id: 'se_surfboard_rack', district: 'se_beach', x: 84.2, y: 2.8, z: 49.5, groundY: 0.82, poolRadius: 7.4 },
+    { id: 'se_stilt_cabin_porch', district: 'se_beach', x: 131.6, y: 1.5, z: 92.2, groundY: -1.04, poolRadius: 7.6 },
+    { id: 'northern_dermaga_pier_deck', district: 'beach_club', x: 120.5, y: 3.2, z: -32.5, groundY: 0.82, poolRadius: 8.2 },
+    { id: 'northern_dermaga_pier_gazebo', district: 'beach_club', x: 128.0, y: 3.2, z: -26.6, groundY: 0.82, poolRadius: 7.8 },
+  ];
+  for (const lm of coastalLandmarks) {
+    anchors.push({
+      id: lm.id,
+      category: 'coastal_harbor_landmark',
+      district: lm.district,
+      x: lm.x,
+      y: lm.y,
+      z: lm.z,
+      groundY: lm.groundY,
+      capOffsetY: coastalSpec.capOffsetY,
+      colorHex: coastalSpec.colorHex,
+      baseIntensity: coastalSpec.baseIntensity,
+      distance: coastalSpec.distance,
+      decay: coastalSpec.decay,
+      poolRadius: lm.poolRadius ?? coastalSpec.poolRadius,
+      priorityWeight: coastalSpec.priorityWeight,
+      hasBuiltinGroundPool: false,
+    });
+  }
 
   return anchors;
 }

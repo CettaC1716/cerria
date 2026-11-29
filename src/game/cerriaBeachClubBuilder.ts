@@ -2493,6 +2493,9 @@ export function buildCoastalBeachClub3D(
       emissiveIntensity: 0.72,
       roughness: 0.22,
       metalness: 0.08,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2,
     }),
   );
   const djSpeakerGrilleMat = trackMat(
@@ -2697,7 +2700,7 @@ export function buildCoastalBeachClub3D(
     djStaticGrp,
     new THREE.PlaneGeometry(7.92, 3.68),
     djLedWallMat,
-    [0, ledWallY, ledWallZ + 0.135],
+    [0, ledWallY, ledWallZ + 0.145],
   );
   // Side angled vertical dark-steel acoustic louver fins bridging the LED wall cleanly to the speaker wings
   for (const sgn of [-1, 1]) {
@@ -3057,7 +3060,7 @@ export function buildCoastalBeachClub3D(
     barGrp,
     new THREE.RingGeometry(bar.padRadiusM - 0.2, bar.padRadiusM - 0.06, 44),
     brushedBrassMat,
-    [0, bar.padElevY + 0.006, 0],
+    [0, bar.padElevY + 0.018, 0],
     [-Math.PI / 2, 0, 0],
   );
 
@@ -4198,8 +4201,11 @@ export function buildCoastalBeachClub3D(
     aquaBoxGlassMat.emissiveIntensity = 0.2 + clubNightMix * 1.45;
     skylightPanelMat.emissiveIntensity = 0.18 + clubNightMix * 1.4;
     waterfallCurtainMat.emissiveIntensity = 0.28 + clubNightMix * 1.35;
-    purpleBeamMat.opacity = 0.03 + clubNightMix * 0.16;
-    warmHaloSpriteMat.opacity = 0.08 + clubNightMix * 0.56;
+    const showNightGlow = clubNightMix > 0.02;
+    purpleBeamMat.visible = showNightGlow;
+    warmHaloSpriteMat.visible = showNightGlow;
+    purpleBeamMat.opacity = showNightGlow ? 0.03 + clubNightMix * 0.16 : 0;
+    warmHaloSpriteMat.opacity = showNightGlow ? 0.08 + clubNightMix * 0.56 : 0;
 
     for (let i = 0; i < djPlatters.length; i++) {
       djPlatters[i].rotation.y = timeSec * (i === 0 ? 3.2 : -2.8);

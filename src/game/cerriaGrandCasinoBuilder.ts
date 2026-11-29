@@ -1013,7 +1013,7 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
     [-73.93, -44.00], // Straight northward along dWest Tram Road
   ];
   const tramArcTheta0 = Math.PI;
-  const tramArcTheta1 = Math.acos(-1.93 / 11.93);
+  const tramArcTheta1 = Math.acos(-3.23 / 11.93);
   for (let s = 1; s <= 14; s++) {
     const th = tramArcTheta0 + (s / 14) * (tramArcTheta1 - tramArcTheta0);
     casinoOpenCurbPts.push([
@@ -1021,7 +1021,7 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
       -44.0 - Math.sin(th) * 11.93,
     ]);
   }
-  casinoOpenCurbPts.push([-63.93, -60.56]); // Straight northward along x = -60 Main Road to South Valet Crosswalk
+  casinoOpenCurbPts.push([-65.23, -60.56]); // Straight northward along widened x = -60 Main Road (west curb x = -65.23)
   for (let s = 0; s <= 12; s++) {
     const ang = Math.PI * 0.5 + (s / 12) * (Math.PI * 0.5);
     casinoOpenCurbPts.push([
@@ -1040,8 +1040,9 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
     [-101.55, -90.80], // Joins rear West service sidewalk NW corner
     [-101.55, -50.20], // Rear West service sidewalk SW corner
     [-77.45, -50.20], // South Casino edge framing North side of West green lawn
-    [-76.58, -46.80], // Aligns smoothly with Central Plaza West sidewalk edge (-76.58)
-    [-76.58, -38.10], // Terminates flush at Central Plaza Retaining Wall NE corner (leaving z = -38.10 walkway 100% open!)
+    [-76.58, -46.80], // Preserves West green lawn (-78, -45) south of Casino
+    [-76.58, -42.50], // Begins smooth diagonal flare toward widened Central Plaza sidewalk
+    [-78.83, -38.10], // Terminates flush at Central Plaza Retaining Wall NE corner (zero 2.25m notch!)
   );
 
   const plazaMatchedSidewalkTint = `#${new THREE.Color('#bcc3cc')
@@ -1098,7 +1099,7 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
   ];
   const cobbleApronGeo = createHorizontalPolygonSlabGeo(cobbleApronPts, -0.02, 0.022, 2.8);
   disposableGeos.push(cobbleApronGeo);
-  addOpaquePart(
+  const cobbleApronMesh = addOpaquePart(
     staticGroup,
     cobbleApronGeo,
     '#dadde4',
@@ -1108,22 +1109,32 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
     false,
     valetCobbleTex,
   );
+  if (!Array.isArray(cobbleApronMesh.material)) {
+    cobbleApronMesh.material.polygonOffset = true;
+    cobbleApronMesh.material.polygonOffsetFactor = -1;
+    cobbleApronMesh.material.polygonOffsetUnits = -2;
+  }
   // Crisp Granite Threshold Strips framing North & South ends of the Cobblestone Valet Apron
   for (const zSign of [-1, 1] as const) {
-    addScaledBox(
+    const threshMesh = addScaledBox(
       staticGroup,
       valetLaneWidth,
-      0.032,
+      0.036,
       0.24,
       COL_GRANITE_CURB,
-      [valetCenterX, 0.016, cz + zSign * cobbleHalfZ],
+      [valetCenterX, 0.018, cz + zSign * cobbleHalfZ],
       [0, 0, 0],
       0.005,
       false,
     );
+    if (!Array.isArray(threshMesh.material)) {
+      threshMesh.material.polygonOffset = true;
+      threshMesh.material.polygonOffsetFactor = -1;
+      threshMesh.material.polygonOffsetUnits = -2;
+    }
   }
 
-  // 1C. D-Shaped Landscaped Median Island between Semi-Circular Valet Loop & x = -60.0 Main Road
+  // 1C. D-Shaped Landscaped Median Island between Semi-Circular Valet Loop & widened x = -60.0 Main Road (west curb x = -65.23)
   // Exact match to `sdRoundedBox2D(-64.05, -70.60, 9.45, 7.35, 5.20)` inner edge:
   // Arc centers at `(-68.30, -68.45)` and `(-68.30, -72.75)` with inner asphalt radius `R_in = 2.50m`!
   const arcCx = vl.boxCenterX - vl.boxHalfX + vl.cornerRadius; // -68.30
@@ -1132,7 +1143,7 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
   const islandArcRad = vl.cornerRadius - vl.laneHalfWidth - 0.10; // 2.40m (curb outer face at 2.56m)
 
   const medianPts: [number, number][] = [];
-  medianPts.push([-64.05, arcSouthCz + islandArcRad]);
+  medianPts.push([-65.39, arcSouthCz + islandArcRad]);
   for (let s = 0; s <= 10; s++) {
     const ang = Math.PI * 0.5 + (s / 10) * (Math.PI * 0.5);
     medianPts.push([
@@ -1147,7 +1158,7 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
       arcNorthCz + Math.sin(ang) * islandArcRad,
     ]);
   }
-  medianPts.push([-64.05, arcNorthCz - islandArcRad]);
+  medianPts.push([-65.39, arcNorthCz - islandArcRad]);
 
   const medianSlabGeo = createHorizontalPolygonSlabGeo(medianPts, -0.05, 0.14, 2.4);
   disposableGeos.push(medianSlabGeo);

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { computeDeterministicWindowSeed, tagCityWindowMesh } from './cerriaNightLightingRules';
 import { BEACHFRONT_STILT_CABIN_SPEC } from './cerriaPlanetCurvature';
 
 export interface CoastalBeachfrontBuildOptions<TWind> {
@@ -1533,6 +1535,23 @@ export function buildSouthEastCoastalBeachfront3D<TWind>(
   seBeachGroup.name = 'SouthEastBeachfrontPark3D';
   parentGroup.add(seBeachGroup);
 
+  // Night-reactive coastal emissive fixtures (promenade lamp heads, boardwalk LEDs, Kai kiosk bulbs, stilt cabin lanterns)
+  // Collected and merged into 1 single InstancedMesh (1 draw call, 0 PointLights, 0 shadow casters, strictly 0 at daytime).
+  const pendingCoastalNightGlowParts: Array<{
+    geo: THREE.BufferGeometry;
+    parent: THREE.Object3D;
+    pos: [number, number, number];
+    rot?: [number, number, number];
+  }> = [];
+  const registerCoastalNightGlowPart = (
+    parent: THREE.Object3D,
+    geo: THREE.BufferGeometry,
+    pos: [number, number, number],
+    rot?: [number, number, number],
+  ) => {
+    pendingCoastalNightGlowParts.push({ geo, parent, pos, rot });
+  };
+
   const coastalOakSet = createPbrTimberTextureSet('coastal_oak');
   const boardwalkDeckSet = createPbrTimberTextureSet('boardwalk_deck');
   const cabinCedarSet = createPbrTimberTextureSet('cabin_cedar');
@@ -1676,6 +1695,16 @@ export function buildSouthEastCoastalBeachfront3D<TWind>(
     0.020,
     coastalTravertineTex,
   );
+  // Smooth Pedestrian Transition Apron bridging SE Outer Tram Sidewalk (+0.09m at z=45.45) to Seaside Walkway (+0.24m at z=45.50)
+  addBeachPart(
+    seBeachGroup,
+    makeRoundedBoxGeo(2.58, 0.16, 1.35, 0.035, 2),
+    '#d8d4c8',
+    [76.70, 0.085, 45.05],
+    [-0.11, 0, 0],
+    0.015,
+    coastalTravertineTex,
+  );
   addBeachPart(
     seBeachGroup,
     makeRoundedBoxGeo(0.36, 0.32, 57.7, 0.06, 2),
@@ -1739,7 +1768,7 @@ export function buildSouthEastCoastalBeachfront3D<TWind>(
     addBeachPart(seBeachGroup, lampFootGeo, '#383e47', [75.85, 0.44, lz], [0, 0, 0], 0.012);
     addBeachPart(seBeachGroup, lampPoleGeo, '#474f5c', [75.85, 2.75, lz], [0, 0, 0], 0.012);
     addBeachPart(seBeachGroup, lampArmGeo, '#474f5c', [76.26, 5.04, lz], [0, 0, 0], 0.010);
-    addBeachPart(seBeachGroup, lampHeadGeo, '#fff1b8', [76.48, 4.96, lz], [0, 0, 0], 0.008);
+    registerCoastalNightGlowPart(seBeachGroup, lampHeadGeo, [76.48, 4.96, lz]);
   }
 
   // 1B. Elevated Weathered Timber Boardwalk Deck (top y = +0.82m preserved)
@@ -1837,7 +1866,7 @@ export function buildSouthEastCoastalBeachfront3D<TWind>(
       const [px, pz] = pts[i];
       addBeachPart(seBeachGroup, railPostGeo, '#a67b4e', [px, BOARDWALK_Y + 0.69, pz], [0, 0, 0], 0.016, coastalTimberTex);
       addBeachPart(seBeachGroup, railCapGeo, '#7d5934', [px, BOARDWALK_Y + 1.40, pz], [0, 0, 0], 0.012, coastalTimberTex);
-      addBeachPart(seBeachGroup, railLedGeo, '#ffe596', [px, BOARDWALK_Y + 0.11, pz], [0, 0, 0], 0.008);
+      registerCoastalNightGlowPart(seBeachGroup, railLedGeo, [px, BOARDWALK_Y + 0.11, pz]);
       addBeachPart(seBeachGroup, railCollarGeo, '#3b4048', [px, BOARDWALK_Y + 1.15, pz], [0, 0, 0], 0.009);
       addBeachPart(seBeachGroup, railCollarGeo, '#3b4048', [px, BOARDWALK_Y + 0.68, pz], [0, 0, 0], 0.009);
 
@@ -2356,6 +2385,11 @@ export function buildSouthEastCoastalBeachfront3D<TWind>(
   const awningStrutGeo = makeRoundedBoxGeo(0.10, 0.10, 1.38, 0.025, 2);
   for (const stX of [-2.36, 2.36]) {
     addBeachPart(juiceKioskGrp, awningStrutGeo, COL_DRIFTWOOD_DARK, [stX, 2.42, 2.28], [-0.58, 0, 0], 0.011, coastalTimberTex);
+  }
+  // Warm Under-Awning Edison Bulbs for Kai's Fish Market Kiosk (batched into shared coastalNightGlowMat, 0 PointLights)
+  const kaiBulbGeo = new THREE.SphereGeometry(0.10, 10, 8);
+  for (const bx of [-1.45, 0.0, 1.45]) {
+    registerCoastalNightGlowPart(juiceKioskGrp, kaiBulbGeo, [bx, 2.52, 2.18]);
   }
 
   // =========================================================================
@@ -3374,20 +3408,7 @@ export function buildSouthEastCoastalBeachfront3D<TWind>(
         { color: '#272c36', roughness: 0.5, metalness: 0.55 },
         [0, 0.16, 0],
       );
-      addCabinAccentMesh(
-        lGrp,
-        new THREE.CylinderGeometry(0.11, 0.09, 0.24, 8),
-        {
-          color: '#ffe08a',
-          emissive: '#ffb84d',
-          emissiveIntensity: 0.72,
-          roughness: 0.28,
-        },
-        [0, 0, 0],
-        [0, 0, 0],
-        false,
-        false,
-      );
+      registerCoastalNightGlowPart(lGrp, new THREE.CylinderGeometry(0.11, 0.09, 0.24, 8), [0, 0, 0]);
       addCabinAccentMesh(
         lGrp,
         new THREE.CylinderGeometry(0.12, 0.10, 0.05, 6),
@@ -3397,6 +3418,83 @@ export function buildSouthEastCoastalBeachfront3D<TWind>(
     };
     addCabinLantern(cabMinX - 0.22, deckY + 2.68, stMidZ - 1.06, -1);
     addCabinLantern(railEdgeXMax, deckY + 1.50, dMidZ, 0);
+  }
+
+  // Finalize 1-draw-call merged coastal night-reactive emissive InstancedMesh
+  // (immune to bakeStaticGroupMeshes userData stripping; auto-driven by updateCityWindowNightLighting)
+  if (pendingCoastalNightGlowParts.length > 0) {
+    seBeachGroup.updateMatrixWorld(true);
+    const invSeBeach = seBeachGroup.matrixWorld.clone().invert();
+    const localM = new THREE.Matrix4();
+    const relM = new THREE.Matrix4();
+    const tmpPos = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
+    const tmpEuler = new THREE.Euler();
+    const tmpScale = new THREE.Vector3(1, 1, 1);
+    const mergedInputs: THREE.BufferGeometry[] = [];
+
+    for (let i = 0; i < pendingCoastalNightGlowParts.length; i++) {
+      const part = pendingCoastalNightGlowParts[i];
+      part.parent.updateMatrixWorld(true);
+      tmpPos.set(part.pos[0], part.pos[1], part.pos[2]);
+      if (part.rot) {
+        tmpEuler.set(part.rot[0], part.rot[1], part.rot[2]);
+        tmpQuat.setFromEuler(tmpEuler);
+      } else {
+        tmpQuat.identity();
+      }
+      localM.compose(tmpPos, tmpQuat, tmpScale);
+      relM.copy(invSeBeach).multiply(part.parent.matrixWorld).multiply(localM);
+
+      const raw = part.geo.index ? part.geo.toNonIndexed() : part.geo.clone();
+      raw.applyMatrix4(relM);
+      if (!raw.getAttribute('normal')) {
+        raw.computeVertexNormals();
+      }
+      if (!raw.getAttribute('uv')) {
+        const vCount = raw.getAttribute('position').count;
+        raw.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vCount * 2), 2));
+      }
+      for (const attr of Object.keys(raw.attributes)) {
+        if (attr !== 'position' && attr !== 'normal' && attr !== 'uv') {
+          raw.deleteAttribute(attr);
+        }
+      }
+      mergedInputs.push(raw);
+    }
+
+    const mergedGlowGeo = mergeGeometries(mergedInputs, false);
+    for (let i = 0; i < mergedInputs.length; i++) {
+      mergedInputs[i].dispose();
+    }
+    if (mergedGlowGeo) {
+      mergedGlowGeo.computeBoundingBox();
+      mergedGlowGeo.computeBoundingSphere();
+      const coastalNightGlowMat = new THREE.MeshStandardMaterial({
+        color: '#fff1c2',
+        emissive: new THREE.Color('#000000'),
+        emissiveIntensity: 0.0,
+        roughness: 0.25,
+        metalness: 0.05,
+        toneMapped: false,
+      });
+      const coastalNightGlowInst = new THREE.InstancedMesh(mergedGlowGeo, coastalNightGlowMat, 1);
+      coastalNightGlowInst.name = 'SeCoastalNightGlowFixtures';
+      coastalNightGlowInst.setMatrixAt(0, new THREE.Matrix4());
+      coastalNightGlowInst.instanceMatrix.needsUpdate = true;
+      coastalNightGlowInst.castShadow = false;
+      coastalNightGlowInst.receiveShadow = false;
+      tagCityWindowMesh(coastalNightGlowInst, {
+        id: 'se_coastal_boardwalk_night_glow',
+        kind: 'signage',
+        seed: computeDeterministicWindowSeed('se_coastal_boardwalk_night_glow'),
+        baseColorHex: '#fff1c2',
+        baseEmissiveHex: '#ffb84d',
+        baseEmissiveIntensity: 0.0,
+        intensityScale: 1.6,
+      });
+      seBeachGroup.add(coastalNightGlowInst);
+    }
   }
 
   return {

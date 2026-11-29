@@ -77,15 +77,20 @@ chain([
 ]);
 
 for (const s of [1, -1] as const) {
-  // Collectors at z = +/-52, split at every junction x.
-  const collectorXs = [-62, -60, -45, -30, -18, -15, 0, 15, 19, 30, 42, 45, 60, 62];
+  // Collectors at z = +/-52, split at every active junction x (x = ±30 divider roads retired).
+  const collectorXs = [-62, -60, -45, -18, -15, 0, 15, 19, 42, 45, 60, 62];
   chain(collectorXs.map((x) => [x, 52 * s] as const));
 
-  // Central S-curve avenue (the middle road through the city, expanded around Central Urban Plaza).
+  // Central S-curve avenue (West S-bend is North-only; South-West branch closed into park lawn & sidewalk).
+  if (s === -1) {
+    chain([
+      [-70, -15],
+      [-52, -15],
+      [-41, -26],
+      [-25, -26],
+    ]);
+  }
   chain([
-    [-70, 15 * s],
-    [-52, 15 * s],
-    [-41, 26 * s],
     [-25, 26 * s],
     [-14.2, 15.6 * s],
     [-14.2, 0],
@@ -104,15 +109,13 @@ for (const s of [1, -1] as const) {
   edge(19, 26.5 * s, 19, 52 * s);
   edge(42, 26.5 * s, 42, 52 * s);
 
-  // Residence complex: dividers, outer roads, rear road, gate drives.
-  for (const x of [-60, -30, 0, 30, 60]) {
+  // Commercial Avenues 1, 3, 5 (x = -60, 0, +60; retired x = ±30 divider roads removed) + Rear road.
+  for (const x of [-60, 0, 60]) {
     edge(x, 52 * s, x, 108 * s);
   }
   chain([
     [-60, 108 * s],
-    [-30, 108 * s],
     [0, 108 * s],
-    [30, 108 * s],
     [60, 108 * s],
     [96, 108 * s],
   ]);

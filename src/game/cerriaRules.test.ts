@@ -5601,6 +5601,22 @@ test('soundEngine browser AudioContext unlock + BGM scheduler executes with zero
     // Previously threw RangeError: Maximum call stack size exceeded when bgmStarted === true!
     soundEngine.startBgm('city');
     soundEngine.playUiClick();
+    soundEngine.playUiHover();
+    soundEngine.playUiTabSwitch(1);
+    soundEngine.playUiTabSwitch(-1);
+    soundEngine.playUiPanelOpen();
+    soundEngine.playUiPanelClose();
+    soundEngine.playUiChatPop();
+    soundEngine.playUiConfirm();
+    soundEngine.playUiSuccess();
+    soundEngine.playUiCancel();
+    // Anti-spam cooldown gate blocks rapid duplicate triggers within cooldownMs
+    assert.equal(soundEngine.canPlayUiSound('test_hover_gate', 80, 1000), true);
+    assert.equal(soundEngine.canPlayUiSound('test_hover_gate', 80, 1040), false);
+    assert.equal(soundEngine.canPlayUiSound('test_hover_gate', 80, 1080), true);
+    assert.equal(soundEngine.canPlayUiSound('test_chat_gate', 350, 2000), true);
+    assert.equal(soundEngine.canPlayUiSound('test_chat_gate', 350, 2200), false);
+    assert.equal(soundEngine.canPlayUiSound('test_chat_gate', 350, 2350), true);
     soundEngine.setBgmMode('warzone');
     assert.equal(soundEngine.getBgmMode(), 'warzone');
     soundEngine.playUiClick();
