@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense, type ComponentProps, type ComponentType } from 'react';
 import { useSafePrivy, useSafePrivyLogin } from './lib/privyAuthBridge';
 import { CERRIA_CITY_NAME, CERRIA_OFFICIAL_TICKER } from './lib/cerriaBrand';
+import { NEAR_PROTOCOL_LOGO_DATA_URI } from './assets/nearProtocolLogoDataUri';
+import { isWalletPinSessionUnlocked } from './lib/walletPinLock';
 import {
   ChevronLeft,
   ChevronRight,
@@ -85,7 +87,7 @@ import {
 // Same dressing-room backdrop asset the Wardrobe Studio modal renders; importing it
 // here yields the identical content-hashed URL so the idle preload below warms the
 // exact file the modal's <img> will request.
-import wardrobeStudioBackdropUrl from './assets/images/wardrobe_dressing_room_studio_1795152181264.jpg';
+import wardrobeStudioBackdropUrl from './assets/images/wardrobe_dressing_room_studio_1795152181264.webp';
 // ============================================================================
 // ON-DEMAND LAZY MODAL CODE-SPLITTING HELPERS
 // Splits ~1.35 MB of heavy UI/3D-preview/minigame modals out of the initial
@@ -1061,6 +1063,12 @@ export default function App() {
   // will request, the image preloader caches per URL, and
   // loadExternalWardrobeCatalogs() returns one shared in-flight promise — so
   // opening the studio mid-preload reuses this work instead of refetching.
+  // Preload & decode the lightweight WebP Wardrobe backdrop immediately on mount so it is
+  // already in GPU/memory cache before the player even enters the city or opens Wardrobe.
+  useEffect(() => {
+    void preloadAndDecodeSingleImage(wardrobeStudioBackdropUrl);
+  }, []);
+
   useEffect(() => {
     if (!isPreloadComplete) return;
     void import('./components/WardrobeStudioModal');
@@ -2922,12 +2930,12 @@ export default function App() {
     () => readCachedCityFeedPosts()[0] ?? null,
   );
 
-  // Wallet locks again whenever the phone (or standalone wallet) closes.
+  // Wallet locks again whenever the phone (or standalone wallet) closes, unless a timed unlock session is active.
   useEffect(() => {
     if (!isSmartphoneOsOpen && !isPersonalWalletModalOpen) {
-      setIsWalletPinUnlocked(false);
+      setIsWalletPinUnlocked(isWalletPinSessionUnlocked(hud.nearWalletId || ''));
     }
-  }, [isSmartphoneOsOpen, isPersonalWalletModalOpen]);
+  }, [isSmartphoneOsOpen, isPersonalWalletModalOpen, hud.nearWalletId]);
 
   // Tick pending transaction expiry countdown and auto-reject expired requests.
   useEffect(() => {
@@ -10153,7 +10161,7 @@ export default function App() {
       embeddedInPhone={embeddedInPhone}
       onClose={() => {
         setIsPersonalWalletModalOpen(false);
-        setIsWalletPinUnlocked(false);
+        setIsWalletPinUnlocked(isWalletPinSessionUnlocked(hud.nearWalletId || ""));
       }}
       isUnlocked={isWalletPinUnlocked}
       onUnlock={() => setIsWalletPinUnlocked(true)}
@@ -11290,7 +11298,7 @@ export default function App() {
                     aria-hidden="true"
                   >
                     <image
-                      href="/assets/aistudio/Logo_Near_protocol_ed8a7e85.png"
+                      href={NEAR_PROTOCOL_LOGO_DATA_URI}
                       x="0"
                       y="0"
                       width="1656"
@@ -11306,7 +11314,7 @@ export default function App() {
                     aria-hidden="true"
                   >
                     <image
-                      href="/assets/aistudio/Logo_Near_protocol_ed8a7e85.png"
+                      href={NEAR_PROTOCOL_LOGO_DATA_URI}
                       x="0"
                       y="0"
                       width="1656"
@@ -16274,6 +16282,8 @@ export default function App() {
             cyonBalance={cyonBalance}
             ownedMerchantItemIds={effectiveOwnedMerchantItemIds}
             ownedApparelIds={effectiveOwnedApparelIds}
+            playerAvatarGender={characterGender}
+            playerEquippedDraftByGender={equippedWardrobeDraftByGender}
             billboardLogoUrl={null}
             leaseExpiresText="Permanent District Flagship"
             isGracePeriod={false}

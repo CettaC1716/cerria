@@ -12,10 +12,26 @@
  */
 
 export const WALLET_PIN_STORAGE_KEY = 'bb_wallet_pin_hash_v1';
+export const WALLET_PIN_SESSION_STORAGE_KEY = 'bb_wallet_pin_session_v1';
 export const WALLET_PIN_MIN_LENGTH = 4;
 export const WALLET_PIN_MAX_LENGTH = 6;
 const PBKDF2_ITERATIONS = 100_000;
 const SALT_BYTE_LENGTH = 16;
+
+export type WalletPinSessionDurationId = '15m' | '1h' | '1d' | '7d';
+
+export const DEFAULT_WALLET_PIN_SESSION_DURATION: WalletPinSessionDurationId = '1d';
+
+export const WALLET_PIN_SESSION_DURATION_OPTIONS: ReadonlyArray<{
+  id: WalletPinSessionDurationId;
+  label: string;
+  durationMs: number;
+}> = [
+  { id: '15m', label: '15 mins', durationMs: 15 * 60 * 1000 },
+  { id: '1h', label: '1 hour', durationMs: 60 * 60 * 1000 },
+  { id: '1d', label: '1 day', durationMs: 24 * 60 * 60 * 1000 },
+  { id: '7d', label: '7 days', durationMs: 7 * 24 * 60 * 60 * 1000 },
+];
 
 export interface StoredWalletPinRecord {
   version: 1;
@@ -24,6 +40,14 @@ export interface StoredWalletPinRecord {
   saltHex: string;
   hashHex: string;
   walletId: string;
+}
+
+export interface StoredWalletPinSession {
+  version: 1;
+  walletId: string;
+  unlockedAtMs: number;
+  expiresAtMs: number;
+  durationId: WalletPinSessionDurationId;
 }
 
 function normalizeWalletPinOwnerId(walletId: string | null | undefined): string | null {
@@ -209,6 +233,114 @@ export async function verifyWalletPin(
   }
 }
 
+export function saveWalletPinUnlockSession(
+  walletId: string | null | undefined,
+  durationId: WalletPinSessionDurationId = DEFAULT_WALLET_PIN_SESSION_DURATION,
+  nowMs: number = Date.now(),
+  storage: PinStorageLike | null = getDefaultStorage(),
+): StoredWalletPinSession | null {
+  const ownerId = normalizeWalletPinOwnerId(walletId);
+  if (!ownerId || !storage) return null;
+  const option =
+    WALLET_PIN_SESSION_DURATION_OPTIONS.find((o) => o.id === durationId) ??
+    WALLET_PIN_SESSION_DURATION_OPTIONS.find((o) => o.id === DEFAULT_WALLET_PIN_SESSION_DURATION)!;
+  const session: StoredWalletPinSession = {
+    version: 1,
+    walletId: ownerId,
+    unlockedAtMs: nowMs,
+    expiresAtMs: nowMs + option.durationMs,
+    durationId: option.id,
+  };
+  try {
+    storage.setItem(WALLET_PIN_SESSION_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // ignore storage quota errors
+  }
+  return session;
+}
+
+export function readActiveWalletPinUnlockSession(
+  walletId: string | null | undefined,
+  nowMs: number = Date.now(),
+  storage: PinStorageLike | null = getDefaultStorage(),
+): StoredWalletPinSession | null {
+  const ownerId = normalizeWalletPinOwnerId(walletId);
+  if (!ownerId || !storage) return null;
+  try {
+    const raw = storage.getItem(WALLET_PIN_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredWalletPinSession>;
+    if (
+      !parsed ||
+      parsed.version !== 1 ||
+      parsed.walletId !== ownerId ||
+      typeof parsed.unlockedAtMs !== 'number' ||
+      typeof parsed.expiresAtMs !== 'number' ||
+      typeof parsed.durationId !== 'string'
+    ) {
+      return null;
+    }
+    if (nowMs >= parsed.expiresAtMs) {
+      storage.removeItem(WALLET_PIN_SESSION_STORAGE_KEY);
+      return null;
+    }
+    return parsed as StoredWalletPinSession;
+  } catch {
+    return null;
+  }
+}
+
+export function isWalletPinSessionUnlocked(
+  walletId: string | null | undefined,
+  nowMs: number = Date.now(),
+  storage: PinStorageLike | null = getDefaultStorage(),
+): boolean {
+  return readActiveWalletPinUnlockSession(walletId, nowMs, storage) !== null;
+}
+
+export function clearWalletPinUnlockSession(
+  walletId: string | null = null,
+  storage: PinStorageLike | null = getDefaultStorage(),
+): void {
+  if (!storage) return;
+  try {
+    if (walletId !== null) {
+      const raw = storage.getItem(WALLET_PIN_SESSION_STORAGE_KEY);
+      if (!raw) return;
+      let boundId: unknown = null;
+      try {
+        boundId = (JSON.parse(raw) as Partial<StoredWalletPinSession>).walletId;
+      } catch {
+        return;
+      }
+      if (boundId !== normalizeWalletPinOwnerId(walletId)) return;
+    }
+    storage.removeItem(WALLET_PIN_SESSION_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function formatWalletPinSessionRemaining(
+  expiresAtMs: number,
+  nowMs: number = Date.now(),
+): string {
+  const diffMs = Math.max(0, expiresAtMs - nowMs);
+  if (diffMs <= 0) return 'Expired';
+  const totalMinutes = Math.ceil(diffMs / 60_000);
+  if (totalMinutes < 60) {
+    return `${totalMinutes}m`;
+  }
+  const totalHours = Math.floor(totalMinutes / 60);
+  const remMinutes = totalMinutes % 60;
+  if (totalHours < 24) {
+    return remMinutes > 0 ? `${totalHours}h ${remMinutes}m` : `${totalHours}h`;
+  }
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+}
+
 export function clearWalletPin(
   walletId: string | null = null,
   storage: PinStorageLike | null = getDefaultStorage(),
@@ -228,6 +360,7 @@ export function clearWalletPin(
       if (boundId !== normalizeWalletPinOwnerId(walletId)) return;
     }
     storage.removeItem(WALLET_PIN_STORAGE_KEY);
+    clearWalletPinUnlockSession(walletId, storage);
   } catch {
     // ignore
   }

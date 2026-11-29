@@ -2,10 +2,15 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   clearWalletPin,
+  clearWalletPinUnlockSession,
+  formatWalletPinSessionRemaining,
   hasWalletPinConfigured,
   isValidWalletPinFormat,
+  isWalletPinSessionUnlocked,
+  readActiveWalletPinUnlockSession,
   readStoredWalletPinRecord,
   saveWalletPin,
+  saveWalletPinUnlockSession,
   verifyWalletPin,
   WALLET_PIN_STORAGE_KEY,
   type PinStorageLike,
@@ -120,5 +125,30 @@ describe('walletPinLock', () => {
     assert.equal(hasWalletPinConfigured(WALLET_A, storage), true);
     clearWalletPin(WALLET_A, storage);
     assert.equal(hasWalletPinConfigured(WALLET_A, storage), false);
+  });
+
+  it('supports Meteor-style timed PIN unlock sessions bound to a wallet', async () => {
+    const storage = createMemoryStorage();
+    const t0 = 1_700_000_000_000;
+    await saveWalletPin('4829', WALLET_A, storage);
+
+    assert.equal(isWalletPinSessionUnlocked(WALLET_A, t0, storage), false);
+    const session = saveWalletPinUnlockSession(WALLET_A, '1d', t0, storage);
+    assert.ok(session);
+    assert.equal(session.durationId, '1d');
+    assert.equal(isWalletPinSessionUnlocked(WALLET_A, t0 + 60_000, storage), true);
+    assert.equal(isWalletPinSessionUnlocked(WALLET_B, t0 + 60_000, storage), false);
+    assert.equal(formatWalletPinSessionRemaining(session.expiresAtMs, t0), '1d');
+
+    // Expires after 24 hours
+    const afterExpiry = t0 + 24 * 60 * 60 * 1000 + 1;
+    assert.equal(isWalletPinSessionUnlocked(WALLET_A, afterExpiry, storage), false);
+    assert.equal(readActiveWalletPinUnlockSession(WALLET_A, afterExpiry, storage), null);
+
+    // Re-create and manually lock
+    saveWalletPinUnlockSession(WALLET_A, '1h', t0, storage);
+    assert.equal(isWalletPinSessionUnlocked(WALLET_A, t0 + 1000, storage), true);
+    clearWalletPinUnlockSession(WALLET_A, storage);
+    assert.equal(isWalletPinSessionUnlocked(WALLET_A, t0 + 1000, storage), false);
   });
 });

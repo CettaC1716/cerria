@@ -1149,7 +1149,6 @@ export function buildWestPlazaDepartments(): Record<
     def: (typeof wardrobeOutfitSlotDefs)[number],
     idx: number,
   ): StoreCatalogItem => {
-    const genderTag = w.gender === 'female' ? 'WOMEN' : w.gender === 'male' ? 'MEN' : 'UNISEX';
     const fitLabel =
       w.gender === 'female' ? 'Female Rig' : w.gender === 'male' ? 'Male Rig' : 'Unisex Rig';
     const isFreeWear = w.priceLul <= 0;
@@ -1168,7 +1167,7 @@ export function buildWestPlazaDepartments(): Record<
       id: `wp_outfit_${w.id}`,
       slotIndex: idx,
       title: w.name,
-      categoryLabel: `${genderTag} · ${w.collection.toUpperCase()}`,
+      categoryLabel: w.collection.toUpperCase(),
       description: `${w.subtitle}. ${
         isFreeWear
           ? 'Included Free Wear outfit ready to equip in your Wardrobe.'
@@ -1434,7 +1433,7 @@ export function buildWestPlazaDepartments(): Record<
       storeTitle: 'Fashion Boutique',
       storeSubtitle: 'MODULAR OUTFITS · STREETWEAR SETS',
       heroTagsLine: 'MODULAR OUTFITS · STREETWEAR SETS',
-      stickyNoteLines: ['Curated by Hana', 'Avatar Outfits ♥', 'West Plaza Style'],
+      stickyNoteLines: ['✨ West Plaza Flagship', 'Handpicked Outfits & Living', 'Curated with Care ♥'],
       brandCategory: 'FASHION BOUTIQUE',
       items: outfitItems,
     },
@@ -1445,7 +1444,7 @@ export function buildWestPlazaDepartments(): Record<
       storeTitle: 'Urban Vehicles',
       storeSubtitle: 'ELECTRIC SCOOTER · PUSH KICK SCOOTER',
       heroTagsLine: 'ELECTRIC SCOOTER · PUSH KICK SCOOTER',
-      stickyNoteLines: ['Curated by Hana', 'City Mobility ♥', 'Ready to Ride'],
+      stickyNoteLines: ['⚡ Urban Mobility', 'Eco Scooters & Rides', 'Ready to Ride ♥'],
       brandCategory: 'URBAN VEHICLES',
       items: vehicleItems,
     },
@@ -1456,7 +1455,7 @@ export function buildWestPlazaDepartments(): Record<
       storeTitle: 'Private Apartments',
       storeSubtitle: 'GLASS MODERN HOUSE · ARCHITECTURE THEMES',
       heroTagsLine: 'GLASS MODERN HOUSE · ARCHITECTURE THEMES',
-      stickyNoteLines: ['Curated by Hana', 'City Living ♥', 'Private Deeds'],
+      stickyNoteLines: ['🏡 Private Residences', 'Glass Modern & Villa', 'Exclusive Deeds ♥'],
       brandCategory: 'PRIVATE APARTMENTS',
       items: apartmentItems,
     },
@@ -1467,7 +1466,7 @@ export function buildWestPlazaDepartments(): Record<
       storeTitle: 'Home & Furniture',
       storeSubtitle: 'INTERIOR DECOR · LIGHTING · COLLECTIBLES',
       heroTagsLine: 'INTERIOR DECOR · LIGHTING · COLLECTIBLES',
-      stickyNoteLines: ['Curated by Hana', 'Warm Interiors ♥', 'Crafted Decor'],
+      stickyNoteLines: ['🪑 Collector Living', 'Crafted Interior Decor', 'Warm Interiors ♥'],
       brandCategory: 'HOME & FURNITURE',
       items: furnitureItems,
     },
@@ -1478,7 +1477,7 @@ export function buildWestPlazaDepartments(): Record<
       storeTitle: 'Shop Buildings',
       storeSubtitle: 'COMMERCIAL LOT BUILDINGS · 20×20M LOTS',
       heroTagsLine: 'COMMERCIAL LOTS · 3D ARCHITECTURAL FORMS',
-      stickyNoteLines: ['Curated by Hana', 'Commercial Lots ♥', 'Build Your Shop'],
+      stickyNoteLines: ['🏢 Architectural Hub', 'Commercial 3D Lots', 'Build Your Shop ♥'],
       brandCategory: 'SHOP BUILDINGS',
       items: shopBuildingItems,
     },
@@ -1641,6 +1640,12 @@ export function buildCentralPlazaDepartments(): Record<
       const aHex = w.accentHex || slotDef.fallbackPalette[2];
       const fitLabel =
         w.gender === 'female' ? 'Female Face' : w.gender === 'male' ? 'Male Face' : 'Unisex Face';
+      const hdBeautyUrl =
+        w.gender === 'male'
+          ? (w.beautyOverlay?.m?.url ?? w.beautyOverlay?.f?.url ?? w.thumbUrl)
+          : (w.beautyOverlay?.f?.url ?? w.beautyOverlay?.m?.url ?? w.thumbUrl);
+      const needsBeautyFlipY =
+        Boolean(w.beautyOverlay?.f?.url || w.beautyOverlay?.m?.url) || shouldFlipWardrobeThumbY(w);
       return {
         id: `cp_glow_${w.id}`,
         slotIndex: idx,
@@ -1664,8 +1669,8 @@ export function buildCentralPlazaDepartments(): Record<
         optionTiers: defaultOptionTier,
         externalUrl: '',
         externalCtaLabel: '',
-        previewImageUrl: w.thumbUrl ?? undefined,
-        previewThumbFlipY: shouldFlipWardrobeThumbY(w),
+        previewImageUrl: hdBeautyUrl ?? undefined,
+        previewThumbFlipY: needsBeautyFlipY,
         subGroupLabel: slotDef.subGroup,
         itemGender: w.gender,
         previewSpecs: [

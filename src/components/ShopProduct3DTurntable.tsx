@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { Check, Shirt, X } from 'lucide-react';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
@@ -29,10 +30,32 @@ import {
   VINTAGE_CAFE_GLB_PATH,
 } from '../game/cerriaUrbanPlazaBuildingsBuilder';
 import {
+  applyBuddyRigBodyShape,
+  getCachedLoadedBlitzAssets,
+  loadAndAttachExternalStyleAnimationClip,
   loadModularApparelGltf,
   parseModularAssetSlotFragment,
+  setBlitzStylizedCharViewportSize,
+  setBuddyRigModularOutfitUrls,
+  upgradeBuddyRigWithCharCerriaGlb,
+  type BuddyCharacterRig,
 } from '../game/cerriaShadersAndAssets';
-import { classifyDefaultAvatarSlotFromMeshName } from '../game/cerriaWardrobeStudioRules';
+import {
+  applyBuddyRigFaceCustomization,
+  drawStylizedEyeOnCanvas,
+  drawStylizedEyebrowOnCanvas,
+  drawStylizedLipsOnCanvas,
+  drawStylizedNoseOnCanvas,
+} from '../game/cerriaFaceCompositor';
+import {
+  classifyDefaultAvatarSlotFromMeshName,
+  resolveWardrobeDraftAnimStyle,
+  resolveWardrobeDraftBodyShape,
+  resolveWardrobeDraftFaceCustomization,
+  resolveWardrobeDraftToModularOutfitUrls,
+  type WardrobeCatalogItem,
+  type WardrobeOutfitDraft,
+} from '../game/cerriaWardrobeStudioRules';
 import {
   createLiveMotionSilhouettePreview,
   type LiveMotionSilhouetteHandle,
@@ -61,6 +84,14 @@ export interface ShopProduct3DTurntableProps {
   /** True when a UV-exported beauty thumbnail should be vertically flipped upright. */
   previewThumbFlipY?: boolean;
   previewImageAlt?: string;
+  /** Optional Wardrobe beauty/face catalog item for native HD procedural or sharpened studio preview. */
+  previewBeautyWardrobeItem?: WardrobeCatalogItem | null;
+  /** True when this product can be tried on the 3D player avatar in the left storefront column. */
+  canTryOnAvatar?: boolean;
+  /** True when this specific product is currently equipped on the storefront try-on avatar. */
+  isTryingOnAvatar?: boolean;
+  /** Callback invoked when the user clicks the "Try on Avatar" button in the turntable footer. */
+  onToggleTryOnAvatar?: () => void;
 }
 
 export type ShopBuildingDioramaViewPreset = 'home' | 'shop_corner' | 'hidden';
@@ -1113,6 +1144,313 @@ function buildNormalizedOutfitTurntableGroup(
   return { group: wrapper, disposables };
 }
 
+/**
+ * Progressive multi-pass upscaler + alpha-aware luminance unsharp mask
+ * so compact UV beauty textures (lips, eyes, brows, eyeshadow, blush) render crisp & HD
+ * inside the storefront showcase card without bilinear blur or edge haloing.
+ */
+function renderCrispBeautyOverlayToCanvas(
+  canvas: HTMLCanvasElement,
+  img: HTMLImageElement,
+  flipY: boolean,
+): boolean {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  const outW = canvas.width;
+  const outH = canvas.height;
+
+  const natW = img.naturalWidth || img.width;
+  const natH = img.naturalHeight || img.height;
+  if (!natW || !natH) return false;
+
+  // 1. Draw source upright onto an inspection canvas to find tight alpha bounds
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = natW;
+  srcCanvas.height = natH;
+  const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+  if (!srcCtx) return false;
+  srcCtx.save();
+  if (flipY) {
+    srcCtx.translate(0, natH);
+    srcCtx.scale(1, -1);
+  }
+  srcCtx.drawImage(img, 0, 0, natW, natH);
+  srcCtx.restore();
+
+  let minX = natW;
+  let minY = natH;
+  let maxX = 0;
+  let maxY = 0;
+  try {
+    const srcData = srcCtx.getImageData(0, 0, natW, natH).data;
+    for (let y = 0; y < natH; y++) {
+      for (let x = 0; x < natW; x++) {
+        const a = srcData[(y * natW + x) * 4 + 3];
+        if (a > 10) {
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+  } catch {
+    return false;
+  }
+
+  const hasContent = maxX >= minX && maxY >= minY;
+  const pad = 2;
+  const cropX = hasContent ? Math.max(0, minX - pad) : 0;
+  const cropY = hasContent ? Math.max(0, minY - pad) : 0;
+  const cropW = hasContent ? Math.min(natW - cropX, maxX - minX + 1 + pad * 2) : natW;
+  const cropH = hasContent ? Math.min(natH - cropY, maxY - minY + 1 + pad * 2) : natH;
+
+  // Extract tightly cropped source
+  let curCanvas = document.createElement('canvas');
+  curCanvas.width = Math.max(1, cropW);
+  curCanvas.height = Math.max(1, cropH);
+  const curCtx = curCanvas.getContext('2d');
+  if (!curCtx) return false;
+  curCtx.drawImage(srcCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+  // Target display box with editorial framing (avoid over-stretching tiny patches edge-to-edge)
+  const maxBoxW = Math.round(outW * (cropW < 110 ? 0.68 : 0.78));
+  const maxBoxH = Math.round(outH * (cropH < 70 ? 0.56 : 0.72));
+  const aspect = cropW / Math.max(1, cropH);
+  let targetW = maxBoxW;
+  let targetH = Math.round(targetW / aspect);
+  if (targetH > maxBoxH) {
+    targetH = maxBoxH;
+    targetW = Math.round(targetH * aspect);
+  }
+  targetW = Math.max(16, targetW);
+  targetH = Math.max(16, targetH);
+
+  // 2. Progressive multi-pass upscaling (<= 1.5x per pass) for cleaner contours than 1-shot bilinear stretch
+  while (curCanvas.width * 1.5 < targetW || curCanvas.height * 1.5 < targetH) {
+    const nextW = Math.min(targetW, Math.max(curCanvas.width + 1, Math.round(curCanvas.width * 1.45)));
+    const nextH = Math.min(targetH, Math.max(curCanvas.height + 1, Math.round(curCanvas.height * 1.45)));
+    const stepCanvas = document.createElement('canvas');
+    stepCanvas.width = nextW;
+    stepCanvas.height = nextH;
+    const stepCtx = stepCanvas.getContext('2d');
+    if (!stepCtx) break;
+    stepCtx.imageSmoothingEnabled = true;
+    stepCtx.imageSmoothingQuality = 'high';
+    stepCtx.drawImage(curCanvas, 0, 0, nextW, nextH);
+    curCanvas = stepCanvas;
+  }
+
+  const finalPatch = document.createElement('canvas');
+  finalPatch.width = targetW;
+  finalPatch.height = targetH;
+  const patchCtx = finalPatch.getContext('2d', { willReadFrequently: true });
+  if (!patchCtx) return false;
+  patchCtx.imageSmoothingEnabled = true;
+  patchCtx.imageSmoothingQuality = 'high';
+  patchCtx.drawImage(curCanvas, 0, 0, targetW, targetH);
+
+  // 3. Alpha-aware unsharp mask & edge clarity enhancement
+  try {
+    const imgData = patchCtx.getImageData(0, 0, targetW, targetH);
+    const d = imgData.data;
+    const copy = new Uint8ClampedArray(d);
+    const sharpAmount = cropW < 120 ? 0.78 : 0.58;
+    const contrastBoost = 1.07;
+
+    for (let y = 1; y < targetH - 1; y++) {
+      for (let x = 1; x < targetW - 1; x++) {
+        const idx = (y * targetW + x) * 4;
+        const aC = copy[idx + 3];
+        if (aC < 4) continue;
+
+        let rSum = 0;
+        let gSum = 0;
+        let bSum = 0;
+        let aSum = 0;
+        let wSum = 0;
+        for (let ky = -1; ky <= 1; ky++) {
+          for (let kx = -1; kx <= 1; kx++) {
+            const weight = kx === 0 && ky === 0 ? 4 : kx === 0 || ky === 0 ? 2 : 1;
+            const nIdx = ((y + ky) * targetW + (x + kx)) * 4;
+            const nA = copy[nIdx + 3];
+            if (nA > 0) {
+              const effW = weight * (nA / 255);
+              rSum += copy[nIdx] * effW;
+              gSum += copy[nIdx + 1] * effW;
+              bSum += copy[nIdx + 2] * effW;
+              wSum += effW;
+            }
+            aSum += nA * weight;
+          }
+        }
+
+        if (wSum > 0.001) {
+          const blurR = rSum / wSum;
+          const blurG = gSum / wSum;
+          const blurB = bSum / wSum;
+
+          const rSharp = copy[idx] + (copy[idx] - blurR) * sharpAmount;
+          const gSharp = copy[idx + 1] + (copy[idx + 1] - blurG) * sharpAmount;
+          const bSharp = copy[idx + 2] + (copy[idx + 2] - blurB) * sharpAmount;
+
+          d[idx] = Math.max(0, Math.min(255, (rSharp - 128) * contrastBoost + 128));
+          d[idx + 1] = Math.max(0, Math.min(255, (gSharp - 128) * contrastBoost + 128));
+          d[idx + 2] = Math.max(0, Math.min(255, (bSharp - 128) * contrastBoost + 128));
+        }
+
+        // Gentle alpha edge crisping to remove soft bilinear fringe
+        const blurA = aSum / 16;
+        const sharpA = aC + (aC - blurA) * 0.42;
+        d[idx + 3] = Math.max(0, Math.min(255, sharpA));
+      }
+    }
+    patchCtx.putImageData(imgData, 0, 0);
+  } catch {
+    // Keep smoothly upscaled patch if pixel access fails
+  }
+
+  // 4. Composite onto warm porcelain beauty studio backdrop
+  ctx.clearRect(0, 0, outW, outH);
+  const bgGrad = ctx.createRadialGradient(
+    outW * 0.48,
+    outH * 0.42,
+    outW * 0.06,
+    outW * 0.5,
+    outH * 0.5,
+    outW * 0.68,
+  );
+  bgGrad.addColorStop(0, '#FCF8F2');
+  bgGrad.addColorStop(0.62, '#F4EAE0');
+  bgGrad.addColorStop(1, '#E9DBCC');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, outW, outH);
+
+  // Soft vanity studio spotlight ring behind the cosmetic swatch
+  const haloGrad = ctx.createRadialGradient(
+    outW * 0.5,
+    outH * 0.5,
+    outW * 0.04,
+    outW * 0.5,
+    outH * 0.5,
+    outW * 0.4,
+  );
+  haloGrad.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+  haloGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = haloGrad;
+  ctx.fillRect(0, 0, outW, outH);
+
+  const drawX = Math.round((outW - targetW) * 0.5);
+  const drawY = Math.round((outH - targetH) * 0.5);
+  ctx.save();
+  ctx.shadowColor = 'rgba(42, 26, 18, 0.16)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  ctx.drawImage(finalPatch, drawX, drawY, targetW, targetH);
+  ctx.restore();
+
+  return true;
+}
+
+const HdBeautyStudioPreviewCanvas: React.FC<{
+  imageUrl?: string;
+  flipY?: boolean;
+  alt: string;
+  wardrobeItem?: WardrobeCatalogItem | null;
+}> = ({ imageUrl, flipY = false, alt, wardrobeItem }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [fallbackToImg, setFallbackToImg] = useState<boolean>(false);
+
+  const isProceduralBeauty = Boolean(
+    !imageUrl &&
+      wardrobeItem &&
+      ((wardrobeItem.slot === 'face_eyes' && wardrobeItem.eyeStyle) ||
+        (wardrobeItem.slot === 'face_brows' && wardrobeItem.browStyle) ||
+        (wardrobeItem.slot === 'face_lips' && wardrobeItem.lipStyle) ||
+        wardrobeItem.slot === 'face_nose'),
+  );
+
+  useEffect(() => {
+    setFallbackToImg(false);
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+
+    if (isProceduralBeauty && wardrobeItem) {
+      ctx.clearRect(0, 0, w, h);
+      const bg = ctx.createRadialGradient(w * 0.45, h * 0.36, 20, w * 0.5, h * 0.5, w * 0.64);
+      bg.addColorStop(0, '#F6DEC9');
+      bg.addColorStop(0.7, '#E8C5AA');
+      bg.addColorStop(1, '#D7AC8E');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(42, 26, 18, 0.14)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 4;
+      if (wardrobeItem.slot === 'face_eyes' && wardrobeItem.eyeStyle) {
+        ctx.translate(w * 0.5, h * 0.51);
+        drawStylizedEyeOnCanvas(ctx, w * 0.36, h * 0.175, wardrobeItem.eyeStyle);
+      } else if (wardrobeItem.slot === 'face_brows' && wardrobeItem.browStyle) {
+        ctx.translate(w * 0.5, h * 0.55);
+        drawStylizedEyebrowOnCanvas(ctx, w * 0.37, h * 0.115, wardrobeItem.browStyle);
+      } else if (wardrobeItem.slot === 'face_lips' && wardrobeItem.lipStyle) {
+        ctx.translate(w * 0.5, h * 0.52);
+        drawStylizedLipsOnCanvas(ctx, w * 0.33, h * 0.165, wardrobeItem.lipStyle);
+      } else if (wardrobeItem.slot === 'face_nose') {
+        ctx.translate(w * 0.5, h * 0.5);
+        drawStylizedNoseOnCanvas(ctx, w * 0.34, h * 0.38, wardrobeItem.id, [233, 197, 171], true);
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (!imageUrl) return;
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    img.onload = () => {
+      if (cancelled || !canvasRef.current) return;
+      const ok = renderCrispBeautyOverlayToCanvas(canvasRef.current, img, flipY);
+      if (!ok) setFallbackToImg(true);
+    };
+    img.onerror = () => {
+      if (!cancelled) setFallbackToImg(true);
+    };
+    img.src = imageUrl;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [imageUrl, flipY, isProceduralBeauty, wardrobeItem]);
+
+  if (fallbackToImg && imageUrl) {
+    return (
+      <img
+        src={imageUrl}
+        alt={alt}
+        className={`absolute inset-0 w-full h-full object-contain p-5 ${flipY ? 'scale-y-[-1]' : ''}`}
+      />
+    );
+  }
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={512}
+      height={512}
+      aria-label={alt}
+      className="absolute inset-0 w-full h-full object-contain"
+    />
+  );
+};
+
 export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
   archetype,
   primaryHex,
@@ -1128,9 +1466,21 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
   previewImageUrl,
   previewThumbFlipY,
   previewImageAlt,
+  previewBeautyWardrobeItem,
+  canTryOnAvatar = false,
+  isTryingOnAvatar = false,
+  onToggleTryOnAvatar,
 }) => {
+  const isProceduralBeautyPreview = Boolean(
+    !previewImageUrl &&
+      previewBeautyWardrobeItem &&
+      ((previewBeautyWardrobeItem.slot === 'face_eyes' && previewBeautyWardrobeItem.eyeStyle) ||
+        (previewBeautyWardrobeItem.slot === 'face_brows' && previewBeautyWardrobeItem.browStyle) ||
+        (previewBeautyWardrobeItem.slot === 'face_lips' && previewBeautyWardrobeItem.lipStyle) ||
+        previewBeautyWardrobeItem.slot === 'face_nose'),
+  );
   const isImageOnlyMode = Boolean(
-    previewImageUrl &&
+    (previewImageUrl || isProceduralBeautyPreview) &&
       !previewGlbPath &&
       !previewFurnitureId &&
       !previewScooterKind &&
@@ -1561,8 +1911,53 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
     mats.accentMat.emissive.set(accentHex);
   }, [primaryHex, secondaryHex, accentHex]);
 
-  if (isImageOnlyMode && previewImageUrl) {
-    const isBeautyPreview = Boolean(previewThumbFlipY) || previewImageUrl.includes('/assets/beauty/');
+  const renderFooterControl = (fallbackLabel: string) => {
+    if (canTryOnAvatar && onToggleTryOnAvatar) {
+      return (
+        <button
+          type="button"
+          data-try-on-avatar-btn="true"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleTryOnAvatar();
+          }}
+          className={`mt-1.5 shrink-0 px-3.5 py-1.5 rounded-full text-[11px] font-extrabold tracking-wide uppercase flex items-center gap-1.5 border shadow-xs transition-all cursor-pointer active:scale-95 ${
+            isTryingOnAvatar
+              ? 'bg-[#16A34A] text-white border-[#16A34A] hover:opacity-95'
+              : 'bg-white/95 text-[#231812] border-[#7E6D5E]/35 hover:bg-[#231812] hover:text-[#FAF6F0] hover:border-[#231812]'
+          }`}
+          title={
+            isTryingOnAvatar
+              ? 'Currently equipped on the 3D Avatar preview — click to remove'
+              : 'Try this item on the 3D Avatar in the left preview column'
+          }
+        >
+          {isTryingOnAvatar ? (
+            <>
+              <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
+              <span>Trying On · Remove</span>
+            </>
+          ) : (
+            <>
+              <Shirt className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Try on Avatar</span>
+            </>
+          )}
+        </button>
+      );
+    }
+    return (
+      <p className="mt-1 shrink-0 text-[11.5px] font-medium tracking-wide text-[#7E6D5E] pointer-events-none">
+        {fallbackLabel}
+      </p>
+    );
+  };
+
+  if (isImageOnlyMode && (previewImageUrl || isProceduralBeautyPreview)) {
+    const isBeautyPreview =
+      isProceduralBeautyPreview ||
+      Boolean(previewThumbFlipY) ||
+      Boolean(previewImageUrl && previewImageUrl.includes('/assets/beauty/'));
     return (
       <div
         key="image-preview-stage"
@@ -1571,20 +1966,25 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
       >
         <div
           className={`relative w-full flex-1 min-h-0 rounded-[18px] overflow-hidden border border-black/10 ${
-            isBeautyPreview ? 'bg-[#FAF6F0]' : 'bg-black/5'
+            isBeautyPreview ? 'bg-[#F4EAE0]' : 'bg-black/5'
           }`}
         >
-          <img
-            src={previewImageUrl}
-            alt={previewImageAlt || 'Product preview'}
-            className={`absolute inset-0 w-full h-full ${
-              isBeautyPreview ? 'object-contain p-5' : 'object-cover'
-            } ${previewThumbFlipY ? 'scale-y-[-1]' : ''}`}
-          />
+          {isBeautyPreview ? (
+            <HdBeautyStudioPreviewCanvas
+              imageUrl={previewImageUrl}
+              flipY={Boolean(previewThumbFlipY)}
+              alt={previewImageAlt || 'Beauty studio preview'}
+              wardrobeItem={previewBeautyWardrobeItem}
+            />
+          ) : (
+            <img
+              src={previewImageUrl}
+              alt={previewImageAlt || 'Product preview'}
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+          )}
         </div>
-        <p className="mt-2 shrink-0 text-[11.5px] font-medium tracking-wide text-[#7E6D5E] pointer-events-none">
-          {isBeautyPreview ? 'Studio Beauty Preview' : 'Architectural Preview'}
-        </p>
+        {renderFooterControl(isBeautyPreview ? 'Studio Beauty Preview' : 'Architectural Preview')}
       </div>
     );
   }
@@ -1596,9 +1996,7 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
       style={{ backgroundColor: stageBgHex }}
     >
       <div ref={mountRef} className="w-full flex-1 min-h-0" />
-      <p className="shrink-0 text-[11.5px] font-medium tracking-wide text-[#7E6D5E] pointer-events-none">
-        ‹ drag to rotate ›
-      </p>
+      {renderFooterControl('‹ drag to rotate ›')}
     </div>
   );
 };
@@ -2423,4 +2821,690 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
     </div>
   );
 };
+
+// ============================================================================
+// 3D STOREFRONT AVATAR TRY-ON STAGE (Replaces 3D Building in Left Column)
+// ============================================================================
+
+function createStorefrontDummyBuddyRig(
+  rootGroup: THREE.Group,
+  isSoftGl: boolean,
+): BuddyCharacterRig {
+  const emptyGeo = new THREE.BufferGeometry();
+  const emptyMat = new THREE.MeshBasicMaterial({ visible: false });
+  const headMesh = new THREE.Mesh(emptyGeo, emptyMat);
+  const weaponMesh = new THREE.Mesh(emptyGeo, emptyMat);
+  const leftArmPivot = new THREE.Group();
+  const rightArmPivot = new THREE.Group();
+  const leftLegPivot = new THREE.Group();
+  const rightLegPivot = new THREE.Group();
+  const weaponRigGroup = new THREE.Group();
+  const pistolGroup = new THREE.Group();
+  const rifleGroup = new THREE.Group();
+  const bazookaGroup = new THREE.Group();
+  const laserGroup = new THREE.Group();
+  const gatlingGroup = new THREE.Group();
+  const fishingRodGroup = new THREE.Group();
+  const bazookaFrontFlash = new THREE.Group();
+  const bazookaBackblastGroup = new THREE.Group();
+  weaponRigGroup.visible = false;
+
+  return {
+    headMesh,
+    leftArmPivot,
+    rightArmPivot,
+    leftLegPivot,
+    rightLegPivot,
+    weaponMesh,
+    weaponRigGroup,
+    pistolGroup,
+    rifleGroup,
+    bazookaGroup,
+    laserGroup,
+    gatlingGroup,
+    fishingRodGroup,
+    bazookaFrontFlash,
+    bazookaBackblastGroup,
+    bodyGroupRef: rootGroup,
+    teamRef: 'blue',
+    isSoftwareGlRef: isSoftGl,
+  };
+}
+
+function createStorefrontAvatarFloorShadowTex(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+    grad.addColorStop(0, 'rgba(35, 24, 18, 0.34)');
+    grad.addColorStop(0.55, 'rgba(35, 24, 18, 0.14)');
+    grad.addColorStop(1, 'rgba(35, 24, 18, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export interface StorefrontTriedOnPieceSummary {
+  storeItemId: string;
+  wardrobeItemId: string;
+  title: string;
+  slotLabel: string;
+}
+
+export interface StorefrontAvatarTryOnStageProps {
+  gender: 'male' | 'female';
+  draft: WardrobeOutfitDraft;
+  /** 'face' zooms smoothly onto the avatar's head and keeps the face completely still for makeup/face try-on. */
+  cameraFocus?: 'full' | 'face';
+  /** True when trying on unisex items so the user can toggle between female/male preview faces with a compact icon control. */
+  canToggleGender?: boolean;
+  onToggleGender?: (nextGender: 'male' | 'female') => void;
+  stageBgHex: string;
+  cardBgHex: string;
+  borderHex: string;
+  accentHex: string;
+  primaryTextHex: string;
+  mutedTextHex: string;
+  triedOnItems: readonly StorefrontTriedOnPieceSummary[];
+  onRemoveTriedOnItem: (wardrobeItemId: string) => void;
+  onReturnToBuilding: () => void;
+  onSelectStoreItem?: (storeItemId: string) => void;
+}
+
+const _storefrontHeadPos = new THREE.Vector3();
+
+export const StorefrontAvatarTryOnStage: React.FC<StorefrontAvatarTryOnStageProps> = ({
+  gender,
+  draft,
+  cameraFocus = 'full',
+  canToggleGender = false,
+  onToggleGender,
+  stageBgHex,
+  borderHex,
+  accentHex,
+  primaryTextHex,
+  mutedTextHex,
+  triedOnItems,
+  onRemoveTriedOnItem,
+  onReturnToBuilding,
+  onSelectStoreItem,
+}) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const rigRef = useRef<BuddyCharacterRig | null>(null);
+  const draftRef = useRef<WardrobeOutfitDraft>(draft);
+  draftRef.current = draft;
+  const cameraFocusRef = useRef<'full' | 'face'>(cameraFocus);
+  cameraFocusRef.current = cameraFocus;
+  const restBoneQuatsRef = useRef<{
+    head?: THREE.Quaternion;
+    neck?: THREE.Quaternion;
+  }>({});
+  const faceTargetYRef = useRef<number>(gender === 'male' ? 3.12 : 3.02);
+  const applyPoseForFocusRef = useRef<((focus: 'full' | 'face') => Promise<void>) | null>(null);
+  const [isAvatarLoading, setIsAvatarLoading] = useState<boolean>(true);
+  const dragRef = useRef<{
+    dragging: boolean;
+    lastX: number;
+    targetYaw: number;
+    currentYaw: number;
+    zoomDelta: number;
+    currentZoomDelta: number;
+  }>({
+    dragging: false,
+    lastX: 0,
+    targetYaw: cameraFocus === 'face' ? 0 : 0.16,
+    currentYaw: cameraFocus === 'face' ? 0 : 0.16,
+    zoomDelta: 0,
+    currentZoomDelta: 0,
+  });
+
+  // Smoothly switch pose stillness & recenter orientation when toggling between full-body & face close-up
+  useEffect(() => {
+    dragRef.current.zoomDelta = 0;
+    dragRef.current.targetYaw = cameraFocus === 'face' ? 0 : 0.16;
+    void applyPoseForFocusRef.current?.(cameraFocus);
+  }, [cameraFocus]);
+
+  // Build / rebuild the 3D character rig when gender changes
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let disposed = false;
+    setIsAvatarLoading(true);
+    restBoneQuatsRef.current = {};
+    faceTargetYRef.current = gender === 'male' ? 3.12 : 3.02;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      setIsAvatarLoading(false);
+      return;
+    }
+
+    const dpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.max(240, host.clientWidth || 320);
+    const height = Math.max(260, host.clientHeight || 360);
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(width, height, false);
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+
+    const canvas = renderer.domElement;
+    canvas.className = 'block w-full h-full touch-none select-none cursor-grab active:cursor-grabbing';
+    host.innerHTML = '';
+    host.appendChild(canvas);
+
+    setBlitzStylizedCharViewportSize(width, height);
+
+    const scene = new THREE.Scene();
+    const initialFace = cameraFocusRef.current === 'face';
+    const camera = new THREE.PerspectiveCamera(initialFace ? 26 : 34, width / height, 0.1, 40);
+
+    const hemiLight = new THREE.HemisphereLight('#fff7ee', '#45323c', 1.42);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight('#fff4e6', 1.85);
+    keyLight.position.set(-3.0, 3.8, 4.4);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight('#fbd0a8', 1.15);
+    rimLight.position.set(3.2, 3.0, -2.4);
+    scene.add(rimLight);
+
+    const fillLight = new THREE.DirectionalLight('#c4b5fd', 0.42);
+    fillLight.position.set(2.2, 1.8, 3.2);
+    scene.add(fillLight);
+
+    const turntable = new THREE.Group();
+    scene.add(turntable);
+
+    const floorShadowTex = createStorefrontAvatarFloorShadowTex();
+    const floorShadowGeo = new THREE.PlaneGeometry(1.85, 1.85);
+    const floorShadowMat = new THREE.MeshBasicMaterial({
+      map: floorShadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.75,
+    });
+    const floorShadowMesh = new THREE.Mesh(floorShadowGeo, floorShadowMat);
+    floorShadowMesh.rotation.x = -Math.PI / 2;
+    floorShadowMesh.position.y = 0.01;
+    turntable.add(floorShadowMesh);
+
+    const avatarMountGroup = new THREE.Group();
+    turntable.add(avatarMountGroup);
+
+    const studioRig = createStorefrontDummyBuddyRig(avatarMountGroup, isSoftwareGl);
+    rigRef.current = studioRig;
+
+    const lockHeadUprightAndMeasure = () => {
+      const ctrl = studioRig.customGlbController;
+      if (!ctrl) return;
+      const neckBone = ctrl.bones.get('Neck');
+      const headBone = ctrl.bones.get('Head');
+      if (neckBone && restBoneQuatsRef.current.neck) {
+        neckBone.quaternion.copy(restBoneQuatsRef.current.neck);
+      }
+      if (headBone && restBoneQuatsRef.current.head) {
+        headBone.quaternion.copy(restBoneQuatsRef.current.head);
+      }
+      ctrl.glbRoot.updateMatrixWorld(true);
+      if (headBone) {
+        headBone.getWorldPosition(_storefrontHeadPos);
+        const measuredY = _storefrontHeadPos.y + 0.045;
+        if (Number.isFinite(measuredY) && measuredY > 2.2 && measuredY < 3.8) {
+          faceTargetYRef.current = measuredY;
+        }
+      }
+    };
+
+    let poseRequestSeq = 0;
+    let activeAppliedFocus: 'full' | 'face' | null = null;
+    let activeFullClipName: string | null = null;
+
+    const playResolvedClip = (
+      controller: NonNullable<BuddyCharacterRig['customGlbController']>,
+      targetClip: THREE.AnimationClip,
+      focus: 'full' | 'face',
+    ) => {
+      if (
+        focus === 'full' &&
+        activeAppliedFocus === 'full' &&
+        activeFullClipName === targetClip.name
+      ) {
+        return;
+      }
+
+      controller.mixer.stopAllAction();
+      const act = controller.mixer.clipAction(targetClip);
+      act.reset();
+      act.setLoop(THREE.LoopRepeat, Infinity);
+      act.enabled = true;
+      act.setEffectiveWeight(1);
+      act.play();
+      controller.mixer.setTime(0);
+      controller.mixer.update(0.001);
+      controller.glbRoot.position.y = controller.baseRootY;
+      activeAppliedFocus = focus;
+
+      if (focus === 'face') {
+        // Freeze animation at neutral frame 0 and lock head/neck upright so the face stays 100% still
+        activeFullClipName = null;
+        act.paused = true;
+        lockHeadUprightAndMeasure();
+      } else {
+        activeFullClipName = targetClip.name;
+        act.paused = false;
+      }
+    };
+
+    const applyPoseForFocus = async (focus: 'full' | 'face'): Promise<void> => {
+      const reqId = ++poseRequestSeq;
+      const controller = studioRig.customGlbController;
+      if (!controller || !controller.mixer) return;
+
+      if (focus === 'face') {
+        const faceCandidates = ['idle.001', 'hana_idle.001', 'mira_idle.001', 'nadia_idle.001'];
+        let targetClip: THREE.AnimationClip | null = null;
+        for (const name of faceCandidates) {
+          const found = controller.clips.get(name);
+          if (found) {
+            targetClip = found;
+            break;
+          }
+        }
+        if (!targetClip) {
+          targetClip = controller.clips.values().next().value ?? null;
+        }
+        if (targetClip) {
+          playResolvedClip(controller, targetClip, 'face');
+        }
+        return;
+      }
+
+      // Full-body try-on plays the player's currently equipped idle/style animation
+      const animStyle = resolveWardrobeDraftAnimStyle(draftRef.current);
+      if (animStyle.externalAnimGlbUrl && animStyle.externalClipKey) {
+        const cachedExtClip = controller.clips.get(animStyle.externalClipKey);
+        if (cachedExtClip) {
+          playResolvedClip(controller, cachedExtClip, 'full');
+          return;
+        }
+        const extClip = await loadAndAttachExternalStyleAnimationClip(
+          studioRig,
+          animStyle.externalAnimGlbUrl,
+          animStyle.externalClipKey,
+        );
+        if (disposed || reqId !== poseRequestSeq || cameraFocusRef.current !== 'full') {
+          return;
+        }
+        if (extClip) {
+          playResolvedClip(controller, extClip, 'full');
+          return;
+        }
+      }
+
+      const fallbackCandidates = [
+        ...animStyle.clipCandidates,
+        'idle.001',
+        'hana_idle.001',
+        'mira_idle.001',
+      ];
+      let targetClip: THREE.AnimationClip | null = null;
+      for (const name of fallbackCandidates) {
+        const found = controller.clips.get(name);
+        if (found) {
+          targetClip = found;
+          break;
+        }
+      }
+      if (!targetClip) {
+        targetClip = controller.clips.values().next().value ?? null;
+      }
+      if (targetClip) {
+        playResolvedClip(controller, targetClip, 'full');
+      }
+    };
+    applyPoseForFocusRef.current = applyPoseForFocus;
+
+    (async () => {
+      const cached = getCachedLoadedBlitzAssets();
+      const baseGlbUrl =
+        gender === 'female'
+          ? '/assets/avatars/blitz-female-03.glb'
+          : '/assets/avatars/blitz-male-player.glb';
+      const baseGltf =
+        (gender === 'female' ? cached?.playerFemaleGlb : cached?.playerMaleGlb) ??
+        (await loadModularApparelGltf(baseGlbUrl));
+      if (disposed || !baseGltf) {
+        if (!disposed) setIsAvatarLoading(false);
+        return;
+      }
+
+      upgradeBuddyRigWithCharCerriaGlb(studioRig, baseGltf, null, null);
+      if (disposed) return;
+
+      // Capture upright neutral bind-pose quaternions for Neck & Head before idle playback
+      const ctrlInit = studioRig.customGlbController;
+      if (ctrlInit) {
+        const headBone = ctrlInit.bones.get('Head');
+        const neckBone = ctrlInit.bones.get('Neck');
+        if (headBone) restBoneQuatsRef.current.head = headBone.quaternion.clone();
+        if (neckBone) restBoneQuatsRef.current.neck = neckBone.quaternion.clone();
+      }
+
+      const curDraft = draftRef.current;
+      const urls = resolveWardrobeDraftToModularOutfitUrls(curDraft, gender);
+      await setBuddyRigModularOutfitUrls(studioRig, urls);
+      if (disposed) return;
+
+      applyBuddyRigBodyShape(studioRig, resolveWardrobeDraftBodyShape(curDraft));
+      applyBuddyRigFaceCustomization(
+        studioRig,
+        resolveWardrobeDraftFaceCustomization(curDraft, gender),
+        gender,
+      );
+
+      await applyPoseForFocus(cameraFocusRef.current);
+
+      if (!disposed) setIsAvatarLoading(false);
+    })();
+
+    const onPointerDown = (e: PointerEvent) => {
+      dragRef.current.dragging = true;
+      dragRef.current.lastX = e.clientX;
+      canvas.setPointerCapture?.(e.pointerId);
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragRef.current.dragging) return;
+      const dx = e.clientX - dragRef.current.lastX;
+      dragRef.current.lastX = e.clientX;
+      dragRef.current.targetYaw += dx * 0.012;
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      dragRef.current.dragging = false;
+      try {
+        canvas.releasePointerCapture?.(e.pointerId);
+      } catch {
+        // ignore
+      }
+    };
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const maxRange = cameraFocusRef.current === 'face' ? 0.85 : 1.2;
+      dragRef.current.zoomDelta = THREE.MathUtils.clamp(
+        dragRef.current.zoomDelta + e.deltaY * 0.0018,
+        -maxRange,
+        maxRange,
+      );
+    };
+
+    canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+
+    const resizeObserver = new ResizeObserver(() => {
+      if (!hostRef.current || disposed) return;
+      const rw = Math.max(220, hostRef.current.clientWidth || 300);
+      const rh = Math.max(220, hostRef.current.clientHeight || 320);
+      renderer.setSize(rw, rh, false);
+      camera.aspect = rw / rh;
+      camera.updateProjectionMatrix();
+      setBlitzStylizedCharViewportSize(rw, rh);
+    });
+    resizeObserver.observe(host);
+
+    let smoothDist = initialFace ? 1.72 : 6.05;
+    let smoothCamY = initialFace ? faceTargetYRef.current + 0.02 : 1.78;
+    let smoothTargetY = initialFace ? faceTargetYRef.current : 1.62;
+    let smoothFov = initialFace ? 26 : 34;
+
+    let rafId = 0;
+    let prevNow = performance.now();
+    const tick = (now: number) => {
+      if (disposed) return;
+      rafId = window.requestAnimationFrame(tick);
+      const rawDt = (now - prevNow) / 1000;
+      prevNow = now;
+      const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+
+      const st = dragRef.current;
+      st.currentYaw = THREE.MathUtils.damp(st.currentYaw, st.targetYaw, 9.0, dt);
+      st.currentZoomDelta = THREE.MathUtils.damp(st.currentZoomDelta, st.zoomDelta, 7.5, dt);
+      turntable.rotation.y = st.currentYaw;
+
+      const isFaceFocus = cameraFocusRef.current === 'face';
+      const targetDist = isFaceFocus
+        ? THREE.MathUtils.clamp(1.72 + st.currentZoomDelta, 1.15, 2.75)
+        : THREE.MathUtils.clamp(6.05 + st.currentZoomDelta, 2.6, 7.4);
+      const targetLookY = isFaceFocus ? faceTargetYRef.current : 1.62;
+      const targetCamY = isFaceFocus ? faceTargetYRef.current + 0.02 : 1.78;
+      const targetFov = isFaceFocus ? 26 : 34;
+
+      smoothDist = THREE.MathUtils.damp(smoothDist, targetDist, 7.2, dt);
+      smoothCamY = THREE.MathUtils.damp(smoothCamY, targetCamY, 7.2, dt);
+      smoothTargetY = THREE.MathUtils.damp(smoothTargetY, targetLookY, 7.2, dt);
+      smoothFov = THREE.MathUtils.damp(smoothFov, targetFov, 7.2, dt);
+
+      if (Math.abs(camera.fov - smoothFov) > 0.05) {
+        camera.fov = smoothFov;
+        camera.updateProjectionMatrix();
+      }
+      camera.position.set(0, smoothCamY, smoothDist);
+      camera.lookAt(0, smoothTargetY, 0);
+
+      const ctrl = studioRig.customGlbController;
+      if (ctrl) {
+        if (isFaceFocus) {
+          // Keep head & neck locked upright and still — zero sway or head bobbing during face try-on
+          const neckBone = ctrl.bones.get('Neck');
+          const headBone = ctrl.bones.get('Head');
+          if (neckBone && restBoneQuatsRef.current.neck) {
+            neckBone.quaternion.copy(restBoneQuatsRef.current.neck);
+          }
+          if (headBone && restBoneQuatsRef.current.head) {
+            headBone.quaternion.copy(restBoneQuatsRef.current.head);
+          }
+        } else {
+          ctrl.mixer.update(dt);
+          ctrl.secondaryPhysics?.update(dt);
+        }
+      }
+
+      renderer.render(scene, camera);
+    };
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      disposed = true;
+      applyPoseForFocusRef.current = null;
+      window.cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+      canvas.removeEventListener('wheel', onWheel);
+
+      studioRig.customGlbController?.secondaryPhysics?.dispose();
+      studioRig.customGlbController?.mixer.stopAllAction();
+      rigRef.current = null;
+      floorShadowGeo.dispose();
+      floorShadowMat.dispose();
+      floorShadowTex.dispose();
+      renderer.dispose();
+    };
+  }, [gender]);
+
+  // Swap modular garments & makeup live when the player mixes & matches multiple items
+  useEffect(() => {
+    const rig = rigRef.current;
+    if (!rig || !rig.customGlbController) return;
+    let cancelled = false;
+    (async () => {
+      const urls = resolveWardrobeDraftToModularOutfitUrls(draft, gender);
+      await setBuddyRigModularOutfitUrls(rig, urls);
+      if (cancelled) return;
+      applyBuddyRigBodyShape(rig, resolveWardrobeDraftBodyShape(draft));
+      applyBuddyRigFaceCustomization(
+        rig,
+        resolveWardrobeDraftFaceCustomization(draft, gender),
+        gender,
+      );
+      void applyPoseForFocusRef.current?.(cameraFocusRef.current);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    gender,
+    draft,
+    draft.setId,
+    draft.topId,
+    draft.bottomsId,
+    draft.shoesId,
+    draft.hairId,
+    draft.eyeStyleId,
+    draft.browStyleId,
+    draft.lipStyleId,
+    draft.eyeshadowId,
+    draft.blushId,
+    draft.facepaintId,
+    draft.beardId,
+    draft.animSetId,
+    draft.dancePoseId,
+    draft.stylePoseId,
+    draft.styleActionId,
+  ]);
+
+  return (
+    <div
+      data-storefront-avatar-try-on-stage="true"
+      className="relative w-full flex-1 min-h-0 rounded-[24px] flex flex-col justify-between pointer-events-auto select-none overflow-hidden"
+      style={{
+        backgroundColor: stageBgHex,
+        color: primaryTextHex,
+      }}
+    >
+      {/* Minimal icon-only ♀ / ♂ toggle for unisex makeup/face try-on */}
+      {canToggleGender && onToggleGender && (
+        <div
+          data-try-on-gender-toggle="true"
+          className="absolute top-2.5 left-2.5 z-10 h-7 rounded-full border p-0.5 flex items-center gap-0.5 bg-white/85 shadow-2xs"
+          style={{ borderColor: borderHex }}
+          role="group"
+          aria-label="Preview avatar gender"
+        >
+          <button
+            type="button"
+            onClick={() => onToggleGender('female')}
+            className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold leading-none transition-colors cursor-pointer"
+            style={{
+              backgroundColor: gender === 'female' ? accentHex : 'transparent',
+              color: gender === 'female' ? '#FFFFFF' : mutedTextHex,
+            }}
+            title="Preview on Female Avatar"
+            aria-label="Preview on Female Avatar"
+            aria-pressed={gender === 'female'}
+          >
+            ♀
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggleGender('male')}
+            className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold leading-none transition-colors cursor-pointer"
+            style={{
+              backgroundColor: gender === 'male' ? accentHex : 'transparent',
+              color: gender === 'male' ? '#FFFFFF' : mutedTextHex,
+            }}
+            title="Preview on Male Avatar"
+            aria-label="Preview on Male Avatar"
+            aria-pressed={gender === 'male'}
+          >
+            ♂
+          </button>
+        </div>
+      )}
+
+      {/* Minimal icon-only close button to return to 3D building without pill text clutter */}
+      <button
+        type="button"
+        data-return-building-diorama="true"
+        onClick={onReturnToBuilding}
+        className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-full border flex items-center justify-center bg-white/80 hover:bg-white transition-colors cursor-pointer shadow-2xs"
+        style={{
+          borderColor: borderHex,
+          color: mutedTextHex,
+        }}
+        title="Return to 3D Building"
+        aria-label="Return to 3D Building"
+      >
+        <X className="w-3.5 h-3.5" aria-hidden="true" />
+      </button>
+
+      {/* Clean Full-Height 3D Avatar Viewport */}
+      <div className="relative w-full flex-1 min-h-0 flex items-center justify-center">
+        <div ref={hostRef} className="w-full h-full" />
+        {isAvatarLoading && (
+          <div
+            className="absolute inset-0 flex items-center justify-center pointer-events-none"
+            aria-label="Loading 3D avatar"
+          >
+            <span
+              className="w-5 h-5 rounded-full border-2 border-t-transparent animate-spin"
+              style={{ borderColor: borderHex, borderTopColor: 'transparent' }}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Minimal Bottom Chips Strip for Active Mix & Match Pieces */}
+      {triedOnItems.length > 0 && (
+        <div className="shrink-0 px-2.5 pb-2.5 pt-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {triedOnItems.map((piece) => (
+            <div
+              key={piece.wardrobeItemId}
+              className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 rounded-full border text-[10.5px] font-semibold bg-white/90 shrink-0"
+              style={{ borderColor: borderHex }}
+            >
+              <button
+                type="button"
+                onClick={() => onSelectStoreItem?.(piece.storeItemId)}
+                className="cursor-pointer hover:underline max-w-[115px] truncate"
+                title={piece.title}
+              >
+                {piece.title}
+              </button>
+              <button
+                type="button"
+                onClick={() => onRemoveTriedOnItem(piece.wardrobeItemId)}
+                className="w-4 h-4 rounded-full hover:bg-black/10 flex items-center justify-center cursor-pointer shrink-0"
+                style={{ color: mutedTextHex }}
+                title={`Remove ${piece.title}`}
+                aria-label={`Remove ${piece.title}`}
+              >
+                <X className="w-2.5 h-2.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 

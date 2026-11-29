@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Armchair,
   ArrowLeft,
   ArrowUpRight,
@@ -9,20 +10,38 @@ import {
   Check,
   Coffee,
   Disc3,
+  Eye,
+  EyeOff,
   Home,
+  Lock,
   Package,
   RotateCcw,
   Search,
   Settings,
+  ShieldCheck,
   Shirt,
   ShoppingBag,
   SlidersHorizontal,
   Sparkles,
   Store,
   Trash2,
+  Unlock,
   Wallet,
   X,
 } from 'lucide-react';
+import {
+  clearWalletPinUnlockSession,
+  DEFAULT_WALLET_PIN_SESSION_DURATION,
+  formatWalletPinSessionRemaining,
+  hasWalletPinConfigured,
+  readActiveWalletPinUnlockSession,
+  saveWalletPinUnlockSession,
+  verifyWalletPin,
+  WALLET_PIN_MAX_LENGTH,
+  WALLET_PIN_MIN_LENGTH,
+  WALLET_PIN_SESSION_DURATION_OPTIONS,
+  type WalletPinSessionDurationId,
+} from '../lib/walletPinLock';
 import {
   CITY_RENTAL_LOTS,
   SHOP_BUILDING_FORMS,
@@ -44,14 +63,22 @@ import {
   type WestPlazaDepartmentId,
 } from '../game/shopStorefrontCatalogEngine';
 import {
+  DEFAULT_WARDROBE_ANIM_SET_ID,
+  EMPTY_WARDROBE_DRAFT,
+  applyItemSelectionToDraft,
   getWardrobeCatalogItemById,
   isWardrobeItemOwned,
   loadExternalWardrobeCatalogs,
+  sanitizeDraftToOwnedOnly,
+  type WardrobeCatalogItem,
+  type WardrobeOutfitDraft,
 } from '../game/cerriaWardrobeStudioRules';
 import {
   ShopBuilding3DDiorama,
   ShopProduct3DTurntable,
+  StorefrontAvatarTryOnStage,
   type ShopBuildingDioramaViewPreset,
+  type StorefrontTriedOnPieceSummary,
 } from './ShopProduct3DTurntable';
 import { getOrRenderScooterPortraitUrl } from './UrbanScooterShowroomModal';
 import { getOrRenderFurniturePortraitUrl } from './Furniture3dThumbnail';
@@ -86,6 +113,10 @@ export interface ShopStorefrontTabletModalProps {
   ownedMerchantItemIds: readonly string[];
   /** Owned Wardrobe apparel IDs (used to mark owned outfits with a green checkmark). */
   ownedApparelIds?: readonly string[];
+  /** Player's currently active avatar gender so unisex try-on defaults to match the player. */
+  playerAvatarGender?: 'male' | 'female';
+  /** Player's currently equipped wardrobe drafts by gender so 3D try-on plays the player's equipped idle animation. */
+  playerEquippedDraftByGender?: Record<'male' | 'female', WardrobeOutfitDraft>;
   billboardLogoUrl: string | null;
   leaseExpiresText: string;
   isGracePeriod: boolean;
@@ -753,10 +784,13 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   config,
   isOwner,
   ownerAccountId,
+  visitorAccountId,
   respiteBalance,
   cyonBalance = 0,
   ownedMerchantItemIds,
   ownedApparelIds = [],
+  playerAvatarGender = 'female',
+  playerEquippedDraftByGender,
   billboardLogoUrl,
   leaseExpiresText,
   isGracePeriod,
@@ -883,14 +917,84 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     [atelierDropShowcaseItems, selectedAtelierDropSlotId],
   );
 
+  // 3D Avatar Try-On state (Mix & Match across outfit slots + Auto-Rig Gender + Auto-Return to Building on non-outfit tabs)
+  const [isAvatarTryOnOpen, setIsAvatarTryOnOpen] = useState<boolean>(false);
+  const [activeTryOnGender, setActiveTryOnGender] = useState<'male' | 'female'>(
+    () => playerAvatarGender,
+  );
+  const [tryOnDraftByGender, setTryOnDraftByGender] = useState<
+    Record<'male' | 'female', WardrobeOutfitDraft>
+  >(() => ({
+    male: { ...EMPTY_WARDROBE_DRAFT },
+    female: { ...EMPTY_WARDROBE_DRAFT },
+  }));
+
+  // Keep default try-on gender synced with player's avatar when idle and unfiltered
+  useEffect(() => {
+    if (!isAvatarTryOnOpen && genderFilter === 'all') {
+      setActiveTryOnGender(playerAvatarGender);
+    }
+  }, [playerAvatarGender, isAvatarTryOnOpen, genderFilter]);
+
+  // Merge the player's currently equipped animation style into the 3D try-on draft (without polluting tried-on item chips)
+  const tryOnStageDraft = useMemo<WardrobeOutfitDraft>(() => {
+    void wardrobeCatalogRevision;
+    const baseDraft = tryOnDraftByGender[activeTryOnGender];
+    const equippedSource =
+      playerEquippedDraftByGender?.[playerAvatarGender] ??
+      playerEquippedDraftByGender?.[activeTryOnGender] ??
+      null;
+    if (!equippedSource) return baseDraft;
+    const ownedEquipped = sanitizeDraftToOwnedOnly(
+      equippedSource,
+      ownedApparelIds,
+      playerAvatarGender,
+    );
+    return {
+      ...baseDraft,
+      animSetId: ownedEquipped.animSetId ?? DEFAULT_WARDROBE_ANIM_SET_ID,
+      dancePoseId: ownedEquipped.dancePoseId ?? null,
+      stylePoseId: ownedEquipped.stylePoseId ?? null,
+      styleActionId: ownedEquipped.styleActionId ?? null,
+    };
+  }, [
+    wardrobeCatalogRevision,
+    tryOnDraftByGender,
+    activeTryOnGender,
+    playerEquippedDraftByGender,
+    playerAvatarGender,
+    ownedApparelIds,
+  ]);
+  const [tryOnStoreItemByWardrobeId, setTryOnStoreItemByWardrobeId] = useState<
+    Record<string, { storeItemId: string; title: string; slotLabel: string }>
+  >({});
+
+  const isTryOnSupportedDepartment =
+    activeTab === 'shop' &&
+    (isWestPlazaHub
+      ? activeWestPlazaDept === 'outfits'
+      : isCentralPlazaHub
+        ? activeCentralPlazaDept === 'glow'
+        : true);
+
+  useEffect(() => {
+    if (!isTryOnSupportedDepartment && isAvatarTryOnOpen) {
+      setIsAvatarTryOnOpen(false);
+    }
+  }, [isTryOnSupportedDepartment, isAvatarTryOnOpen]);
+
+  const showAvatarTryOnStage = isAvatarTryOnOpen && isTryOnSupportedDepartment;
+
   const dioramaViewPreset: ShopBuildingDioramaViewPreset =
     activeTab === 'home'
       ? 'home'
-      : activeTab === 'shop' || activeTab === 'atelier_drop'
+      : (activeTab === 'shop' && !showAvatarTryOnStage) || activeTab === 'atelier_drop'
         ? 'shop_corner'
         : 'hidden';
   const isDioramaInteractiveTab =
-    activeTab === 'home' || activeTab === 'shop' || activeTab === 'atelier_drop';
+    activeTab === 'home' ||
+    (activeTab === 'shop' && !showAvatarTryOnStage) ||
+    activeTab === 'atelier_drop';
   useEffect(() => {
     if (isWestPlazaHub && initialWestPlazaDepartment) {
       setActiveWestPlazaDept(initialWestPlazaDepartment);
@@ -967,11 +1071,25 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     if (!isDistrictHub) return [];
     const seen = new Set<string>();
     for (const it of rawDeptItems) {
+      if (genderFilter !== 'all') {
+        const g = resolveItemGender(it);
+        if (g !== 'unisex' && g !== genderFilter) continue;
+      }
       if (it.subGroupLabel) seen.add(it.subGroupLabel);
     }
     const list = Array.from(seen);
     return list.length > 1 ? ['All', ...list] : [];
-  }, [isDistrictHub, rawDeptItems]);
+  }, [isDistrictHub, rawDeptItems, genderFilter, resolveItemGender]);
+
+  useEffect(() => {
+    if (
+      activeSubGroupFilter !== 'All' &&
+      availableSubGroups.length > 0 &&
+      !availableSubGroups.includes(activeSubGroupFilter)
+    ) {
+      setActiveSubGroupFilter('All');
+    }
+  }, [activeSubGroupFilter, availableSubGroups]);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -1090,8 +1208,30 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     title: string;
     subtitle: string;
     totalLabel: string;
+    requiredRespite: number;
+    requiredCyon: number;
+    ownerSettledRespite?: number;
+    cityFeeRespite?: number;
     onConfirm: () => void;
   } | null>(null);
+  const [confirmPinInput, setConfirmPinInput] = useState<string>('');
+  const [confirmPinVisible, setConfirmPinVisible] = useState<boolean>(false);
+  const [confirmPinError, setConfirmPinError] = useState<string | null>(null);
+  const [isVerifyingConfirmPin, setIsVerifyingConfirmPin] = useState<boolean>(false);
+  const [keepPinUnlocked, setKeepPinUnlocked] = useState<boolean>(true);
+  const [pinSessionDurationId, setPinSessionDurationId] = useState<WalletPinSessionDurationId>(
+    DEFAULT_WALLET_PIN_SESSION_DURATION,
+  );
+  const [pinSessionNonce, setPinSessionNonce] = useState<number>(0);
+
+  useEffect(() => {
+    if (pendingConfirmPurchase) {
+      setConfirmPinInput('');
+      setConfirmPinVisible(false);
+      setConfirmPinError(null);
+      setIsVerifyingConfirmPin(false);
+    }
+  }, [pendingConfirmPurchase]);
 
   // Owner Manage Store Editing State
   const [editingSlotIndex, setEditingSlotIndex] = useState<number>(0);
@@ -1110,6 +1250,325 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       displayItems[0],
     [displayItems, selectedItemId],
   );
+
+  const wearableAvatarSlots = useMemo(
+    () =>
+      new Set([
+        'top',
+        'bottoms',
+        'shoes',
+        'hair',
+        'set',
+        'underwear',
+        'face_eyes',
+        'face_brows',
+        'face_lips',
+        'face_eyeshadow',
+        'face_blush',
+        'face_facepaint',
+        'face_beard',
+      ]),
+    [],
+  );
+
+  const activeWardrobeItem: WardrobeCatalogItem | null = useMemo(() => {
+    void wardrobeCatalogRevision;
+    if (!activeItem?.linkedInventoryItemId) return null;
+    const w = getWardrobeCatalogItemById(activeItem.linkedInventoryItemId);
+    if (!w || !wearableAvatarSlots.has(w.slot)) return null;
+    return w;
+  }, [activeItem, wardrobeCatalogRevision, wearableAvatarSlots]);
+
+  const isFaceWardrobeSlot = useCallback((slot?: string | null): boolean => {
+    return (
+      slot === 'face_eyes' ||
+      slot === 'face_brows' ||
+      slot === 'face_lips' ||
+      slot === 'face_eyeshadow' ||
+      slot === 'face_blush' ||
+      slot === 'face_facepaint' ||
+      slot === 'face_beard' ||
+      slot === 'face_nose'
+    );
+  }, []);
+
+  const isFaceTryOnFocus =
+    (isCentralPlazaHub && activeCentralPlazaDept === 'glow') ||
+    Boolean(activeWardrobeItem && isFaceWardrobeSlot(activeWardrobeItem.slot));
+
+  const activeBeautyWardrobeItem: WardrobeCatalogItem | null =
+    activeWardrobeItem && isFaceWardrobeSlot(activeWardrobeItem.slot) ? activeWardrobeItem : null;
+
+  const isWardrobeItemEquippedInDraft = useCallback(
+    (draft: WardrobeOutfitDraft, item: WardrobeCatalogItem): boolean => {
+      const id = item.id;
+      switch (item.slot) {
+        case 'set':
+          return draft.setId === id;
+        case 'top':
+          return draft.topId === id;
+        case 'bottoms':
+          return draft.bottomsId === id;
+        case 'shoes':
+          return draft.shoesId === id;
+        case 'hair':
+          return draft.hairId === id;
+        case 'underwear':
+          return draft.underwearId === id || draft.corewearId === id;
+        case 'face_eyes':
+          return draft.eyeStyleId === id;
+        case 'face_brows':
+          return draft.browStyleId === id;
+        case 'face_lips':
+          return draft.lipStyleId === id;
+        case 'face_eyeshadow':
+          return draft.eyeshadowId === id;
+        case 'face_blush':
+          return draft.blushId === id;
+        case 'face_facepaint':
+          return draft.facepaintId === id;
+        case 'face_beard':
+          return draft.beardId === id;
+        default:
+          return false;
+      }
+    },
+    [],
+  );
+
+  const resolveTargetTryOnGenderForItem = useCallback(
+    (item: StoreCatalogItem, wItem: WardrobeCatalogItem): 'male' | 'female' => {
+      if (wItem.gender === 'male' || wItem.gender === 'female') return wItem.gender;
+      const resolved = resolveItemGender(item);
+      if (resolved === 'male' || resolved === 'female') return resolved;
+      if (genderFilter === 'male' || genderFilter === 'female') return genderFilter;
+      return activeTryOnGender;
+    },
+    [resolveItemGender, genderFilter, activeTryOnGender],
+  );
+
+  const switchTryOnGenderWithUnisexCarryover = useCallback(
+    (nextGender: 'male' | 'female') => {
+      if (nextGender === activeTryOnGender) return;
+      soundEngine.playUiClick();
+      setTryOnDraftByGender((prev) => {
+        const src = prev[activeTryOnGender];
+        const dst = { ...prev[nextGender] };
+        const unisexKeys: Array<keyof WardrobeOutfitDraft> = [
+          'eyeStyleId',
+          'browStyleId',
+          'lipStyleId',
+          'eyeshadowId',
+          'blushId',
+          'facepaintId',
+        ];
+        for (const key of unisexKeys) {
+          const id = src[key];
+          if (typeof id === 'string' && id) {
+            const w = getWardrobeCatalogItemById(id);
+            if (!w || w.gender === 'unisex' || w.gender === nextGender) {
+              (dst as Record<string, unknown>)[key] = id;
+            }
+          }
+        }
+        if (nextGender === 'female') {
+          dst.beardId = null;
+        }
+        return {
+          ...prev,
+          [nextGender]: dst,
+        };
+      });
+      setActiveTryOnGender(nextGender);
+    },
+    [activeTryOnGender],
+  );
+
+  // Sync try-on preview face/avatar gender whenever the player selects Men or Women in the Filter popover
+  useEffect(() => {
+    if (genderFilter === 'male' || genderFilter === 'female') {
+      if (activeTryOnGender !== genderFilter) {
+        switchTryOnGenderWithUnisexCarryover(genderFilter);
+      }
+    }
+  }, [genderFilter, activeTryOnGender, switchTryOnGenderWithUnisexCarryover]);
+
+  const canToggleTryOnGender = useMemo(() => {
+    if (!showAvatarTryOnStage) return false;
+    if (activeWardrobeItem) {
+      if (activeWardrobeItem.gender === 'unisex') return true;
+      if (activeWardrobeItem.slot === 'face_beard') return false;
+    }
+    return isFaceTryOnFocus;
+  }, [showAvatarTryOnStage, activeWardrobeItem, isFaceTryOnFocus]);
+
+  const effectivePreviewImageUrl = useMemo(() => {
+    if (!activeItem) return undefined;
+    if (activeBeautyWardrobeItem?.beautyOverlay) {
+      const preferMale =
+        activeBeautyWardrobeItem.gender === 'male' ||
+        (activeBeautyWardrobeItem.gender === 'unisex' &&
+          (genderFilter === 'male' || (genderFilter === 'all' && activeTryOnGender === 'male')));
+      const genderUrl = preferMale
+        ? (activeBeautyWardrobeItem.beautyOverlay.m?.url ?? activeBeautyWardrobeItem.beautyOverlay.f?.url)
+        : (activeBeautyWardrobeItem.beautyOverlay.f?.url ?? activeBeautyWardrobeItem.beautyOverlay.m?.url);
+      if (genderUrl) return genderUrl;
+    }
+    return activeItem.previewImageUrl;
+  }, [activeItem, activeBeautyWardrobeItem, genderFilter, activeTryOnGender]);
+
+  const isActiveItemTryingOn = useMemo(() => {
+    if (!showAvatarTryOnStage || !activeItem || !activeWardrobeItem) return false;
+    const targetGender = resolveTargetTryOnGenderForItem(activeItem, activeWardrobeItem);
+    return (
+      activeTryOnGender === targetGender &&
+      isWardrobeItemEquippedInDraft(tryOnDraftByGender[targetGender], activeWardrobeItem)
+    );
+  }, [
+    showAvatarTryOnStage,
+    activeItem,
+    activeWardrobeItem,
+    activeTryOnGender,
+    tryOnDraftByGender,
+    resolveTargetTryOnGenderForItem,
+    isWardrobeItemEquippedInDraft,
+  ]);
+
+  const hasAnyItemInDraft = useCallback((d: WardrobeOutfitDraft): boolean => {
+    return Boolean(
+      d.setId ||
+        d.topId ||
+        d.bottomsId ||
+        d.shoesId ||
+        d.hairId ||
+        d.underwearId ||
+        d.corewearId ||
+        d.eyeStyleId ||
+        d.browStyleId ||
+        d.lipStyleId ||
+        d.eyeshadowId ||
+        d.blushId ||
+        d.facepaintId ||
+        d.beardId,
+    );
+  }, []);
+
+  const handleToggleTryOnActiveItem = useCallback(() => {
+    if (!activeItem || !activeWardrobeItem) return;
+    soundEngine.playUiClick();
+    const targetGender = resolveTargetTryOnGenderForItem(activeItem, activeWardrobeItem);
+    const currentDraft = tryOnDraftByGender[targetGender];
+    const alreadyEquippedAndVisible =
+      showAvatarTryOnStage &&
+      activeTryOnGender === targetGender &&
+      isWardrobeItemEquippedInDraft(currentDraft, activeWardrobeItem);
+
+    const nextDraft = alreadyEquippedAndVisible
+      ? applyItemSelectionToDraft(currentDraft, activeWardrobeItem)
+      : isWardrobeItemEquippedInDraft(currentDraft, activeWardrobeItem)
+        ? currentDraft
+        : applyItemSelectionToDraft(currentDraft, activeWardrobeItem);
+
+    const slotLabel =
+      activeItem.subGroupLabel ||
+      (activeWardrobeItem.slot === 'set'
+        ? 'Set'
+        : activeWardrobeItem.slot === 'top'
+          ? 'Top'
+          : activeWardrobeItem.slot === 'bottoms'
+            ? 'Bottoms'
+            : activeWardrobeItem.slot === 'shoes'
+              ? 'Shoes'
+              : activeWardrobeItem.slot === 'hair'
+                ? 'Hair'
+                : 'Item');
+
+    setTryOnStoreItemByWardrobeId((prev) => ({
+      ...prev,
+      [activeWardrobeItem.id]: {
+        storeItemId: activeItem.id,
+        title: activeItem.title,
+        slotLabel,
+      },
+    }));
+
+    setTryOnDraftByGender((prev) => ({
+      ...prev,
+      [targetGender]: nextDraft,
+    }));
+    setActiveTryOnGender(targetGender);
+    setIsAvatarTryOnOpen(hasAnyItemInDraft(nextDraft));
+  }, [
+    activeItem,
+    activeWardrobeItem,
+    resolveTargetTryOnGenderForItem,
+    tryOnDraftByGender,
+    showAvatarTryOnStage,
+    activeTryOnGender,
+    isWardrobeItemEquippedInDraft,
+    hasAnyItemInDraft,
+  ]);
+
+  const handleRemoveTriedOnPiece = useCallback(
+    (wardrobeItemId: string) => {
+      soundEngine.playUiClick();
+      const w = getWardrobeCatalogItemById(wardrobeItemId);
+      if (!w) return;
+      const currentDraft = tryOnDraftByGender[activeTryOnGender];
+      if (!isWardrobeItemEquippedInDraft(currentDraft, w)) return;
+      const nextDraft = applyItemSelectionToDraft(currentDraft, w);
+      setTryOnDraftByGender((prev) => ({
+        ...prev,
+        [activeTryOnGender]: nextDraft,
+      }));
+      if (!hasAnyItemInDraft(nextDraft)) {
+        setIsAvatarTryOnOpen(false);
+      }
+    },
+    [tryOnDraftByGender, activeTryOnGender, isWardrobeItemEquippedInDraft, hasAnyItemInDraft],
+  );
+
+  const handleReturnToBuildingDiorama = useCallback(() => {
+    soundEngine.playUiClick();
+    setIsAvatarTryOnOpen(false);
+    setTryOnDraftByGender({
+      male: { ...EMPTY_WARDROBE_DRAFT },
+      female: { ...EMPTY_WARDROBE_DRAFT },
+    });
+  }, []);
+
+  const activeTriedOnPieces: StorefrontTriedOnPieceSummary[] = useMemo(() => {
+    const draft = tryOnDraftByGender[activeTryOnGender];
+    const slotOrder: Array<{ id: string | null | undefined; fallbackLabel: string }> = [
+      { id: draft.setId, fallbackLabel: 'Set' },
+      { id: draft.topId, fallbackLabel: 'Top' },
+      { id: draft.bottomsId, fallbackLabel: 'Bottoms' },
+      { id: draft.shoesId, fallbackLabel: 'Shoes' },
+      { id: draft.hairId, fallbackLabel: 'Hair' },
+      { id: draft.underwearId, fallbackLabel: 'Underwear' },
+      { id: draft.corewearId, fallbackLabel: 'Corewear' },
+      { id: draft.eyeStyleId, fallbackLabel: 'Eyes' },
+      { id: draft.lipStyleId, fallbackLabel: 'Lips' },
+      { id: draft.browStyleId, fallbackLabel: 'Brows' },
+      { id: draft.eyeshadowId, fallbackLabel: 'Eyeshadow' },
+      { id: draft.blushId, fallbackLabel: 'Blush' },
+      { id: draft.facepaintId, fallbackLabel: 'Face Art' },
+      { id: draft.beardId, fallbackLabel: 'Beard' },
+    ];
+    const out: StorefrontTriedOnPieceSummary[] = [];
+    for (const entry of slotOrder) {
+      if (!entry.id) continue;
+      const meta = tryOnStoreItemByWardrobeId[entry.id];
+      const w = getWardrobeCatalogItemById(entry.id);
+      out.push({
+        storeItemId: meta?.storeItemId ?? `wp_outfit_${entry.id}`,
+        wardrobeItemId: entry.id,
+        title: meta?.title ?? w?.name ?? entry.id,
+        slotLabel: meta?.slotLabel ?? entry.fallbackLabel,
+      });
+    }
+    return out;
+  }, [tryOnDraftByGender, activeTryOnGender, tryOnStoreItemByWardrobeId]);
 
   const activeColor = useMemo(() => {
     if (!activeItem) return null;
@@ -1929,75 +2388,432 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
           </div>
         )}
 
-        {/* Confirm Purchase Modal */}
-        {pendingConfirmPurchase && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-            <div
-              className="w-full max-w-sm rounded-3xl p-6 shadow-2xl border"
-              style={{
-                backgroundColor: theme.cardBgHex,
-                borderColor: theme.borderHex,
-              }}
-            >
-              <p
-                className="text-[11px] font-extrabold tracking-widest uppercase"
-                style={{ color: theme.accentHex }}
-              >
-                Confirm Purchase
-              </p>
-              <h3
-                className="mt-1 text-lg font-extrabold"
-                style={{ color: '#231812' }}
-              >
-                {pendingConfirmPurchase.title}
-              </h3>
-              <p
-                className="mt-0.5 text-xs"
-                style={{ color: theme.mutedTextHex }}
-              >
-                {pendingConfirmPurchase.subtitle}
-              </p>
+        {/* Confirm Purchase Modal (Option B: Wallet Receipt + Live Balance Check + Timed PIN Session Guard) */}
+        {pendingConfirmPurchase &&
+          (() => {
+            // Read current PIN configuration and active timed session lease for this wallet
+            void pinSessionNonce;
+            const cleanVisitorWallet = (visitorAccountId || '').trim();
+            const walletForPin =
+              cleanVisitorWallet && cleanVisitorWallet !== 'guest' ? cleanVisitorWallet : '';
+            const walletHasPin = hasWalletPinConfigured(walletForPin);
+            const activePinSession = walletHasPin
+              ? readActiveWalletPinUnlockSession(walletForPin)
+              : null;
+            const isPinSessionUnlocked = !walletHasPin || activePinSession !== null;
 
+            const reqRespite = pendingConfirmPurchase.requiredRespite;
+            const reqCyon = pendingConfirmPurchase.requiredCyon;
+            const hasEnoughRespite = respiteBalance >= reqRespite;
+            const hasEnoughCyon = cyonBalance >= reqCyon;
+            const hasSufficientBalance = hasEnoughRespite && hasEnoughCyon;
+
+            const remainingRespite = respiteBalance - reqRespite;
+            const remainingCyon = cyonBalance - reqCyon;
+
+            const handleExecuteConfirmedPurchase = async () => {
+              if (!hasSufficientBalance || isVerifyingConfirmPin) return;
+              if (walletHasPin && !isPinSessionUnlocked) {
+                if (confirmPinInput.length < WALLET_PIN_MIN_LENGTH) {
+                  setConfirmPinError(
+                    `Enter your ${WALLET_PIN_MIN_LENGTH}–${WALLET_PIN_MAX_LENGTH} digit Wallet PIN.`,
+                  );
+                  return;
+                }
+                setIsVerifyingConfirmPin(true);
+                setConfirmPinError(null);
+                try {
+                  const ok = await verifyWalletPin(confirmPinInput, walletForPin);
+                  if (!ok) {
+                    soundEngine.playUiCancel();
+                    setConfirmPinError('Incorrect Wallet PIN. Please try again.');
+                    setConfirmPinInput('');
+                    return;
+                  }
+                  if (keepPinUnlocked) {
+                    saveWalletPinUnlockSession(walletForPin, pinSessionDurationId);
+                  } else {
+                    clearWalletPinUnlockSession(walletForPin);
+                  }
+                  setPinSessionNonce((n) => n + 1);
+                } finally {
+                  setIsVerifyingConfirmPin(false);
+                }
+              }
+              const action = pendingConfirmPurchase.onConfirm;
+              setPendingConfirmPurchase(null);
+              action();
+            };
+
+            return (
               <div
-                className="mt-4 rounded-2xl p-3.5 flex items-center justify-between border"
-                style={{ borderColor: theme.borderHex }}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Confirm wallet purchase"
+                data-storefront-wallet-confirm="true"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
               >
-                <span className="text-xs font-semibold" style={{ color: theme.mutedTextHex }}>
-                  Total
-                </span>
-                <span className="text-base font-extrabold tabular-nums" style={{ color: '#231812' }}>
-                  {pendingConfirmPurchase.totalLabel}
-                </span>
-              </div>
+                <div
+                  className="w-full max-w-[410px] rounded-[28px] p-5 sm:p-6 shadow-2xl border space-y-4"
+                  style={{
+                    backgroundColor: theme.cardBgHex,
+                    borderColor: theme.borderHex,
+                  }}
+                >
+                  {/* Top Header */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-widest uppercase border"
+                        style={{
+                          backgroundColor: '#FFFFFF',
+                          borderColor: theme.borderHex,
+                          color: theme.accentHex,
+                        }}
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Confirm Purchase</span>
+                      </div>
+                      <h3
+                        className="mt-2 text-lg font-extrabold leading-tight truncate"
+                        style={{ color: '#231812' }}
+                      >
+                        {pendingConfirmPurchase.title}
+                      </h3>
+                      <p
+                        className="mt-0.5 text-xs truncate"
+                        style={{ color: theme.mutedTextHex }}
+                      >
+                        {pendingConfirmPurchase.subtitle}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setPendingConfirmPurchase(null);
+                      }}
+                      aria-label="Close confirmation"
+                      className="w-8 h-8 rounded-full border flex items-center justify-center hover:bg-black/5 transition-colors cursor-pointer shrink-0"
+                      style={{ borderColor: theme.borderHex, color: '#231812' }}
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
 
-              <div className="mt-5 flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    setPendingConfirmPurchase(null);
-                  }}
-                  className="flex-1 py-2.5 px-4 rounded-full text-xs font-bold border cursor-pointer hover:bg-black/5 transition-colors"
-                  style={{ borderColor: theme.borderHex, color: '#231812' }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const action = pendingConfirmPurchase.onConfirm;
-                    setPendingConfirmPurchase(null);
-                    action();
-                  }}
-                  className="flex-1 py-2.5 px-4 rounded-full text-xs font-extrabold uppercase tracking-wider text-white shadow-sm cursor-pointer hover:opacity-95 transition-opacity"
-                  style={{ backgroundColor: theme.darkButtonHex }}
-                >
-                  Confirm & Pay
-                </button>
+                  {/* Order & Wallet Settlement Details */}
+                  <div
+                    className="rounded-2xl border divide-y text-xs overflow-hidden"
+                    style={{
+                      backgroundColor: '#FFFFFF',
+                      borderColor: theme.borderHex,
+                    }}
+                  >
+                    <div
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-2"
+                      style={{ borderColor: theme.borderHex }}
+                    >
+                      <span className="font-medium" style={{ color: theme.mutedTextHex }}>
+                        Paying Wallet
+                      </span>
+                      <span
+                        className="font-mono font-bold text-[11px] truncate max-w-[210px]"
+                        style={{ color: '#231812' }}
+                      >
+                        {walletForPin || 'Local Player Wallet'}
+                      </span>
+                    </div>
+
+                    <div
+                      className="px-3.5 py-2.5 flex items-center justify-between gap-2"
+                      style={{ borderColor: theme.borderHex }}
+                    >
+                      <span className="font-medium" style={{ color: theme.mutedTextHex }}>
+                        Recipient
+                      </span>
+                      <span
+                        className="font-mono font-semibold text-[11px] truncate max-w-[210px]"
+                        style={{ color: '#231812' }}
+                      >
+                        {ownerAccountId || 'Store Treasury'}
+                      </span>
+                    </div>
+
+                    {reqRespite > 0 && pendingConfirmPurchase.ownerSettledRespite !== undefined && (
+                      <>
+                        <div
+                          className="px-3.5 py-2 flex items-center justify-between gap-2 text-[11px]"
+                          style={{ borderColor: theme.borderHex }}
+                        >
+                          <span style={{ color: theme.mutedTextHex }}>
+                            Merchant Payout (97.5%)
+                          </span>
+                          <span className="font-semibold tabular-nums" style={{ color: '#231812' }}>
+                            {pendingConfirmPurchase.ownerSettledRespite.toLocaleString()} RESPITE
+                          </span>
+                        </div>
+                        <div
+                          className="px-3.5 py-2 flex items-center justify-between gap-2 text-[11px]"
+                          style={{ borderColor: theme.borderHex }}
+                        >
+                          <span style={{ color: theme.mutedTextHex }}>
+                            City Commercial Fee (2.5%)
+                          </span>
+                          <span className="font-semibold tabular-nums" style={{ color: '#231812' }}>
+                            {(pendingConfirmPurchase.cityFeeRespite ?? 0).toLocaleString()} RESPITE
+                          </span>
+                        </div>
+                      </>
+                    )}
+
+                    <div
+                      className="px-3.5 py-3 flex items-center justify-between gap-2"
+                      style={{
+                        borderColor: theme.borderHex,
+                        backgroundColor: theme.cardBgHex,
+                      }}
+                    >
+                      <span className="text-xs font-bold" style={{ color: '#231812' }}>
+                        Total Due
+                      </span>
+                      <span
+                        className="text-base font-extrabold tabular-nums"
+                        style={{ color: theme.accentHex }}
+                      >
+                        {pendingConfirmPurchase.totalLabel}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Live Wallet Balance Check (Before -> After) */}
+                  <div
+                    className={`rounded-2xl p-3.5 border text-xs space-y-2 ${
+                      hasSufficientBalance
+                        ? 'bg-emerald-950/[0.04] border-emerald-700/25'
+                        : 'bg-rose-950/[0.06] border-rose-600/35'
+                    }`}
+                  >
+                    {reqRespite > 0 && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium" style={{ color: theme.mutedTextHex }}>
+                            Current RESPITE Balance
+                          </span>
+                          <span className="font-bold tabular-nums" style={{ color: '#231812' }}>
+                            {respiteBalance.toLocaleString()} RESPITE
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold" style={{ color: theme.mutedTextHex }}>
+                            {hasEnoughRespite ? 'Balance After Purchase' : 'Missing Balance'}
+                          </span>
+                          <span
+                            className={`font-extrabold tabular-nums ${
+                              hasEnoughRespite ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            {hasEnoughRespite
+                              ? `${remainingRespite.toLocaleString()} RESPITE`
+                              : `Need ${Math.abs(remainingRespite).toLocaleString()} more RESPITE`}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {reqCyon > 0 && (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium" style={{ color: theme.mutedTextHex }}>
+                            Current CerCoins Balance
+                          </span>
+                          <span className="font-bold tabular-nums" style={{ color: '#231812' }}>
+                            {cyonBalance.toLocaleString()} CerCoins
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold" style={{ color: theme.mutedTextHex }}>
+                            {hasEnoughCyon ? 'Balance After Purchase' : 'Missing Balance'}
+                          </span>
+                          <span
+                            className={`font-extrabold tabular-nums ${
+                              hasEnoughCyon ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            {hasEnoughCyon
+                              ? `${remainingCyon.toLocaleString()} CerCoins`
+                              : `Need ${Math.abs(remainingCyon).toLocaleString()} more CerCoins`}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {!hasSufficientBalance && (
+                      <div className="pt-1 flex items-center gap-1.5 text-[11px] font-bold text-rose-700">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          Top up or swap in your Smartphone Wallet before completing this order.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Option B: Smart Wallet PIN Guard (Meteor-style Timed Session Unlock) */}
+                  {walletHasPin && hasSufficientBalance && (
+                    isPinSessionUnlocked && activePinSession ? (
+                      <div className="rounded-2xl px-3.5 py-2.5 bg-emerald-600/12 border border-emerald-600/30 flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0 text-emerald-800 font-bold">
+                          <Unlock className="w-3.5 h-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+                          <span className="truncate">
+                            PIN Unlocked ({formatWalletPinSessionRemaining(activePinSession.expiresAtMs)} left)
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            clearWalletPinUnlockSession(walletForPin);
+                            setPinSessionNonce((n) => n + 1);
+                          }}
+                          className="text-[11px] font-bold text-emerald-900/80 hover:text-emerald-950 underline cursor-pointer shrink-0"
+                        >
+                          Lock now
+                        </button>
+                      </div>
+                    ) : (
+                      <div
+                        data-storefront-pin-guard="true"
+                        className="rounded-2xl p-4 bg-[#141622] text-white border border-white/15 shadow-inner space-y-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                            <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                            <span>Wallet PIN Security</span>
+                          </div>
+                          <span className="text-[10.5px] text-white/55 font-mono">
+                            {WALLET_PIN_MIN_LENGTH}–{WALLET_PIN_MAX_LENGTH} digits
+                          </span>
+                        </div>
+
+                        {/* Meteor-inspired dark password/PIN input with Eye toggle */}
+                        <div className="relative flex items-center">
+                          <input
+                            type={confirmPinVisible ? 'text' : 'password'}
+                            inputMode="numeric"
+                            autoFocus
+                            maxLength={WALLET_PIN_MAX_LENGTH}
+                            value={confirmPinInput}
+                            onChange={(e) => {
+                              const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, WALLET_PIN_MAX_LENGTH);
+                              setConfirmPinInput(digitsOnly);
+                              setConfirmPinError(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && confirmPinInput.length >= WALLET_PIN_MIN_LENGTH) {
+                                e.preventDefault();
+                                void handleExecuteConfirmedPurchase();
+                              }
+                            }}
+                            placeholder="Enter Wallet PIN"
+                            className="w-full rounded-xl bg-white/[0.08] border border-white/18 px-3.5 py-2.5 pr-10 text-xs font-mono tracking-widest text-white placeholder:text-white/40 placeholder:tracking-normal placeholder:font-sans outline-none focus:border-amber-300/70"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              soundEngine.playSoftTap();
+                              setConfirmPinVisible((v) => !v);
+                            }}
+                            aria-label={confirmPinVisible ? 'Hide PIN' : 'Show PIN'}
+                            className="absolute right-2.5 w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/75 hover:text-white cursor-pointer"
+                          >
+                            {confirmPinVisible ? (
+                              <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                            ) : (
+                              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+
+                        {/* Meteor-style "Keep me logged in for [1 day ▾]" row */}
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-white/85 pt-0.5">
+                          <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={keepPinUnlocked}
+                              onChange={(e) => {
+                                soundEngine.playSoftTap();
+                                setKeepPinUnlocked(e.target.checked);
+                              }}
+                              className="w-3.5 h-3.5 rounded accent-emerald-400 cursor-pointer"
+                            />
+                            <span>Keep me logged in for</span>
+                          </label>
+                          <select
+                            value={pinSessionDurationId}
+                            disabled={!keepPinUnlocked}
+                            onChange={(e) => {
+                              soundEngine.playSoftTap();
+                              setPinSessionDurationId(e.target.value as WalletPinSessionDurationId);
+                            }}
+                            aria-label="Keep wallet PIN unlocked duration"
+                            className="px-2.5 py-1 rounded-lg bg-white/12 border border-white/20 text-[11px] font-bold text-white outline-none cursor-pointer disabled:opacity-40"
+                          >
+                            {WALLET_PIN_SESSION_DURATION_OPTIONS.map((opt) => (
+                              <option key={opt.id} value={opt.id} className="bg-[#141622] text-white">
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {confirmPinError && (
+                          <p role="alert" className="text-[11px] font-semibold text-rose-300">
+                            {confirmPinError}
+                          </p>
+                        )}
+                      </div>
+                    )
+                  )}
+
+                  {/* Footer Actions */}
+                  <div className="pt-1 flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setPendingConfirmPurchase(null);
+                      }}
+                      className="flex-1 py-2.5 px-4 rounded-full text-xs font-bold border cursor-pointer hover:bg-black/5 transition-colors"
+                      style={{ borderColor: theme.borderHex, color: '#231812' }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        !hasSufficientBalance ||
+                        isVerifyingConfirmPin ||
+                        (walletHasPin &&
+                          !isPinSessionUnlocked &&
+                          confirmPinInput.length < WALLET_PIN_MIN_LENGTH)
+                      }
+                      onClick={() => {
+                        void handleExecuteConfirmedPurchase();
+                      }}
+                      className="flex-1 py-2.5 px-4 rounded-full text-xs font-extrabold uppercase tracking-wider text-white shadow-sm cursor-pointer hover:opacity-95 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+                      style={{ backgroundColor: theme.darkButtonHex }}
+                    >
+                      {!hasSufficientBalance
+                        ? 'Insufficient Balance'
+                        : isVerifyingConfirmPin
+                          ? 'Verifying...'
+                          : walletHasPin && !isPinSessionUnlocked
+                            ? 'Unlock & Pay'
+                            : 'Confirm & Pay'}
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-        )}
+            );
+          })()}
 
         {/* ================================================================= */}
         {/* MAIN TABLET VIEWPORT BODY                                         */}
@@ -2232,9 +3048,9 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       style={{ color: theme.mutedTextHex }}
                     >
                       {isWestPlazaHub
-                        ? 'OUTFITS · VEHICLES · APARTMENTS · FURNITURE'
+                        ? 'FEATURED COLLECTION · CURATED FOR YOU'
                         : isCentralPlazaHub
-                          ? 'GLOW · CERRIA BITES & SIPS · RED STUDIO'
+                          ? 'GLOW & LIFESTYLE · SPECIAL DROP'
                           : config.seasonSubtitle}
                     </p>
                     <div className="pt-1">
@@ -2403,10 +3219,10 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
           {/* VIEW 2: SHOP / ORDER PRODUCT (2-COLUMN FOCUS + "YOU ARE HERE")  */}
           {/* --------------------------------------------------------------- */}
           {activeTab === 'shop' && (
-            <div className="h-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch pointer-events-none">
+            <div className="h-full min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch pointer-events-none">
               {/* Left Anchor Column: Order Product Heading + "you are here" anchor for persistent 3D diorama */}
-              <div className="lg:col-span-4 flex flex-col justify-between py-2 pointer-events-none">
-                <div>
+              <div className="lg:col-span-4 h-full min-h-0 overflow-hidden flex flex-col justify-between py-2 pointer-events-none">
+                <div className="shrink-0">
                   <button
                     type="button"
                     onClick={() => {
@@ -2431,81 +3247,97 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     style={{ color: theme.mutedTextHex }}
                   >
                     {isDistrictHub
-                      ? activeItem &&
-                        activeItem.previewImageUrl &&
-                        !activeItem.previewGlbPath &&
-                        !activeItem.previewFurnitureId &&
-                        !activeItem.previewScooterKind &&
-                        !activeItem.previewCafeFoodId &&
-                        !activeItem.previewGiftKind
-                        ? activeItem.previewThumbFlipY ||
-                          activeItem.previewImageUrl.includes('/assets/beauty/')
-                          ? 'BEAUTY STUDIO PREVIEW · DIRECT ORDER'
-                          : 'ARCHITECTURAL PREVIEW · DIRECT ORDER'
-                        : 'DRAG TO ROTATE · INSPECT PRODUCT'
-                      : 'DRAG TO ROTATE · SELECT COLOR & OPTION'}
+                      ? isWestPlazaHub
+                        ? activeWestDept.storeSubtitle
+                        : activeCentralDept.storeSubtitle
+                      : 'CURATED DIGITAL ASSETS & MERCHANDISE'}
                   </p>
                 </div>
 
-                {/* Bottom-Left "you are here" pill & arrow above transparent anchor where the persistent 3D diorama glides */}
-                <div className="flex flex-col items-center pt-4 pointer-events-none">
-                  <div
-                    className="px-4 py-1.5 rounded-full border shadow-sm text-lg italic"
-                    style={{
-                      backgroundColor: '#FFFFFF',
-                      borderColor: theme.borderHex,
-                      color: theme.accentHex,
-                      fontFamily: "'Playfair Display', Georgia, serif",
-                    }}
-                  >
-                    you are here
-                  </div>
-                  {/* Hand-drawn curved arrow SVG */}
-                  <svg
-                    viewBox="0 0 36 32"
-                    className="w-7 h-6 my-1"
-                    style={{ color: theme.accentHex }}
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M14 2 C19 10, 21 18, 20 27 M14 22 L20 28 L26 21"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
+                {/* Bottom-Left: 3D Avatar Try-On Fitting Stage OR "you are here" 3D Building Diorama Anchor */}
+                {showAvatarTryOnStage ? (
+                  <div className="pt-3 flex-1 min-h-0 flex flex-col pointer-events-auto">
+                    <StorefrontAvatarTryOnStage
+                      gender={activeTryOnGender}
+                      draft={tryOnStageDraft}
+                      cameraFocus={isFaceTryOnFocus ? 'face' : 'full'}
+                      canToggleGender={canToggleTryOnGender}
+                      onToggleGender={switchTryOnGenderWithUnisexCarryover}
+                      stageBgHex={theme.stageBgHex}
+                      cardBgHex={theme.cardBgHex}
+                      borderHex={theme.borderHex}
+                      accentHex={theme.accentHex}
+                      primaryTextHex={theme.primaryTextHex}
+                      mutedTextHex={theme.mutedTextHex}
+                      triedOnItems={activeTriedOnPieces}
+                      onRemoveTriedOnItem={handleRemoveTriedOnPiece}
+                      onReturnToBuilding={handleReturnToBuildingDiorama}
+                      onSelectStoreItem={(storeItemId) => {
+                        soundEngine.playUiClick();
+                        setSelectedItemId(storeItemId);
+                      }}
                     />
-                  </svg>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center pt-4 pointer-events-none">
+                    <div
+                      className="px-4 py-1.5 rounded-full border shadow-sm text-lg italic"
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderColor: theme.borderHex,
+                        color: theme.accentHex,
+                        fontFamily: "'Playfair Display', Georgia, serif",
+                      }}
+                    >
+                      you are here
+                    </div>
+                    {/* Hand-drawn curved arrow SVG */}
+                    <svg
+                      viewBox="0 0 36 32"
+                      className="w-7 h-6 my-1"
+                      style={{ color: theme.accentHex }}
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M14 2 C19 10, 21 18, 20 27 M14 22 L20 28 L26 21"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
 
-                  {/* Transparent landing zone for the persistent full-bleed 3D building diorama */}
-                  <div
-                    ref={shopDioramaAnchorRef}
-                    className="w-full h-[215px] pointer-events-none"
-                    aria-hidden="true"
-                  />
-                </div>
+                    {/* Transparent landing zone for the persistent full-bleed 3D building diorama */}
+                    <div
+                      ref={shopDioramaAnchorRef}
+                      className="w-full h-[215px] pointer-events-none"
+                      aria-hidden="true"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Right 8-Col Main Showcase Card */}
               <div
-                className="lg:col-span-8 rounded-[28px] border p-4 sm:p-5 flex flex-col justify-between shadow-[0_12px_36px_rgba(35,24,18,0.05)] pointer-events-auto"
+                className="lg:col-span-8 h-full min-h-0 overflow-hidden rounded-[28px] border p-4 sm:p-5 flex flex-col justify-between shadow-[0_12px_36px_rgba(35,24,18,0.05)] pointer-events-auto"
                 style={{
                   backgroundColor: theme.cardBgHex,
                   borderColor: theme.borderHex,
                 }}
               >
                 {/* Breadcrumb & Vault Stock Count */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+                <div className="flex items-center justify-between gap-2 pb-2 min-h-[36px] shrink-0">
                   {isDistrictHub ? (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-2 min-w-0 overflow-x-auto no-scrollbar">
                       <span
-                        className="text-[11px] font-bold tracking-[0.16em] uppercase"
+                        className="text-[11px] font-bold tracking-[0.16em] uppercase whitespace-nowrap shrink-0"
                         style={{ color: theme.mutedTextHex }}
                       >
                         {activeDistrictDept.storeTitle.toUpperCase()} ({displayItems.length})
                       </span>
                       {availableSubGroups.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1">
+                        <div className="flex items-center gap-1 shrink-0">
                           {availableSubGroups.map((group) => {
                             const selected = activeSubGroupFilter === group;
                             return (
@@ -2524,7 +3356,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                                     setQuantity(1);
                                   }
                                 }}
-                                className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer"
+                                className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer whitespace-nowrap shrink-0"
                                 style={{
                                   backgroundColor: selected ? theme.activeNavPillHex : '#FFFFFF',
                                   borderColor: selected ? theme.activeNavPillHex : theme.borderHex,
@@ -2834,7 +3666,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                 ) : (
                   <>
                 {/* Center Product Split: Left 3D Turntable Stage | Right Purchase Configurator */}
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch my-auto">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch my-auto md:h-[315px] shrink-0">
                   {/* Left: Interactive 3D Product Turntable Stage */}
                   <div className="md:col-span-5 flex flex-col relative">
                     <ShopProduct3DTurntable
@@ -2853,9 +3685,13 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                           ? (activeItem.linkedInventoryItemId ?? undefined)
                           : undefined
                       }
-                      previewImageUrl={activeItem.previewImageUrl}
+                      previewImageUrl={effectivePreviewImageUrl}
                       previewThumbFlipY={activeItem.previewThumbFlipY}
                       previewImageAlt={activeItem.title}
+                      previewBeautyWardrobeItem={activeBeautyWardrobeItem}
+                      canTryOnAvatar={Boolean(activeWardrobeItem && isTryOnSupportedDepartment)}
+                      isTryingOnAvatar={isActiveItemTryingOn}
+                      onToggleTryOnAvatar={handleToggleTryOnActiveItem}
                     />
                     {isStoreItemOwned(activeItem) && (
                       <div
@@ -2869,10 +3705,10 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                   </div>
 
                   {/* Right: Product Details, Specs / Variants & Checkout */}
-                  <div className="md:col-span-7 flex flex-col justify-between space-y-2">
-                    <div>
+                  <div className="md:col-span-7 md:h-[315px] flex flex-col justify-between space-y-2 min-w-0 overflow-hidden">
+                    <div className="min-w-0">
                       <p
-                        className="text-[11px] font-extrabold tracking-[0.18em] uppercase"
+                        className="text-[11px] font-extrabold tracking-[0.18em] uppercase truncate"
                         style={{ color: theme.accentHex }}
                       >
                         {isDistrictHub
@@ -2880,21 +3716,14 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                           : `${activeItem.categoryLabel} · ${(activeColor?.label ?? 'STANDARD').toUpperCase()}`}
                       </p>
 
-                      <div className="mt-1 flex items-center gap-2 flex-wrap">
+                      <div className="mt-1 flex items-center gap-2 min-w-0">
                         <h2
-                          className="text-2xl sm:text-[32px] font-bold leading-tight"
+                          className="text-2xl sm:text-[32px] font-bold leading-tight truncate"
                           style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
                         >
                           {activeItem.title}
                         </h2>
-                        {isStoreItemOwned(activeItem) && (
-                          <span
-                            className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#16A34A] text-white shadow-sm shrink-0"
-                            title="Owned item"
-                          >
-                            <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
-                          </span>
-                        )}
+                        {/* Duplicate checkmark removed for clean UI */}
                       </div>
 
                       <p
@@ -2909,7 +3738,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       </p>
 
                       <p
-                        className="mt-1.5 text-xs sm:text-[13px] leading-relaxed line-clamp-3"
+                        className="mt-1.5 text-xs sm:text-[13px] leading-relaxed line-clamp-2 h-[38px] overflow-hidden"
                         style={{ color: theme.mutedTextHex }}
                       >
                         {activeItem.description}
@@ -3021,16 +3850,11 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       </div>
                     )}
 
-                    {/* Add to Bag + Buy Now (hidden when already owned in regular catalog) */}
+                    {/* Add to Bag + Buy Now (hidden when already owned in regular catalog; preserves row height) */}
                     {isStoreItemOwned(activeItem) ? (
-                      <div className="pt-1">
-                        <div className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-emerald-600/15 text-emerald-700 text-xs font-extrabold tracking-wider uppercase border border-emerald-600/30">
-                          <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
-                          <span>Already Owned</span>
-                        </div>
-                      </div>
+                      <div className="h-[44px] shrink-0" aria-hidden="true" />
                     ) : (
-                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      <div className="flex flex-wrap items-center gap-2.5 pt-1 h-[44px] shrink-0">
                         <button
                           type="button"
                           disabled={activeItem.escrowStockCount <= 0}
@@ -3055,10 +3879,22 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                           disabled={activeItem.escrowStockCount <= 0}
                           onClick={() => {
                             soundEngine.playUiClick();
+                            const settlement =
+                              activeItemCurrency === 'RESPITE'
+                                ? computeAtomicSaleSettlement(totalLinePriceRespite)
+                                : null;
                             setPendingConfirmPurchase({
                               title: activeItem.title,
-                              subtitle: `${activeColor?.label ?? 'Standard'} · ${activeTier?.label ?? 'Standard'}`,
+                              subtitle: `${activeColor?.label ?? 'Standard'} · ${activeTier?.label ?? 'Standard'}${quantity > 1 ? ` · Qty ${quantity}` : ''}`,
                               totalLabel: `${activeTotalLinePrice.toLocaleString()} ${activeItemCurrency === 'CYON' ? 'CerCoins' : 'RESPITE'}`,
+                              requiredRespite:
+                                activeItemCurrency === 'RESPITE'
+                                  ? (settlement?.grossRespite ?? totalLinePriceRespite)
+                                  : 0,
+                              requiredCyon:
+                                activeItemCurrency === 'CYON' ? totalLinePriceCyon : 0,
+                              ownerSettledRespite: settlement?.ownerSettledRespite,
+                              cityFeeRespite: settlement?.cityFeeRespite,
                               onConfirm: handleInstantAtomicBuySingle,
                             });
                           }}
@@ -3098,7 +3934,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
 
                 {/* Bottom Horizontal Collection Selector Strip */}
                 <div
-                  className="pt-3 mt-3 border-t flex items-stretch gap-2 overflow-x-auto pb-1"
+                  className="pt-3 mt-3 border-t flex items-center gap-2 overflow-x-auto no-scrollbar h-[104px] shrink-0"
                   style={{ borderColor: theme.borderHex }}
                 >
                   {displayItems.slice(0, visibleStripCount).map((item) => {
@@ -3113,7 +3949,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                           setSelectedItemId(item.id);
                           setQuantity(1);
                         }}
-                        className="relative shrink-0 w-[112px] rounded-2xl border p-2 flex flex-col items-center text-center transition-all cursor-pointer"
+                        className="relative shrink-0 w-[112px] h-[88px] rounded-2xl border p-2 flex flex-col items-center justify-center text-center transition-all cursor-pointer"
                         style={{
                           backgroundColor: isSelected ? '#FFFFFF' : theme.cardBgHex,
                           borderColor: isSelected
@@ -3137,7 +3973,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                           fallbackPrimaryHex={theme.accentHex}
                           fallbackSecondaryHex={theme.darkButtonHex}
                           fallbackAccentHex={theme.accentHex}
-                          sizeClass={item.archetype3d === 'motion_pose' ? 'w-12 h-12' : 'w-10 h-10'}
+                          sizeClass="w-10 h-10"
                         />
                         <span className="mt-1.5 text-[11px] font-bold truncate w-full">
                           {item.title}
@@ -3152,7 +3988,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                         soundEngine.playUiClick();
                         setVisibleStripCount((c) => c + 48);
                       }}
-                      className="shrink-0 w-[112px] rounded-2xl border border-dashed p-2 flex flex-col items-center justify-center text-center text-[11px] font-bold transition-colors hover:bg-white cursor-pointer"
+                      className="shrink-0 w-[112px] h-[88px] rounded-2xl border border-dashed p-2 flex flex-col items-center justify-center text-center text-[11px] font-bold transition-colors hover:bg-white cursor-pointer"
                       style={{
                         borderColor: theme.borderHex,
                         color: theme.accentHex,
@@ -3872,7 +4708,36 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
 
                     <button
                       type="button"
-                      onClick={handleCheckoutBagAtomic}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        const settlement =
+                          bagSubtotalRespite > 0
+                            ? computeAtomicSaleSettlement(bagSubtotalRespite)
+                            : null;
+                        const totalParts: string[] = [];
+                        if (settlement && settlement.grossRespite > 0) {
+                          totalParts.push(`${settlement.grossRespite.toLocaleString()} RESPITE`);
+                        }
+                        if (bagSubtotalCyon > 0) {
+                          totalParts.push(`${bagSubtotalCyon.toLocaleString()} CerCoins`);
+                        }
+                        setPendingConfirmPurchase({
+                          title:
+                            detailedBagLines.length === 1
+                              ? detailedBagLines[0].item.title
+                              : `My Shopping Bag (${totalBagCount} items)`,
+                          subtitle:
+                            detailedBagLines.length === 1
+                              ? `${detailedBagLines[0].colorLabel} · ${detailedBagLines[0].tierLabel} · Qty ${detailedBagLines[0].quantity}`
+                              : `${detailedBagLines.length} lines · Direct Wallet Escrow Checkout`,
+                          totalLabel: totalParts.join(' + ') || '0 RESPITE',
+                          requiredRespite: settlement?.grossRespite ?? 0,
+                          requiredCyon: bagSubtotalCyon,
+                          ownerSettledRespite: settlement?.ownerSettledRespite,
+                          cityFeeRespite: settlement?.cityFeeRespite,
+                          onConfirm: handleCheckoutBagAtomic,
+                        });
+                      }}
                       className="w-full py-3.5 rounded-full text-xs font-extrabold tracking-wider uppercase text-white shadow-md hover:opacity-95 cursor-pointer"
                       style={{ backgroundColor: theme.accentHex }}
                     >
@@ -4428,41 +5293,21 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
               className="w-3 h-3 rounded-full shrink-0"
               style={{ backgroundColor: theme.accentHex }}
             />
-            <div>
-              <p className="text-xs font-extrabold leading-tight">
-                {isWestPlazaHub
+            <p className="text-xs font-extrabold leading-tight">
+              {isWestPlazaHub
+                ? activeTab === 'atelier_drop'
+                  ? activeAtelierDropSpec.footerTitle
+                  : activeTab === 'shop'
+                    ? activeWestDept.storeTitle
+                    : 'West Plaza Commercial Hub'
+                : isCentralPlazaHub
                   ? activeTab === 'atelier_drop'
                     ? activeAtelierDropSpec.footerTitle
                     : activeTab === 'shop'
-                      ? activeWestDept.storeTitle
-                      : 'West Plaza Commercial Hub'
-                  : isCentralPlazaHub
-                    ? activeTab === 'atelier_drop'
-                      ? activeAtelierDropSpec.footerTitle
-                      : activeTab === 'shop'
-                        ? activeCentralDept.storeTitle
-                        : 'Central Plaza Lifestyle Hub'
-                    : config.brandName}
-              </p>
-              <p
-                className="text-[10px] font-bold tracking-[0.16em] uppercase"
-                style={{ color: theme.mutedTextHex }}
-              >
-                {isWestPlazaHub
-                  ? activeTab === 'atelier_drop'
-                    ? `TIMED NFT DROP · CLOSES IN ${atelierDropCountdown.compactHms}`
-                    : activeTab === 'shop'
-                      ? activeWestDept.brandCategory
-                      : 'OUTFITS · VEHICLES · APARTMENTS · FURNITURE'
-                  : isCentralPlazaHub
-                    ? activeTab === 'atelier_drop'
-                      ? `TIMED NFT DROP · CLOSES IN ${atelierDropCountdown.compactHms}`
-                      : activeTab === 'shop'
-                        ? activeCentralDept.brandCategory
-                        : 'GLOW · CERRIA BITES & SIPS · RED STUDIO'
-                    : config.brandCategory}
-              </p>
-            </div>
+                      ? activeCentralDept.storeTitle
+                      : 'Central Plaza Lifestyle Hub'
+                  : config.brandName}
+            </p>
           </div>
 
           {/* Center: Italic Serif Tagline */}

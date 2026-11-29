@@ -28,12 +28,18 @@ import {
   type PendingWalletTxItem,
 } from '../lib/pendingWalletTxQueue';
 import {
+  clearWalletPinUnlockSession,
+  DEFAULT_WALLET_PIN_SESSION_DURATION,
   hasWalletPinConfigured,
   isValidWalletPinFormat,
+  isWalletPinSessionUnlocked,
   saveWalletPin,
+  saveWalletPinUnlockSession,
   verifyWalletPin,
   WALLET_PIN_MAX_LENGTH,
   WALLET_PIN_MIN_LENGTH,
+  WALLET_PIN_SESSION_DURATION_OPTIONS,
+  type WalletPinSessionDurationId,
 } from '../lib/walletPinLock';
 import { InGameWalletConfirmModal } from './InGameWalletConfirmModal';
 
@@ -179,6 +185,10 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
   const [firstPinDraft, setFirstPinDraft] = useState<string>('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [isVerifyingPin, setIsVerifyingPin] = useState<boolean>(false);
+  const [keepSessionUnlocked, setKeepSessionUnlocked] = useState<boolean>(true);
+  const [sessionDurationId, setSessionDurationId] = useState<WalletPinSessionDurationId>(
+    DEFAULT_WALLET_PIN_SESSION_DURATION,
+  );
 
   const [isBalanceVisible, setIsBalanceVisible] = useState<boolean>(() => !hideBalancesDefault);
   const [copiedAddress, setCopiedAddress] = useState<boolean>(false);
@@ -216,6 +226,10 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
     const configured = hasWalletPinConfigured(walletId);
     setHasPin(configured);
     if (!isUnlocked) {
+      if (configured && isWalletPinSessionUnlocked(walletId)) {
+        onUnlock();
+        return;
+      }
       setPinStep(configured ? 'enter' : 'create');
       setPinDraft('');
       setFirstPinDraft('');
@@ -344,6 +358,11 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
       setIsVerifyingPin(true);
       try {
         await saveWalletPin(pinDraft, walletId);
+        if (keepSessionUnlocked) {
+          saveWalletPinUnlockSession(walletId, sessionDurationId);
+        } else {
+          clearWalletPinUnlockSession(walletId);
+        }
         setHasPin(true);
         setPinDraft('');
         setFirstPinDraft('');
@@ -362,6 +381,11 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
     try {
       const ok = await verifyWalletPin(pinDraft, walletId);
       if (ok) {
+        if (keepSessionUnlocked) {
+          saveWalletPinUnlockSession(walletId, sessionDurationId);
+        } else {
+          clearWalletPinUnlockSession(walletId);
+        }
         setPinDraft('');
         setPinError(null);
         soundEngine.playUiConfirm();
@@ -558,6 +582,40 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
             </button>
           </div>
 
+          {/* Meteor-style "Keep me logged in for [1 day ▾]" session selector */}
+          {pinStep !== 'create' && (
+            <div className="flex items-center justify-center gap-2 text-[11px] text-white/80 select-none">
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={keepSessionUnlocked}
+                  onChange={(e) => {
+                    soundEngine.playSoftTap();
+                    setKeepSessionUnlocked(e.target.checked);
+                  }}
+                  className="w-3.5 h-3.5 rounded accent-emerald-400 cursor-pointer"
+                />
+                <span>Keep me logged in for</span>
+              </label>
+              <select
+                value={sessionDurationId}
+                disabled={!keepSessionUnlocked}
+                onChange={(e) => {
+                  soundEngine.playSoftTap();
+                  setSessionDurationId(e.target.value as WalletPinSessionDurationId);
+                }}
+                aria-label="PIN unlock session duration"
+                className="px-2 py-1 rounded-lg bg-white/10 border border-white/18 text-[11px] font-semibold text-white outline-none cursor-pointer disabled:opacity-40"
+              >
+                {WALLET_PIN_SESSION_DURATION_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id} className="bg-[#171d2c] text-white">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <button
             type="button"
             data-wallet-pin-submit="true"
@@ -578,7 +636,9 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
           </button>
 
           <p className="text-[10px] text-white/45 text-center max-w-[240px] leading-relaxed">
-            Privacy screen lock stored only on this device. Locks again when you close the phone.
+            {keepSessionUnlocked
+              ? 'Stays unlocked for your selected duration across Wallet and Store checkouts.'
+              : 'Privacy screen lock stored only on this device. Locks again when you close the phone.'}
           </p>
         </div>
       </div>
@@ -666,6 +726,7 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
           type="button"
           onClick={() => {
             soundEngine.playUiClick();
+            clearWalletPinUnlockSession(walletId);
             onLock();
           }}
           aria-label="Lock Wallet"

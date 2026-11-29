@@ -31,7 +31,7 @@ import {
   Wind,
   X,
 } from 'lucide-react';
-import studioBackdropUrl from '../assets/images/wardrobe_dressing_room_studio_1795152181264.jpg';
+import studioBackdropUrl from '../assets/images/wardrobe_dressing_room_studio_1795152181264.webp';
 import { useAdaptiveViewport } from '../lib/useAdaptiveViewport';
 import {
   computeWardrobeStudioLayout,
@@ -2249,7 +2249,8 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
         <img
           src={studioBackdropUrl}
           alt="Wardrobe Dressing Room"
-          referrerPolicy="no-referrer"
+          decoding="sync"
+          fetchPriority="high"
           className="w-full h-full object-cover object-center scale-[1.03] brightness-[0.94] contrast-[1.03]"
         />
         {/* Subtle studio cinematic vignette & reading scrim */}
