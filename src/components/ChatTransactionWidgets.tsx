@@ -1267,7 +1267,7 @@ export const ChatActionCard: React.FC<
       {intent.kind === 'claim_welcome' && (
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-600">
-            <span>Starter Pack: 0.30 NEAR + 100 CerBucks + 20 CerCoins</span>
+            <span>Starter Pack: 100 RESPITE + 100 CerBucks + 20 CerCoins</span>
             {props.hanaWelcomeNearClaimed && (
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[10px] font-semibold">
                 Claimed

@@ -152,9 +152,9 @@ const storeItemUnitPrice = (
     ? Math.max(0, item.basePriceCyon ?? 0)
     : Math.max(0, item.basePriceRespite + (tier?.priceDeltaRespite ?? 0));
 
-/** "1,250 RESPITE" / "300 CYON" style shelf label in the item's own currency. */
+/** "1,250 RESPITE" / "300 CerCoins" style shelf label in the item's own currency. */
 const storeItemPriceLabel = (item: StoreCatalogItem): string =>
-  `${storeItemUnitPrice(item).toLocaleString()} ${storeItemCurrency(item)}`;
+  `${storeItemUnitPrice(item).toLocaleString()} ${storeItemCurrency(item) === 'CYON' ? 'CerCoins' : 'RESPITE'}`;
 
 type TabletTabId = 'home' | 'atelier_drop' | 'catalog' | 'shop' | 'bag' | 'manage';
 
@@ -953,15 +953,15 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     return map;
   }, [centralPlazaDepts]);
 
-  const rawDeptItems = useMemo(
-    () =>
-      isWestPlazaHub
-        ? activeWestDept.items
-        : isCentralPlazaHub
-          ? activeCentralDept.items
-          : config.items,
-    [isWestPlazaHub, isCentralPlazaHub, activeWestDept.items, activeCentralDept.items, config.items],
-  );
+  const rawDeptItems = useMemo(() => {
+    const base = isWestPlazaHub
+      ? activeWestDept.items
+      : isCentralPlazaHub
+        ? activeCentralDept.items
+        : config.items;
+    // Free wear belongs in the player's wardrobe, not in merchant catalogs.
+    return base.filter((it) => storeItemUnitPrice(it) > 0);
+  }, [isWestPlazaHub, isCentralPlazaHub, activeWestDept.items, activeCentralDept.items, config.items]);
 
   const availableSubGroups = useMemo(() => {
     if (!isDistrictHub) return [];
@@ -1086,6 +1086,12 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   const [quantity, setQuantity] = useState<number>(1);
   const [bagItems, setBagItems] = useState<BagLineItem[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [pendingConfirmPurchase, setPendingConfirmPurchase] = useState<{
+    title: string;
+    subtitle: string;
+    totalLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
 
   // Owner Manage Store Editing State
   const [editingSlotIndex, setEditingSlotIndex] = useState<number>(0);
@@ -1422,7 +1428,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       ...settlement,
     });
     showToast(
-      `Instant Atomic Settlement: Paid ${settlement.grossRespite} RESPITE (${settlement.ownerSettledRespite} RESPITE settled directly to store owner wallet).`,
+      `Purchase complete! Paid ${settlement.grossRespite} RESPITE.`,
     );
   };
 
@@ -1488,7 +1494,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
           : 'free outfits claimed',
       );
     }
-    showToast(`Order Settled Atomically! ${settledParts.join(' · ')} & items added to My Things.`);
+    showToast(`Order complete! ${settledParts.join(' · ')} — added to your inventory.`);
   };
 
   const editingItem = config.items[editingSlotIndex] ?? config.items[0];
@@ -1909,17 +1915,87 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
           </div>
         </header>
 
-        {/* Live Notification Banner */}
+        {/* Floating Toast Notification */}
         {toastMessage && (
-          <div className="relative z-20 mx-8 mb-1 px-4 py-2 rounded-full bg-[#231812] text-[#FAF6F0] text-xs font-semibold flex items-center justify-between shadow-md shrink-0">
+          <div className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-full bg-[#231812] text-[#FAF6F0] text-xs font-semibold flex items-center gap-3 shadow-xl border border-white/10">
             <span>{toastMessage}</span>
             <button
               type="button"
               onClick={() => setToastMessage(null)}
-              className="text-[11px] underline ml-4 cursor-pointer"
+              className="text-[11px] opacity-75 hover:opacity-100 underline cursor-pointer"
             >
               Dismiss
             </button>
+          </div>
+        )}
+
+        {/* Confirm Purchase Modal */}
+        {pendingConfirmPurchase && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+            <div
+              className="w-full max-w-sm rounded-3xl p-6 shadow-2xl border"
+              style={{
+                backgroundColor: theme.cardBgHex,
+                borderColor: theme.borderHex,
+              }}
+            >
+              <p
+                className="text-[11px] font-extrabold tracking-widest uppercase"
+                style={{ color: theme.accentHex }}
+              >
+                Confirm Purchase
+              </p>
+              <h3
+                className="mt-1 text-lg font-extrabold"
+                style={{ color: '#231812' }}
+              >
+                {pendingConfirmPurchase.title}
+              </h3>
+              <p
+                className="mt-0.5 text-xs"
+                style={{ color: theme.mutedTextHex }}
+              >
+                {pendingConfirmPurchase.subtitle}
+              </p>
+
+              <div
+                className="mt-4 rounded-2xl p-3.5 flex items-center justify-between border"
+                style={{ borderColor: theme.borderHex }}
+              >
+                <span className="text-xs font-semibold" style={{ color: theme.mutedTextHex }}>
+                  Total
+                </span>
+                <span className="text-base font-extrabold tabular-nums" style={{ color: '#231812' }}>
+                  {pendingConfirmPurchase.totalLabel}
+                </span>
+              </div>
+
+              <div className="mt-5 flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setPendingConfirmPurchase(null);
+                  }}
+                  className="flex-1 py-2.5 px-4 rounded-full text-xs font-bold border cursor-pointer hover:bg-black/5 transition-colors"
+                  style={{ borderColor: theme.borderHex, color: '#231812' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const action = pendingConfirmPurchase.onConfirm;
+                    setPendingConfirmPurchase(null);
+                    action();
+                  }}
+                  className="flex-1 py-2.5 px-4 rounded-full text-xs font-extrabold uppercase tracking-wider text-white shadow-sm cursor-pointer hover:opacity-95 transition-opacity"
+                  style={{ backgroundColor: theme.darkButtonHex }}
+                >
+                  Confirm & Pay
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -2829,7 +2905,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       >
                         {activeUnitPrice === 0
                           ? 'FREE WEAR'
-                          : `${activeTotalLinePrice.toLocaleString()} ${activeItemCurrency}`}
+                          : `${activeTotalLinePrice.toLocaleString()} ${activeItemCurrency === 'CYON' ? 'CerCoins' : 'RESPITE'}`}
                       </p>
 
                       <p
@@ -2945,74 +3021,55 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       </div>
                     )}
 
-                    {/* Quantity Stepper + Add to Bag (Green Capsule on Added) + Instant Atomic Buy */}
-                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                      <div
-                        className="flex items-center rounded-full border px-2 py-1"
-                        style={{
-                          backgroundColor: '#FFFFFF',
-                          borderColor: theme.borderHex,
-                        }}
-                      >
+                    {/* Add to Bag + Buy Now (hidden when already owned in regular catalog) */}
+                    {isStoreItemOwned(activeItem) ? (
+                      <div className="pt-1">
+                        <div className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-emerald-600/15 text-emerald-700 text-xs font-extrabold tracking-wider uppercase border border-emerald-600/30">
+                          <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
+                          <span>Already Owned</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
                         <button
                           type="button"
-                          onClick={() => {
-                            soundEngine.playUiClick();
-                            setQuantity((q) => Math.max(1, q - 1));
+                          disabled={activeItem.escrowStockCount <= 0}
+                          onClick={handleAddToBag}
+                          className="flex-1 min-w-[150px] py-3 px-4 rounded-full text-xs font-extrabold tracking-wider uppercase text-white shadow-sm hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5"
+                          style={{
+                            backgroundColor: isActiveItemInBag ? '#16A34A' : theme.accentHex,
                           }}
-                          className="w-7 h-7 rounded-full font-bold text-sm hover:bg-black/5 cursor-pointer"
                         >
-                          −
+                          {isActiveItemInBag ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
+                              <span>ADDED</span>
+                            </>
+                          ) : (
+                            <span>+ ADD TO BAG</span>
+                          )}
                         </button>
-                        <span className="w-8 text-center text-xs font-extrabold tabular-nums">
-                          {quantity}
-                        </span>
+
                         <button
                           type="button"
+                          disabled={activeItem.escrowStockCount <= 0}
                           onClick={() => {
                             soundEngine.playUiClick();
-                            setQuantity((q) =>
-                              Math.min(Math.max(1, activeItem.escrowStockCount), q + 1),
-                            );
+                            setPendingConfirmPurchase({
+                              title: activeItem.title,
+                              subtitle: `${activeColor?.label ?? 'Standard'} · ${activeTier?.label ?? 'Standard'}`,
+                              totalLabel: `${activeTotalLinePrice.toLocaleString()} ${activeItemCurrency === 'CYON' ? 'CerCoins' : 'RESPITE'}`,
+                              onConfirm: handleInstantAtomicBuySingle,
+                            });
                           }}
-                          className="w-7 h-7 rounded-full font-bold text-sm hover:bg-black/5 cursor-pointer"
+                          className="py-3 px-4 rounded-full text-xs font-extrabold tracking-wider uppercase text-white shadow-sm hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-40"
+                          style={{ backgroundColor: theme.darkButtonHex }}
+                          title="Buy now"
                         >
-                          +
+                          BUY NOW
                         </button>
                       </div>
-
-                      <button
-                        type="button"
-                        disabled={activeItem.escrowStockCount <= 0}
-                        onClick={handleAddToBag}
-                        className="flex-1 min-w-[150px] py-3 px-4 rounded-full text-xs font-extrabold tracking-wider uppercase text-white shadow-sm hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5"
-                        style={{
-                          backgroundColor: isActiveItemInBag ? '#16A34A' : theme.accentHex,
-                        }}
-                      >
-                        {isActiveItemInBag ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
-                            <span>ADDED</span>
-                          </>
-                        ) : (
-                          <span>+ ADD TO BAG</span>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={activeItem.escrowStockCount <= 0}
-                        onClick={handleInstantAtomicBuySingle}
-                        className="py-3 px-4 rounded-full text-xs font-extrabold tracking-wider uppercase text-white shadow-sm hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-40"
-                        style={{ backgroundColor: theme.darkButtonHex }}
-                        title="Instant Atomic Settlement directly to Store Owner Wallet"
-                      >
-                        {isStoreItemOwned(activeItem) && unitPriceRespite === 0
-                          ? 'OWNED'
-                          : 'BUY NOW'}
-                      </button>
-                    </div>
+                    )}
 
                     {/* Optional External Promotional / Marketplace Link */}
                     {!isDistrictHub && activeExternalUrl && (
@@ -3534,7 +3591,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                   </h1>
                 </div>
                 <p className="text-xs" style={{ color: theme.mutedTextHex }}>
-                  Select any item to inspect on the interactive turntable or order with instant atomic settlement.
+                  Select any item to inspect in 3D or buy instantly.
                 </p>
               </div>
 
@@ -3673,7 +3730,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                   <ShoppingBag className="w-10 h-10 mx-auto opacity-45" />
                   <h3 className="text-lg font-bold">Your bag is currently empty</h3>
                   <p className="text-xs max-w-md mx-auto" style={{ color: theme.mutedTextHex }}>
-                    Explore the storefront collection, customize colors and options on the turntable, and add items to your bag for instant atomic settlement.
+                    Explore the storefront collection, customize colors and options in 3D, and add items to your bag for instant checkout.
                   </p>
                   <button
                     type="button"
@@ -3750,7 +3807,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       className="text-xl font-bold"
                       style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
                     >
-                      Atomic Settlement Summary
+                      Order Summary
                     </h3>
                     {(() => {
                       const split = computeAtomicSaleSettlement(bagSubtotalRespite);
@@ -3810,7 +3867,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     })()}
 
                     <p className="text-[11px] leading-relaxed" style={{ color: theme.mutedTextHex }}>
-                      Funds settle atomically to {ownerAccountId || 'the store owner'} in a single transaction, and purchased digital items move immediately from the Store Vault into your My Things inventory.
+                      Payment goes directly to {ownerAccountId || 'the store owner'}, and your new items are added to your inventory right away.
                     </p>
 
                     <button
@@ -3847,7 +3904,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       className="text-[10.5px] font-extrabold tracking-[0.16em] uppercase"
                       style={{ color: theme.accentHex }}
                     >
-                      ATOMIC SETTLEMENT LEDGER
+                      SALES & REVENUE
                     </span>
                     <Wallet className="w-4 h-4" style={{ color: theme.accentHex }} />
                   </div>

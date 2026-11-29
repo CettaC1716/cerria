@@ -10,7 +10,9 @@ import { MERCHANT_CATALOG_ITEMS } from './cerriaMerchantPricing';
 import { CAFE_MENU_ITEMS, type CafeMenuItemId } from './cerriaCafeRules';
 import { CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS } from './npcGiftEngine';
 import {
+  getWardrobeCatalogItemCurrency,
   getWardrobeCatalogItemPriceCyon,
+  getWardrobeCatalogItemPriceRespite,
   partitionWardrobeCategoryItems,
   shouldFlipWardrobeThumbY,
   type WardrobeCatalogItem,
@@ -1158,7 +1160,10 @@ export function buildWestPlazaDepartments(): Record<
     // wardrobe purchase path and its server catalog apply); free wear
     // stays free. basePriceRespite is 0 so no RESPITE charge can be
     // derived from this listing — settlement must use basePriceCyon.
-    const outfitPriceCyon = getWardrobeCatalogItemPriceCyon(w);
+    const outfitCurrency = getWardrobeCatalogItemCurrency(w);
+    const outfitPriceCyon = outfitCurrency === 'CYON' ? getWardrobeCatalogItemPriceCyon(w) : 0;
+    const outfitPriceRespite =
+      outfitCurrency === 'RESPITE' ? getWardrobeCatalogItemPriceRespite(w) : 0;
     return {
       id: `wp_outfit_${w.id}`,
       slotIndex: idx,
@@ -1169,8 +1174,8 @@ export function buildWestPlazaDepartments(): Record<
           ? 'Included Free Wear outfit ready to equip in your Wardrobe.'
           : 'Modular Wardrobe outfit ready to equip in your Wardrobe & Personal Bag.'
       }`,
-      basePriceRespite: 0,
-      priceCurrency: 'CYON',
+      basePriceRespite: outfitPriceRespite,
+      priceCurrency: outfitCurrency,
       basePriceCyon: outfitPriceCyon,
       escrowStockCount: 99,
       linkedInventoryItemId: w.id,

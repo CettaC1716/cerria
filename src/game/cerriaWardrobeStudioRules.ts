@@ -2955,6 +2955,24 @@ export function getWardrobeCatalogItemPriceCyon(item: WardrobeCatalogItem): numb
   return convertWardrobeLulPriceToCyon(item.priceLul);
 }
 
+const SPECIAL_WARDROBE_REGEX =
+  /couture|runway|gala|satin|corset|gilded|celestial|shimmer|soiree|editorial|pbr|atelier|suit|romance|academia|cyber|palermo|seraphina|powder/i;
+
+export function isSpecialWardrobeItem(item: WardrobeCatalogItem): boolean {
+  const priceCyon = getWardrobeCatalogItemPriceCyon(item);
+  if (priceCyon <= 0) return false;
+  return priceCyon >= 65 || SPECIAL_WARDROBE_REGEX.test(`${item.name} ${item.collection}`);
+}
+
+export function getWardrobeCatalogItemCurrency(item: WardrobeCatalogItem): 'RESPITE' | 'CYON' {
+  return isSpecialWardrobeItem(item) ? 'RESPITE' : 'CYON';
+}
+
+export function getWardrobeCatalogItemPriceRespite(item: WardrobeCatalogItem): number {
+  if (!isSpecialWardrobeItem(item)) return 0;
+  return Math.max(5, Math.round(getWardrobeCatalogItemPriceCyon(item) / 5));
+}
+
 export function purchaseWardrobeCatalogItem(
   ownedApparelIds: readonly string[],
   currentCyonBalance: number,

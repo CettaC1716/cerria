@@ -121,7 +121,7 @@ async function hasClaimedOnChain(accountId: string): Promise<boolean | null> {
           request_type: 'call_function',
           finality: 'final',
           account_id: MARKET_CONTRACT_ID,
-          method_name: 'has_claimed_hana_welcome',
+          method_name: 'has_claimed_starter_pack',
           args_base64: args,
         },
       }),
