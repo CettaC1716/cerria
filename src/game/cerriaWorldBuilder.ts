@@ -72,14 +72,14 @@ export function buildTeamBaseQuadrant(
     placeWorld('hydrant', 34.8, 56.8, 0.0, 1.05),
     placeWorld(
       'tree_purple',
-      sign === -1 ? 67.2 : 66.5,
+      sign === -1 ? 68.6 : 68.6,
       sign === -1 ? 83.2 : 74.5,
       -0.45,
       1.12,
     ),
-    placeWorld('tree_gold', 66.5, 91.5, 0.25, 1.1),
-    placeWorld('tree_purple', -66.5, 74.5, 0.55, 1.12),
-    placeWorld('tree_gold', -66.5, 91.5, -0.35, 1.1),
+    placeWorld('tree_gold', 68.6, 91.5, 0.25, 1.1),
+    placeWorld('tree_purple', -68.6, 74.5, 0.55, 1.12),
+    placeWorld('tree_gold', -68.6, 91.5, -0.35, 1.1),
   ];
 }
 

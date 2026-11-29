@@ -14,6 +14,7 @@ import {
   evaluateBlitzGrassMask,
   evaluateHaltePlatformSdf,
   evaluateRoadNetworkSdf,
+  getTerrainElevation,
   isPointOnInnerTramSidewalk,
   isPointOnOuterTramSidewalk,
   isPointOnZebraCrosswalk,
@@ -126,7 +127,8 @@ test('4-tier lamp manifest spans all districts without overlapping roads, water,
         evaluateHaltePlatformSdf(lamp.x, lamp.z) >= 0.45,
         `Tier 3 lamp ${lamp.id} (${lamp.x}, ${lamp.z}) too close to sidewalk/platform`,
       );
-      assert.equal(lamp.y, 0, `Tier 3 lamp ${lamp.id} must stand at ground level y=0`);
+      const expectedGroundY = Math.abs(getTerrainElevation(lamp.x, lamp.z) - 0.09) < 0.001 ? 0.09 : 0;
+      assert.equal(lamp.y, expectedGroundY, `Tier 3 lamp ${lamp.id} must stand at ground level y=${expectedGroundY}`);
 
       const onBeachClubApron = lamp.district === 'beach_club' || (lamp.x >= 76.0 && Math.abs(lamp.z) <= 46.0);
       if (!onBeachClubApron) {

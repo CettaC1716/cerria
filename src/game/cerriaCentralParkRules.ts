@@ -345,8 +345,7 @@ export const CENTRAL_PARK_TREE_RELOCATION_MANIFEST: readonly CentralParkTreeRelo
 ];
 
 export const CENTRAL_PARK_PROP_RELOCATION_MANIFEST: readonly CentralParkPropRelocationEntry[] = [
-  { id: 504, kind: 'pipe_cluster', fromX: 7.5, fromZ: -5.6, toX: 86.5, toZ: 21.5, toRotY: 0.0, reason: 'Moved industrial pipe stack to Southern Concrete Harbor Apron' },
-  { id: 505, kind: 'pipe_cluster', fromX: 7.5, fromZ: 5.6, toX: 86.5, toZ: 38.5, toRotY: Math.PI, reason: 'Moved industrial pipe stack to Southern Concrete Harbor Apron' },
+  // Note: Legacy industrial pipe stacks (#504, #505) were retired when the harbor apron became Beach Club / Taman Ria.
   { id: 524, kind: 'bench', fromX: 23.8, fromZ: 0.0, toX: -47.5, toZ: -10.2, toRotY: -Math.PI / 2, reason: 'Relocated legacy central bench to NW Oasis lakeside lawn' },
   { id: 525, kind: 'bench', fromX: 25.2, fromZ: 0.0, toX: -47.5, toZ: 10.2, toRotY: -Math.PI / 2, reason: 'Relocated legacy central bench to SW Oasis lakeside lawn' },
   { id: 582, kind: 'recycle_bin', fromX: 24.5, fromZ: -2.3, toX: -47.5, toZ: -7.8, toRotY: -Math.PI / 2, reason: 'Paired with relocated bench 524 at NW Oasis' },
