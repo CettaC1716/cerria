@@ -7,9 +7,9 @@ import {
   type LightingPresetKey,
   type RainIntensityTier,
   type WeatherConditionKey,
-} from '../game/buddiesBlitzRules';
-import { clampAudioVolumePct } from '../game/buddiesRealEstateKioskRules';
-import { formatClock24h } from '../game/buddiesWeatherSystem';
+} from '../game/cerriaRules';
+import { clampAudioVolumePct } from '../game/cerriaRealEstateKioskRules';
+import { formatClock24h } from '../game/cerriaWeatherSystem';
 import { soundEngine } from '../game/audio';
 import { CERRIA_CITY_NAME } from '../lib/cerriaBrand';
 

@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import { Crown, Flower2, Maximize2, Rotate3d, Sparkles } from 'lucide-react';
-import { buildOriginalBuddiesCatalogFurnitureMesh } from '../game/buddiesInteriorAssets';
+import { buildOriginalCerriaCatalogFurnitureMesh } from '../game/cerriaInteriorAssets';
 import { soundEngine } from '../game/audio';
 import {
   prepareFittedStudioGroup,
@@ -28,7 +28,7 @@ export function getOrRenderFurniturePortraitUrl(
   if (typeof document === 'undefined') return '';
 
   try {
-    const meshGroup = buildOriginalBuddiesCatalogFurnitureMesh(catalogId);
+    const meshGroup = buildOriginalCerriaCatalogFurnitureMesh(catalogId);
     const width = aspectMode === 'portrait' ? 280 : 320;
     const height = aspectMode === 'portrait' ? 300 : 200;
     const margin = aspectMode === 'portrait' ? 0.065 : 0.075;

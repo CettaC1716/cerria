@@ -6,7 +6,7 @@ import {
   addPendingOutgoingFriendRequest,
   DEFAULT_PLAYER_SOCIAL_GRAPH,
   removeFriendEntry,
-} from './buddiesSocialGraph';
+} from './cerriaSocialGraph';
 import {
   FRIEND_WORLD_RING_COLOR_HEX,
   resolveRemoteAvatarFriendRing,

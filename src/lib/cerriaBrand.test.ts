@@ -13,7 +13,7 @@ import {
   MS_PER_DAY,
   OPEN_LOT_RENTAL_EVENT,
 } from './cerriaBrand';
-import { SHOP_BUILDING_FORMS } from '../game/buddiesCityRentalLotsRules';
+import { SHOP_BUILDING_FORMS } from '../game/cerriaCityRentalLotsRules';
 import { SHOP_LOT_PLACEMENT_SYNC_EVENT } from '../game/shopPlacementController';
 import { MS_PER_DAY as SHOP_ENGINE_MS_PER_DAY } from '../game/shopRentalEngine';
 import { buildNpcSystemInstruction } from '../../api/npc-agent';

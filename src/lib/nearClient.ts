@@ -1,5 +1,5 @@
 /**
- * NEAR Protocol Integration for Buddies Blitz (`docs.near.org` compliant)
+ * NEAR Protocol Integration for Cerria (`docs.near.org` compliant)
  * - Uses live NEAR JSON-RPC (`https://rpc.testnet.fastnear.com` / `https://rpc.mainnet.fastnear.com`)
  * - Supports NEP-413 cryptographic message verification (`signMessage`) for wallet ownership
  * - Generates scoped Ed25519 `FunctionCall` session keys for seedless `<handle>.buddiesblitz.testnet` onboarding
@@ -593,7 +593,7 @@ export async function fetchNearNetworkStatus(): Promise<NearNetworkStatus> {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         jsonrpc: '2.0',
-        id: 'buddies-blitz-status',
+        id: 'cerria-status',
         method: 'status',
         params: [],
       }),
@@ -648,7 +648,7 @@ export async function fetchNearAccountView(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         jsonrpc: '2.0',
-        id: 'buddies-blitz-account',
+        id: 'cerria-account',
         method: 'query',
         params: {
           request_type: 'view_account',
@@ -737,7 +737,7 @@ export interface OnChainFishNftListing {
   listed_at_ms?: number;
 }
 
-export async function fetchBuddiesMarketFishListings(): Promise<OnChainFishNftListing[]> {
+export async function fetchCerriaMarketFishListings(): Promise<OnChainFishNftListing[]> {
   const list = await callNearContractViewMethod<OnChainFishNftListing[]>({
     contractId: NEAR_CONFIG.marketContractId,
     methodName: 'get_fish_listings',
@@ -758,7 +758,7 @@ export interface OnChainPropertyListing {
   listed_at_ms: number;
 }
 
-export async function fetchBuddiesMarketPropertyListings(): Promise<
+export async function fetchCerriaMarketPropertyListings(): Promise<
   OnChainPropertyListing[]
 > {
   const list = await callNearContractViewMethod<OnChainPropertyListing[]>({
@@ -798,7 +798,7 @@ export interface OnChainCitizenEstateSummary {
   fish_nft_count: number;
 }
 
-export async function fetchBuddiesMarketEstate(
+export async function fetchCerriaMarketEstate(
   accountId: string,
   finality: 'final' | 'optimistic' = 'final',
 ): Promise<OnChainCitizenEstateSummary | null> {
@@ -1864,7 +1864,7 @@ async function trySignAndBroadcastWithLocalSessionKey(params: {
     // the wallet principle is that the UI mirrors the chain, not a cache.
     try {
       window.dispatchEvent(
-        new CustomEvent('buddies:citizen-tx-settled', {
+        new CustomEvent('cerria:citizen-tx-settled', {
           detail: { signerAccountId: cleanSigner, methodName: params.methodName },
         }),
       );
@@ -2106,7 +2106,7 @@ export async function executeNearTestnetAndRespiteSwap(params: {
   };
 }
 
-export type BuddiesMarketMethodName =
+export type CerriaMarketMethodName =
   | 'purchase_citizen_asset'
   | 'mint_fish_nft'
   | 'mint_fish_nft_attested'
@@ -2129,7 +2129,7 @@ export type BuddiesMarketMethodName =
   | 'claim_hana_welcome_near'
   | 'claim_hana_welcome_near_attested';
 
-const ONE_YOCTO_REQUIRED_METHODS: ReadonlySet<BuddiesMarketMethodName> = new Set([
+const ONE_YOCTO_REQUIRED_METHODS: ReadonlySet<CerriaMarketMethodName> = new Set([
   'ft_transfer',
   'nft_transfer',
   'mt_transfer',
@@ -2140,7 +2140,7 @@ const ONE_YOCTO_REQUIRED_METHODS: ReadonlySet<BuddiesMarketMethodName> = new Set
  * matching the exact JSON method signatures in `contracts/buddies-market/src/lib.rs`.
  */
 export async function executeMarketContractCallOnChain(params: {
-  methodName: BuddiesMarketMethodName;
+  methodName: CerriaMarketMethodName;
   args: Record<string, unknown>;
   depositNear?: string;
   signerAccountId?: string;
@@ -2150,7 +2150,7 @@ export async function executeMarketContractCallOnChain(params: {
   signerAccountId?: string;
   explorerUrl: string;
   contractId: string;
-  methodName: BuddiesMarketMethodName;
+  methodName: CerriaMarketMethodName;
   error?: string;
 }> {
   const nearFloat = Number(params.depositNear || '0') || 0;

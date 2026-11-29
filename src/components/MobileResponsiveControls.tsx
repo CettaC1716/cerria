@@ -7,7 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import { soundEngine } from '../game/audio';
-import type { FishingPhaseState } from '../game/buddiesFishingMarket';
+import type { FishingPhaseState } from '../game/cerriaFishingMarket';
 import { useAdaptiveViewport } from '../lib/useAdaptiveViewport';
 
 export type DeviceFormFactor = 'mobile' | 'tablet' | 'desktop';

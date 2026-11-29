@@ -1,9 +1,9 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { CAFE_MENU_ITEMS } from './buddiesCafeRules';
-import { FASHION_APPAREL_CATALOG_ITEMS } from './buddiesFashionKioskRules';
-import { FISH_SPECIES_CATALOG } from './buddiesFishingMarket';
-import { MERCHANT_CATALOG_ITEMS } from './buddiesMerchantPricing';
+import { CAFE_MENU_ITEMS } from './cerriaCafeRules';
+import { FASHION_APPAREL_CATALOG_ITEMS } from './cerriaFashionKioskRules';
+import { FISH_SPECIES_CATALOG } from './cerriaFishingMarket';
+import { MERCHANT_CATALOG_ITEMS } from './cerriaMerchantPricing';
 import {
   canLongConversation,
   createEmptyNpcClosenessStore,

@@ -1,4 +1,4 @@
-import { resolveCanonicalCitizenId, type CitizenId } from './buddiesCitizenRoles';
+import { resolveCanonicalCitizenId, type CitizenId } from './cerriaCitizenRoles';
 import { MS_PER_DAY } from '../lib/cerriaBrand';
 
 /**

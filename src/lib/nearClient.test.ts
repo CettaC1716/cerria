@@ -45,17 +45,17 @@ import {
   mergeOwnedCatalogWithChainNep245,
   parseNpcChatTransactionIntent,
   resolveTutorialFurnitureTarget,
-} from '../game/buddiesMerchantPricing';
+} from '../game/cerriaMerchantPricing';
 import {
   createInitialNearGamepassSessionState,
   syncNearWalletSessionOwnership,
-} from '../game/buddiesBlitzRules';
+} from '../game/cerriaRules';
 import {
   FISH_SPECIES_CATALOG,
   createShorelineBiteSchedule,
   createShorelineMinigameState,
   stepShorelineMinigame,
-} from '../game/buddiesFishingMarket';
+} from '../game/cerriaFishingMarket';
 import { buildShorelineProceduralFishGroup } from '../components/ShorelineCatchShowcaseModal';
 
 test('resolveNearRpcUrl routes .testnet and .near accounts to matching NEAR JSON-RPC endpoints', () => {
@@ -1295,7 +1295,7 @@ test('parseNpcChatTransactionIntent and buildOfflineChatTransactionAck detect In
 test('extractHouseStyleFromNftMetadata and verifyNep171GamepassOwnership resolve explicit house_style to Glass Modern without locking legacy deeds', async () => {
   assert.equal(
     extractHouseStyleFromNftMetadata({
-      title: 'Buddies Blitz Glass Modern House Deed #4',
+      title: 'Cerria Glass Modern House Deed #4',
       extra: JSON.stringify({ kind: 'house_deed', house_style: 'glass_modern' }),
     }),
     'glass_modern',
@@ -1303,14 +1303,14 @@ test('extractHouseStyleFromNftMetadata and verifyNep171GamepassOwnership resolve
   // Deeds minted for the retired styles resolve to Glass Modern as well.
   assert.equal(
     extractHouseStyleFromNftMetadata({
-      title: 'Buddies Blitz Classic Plaza Manor Deed #2',
+      title: 'Cerria Classic Plaza Manor Deed #2',
       extra: JSON.stringify({ kind: 'house_deed', house_style: 'plaza_manor' }),
     }),
     'glass_modern',
   );
   assert.equal(
     extractHouseStyleFromNftMetadata({
-      title: 'Buddies Blitz Japanese Pavilion Deed #3',
+      title: 'Cerria Japanese Pavilion Deed #3',
       extra: JSON.stringify({ kind: 'house_deed', house_style: 'japanese_pavilion' }),
     }),
     'glass_modern',
@@ -1332,7 +1332,7 @@ test('extractHouseStyleFromNftMetadata and verifyNep171GamepassOwnership resolve
       {
         token_id: 'house-deed-0007',
         metadata: {
-          title: 'Buddies Blitz Classic Plaza Manor Deed #7',
+          title: 'Cerria Classic Plaza Manor Deed #7',
           description: 'Classic Plaza Manor',
           extra: JSON.stringify({
             kind: 'house_deed',

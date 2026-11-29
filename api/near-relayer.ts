@@ -113,7 +113,7 @@ async function nearRpcCall(rpcUrl: string, method: string, params: unknown): Pro
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       jsonrpc: '2.0',
-      id: 'buddies-relayer',
+      id: 'cerria-relayer',
       method,
       params,
     }),

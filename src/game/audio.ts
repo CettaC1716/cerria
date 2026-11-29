@@ -1,14 +1,14 @@
-import { clamp, CollisionMaterialTag, computeCollisionAudioParams } from './buddiesBlitzRules';
+import { clamp, CollisionMaterialTag, computeCollisionAudioParams } from './cerriaRules';
 import {
   type AmbientSoundscapeInput,
   computeAmbientSoundscapeMix,
   computeAmbientWaveCycleEnvelope,
   type FootstepSurfaceType,
-} from './buddiesAmbientAudioRules';
+} from './cerriaAmbientAudioRules';
 
 /**
- * Authentic Buddies Blitz Audio & Physics Impact Sound Engine
- * Loads and decodes real bundled Blitz `.mp3` audio files from `/assets/buddies/audio/`
+ * Authentic Cerria Audio & Physics Impact Sound Engine
+ * Loads and decodes real bundled Blitz `.mp3` audio files from `/assets/cerria/audio/`
  * (`hit-metal.mp3`, `hit-wood.mp3`, `hit-concrete.mp3`, `hit-brick-01.mp3`, `hit-brick-02.mp3`,
  * `hit-plastic.mp3`, `hit-generic.mp3`, `barrel-explode.mp3`, `player-move.mp3`, `player-boost.mp3`,
  * `player-shoot.mp3`, `grass.mp3`, `button-click.mp3`, `collect-gear.mp3`, `victory-01.mp3`, etc.)
@@ -41,28 +41,28 @@ export type BlitzSampleKey =
   | 'victory-01';
 
 const BLITZ_AUDIO_PATHS: Record<BlitzSampleKey, string> = {
-  'hit-metal': '/assets/buddies/audio/sfx/physics/hit-metal.mp3',
-  'hit-wood': '/assets/buddies/audio/sfx/physics/hit-wood.mp3',
-  'hit-concrete': '/assets/buddies/audio/sfx/physics/hit-concrete.mp3',
-  'hit-brick-01': '/assets/buddies/audio/sfx/physics/hit-brick-01.mp3',
-  'hit-brick-02': '/assets/buddies/audio/sfx/physics/hit-brick-02.mp3',
-  'hit-plastic': '/assets/buddies/audio/sfx/physics/hit-plastic.mp3',
-  'hit-generic': '/assets/buddies/audio/sfx/physics/hit-generic.mp3',
-  'barrel-explode': '/assets/buddies/audio/sfx/vfx/barrel-explode.mp3',
-  'player-explode': '/assets/buddies/audio/sfx/player/player-explode.mp3',
-  'player-shoot': '/assets/buddies/audio/sfx/player/player-shoot.mp3',
-  'boss-shoot-02': '/assets/buddies/audio/sfx/enemy/boss-shoot-02.mp3',
-  'player-hit': '/assets/buddies/audio/sfx/player/player-hit.mp3',
-  'boss-hit': '/assets/buddies/audio/sfx/enemy/boss-hit.mp3',
-  'fodder-hit': '/assets/buddies/audio/sfx/enemy/fodder-hit.mp3',
-  'player-move': '/assets/buddies/audio/sfx/player/player-move.mp3',
-  'player-boost': '/assets/buddies/audio/sfx/player/player-boost.mp3',
-  stunned: '/assets/buddies/audio/sfx/vfx/stunned.mp3',
-  grass: '/assets/buddies/audio/sfx/object/grass.mp3',
-  'button-click': '/assets/buddies/audio/ui/button-click.mp3',
-  'collect-gear': '/assets/buddies/audio/sfx/object/collect-gear.mp3',
-  release: '/assets/buddies/audio/sfx/grab-mode/release.mp3',
-  'victory-01': '/assets/buddies/audio/sfx/object/victory-01.mp3',
+  'hit-metal': '/assets/cerria/audio/sfx/physics/hit-metal.mp3',
+  'hit-wood': '/assets/cerria/audio/sfx/physics/hit-wood.mp3',
+  'hit-concrete': '/assets/cerria/audio/sfx/physics/hit-concrete.mp3',
+  'hit-brick-01': '/assets/cerria/audio/sfx/physics/hit-brick-01.mp3',
+  'hit-brick-02': '/assets/cerria/audio/sfx/physics/hit-brick-02.mp3',
+  'hit-plastic': '/assets/cerria/audio/sfx/physics/hit-plastic.mp3',
+  'hit-generic': '/assets/cerria/audio/sfx/physics/hit-generic.mp3',
+  'barrel-explode': '/assets/cerria/audio/sfx/vfx/barrel-explode.mp3',
+  'player-explode': '/assets/cerria/audio/sfx/player/player-explode.mp3',
+  'player-shoot': '/assets/cerria/audio/sfx/player/player-shoot.mp3',
+  'boss-shoot-02': '/assets/cerria/audio/sfx/enemy/boss-shoot-02.mp3',
+  'player-hit': '/assets/cerria/audio/sfx/player/player-hit.mp3',
+  'boss-hit': '/assets/cerria/audio/sfx/enemy/boss-hit.mp3',
+  'fodder-hit': '/assets/cerria/audio/sfx/enemy/fodder-hit.mp3',
+  'player-move': '/assets/cerria/audio/sfx/player/player-move.mp3',
+  'player-boost': '/assets/cerria/audio/sfx/player/player-boost.mp3',
+  stunned: '/assets/cerria/audio/sfx/vfx/stunned.mp3',
+  grass: '/assets/cerria/audio/sfx/object/grass.mp3',
+  'button-click': '/assets/cerria/audio/ui/button-click.mp3',
+  'collect-gear': '/assets/cerria/audio/sfx/object/collect-gear.mp3',
+  release: '/assets/cerria/audio/sfx/grab-mode/release.mp3',
+  'victory-01': '/assets/cerria/audio/sfx/object/victory-01.mp3',
 };
 
 interface ActiveLoopVoice {
@@ -3124,14 +3124,14 @@ class SoundEngine {
   }
 
   /**
-   * Buddies Blitz Character Jump Whoosh / Spring Hop SFX
+   * Cerria Character Jump Whoosh / Spring Hop SFX
    */
   public playJump(): void {
     // Jump takeoff sound disabled per user request
   }
 
   /**
-   * Buddies Blitz Unarmed Fist Punch Whoosh + Optional Flesh/Crate Impact Thud
+   * Cerria Unarmed Fist Punch Whoosh + Optional Flesh/Crate Impact Thud
    */
   public playPunch(hitTarget = false): void {
     if (hitTarget) {
@@ -3156,7 +3156,7 @@ class SoundEngine {
   }
 
   /**
-   * Buddies Blitz Heavy Boot Kick Swing + Impact Punt SFX
+   * Cerria Heavy Boot Kick Swing + Impact Punt SFX
    */
   public playKick(hitTarget = false): void {
     if (hitTarget) {

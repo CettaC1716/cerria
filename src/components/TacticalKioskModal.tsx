@@ -9,8 +9,8 @@ import {
   evaluateClusterBombAccess,
   SafezonePlotAccessMode,
   type HouseArchitectureStyle,
-} from '../game/buddiesBlitzRules';
-import { HudSnapshot } from '../game/BuddiesBlitzArena';
+} from '../game/cerriaRules';
+import { HudSnapshot } from '../game/CerriaArena';
 import { soundEngine } from '../game/audio';
 
 interface TacticalKioskModalProps {

@@ -28,7 +28,7 @@ import {
   SHOP_BUILDING_FORMS,
   type ShopBuildingFormId,
   type ShopBuildingFormSpec,
-} from '../game/buddiesCityRentalLotsRules';
+} from '../game/cerriaCityRentalLotsRules';
 import {
   buildCentralPlazaDepartments,
   buildOwnerWalletStockCandidates,
@@ -47,7 +47,7 @@ import {
   getWardrobeCatalogItemById,
   isWardrobeItemOwned,
   loadExternalWardrobeCatalogs,
-} from '../game/buddiesWardrobeStudioRules';
+} from '../game/cerriaWardrobeStudioRules';
 import {
   ShopBuilding3DDiorama,
   ShopProduct3DTurntable,

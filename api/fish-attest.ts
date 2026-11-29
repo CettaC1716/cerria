@@ -86,7 +86,7 @@ function loadAttesterKey(rawSecret: string): AttesterKey {
 }
 
 // Species plausibility bounds, mirrored from FISH_SPECIES_CATALOG in
-// src/game/buddiesFishingMarket.ts (maxWeightKg). A tight 1.05x envelope
+// src/game/cerriaFishingMarket.ts (maxWeightKg). A tight 1.05x envelope
 // accommodates floating-point rounding near trophy weight without allowing
 // artificially inflated fish weights.
 const SPECIES_MAX_WEIGHT_KG: Record<string, number> = {
@@ -188,7 +188,7 @@ export async function handleFishAttestRequest(
 
   const issuedAtMs = Date.now();
   // Canonical message — must stay byte-identical with
-  // BuddiesMarketContract::fish_mint_attestation_message in the contract.
+  // CerriaMarketContract::fish_mint_attestation_message in the contract.
   const message = [
     'buddies-fish-mint-v1',
     playerAccount,

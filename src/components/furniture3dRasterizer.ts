@@ -109,7 +109,7 @@ function wrapUvCoord(val: number, wrapping: THREE.Wrapping): number {
     const m = Math.abs(val) % 2;
     return m <= 1 ? m : 2 - m;
   }
-  // RepeatWrapping (default in buddiesInteriorAssets)
+  // RepeatWrapping (default in cerriaInteriorAssets)
   const frac = val - Math.floor(val);
   return frac < 0 ? frac + 1 : frac;
 }

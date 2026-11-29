@@ -29,13 +29,13 @@ import {
 import {
   CITY_MINIMAP_POIS,
   type ClickToWalkHudSummary,
-} from './game/buddiesClickToWalkRules';
+} from './game/cerriaClickToWalkRules';
 import {
-  BuddiesBlitzArena,
+  CerriaArena,
   GameState,
   PlayMode,
   HudSnapshot,
-} from './game/BuddiesBlitzArena';
+} from './game/CerriaArena';
 import {
   CITY_LIGHTS_SCALE_BOUNDS,
   LightingPresetKey,
@@ -68,11 +68,11 @@ import {
   parseCityViewHash,
   type CityViewDistrictId,
   type CityViewTargetId,
-} from './game/buddiesBlitzRules';
+} from './game/cerriaRules';
 import { resolveBottomChatInputTarget } from './game/chatInputTargetResolver';
-import { resolveCharacterSelectedDockState } from './game/buddiesRadialInteractPinSystem';
+import { resolveCharacterSelectedDockState } from './game/cerriaRadialInteractPinSystem';
 import { soundEngine } from './game/audio';
-import { subscribeBlitz3dAssetProgress } from './game/buddiesBlitzShadersAndAssets';
+import { subscribeBlitz3dAssetProgress } from './game/cerriaShadersAndAssets';
 import {
   CRITICAL_3D_ASSET_COUNT,
   CRITICAL_AUDIO_ASSET_COUNT,
@@ -81,7 +81,7 @@ import {
   preloadAllUiAndKioskImages,
   preloadAndDecodeSingleImage,
   type PreloadProgressInput,
-} from './game/buddiesAssetPreloader';
+} from './game/cerriaAssetPreloader';
 // Same dressing-room backdrop asset the Wardrobe Studio modal renders; importing it
 // here yields the identical content-hashed URL so the idle preload below warms the
 // exact file the modal's <img> will request.
@@ -158,7 +158,7 @@ import {
   recordCitizenDailyTalk,
   resolveCanonicalCitizenId,
   saveCitizenFriendshipStore,
-} from './game/buddiesCitizenRoles';
+} from './game/cerriaCitizenRoles';
 import {
   SocialChatModal,
   NearbyEntityUser,
@@ -173,7 +173,7 @@ import {
   parseSocialEmoteCommand,
   resolveBubbleStyle,
   sanitizeHexColor,
-} from './game/buddiesRemotePresenceSync';
+} from './game/cerriaRemotePresenceSync';
 import {
   CharacterProfileModal,
   PROFILE_IDENTITY_UPDATED_EVENT,
@@ -184,13 +184,13 @@ import {
   readStoredProfileIdentity,
   writeStoredProfileIdentity,
   type PlayerProfileIdentity,
-} from './game/buddiesProfileIdentity';
+} from './game/cerriaProfileIdentity';
 import {
   GRAPHICS_QUALITY_CHANGED_EVENT,
   readStoredGraphicsQuality,
   writeStoredGraphicsQuality,
   type GraphicsQualityPreset,
-} from './game/buddiesGraphicsSettings';
+} from './game/cerriaGraphicsSettings';
 import {
   addBlockedPlayer,
   canReceivePrivateMessageFrom,
@@ -206,7 +206,7 @@ import {
   writeStoredPrivacySettings,
   type PlayerPrivacySettings,
   type PrivateMessagePermission,
-} from './game/buddiesPrivacySettings';
+} from './game/cerriaPrivacySettings';
 import {
   addFollowingEntry,
   addFriendEntry,
@@ -226,7 +226,7 @@ import {
   SOCIAL_GRAPH_UPDATED_EVENT,
   writeStoredSocialGraph,
   type PlayerSocialGraph,
-} from './game/buddiesSocialGraph';
+} from './game/cerriaSocialGraph';
 import { MobileResponsiveControls } from './components/MobileResponsiveControls';
 const QuickPoseStyleModal = lazyDeferredModal(
   () => import('./components/QuickPoseStyleModal'),
@@ -268,8 +268,8 @@ const MyThingsPanel = lazyNamedModal(
   'MyThingsPanel',
 );
 import type { MyThingsSectionId, PersonalWalletTabId } from './components/myThingsRules';
-import type { ShopBuildingFormId } from './game/buddiesCityRentalLotsRules';
-import { SHOP_BUILDING_FORMS } from './game/buddiesCityRentalLotsRules';
+import type { ShopBuildingFormId } from './game/cerriaCityRentalLotsRules';
+import { SHOP_BUILDING_FORMS } from './game/cerriaCityRentalLotsRules';
 import {
   createEmptyLotRentalStore,
   sweepExpiredLotRentals,
@@ -336,7 +336,7 @@ import {
   MerchantCatalogItem,
   HouseInteriorSlotId,
   MERCHANT_CATALOG_ITEMS,
-} from './game/buddiesMerchantPricing';
+} from './game/cerriaMerchantPricing';
 import {
   CAFE_ITEM_CONSUME_DURATION_MS,
   CAFE_MENU_ITEMS,
@@ -358,7 +358,7 @@ import {
   type CafeConsumerQueueState,
   type CafeMenuItemSpec,
   type CafeWorkShiftState,
-} from './game/buddiesCafeRules';
+} from './game/cerriaCafeRules';
 import { CafeMenuItemArtwork } from './components/GlasshouseCafeMenuArtwork';
 import {
   CafeOrderNotificationBellButton,
@@ -381,7 +381,7 @@ const GlasshouseCafeSlotModal = lazyDeferredModal(
   'GlasshouseCafeSlotModal',
   (p) => Boolean(p.isOpen),
 );
-import type { ArcadeSlotEvaluation } from './game/buddiesArcadeSlots';
+import type { ArcadeSlotEvaluation } from './game/cerriaArcadeSlots';
 const DailyMissionsModal = lazyDeferredModal(
   () => import('./components/DailyMissionsModal'),
   'DailyMissionsModal',
@@ -399,7 +399,7 @@ import {
   summarizeDailyMissions,
   type DailyMissionId,
   type DailyMissionsState,
-} from './game/buddiesDailyMissions';
+} from './game/cerriaDailyMissions';
 import {
   getNpcClosenessBand,
   loadNpcClosenessStore,
@@ -496,9 +496,9 @@ import {
   disconnectNearWallet,
   executeMarketContractCallOnChain,
   executeNearTestnetAndRespiteSwap,
-  fetchBuddiesMarketEstate,
-  fetchBuddiesMarketFishListings,
-  fetchBuddiesMarketPropertyListings,
+  fetchCerriaMarketEstate,
+  fetchCerriaMarketFishListings,
+  fetchCerriaMarketPropertyListings,
   fetchHanaTreasuryStatus,
   fetchNearAccountView,
   fetchNearNetworkStatus,
@@ -559,7 +559,7 @@ import {
   type DbPropertyListingRow,
   type FishNftMarketSalesStats,
   type WorldMultiplayerPairedPoseEvent,
-  type BuddiesLetter,
+  type CerriaLetter,
 } from './lib/supabaseClient';
 import {
   CITY_FEED_UPDATED_EVENT,
@@ -587,7 +587,7 @@ import {
   type FishingPhaseState,
   type ShorelineBiteSchedule,
   type ShorelineMinigameState,
-} from './game/buddiesFishingMarket';
+} from './game/cerriaFishingMarket';
 import {
   UrbanScooterShowroomModal,
   getOrRenderScooterPortraitUrl,
@@ -607,7 +607,7 @@ import {
   type FashionApparelCatalogItem,
   getEquippedTorsoStorageKey,
   getOwnedApparelStorageKey,
-} from './game/buddiesFashionKioskRules';
+} from './game/cerriaFashionKioskRules';
 import {
   DEFAULT_WARDROBE_ANIM_SET_ID,
   EMPTY_WARDROBE_DRAFT,
@@ -627,14 +627,14 @@ import {
   sanitizeDraftToOwnedOnly,
   type WardrobeCatalogItem,
   type WardrobeOutfitDraft,
-} from './game/buddiesWardrobeStudioRules';
+} from './game/cerriaWardrobeStudioRules';
 import type { CasinoTab } from './components/GrandCasinoModal';
 const GrandCasinoModal = lazyDeferredModal(
   () => import('./components/GrandCasinoModal'),
   'GrandCasinoModal',
   (p) => Boolean(p.isOpen),
 );
-import type { CasinoSlotGameVariant } from './game/buddiesGrandCasinoRules';
+import type { CasinoSlotGameVariant } from './game/cerriaGrandCasinoRules';
 import type { RealEstateCatalogTabId } from './components/RealEstateCatalogModal';
 const RealEstateCatalogModal = lazyDeferredModal(
   () => import('./components/RealEstateCatalogModal'),
@@ -645,7 +645,7 @@ import {
   URBAN_SCOOTER_CATALOG_ITEMS,
   type UrbanScooterCatalogItem,
   type UrbanScooterKind,
-} from './game/buddiesUrbanScooterRules';
+} from './game/cerriaUrbanScooterRules';
 import { HudAudioVolumeControl } from './components/HudAudioVolumeControl';
 import { HudBottomAvatarDock } from './components/HudBottomAvatarDock';
 import { HudWeatherAndTimeControl } from './components/HudWeatherAndTimeControl';
@@ -672,12 +672,12 @@ import {
   resolvePhaseFromHours,
   setWeatherControlConfig,
   subscribeWeatherDisplaySync,
-} from './game/buddiesWeatherSystem';
+} from './game/cerriaWeatherSystem';
 import {
   clampAudioVolumePct,
   computeChannelStateAfterSliderChange,
   computeChannelStateAfterToggleMute,
-} from './game/buddiesRealEstateKioskRules';
+} from './game/cerriaRealEstateKioskRules';
 
 const INITIAL_HUD: HudSnapshot = {
   hp: PLAYER_WARZONE_MAX_HP,
@@ -728,7 +728,7 @@ const INITIAL_HUD: HudSnapshot = {
   isNearKiosk: false,
   kioskStatusMessage: null,
   teamCommand: 'HARVEST',
-  alliedBuddiesCount: 1,
+  alliedCerriaCount: 1,
   personalSquadCount: 1,
   personalSquadMax: 4,
   personalSquadClasses: ['Infuntry'],
@@ -2749,7 +2749,7 @@ export default function App() {
       daylightHour: 14.5,
       placedFurniture: pieces,
     }).then((ok) => {
-      if (!ok) console.warn('[buddies] house interior persist failed (sync returned false)');
+      if (!ok) console.warn('[cerria] house interior persist failed (sync returned false)');
     });
   }, []);
 
@@ -2813,8 +2813,8 @@ export default function App() {
   // asset the contract is physically holding, and buying settles payment
   // and delivery in one on-chain call (no Supabase rows, no second step).
   const refreshPropertyListings = useCallback(async () => {
-    const chainListings = await fetchBuddiesMarketPropertyListings().catch(
-      () => [] as Awaited<ReturnType<typeof fetchBuddiesMarketPropertyListings>>,
+    const chainListings = await fetchCerriaMarketPropertyListings().catch(
+      () => [] as Awaited<ReturnType<typeof fetchCerriaMarketPropertyListings>>,
     );
     const rows: DbPropertyListingRow[] = chainListings.map((l) => {
       const isDeed = l.asset_kind === 'deed';
@@ -2916,7 +2916,7 @@ export default function App() {
   const [selectedPrivateUser, setSelectedPrivateUser] = useState<NearbyEntityUser | null>(null);
   const [unreadPrivateCount, setUnreadPrivateCount] = useState<number>(0);
   const [unreadLetterCount, setUnreadLetterCount] = useState<number>(0);
-  const [latestUnreadLetter, setLatestUnreadLetter] = useState<BuddiesLetter | null>(null);
+  const [latestUnreadLetter, setLatestUnreadLetter] = useState<CerriaLetter | null>(null);
   const [latestCityFeedPost, setLatestCityFeedPost] = useState<CityFeedPost | null>(
     () => readCachedCityFeedPosts()[0] ?? null,
   );
@@ -3196,7 +3196,7 @@ export default function App() {
     const activeWallet = (hudRef.current.nearWalletId || '').trim().toLowerCase();
     const [dbListings, onChainListings, latestSalesStats, ownedChainFish] = await Promise.all([
       fetchFishMarketplaceListingsFromSupabase(),
-      fetchBuddiesMarketFishListings(),
+      fetchCerriaMarketFishListings(),
       fetchFishNftMarketSalesStats(),
       activeWallet ? fetchOwnedFishNftsFromChain(activeWallet) : Promise.resolve([]),
     ]);
@@ -4398,7 +4398,7 @@ export default function App() {
     (item: FashionApparelCatalogItem): { ok: boolean; errorMessage?: string } => {
       // Boutique apparel settles in CYON (converted shop currency), never in
       // $LUL wages: CYON price = clamp(round(priceLul / 5), 20, 300), mirroring
-      // the Wardrobe Studio conversion in buddiesWardrobeStudioRules.
+      // the Wardrobe Studio conversion in cerriaWardrobeStudioRules.
       if (ownedApparelIds.includes(item.id)) {
         return { ok: true };
       }
@@ -6581,7 +6581,7 @@ export default function App() {
         fetchNearAccountView(targetAccount, 'optimistic'),
         fetchNep141Balance(NEAR_CONFIG.nep141RespiteContractId, targetAccount, 'optimistic'),
         fetchHanaTreasuryStatus(targetAccount, 'optimistic'),
-        fetchBuddiesMarketEstate(targetAccount, 'optimistic').catch(() => null),
+        fetchCerriaMarketEstate(targetAccount, 'optimistic').catch(() => null),
         fetchOwnedNep245CatalogCounts(targetAccount, nep245Ids, 'optimistic').catch(() => null),
         verifyNep171GamepassOwnership(targetAccount).catch(() => null),
       ]);
@@ -6850,9 +6850,9 @@ export default function App() {
         }, 2500),
       );
     };
-    window.addEventListener('buddies:citizen-tx-settled', onSettled);
+    window.addEventListener('cerria:citizen-tx-settled', onSettled);
     return () => {
-      window.removeEventListener('buddies:citizen-tx-settled', onSettled);
+      window.removeEventListener('cerria:citizen-tx-settled', onSettled);
       timers.forEach((id) => window.clearTimeout(id));
     };
   }, [refreshWalletTransactions, refreshOnChainBalances, refreshOnChainDeedLedger]);
@@ -6969,7 +6969,7 @@ export default function App() {
         loginMarketTxs,
       ] = await Promise.all([
         fetchNep141Balance(NEAR_CONFIG.nep141RespiteContractId, normalizedWallet, 'optimistic'),
-        fetchBuddiesMarketEstate(normalizedWallet, 'optimistic'),
+        fetchCerriaMarketEstate(normalizedWallet, 'optimistic'),
         verifyNep171GamepassOwnership(normalizedWallet),
         fetchHanaTreasuryStatus(normalizedWallet, 'optimistic'),
         fetchOrCreatePlayerProfile({
@@ -7838,7 +7838,7 @@ export default function App() {
   );
 
   const handleAcceptFriendRequestLetter = useCallback(
-    async (letter: BuddiesLetter): Promise<boolean> => {
+    async (letter: CerriaLetter): Promise<boolean> => {
       const senderAccount = (letter.payload.senderAccount || '').trim().toLowerCase();
       if (senderAccount.length < 2) return false;
       const senderName = (letter.payload.senderName || senderAccount).trim();
@@ -7922,7 +7922,7 @@ export default function App() {
   );
 
   const handleReconcileLettersForFriends = useCallback(
-    (inboxLetters: ReadonlyArray<BuddiesLetter>) => {
+    (inboxLetters: ReadonlyArray<CerriaLetter>) => {
       if (!Array.isArray(inboxLetters) || inboxLetters.length === 0) return;
       const { nextGraph, newlyAddedFriends } = reconcileAcceptedFriendLetters(
         playerSocialGraphRef.current,
@@ -8599,7 +8599,7 @@ export default function App() {
     clearFishingCastTimers,
   ]);
 
-  // Sync Shoreline 3D Bobber, 48-Seg Catenary Line, Progressive Rod Bend & Spinning Reel with BuddiesBlitzArena
+  // Sync Shoreline 3D Bobber, 48-Seg Catenary Line, Progressive Rod Bend & Spinning Reel with CerriaArena
   useEffect(() => {
     window.dispatchEvent(
       new CustomEvent('shoreline-fishing-sync', {
@@ -9464,7 +9464,7 @@ export default function App() {
     if (resolvedActor) {
       const [liveRespiteStr, liveEstate] = await Promise.all([
         fetchNep141Balance(NEAR_CONFIG.nep141RespiteContractId, resolvedActor),
-        fetchBuddiesMarketEstate(resolvedActor),
+        fetchCerriaMarketEstate(resolvedActor),
       ]);
       if (liveRespiteStr !== null) {
         nextRespite = Math.max(0, Number(liveRespiteStr) || 0);
@@ -9549,7 +9549,7 @@ export default function App() {
     const price = Math.floor(Number(priceRespite) || 0);
     if (price < 1 || price > 100000) return false;
     if (assetKind === 'house') {
-      const estate = await fetchBuddiesMarketEstate(seller).catch(() => null);
+      const estate = await fetchCerriaMarketEstate(seller).catch(() => null);
       const deedId = estate?.house_deed?.deed_token_id || '';
       if (!deedId) return false;
       const res = await executeMarketContractCallOnChain({
@@ -10829,7 +10829,7 @@ export default function App() {
     onUnreadLettersCountChange: (count: number) => {
       setUnreadLetterCount(count);
     },
-    onAcceptTradeOfferLetter: async (letter: BuddiesLetter): Promise<boolean> => {
+    onAcceptTradeOfferLetter: async (letter: CerriaLetter): Promise<boolean> => {
       const listingId = letter.payload.tradeListingId?.trim();
       if (!listingId) return false;
       const listing = propertyListings.find(
@@ -10975,7 +10975,7 @@ export default function App() {
       className="relative w-full h-[100dvh] overflow-hidden select-none"
     >
       {/* 1. 60FPS 3D Cerria Grassland Arena (Persistent Scene Across Transit & World Modes) */}
-      <BuddiesBlitzArena
+      <CerriaArena
         key={`arena-${worldTransitionCount}`}
         gameState={gameState}
         playMode={playMode}
@@ -13233,7 +13233,7 @@ export default function App() {
              ================================================================= */}
           {playMode !== 'editor' && (
             <div
-              data-buddies-chat-bar="true"
+              data-cerria-chat-bar="true"
               style={{
                 bottom: adaptiveViewport.isCompactHeight
                   ? 'max(0.45rem, var(--safe-bottom))'

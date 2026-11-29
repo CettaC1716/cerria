@@ -6,8 +6,8 @@ import {
   summarizeDailyMissions,
   type DailyMissionId,
   type DailyMissionsState,
-} from '../game/buddiesDailyMissions';
-import type { CityTransitStationId } from '../game/buddiesBlitzRules';
+} from '../game/cerriaDailyMissions';
+import type { CityTransitStationId } from '../game/cerriaRules';
 import { DailyMissionArtwork } from './DailyMissionArtwork';
 import { soundEngine } from '../game/audio';
 

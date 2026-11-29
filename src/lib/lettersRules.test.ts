@@ -13,7 +13,7 @@ import {
   letterNeedsAnswer,
   normalizeLetterDecisionState,
   normalizeLetterKind,
-  type BuddiesLetter,
+  type CerriaLetter,
 } from './lettersRules';
 
 describe('lettersRules (official inbox email model)', () => {
@@ -82,7 +82,7 @@ describe('lettersRules (official inbox email model)', () => {
   });
 
   it('tracks the three letter list states: unread, read, and needs-an-answer even after reading', () => {
-    const unreadMessage: Pick<BuddiesLetter, 'kind' | 'isRead' | 'decisionState'> = {
+    const unreadMessage: Pick<CerriaLetter, 'kind' | 'isRead' | 'decisionState'> = {
       kind: 'message',
       isRead: false,
       decisionState: null,
@@ -94,7 +94,7 @@ describe('lettersRules (official inbox email model)', () => {
       decisionBadge: null,
     });
 
-    const readMessage: Pick<BuddiesLetter, 'kind' | 'isRead' | 'decisionState'> = {
+    const readMessage: Pick<CerriaLetter, 'kind' | 'isRead' | 'decisionState'> = {
       kind: 'message',
       isRead: true,
       decisionState: null,
@@ -107,7 +107,7 @@ describe('lettersRules (official inbox email model)', () => {
     });
 
     // Decision-bearing letter keeps "waiting for your answer" after being read
-    const readPendingInvite: Pick<BuddiesLetter, 'kind' | 'isRead' | 'decisionState'> = {
+    const readPendingInvite: Pick<CerriaLetter, 'kind' | 'isRead' | 'decisionState'> = {
       kind: 'invitation',
       isRead: true,
       decisionState: 'pending',
@@ -121,7 +121,7 @@ describe('lettersRules (official inbox email model)', () => {
     });
 
     // Once answered, needsAnswer clears
-    const acceptedInvite: Pick<BuddiesLetter, 'kind' | 'isRead' | 'decisionState'> = {
+    const acceptedInvite: Pick<CerriaLetter, 'kind' | 'isRead' | 'decisionState'> = {
       kind: 'invitation',
       isRead: true,
       decisionState: 'accepted',

@@ -14,8 +14,8 @@ import {
   getHouseVisitFloorY,
   type HouseCameraObstructionBox,
   type IndoorRoomOrbitCameraPose,
-} from '../../game/buddiesCafeRules';
-import type { HouseSceneColliderAabb } from '../../game/buddiesHouseSceneBuilder';
+} from '../../game/cerriaCafeRules';
+import type { HouseSceneColliderAabb } from '../../game/cerriaHouseSceneBuilder';
 
 export const HOUSE_VISIT_PLAYER_RADIUS = 0.28;
 

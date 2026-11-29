@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Music, Volume1, Volume2, VolumeX } from 'lucide-react';
-import { clampAudioVolumePct } from '../game/buddiesRealEstateKioskRules';
+import { clampAudioVolumePct } from '../game/cerriaRealEstateKioskRules';
 
 export interface HudAudioVolumeControlProps {
   contextId: 'landing' | 'city' | 'warzone';

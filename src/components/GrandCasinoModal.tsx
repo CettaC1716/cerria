@@ -6,12 +6,12 @@ import {
   CasinoCrownCrestSvg,
   CasinoTrophyCrestSvg,
 } from './CasinoArcadeArtwork';
-import type { ArcadeSlotEvaluation } from '../game/buddiesArcadeSlots';
+import type { ArcadeSlotEvaluation } from '../game/cerriaArcadeSlots';
 import {
   CASINO_SLOT_VARIANT_META,
   type CasinoSlotGameVariant,
-} from '../game/buddiesGrandCasinoRules';
-import type { PlayerLevelProgress } from '../game/buddiesCafeRules';
+} from '../game/cerriaGrandCasinoRules';
+import type { PlayerLevelProgress } from '../game/cerriaCafeRules';
 import { CasinoBlackjackInteractivePanel } from './CasinoBlackjackInteractivePanel';
 import { CasinoRouletteInteractivePanel } from './CasinoRouletteInteractivePanel';
 import { CasinoSlotMachinesPanel } from './CasinoSlotMachinesPanel';

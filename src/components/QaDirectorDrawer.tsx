@@ -27,7 +27,7 @@ import {
   SHOP_BUILDING_FORMS,
   SHOP_BUILDING_FORM_IDS,
   type ShopBuildingFormId,
-} from '../game/buddiesCityRentalLotsRules';
+} from '../game/cerriaCityRentalLotsRules';
 import { resolveLotLifecycleStatus, type LotRentalStore } from '../game/shopRentalEngine';
 import {
   QA_CLOSENESS_PRESETS,

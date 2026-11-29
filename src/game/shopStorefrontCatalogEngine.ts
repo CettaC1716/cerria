@@ -3,18 +3,18 @@ import {
   SHOP_BUILDING_FORMS,
   SHOP_BUILDING_FORM_IDS,
   type ShopBuildingFormId,
-} from './buddiesCityRentalLotsRules';
-import { FASHION_APPAREL_CATALOG_ITEMS } from './buddiesFashionKioskRules';
-import { URBAN_SCOOTER_CATALOG_ITEMS } from './buddiesUrbanScooterRules';
-import { MERCHANT_CATALOG_ITEMS } from './buddiesMerchantPricing';
-import { CAFE_MENU_ITEMS, type CafeMenuItemId } from './buddiesCafeRules';
+} from './cerriaCityRentalLotsRules';
+import { FASHION_APPAREL_CATALOG_ITEMS } from './cerriaFashionKioskRules';
+import { URBAN_SCOOTER_CATALOG_ITEMS } from './cerriaUrbanScooterRules';
+import { MERCHANT_CATALOG_ITEMS } from './cerriaMerchantPricing';
+import { CAFE_MENU_ITEMS, type CafeMenuItemId } from './cerriaCafeRules';
 import { CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS } from './npcGiftEngine';
 import {
   getWardrobeCatalogItemPriceCyon,
   partitionWardrobeCategoryItems,
   shouldFlipWardrobeThumbY,
   type WardrobeCatalogItem,
-} from './buddiesWardrobeStudioRules';
+} from './cerriaWardrobeStudioRules';
 import { HOUSE_OWNERSHIP_PRICE_RESPITE } from '../lib/nearClient';
 
 /**
@@ -123,11 +123,11 @@ export interface StoreCatalogItem {
   previewImageUrl?: string;
   /** True when a UV-exported beauty thumbnail should be vertically flipped upright. */
   previewThumbFlipY?: boolean;
-  /** Optional real catalog furniture id rendered via buildOriginalBuddiesCatalogFurnitureMesh. */
+  /** Optional real catalog furniture id rendered via buildOriginalCerriaCatalogFurnitureMesh. */
   previewFurnitureId?: string;
-  /** Optional real 3D scooter kind rendered via buddiesUrbanScooterBuilder. */
+  /** Optional real 3D scooter kind rendered via cerriaUrbanScooterBuilder. */
   previewScooterKind?: 'electric_scooter_bike' | 'push_kick_scooter';
-  /** Optional real 3D cafe food/drink prop rendered via buddiesCafeFoodPropBuilder. */
+  /** Optional real 3D cafe food/drink prop rendered via cerriaCafeFoodPropBuilder. */
   previewCafeFoodId?: CafeMenuItemId;
   /** Optional 3D floral / confection gift prop kind for Cerria Bites & Sips. */
   previewGiftKind?: CentralPlazaGiftPreviewKind;

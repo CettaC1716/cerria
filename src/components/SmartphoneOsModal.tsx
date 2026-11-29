@@ -21,8 +21,8 @@ import {
   X,
 } from 'lucide-react';
 import { soundEngine } from '../game/audio';
-import { formatClock24h } from '../game/buddiesWeatherSystem';
-import type { LightingPresetKey, WeatherConditionKey } from '../game/buddiesBlitzRules';
+import { formatClock24h } from '../game/cerriaWeatherSystem';
+import type { LightingPresetKey, WeatherConditionKey } from '../game/cerriaRules';
 import type { CityNewsCardSummary } from '../lib/phoneHomeCityNews';
 import { useAdaptiveViewport } from '../lib/useAdaptiveViewport';
 import { CERRIA_CITY_NAME } from '../lib/cerriaBrand';

@@ -6,9 +6,9 @@ import { Check, RotateCw, Shirt, ShoppingBag } from 'lucide-react';
 import {
   FASHION_APPAREL_CATALOG_ITEMS,
   type FashionApparelCatalogItem,
-} from '../game/buddiesFashionKioskRules';
-import { convertWardrobeLulPriceToCyon } from '../game/buddiesWardrobeStudioRules';
-import { loadModularApparelGltf } from '../game/buddiesBlitzShadersAndAssets';
+} from '../game/cerriaFashionKioskRules';
+import { convertWardrobeLulPriceToCyon } from '../game/cerriaWardrobeStudioRules';
+import { loadModularApparelGltf } from '../game/cerriaShadersAndAssets';
 import { soundEngine } from '../game/audio';
 import { TabletDeviceMockupShell } from './TabletDeviceMockupShell';
 

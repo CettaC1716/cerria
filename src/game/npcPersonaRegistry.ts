@@ -1,4 +1,4 @@
-import type { CitizenId } from './buddiesCitizenRoles';
+import type { CitizenId } from './cerriaCitizenRoles';
 import {
   NAMED_NPC_IDS,
   npcIdToCitizenId,

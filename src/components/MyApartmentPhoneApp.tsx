@@ -1,7 +1,7 @@
 import React from 'react';
 import { Building2, DoorOpen, Globe, Lock, ShoppingBag, Users } from 'lucide-react';
 import { soundEngine } from '../game/audio';
-import type { ApartmentVisitPermission } from '../game/buddiesPrivacySettings';
+import type { ApartmentVisitPermission } from '../game/cerriaPrivacySettings';
 
 export interface MyApartmentPhoneAppProps {
   hasOwnedHouse: boolean;

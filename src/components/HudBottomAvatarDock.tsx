@@ -17,7 +17,7 @@ import { soundEngine } from '../game/audio';
 import {
   URBAN_SCOOTER_CATALOG_ITEMS,
   type UrbanScooterKind,
-} from '../game/buddiesUrbanScooterRules';
+} from '../game/cerriaUrbanScooterRules';
 import {
   PROFILE_IDENTITY_UPDATED_EVENT,
   readStoredAvatarPhotoUrl,
@@ -34,7 +34,7 @@ import {
   getAnyRoleBadgeSpec,
   readStoredRoleBadge,
   type PlayerRoleBadgeId,
-} from '../game/buddiesProfileIdentity';
+} from '../game/cerriaProfileIdentity';
 import type { NearbyEntityUser } from './SocialChatModal';
 import { useAdaptiveViewport } from '../lib/useAdaptiveViewport';
 import { TogethernessDockIcon } from './TogethernessDockIcon';

@@ -29,8 +29,8 @@ import {
   markLetterRead,
   searchPlayerProfiles,
   updateLetterDecision,
-  type BuddiesLetter,
-  type BuddiesLetterDecisionState,
+  type CerriaLetter,
+  type CerriaLetterDecisionState,
   type SearchedPlayerProfile,
 } from '../lib/supabaseClient';
 import {
@@ -49,17 +49,17 @@ import { getNearBlocksTxUrl } from '../lib/nearClient';
 import {
   mergeRealtimeSocialChatMessage,
   resolveBubbleStyle,
-} from '../game/buddiesRemotePresenceSync';
+} from '../game/cerriaRemotePresenceSync';
 import { RoleBadgeCircle } from './RoleBadgeCircle';
 import {
   getPlayerRoleBadgeSpec,
   type PlayerRoleBadgeId,
-} from '../game/buddiesProfileIdentity';
+} from '../game/cerriaProfileIdentity';
 import {
   DEFAULT_GRAPHICS_QUALITY,
   GRAPHICS_QUALITY_OPTIONS,
   type GraphicsQualityPreset,
-} from '../game/buddiesGraphicsSettings';
+} from '../game/cerriaGraphicsSettings';
 import {
   APARTMENT_VISIT_PERMISSION_OPTIONS,
   canSendPrivateMessageTo,
@@ -70,7 +70,7 @@ import {
   type ApartmentVisitPermission,
   type PlayerPrivacySettings,
   type PrivateMessagePermission,
-} from '../game/buddiesPrivacySettings';
+} from '../game/cerriaPrivacySettings';
 import {
   canShowAddFriendAction,
   DEFAULT_PLAYER_SOCIAL_GRAPH,
@@ -78,7 +78,7 @@ import {
   isFollowingPlayer,
   isFriendWith,
   type PlayerSocialGraph,
-} from '../game/buddiesSocialGraph';
+} from '../game/cerriaSocialGraph';
 import {
   resolveProfileDockActions,
   resolvePublicChatSenderAction,
@@ -167,9 +167,9 @@ interface SocialChatModalProps {
   lockedTab?: SocialChatSubTab;
   onSwitchPhoneApp?: (app: 'contacts' | 'messages') => void;
   onUnreadLettersCountChange?: (count: number) => void;
-  onLettersLoaded?: (letters: BuddiesLetter[]) => void;
-  onAcceptTradeOfferLetter?: (letter: BuddiesLetter) => Promise<boolean> | boolean;
-  onAcceptFriendRequestLetter?: (letter: BuddiesLetter) => Promise<boolean> | boolean;
+  onLettersLoaded?: (letters: CerriaLetter[]) => void;
+  onAcceptTradeOfferLetter?: (letter: CerriaLetter) => Promise<boolean> | boolean;
+  onAcceptFriendRequestLetter?: (letter: CerriaLetter) => Promise<boolean> | boolean;
   socialGraph?: PlayerSocialGraph;
   onSendFriendRequest?: (
     user: NearbyEntityUser,
@@ -408,8 +408,8 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
   const effectiveTab: SocialChatSubTab = lockedTab ?? activeTab;
   const isStandaloneGlassChat = !embeddedInPhone;
   const isPhoneGlassMode = Boolean((embeddedInPhone && lockedTab) || isStandaloneGlassChat);
-  const [letters, setLetters] = useState<BuddiesLetter[]>([]);
-  const [openLetter, setOpenLetter] = useState<BuddiesLetter | null>(null);
+  const [letters, setLetters] = useState<CerriaLetter[]>([]);
+  const [openLetter, setOpenLetter] = useState<CerriaLetter | null>(null);
   const [isReplyComposerOpen, setIsReplyComposerOpen] = useState(false);
   const [replyDraft, setReplyDraft] = useState('');
   const [replyStatus, setReplyStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
@@ -458,9 +458,9 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
     setDecisionNotice(null);
   }, [openLetter?.id]);
 
-  const handleOpenLetter = (letter: BuddiesLetter) => {
+  const handleOpenLetter = (letter: CerriaLetter) => {
     soundEngine.playUiClick();
-    const opened: BuddiesLetter = letter.isRead ? letter : { ...letter, isRead: true };
+    const opened: CerriaLetter = letter.isRead ? letter : { ...letter, isRead: true };
     setOpenLetter(opened);
     if (!letter.isRead) {
       setLetters((prev) => {
@@ -473,8 +473,8 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
   };
 
   const handleLetterDecision = async (
-    letter: BuddiesLetter,
-    decision: Exclude<BuddiesLetterDecisionState, 'pending'>,
+    letter: CerriaLetter,
+    decision: Exclude<CerriaLetterDecisionState, 'pending'>,
   ) => {
     if (!hasLetterDecisionCard(letter.kind) || decisionBusyId === letter.id) return;
     soundEngine.playUiClick();

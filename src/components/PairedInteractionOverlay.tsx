@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { soundEngine } from '../game/audio';
 import type { NearbyEntityUser } from './SocialChatModal';
-import type { WardrobeCatalogItem } from '../game/buddiesWardrobeStudioRules';
+import type { WardrobeCatalogItem } from '../game/cerriaWardrobeStudioRules';
 import type { ClosenessBand } from '../game/npcClosenessEngine';
 import {
   PAIRED_CATEGORY_SPECS,

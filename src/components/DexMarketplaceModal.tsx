@@ -22,12 +22,12 @@ import {
   type MerchantAgentMarketState,
   type MerchantCatalogItem,
   evaluateMerchantItemQuote,
-} from '../game/buddiesMerchantPricing';
+} from '../game/cerriaMerchantPricing';
 import {
   getFishSpeciesRespiteStandardPrice,
   type CaughtFishItem,
   type FishNftMarketplaceListing,
-} from '../game/buddiesFishingMarket';
+} from '../game/cerriaFishingMarket';
 import {
   type DbMarketTransactionRow,
   type FishNftMarketSalesStats,

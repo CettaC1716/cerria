@@ -26,9 +26,9 @@ import {
   evaluateMerchantItemQuote,
   type MerchantAgentMarketState,
   type MerchantCatalogItem,
-} from '../game/buddiesMerchantPricing';
-import { buildOriginalBuddiesCatalogFurnitureMesh } from '../game/buddiesInteriorAssets';
-import { getNearBlocksNftTokenUrl } from '../game/buddiesUrbanScooterRules';
+} from '../game/cerriaMerchantPricing';
+import { buildOriginalCerriaCatalogFurnitureMesh } from '../game/cerriaInteriorAssets';
+import { getNearBlocksNftTokenUrl } from '../game/cerriaUrbanScooterRules';
 import { soundEngine } from '../game/audio';
 import {
   HOUSE_OWNERSHIP_PRICE_RESPITE,
@@ -325,7 +325,7 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
     const ctx2d = canvas?.getContext('2d') ?? null;
     if (!canvas || !viewportBox || !ctx2d) return;
 
-    const rawMesh = buildOriginalBuddiesCatalogFurnitureMesh(selectedFurnitureItem.id);
+    const rawMesh = buildOriginalCerriaCatalogFurnitureMesh(selectedFurnitureItem.id);
     const initialRect = viewportBox.getBoundingClientRect();
     const initialAspect = Math.max(
       1.05,

@@ -1,7 +1,7 @@
 import {
   SHOP_BUILDING_FORMS,
   type ShopBuildingFormId,
-} from './buddiesCityRentalLotsRules';
+} from './cerriaCityRentalLotsRules';
 import {
   resolveLotLifecycleStatus,
   type LotRentalStore,

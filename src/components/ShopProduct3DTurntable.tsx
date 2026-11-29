@@ -5,34 +5,34 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   registerGltfDecoderRenderer,
   wireGltfDecoders,
-} from '../game/buddiesGltfDecoders';
+} from '../game/cerriaGltfDecoders';
 import {
   SHOP_BILLBOARD_MESH_SPEC,
   type ShopBuildingFormId,
   type ShopBuildingFormSpec,
-} from '../game/buddiesCityRentalLotsRules';
+} from '../game/cerriaCityRentalLotsRules';
 import type {
   CentralPlazaGiftPreviewKind,
   StoreProduct3DArchetype,
 } from '../game/shopStorefrontCatalogEngine';
-import { buildPlazaCommercialArcade3D } from '../game/buddiesPlazaKioskArcadeBuilder';
-import { buildOriginalBuddiesCatalogFurnitureMesh } from '../game/buddiesInteriorAssets';
+import { buildPlazaCommercialArcade3D } from '../game/cerriaPlazaKioskArcadeBuilder';
+import { buildOriginalCerriaCatalogFurnitureMesh } from '../game/cerriaInteriorAssets';
 import {
   createElectricScooterBike3D,
   createPushKickScooter3D,
-} from '../game/buddiesUrbanScooterBuilder';
-import { createCafeFoodPropMesh } from '../game/buddiesCafeFoodPropBuilder';
-import type { CafeMenuItemId } from '../game/buddiesCafeRules';
-import { GLOW_STUDIO_SALON_GLB_PATH } from '../game/buddiesBeautySalonBuilder';
+} from '../game/cerriaUrbanScooterBuilder';
+import { createCafeFoodPropMesh } from '../game/cerriaCafeFoodPropBuilder';
+import type { CafeMenuItemId } from '../game/cerriaCafeRules';
+import { GLOW_STUDIO_SALON_GLB_PATH } from '../game/cerriaBeautySalonBuilder';
 import {
   BITES_SIPS_PAVILION_GLB_PATH,
   VINTAGE_CAFE_GLB_PATH,
-} from '../game/buddiesUrbanPlazaBuildingsBuilder';
+} from '../game/cerriaUrbanPlazaBuildingsBuilder';
 import {
   loadModularApparelGltf,
   parseModularAssetSlotFragment,
-} from '../game/buddiesBlitzShadersAndAssets';
-import { classifyDefaultAvatarSlotFromMeshName } from '../game/buddiesWardrobeStudioRules';
+} from '../game/cerriaShadersAndAssets';
+import { classifyDefaultAvatarSlotFromMeshName } from '../game/cerriaWardrobeStudioRules';
 import {
   createLiveMotionSilhouettePreview,
   type LiveMotionSilhouetteHandle,
@@ -46,11 +46,11 @@ export interface ShopProduct3DTurntableProps {
   stageBgHex: string;
   /** Optional real 3D GLB model path (Outfits & Shop Buildings). */
   previewGlbPath?: string;
-  /** Optional real catalog furniture id (rendered via buddiesInteriorAssets). */
+  /** Optional real catalog furniture id (rendered via cerriaInteriorAssets). */
   previewFurnitureId?: string;
-  /** Optional real 3D scooter kind (rendered via buddiesUrbanScooterBuilder). */
+  /** Optional real 3D scooter kind (rendered via cerriaUrbanScooterBuilder). */
   previewScooterKind?: 'electric_scooter_bike' | 'push_kick_scooter';
-  /** Optional real 3D cafe food/drink prop (rendered via buddiesCafeFoodPropBuilder). */
+  /** Optional real 3D cafe food/drink prop (rendered via cerriaCafeFoodPropBuilder). */
   previewCafeFoodId?: CafeMenuItemId;
   /** Optional 3D floral / confection gift prop kind for Cerria Bites & Sips. */
   previewGiftKind?: CentralPlazaGiftPreviewKind;
@@ -1356,7 +1356,7 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
 
       if (opts.furnitureId) {
         try {
-          const furnRoot = buildOriginalBuddiesCatalogFurnitureMesh(opts.furnitureId);
+          const furnRoot = buildOriginalCerriaCatalogFurnitureMesh(opts.furnitureId);
           furnRoot.traverse((node) => {
             const mesh = node as THREE.Mesh;
             if (mesh.isMesh && mesh.geometry) meshDisposables.push(mesh.geometry);

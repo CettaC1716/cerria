@@ -23,7 +23,7 @@ import {
   type ShopBuildingFormId,
   type ShopBuildingFormSpec,
   type StandardShopPlacementBounds,
-} from './buddiesCityRentalLotsRules';
+} from './cerriaCityRentalLotsRules';
 import {
   resolveLotLifecycleStatus,
   type LotRentalRecord,

@@ -3,7 +3,7 @@ import {
   CITIZEN_PROFILES,
   resolveCanonicalCitizenId,
   type CitizenId,
-} from './buddiesCitizenRoles';
+} from './cerriaCitizenRoles';
 
 export interface NpcPortraitPhotoPair {
   /** Chest-up selfie portrait (1:1 square) for circular avatars, chat headers, and HUD dock. */

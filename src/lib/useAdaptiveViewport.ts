@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   classifyAdaptiveViewport,
   type AdaptiveViewportInfo,
-} from '../game/buddiesAdaptiveViewportRules';
+} from '../game/cerriaAdaptiveViewportRules';
 
 function detectHasTouch(): boolean {
   if (typeof window === 'undefined') return false;

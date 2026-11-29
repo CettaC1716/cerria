@@ -1,20 +1,20 @@
 import {
   FASHION_APPAREL_CATALOG_ITEMS,
   type FashionApparelCatalogItem,
-} from '../game/buddiesFashionKioskRules';
+} from '../game/cerriaFashionKioskRules';
 import {
   MERCHANT_CATALOG_ITEMS,
   countOwnedMerchantItems,
   type MerchantCatalogItem,
-} from '../game/buddiesMerchantPricing';
+} from '../game/cerriaMerchantPricing';
 import {
   URBAN_SCOOTER_CATALOG_ITEMS,
   type UrbanScooterCatalogItem,
-} from '../game/buddiesUrbanScooterRules';
+} from '../game/cerriaUrbanScooterRules';
 import {
   WARDROBE_STUDIO_ITEMS,
   type WardrobeCatalogItem,
-} from '../game/buddiesWardrobeStudioRules';
+} from '../game/cerriaWardrobeStudioRules';
 
 export type MyThingsSectionId = 'items' | 'vehicles' | 'properties' | 'collectibles';
 

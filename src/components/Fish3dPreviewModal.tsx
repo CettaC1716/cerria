@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { RotateCcw, X } from 'lucide-react';
-import { FISH_SPECIES_CATALOG, computeLengthCmFromWeightKg } from '../game/buddiesFishingMarket';
+import { FISH_SPECIES_CATALOG, computeLengthCmFromWeightKg } from '../game/cerriaFishingMarket';
 import { soundEngine } from '../game/audio';
 import {
   buildShorelineProceduralFishGroup,

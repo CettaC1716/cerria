@@ -1,5 +1,5 @@
 import React from 'react';
-import type { DailyMissionId } from '../game/buddiesDailyMissions';
+import type { DailyMissionId } from '../game/cerriaDailyMissions';
 
 export const DailyMissionArtwork: React.FC<{
   missionId: DailyMissionId;

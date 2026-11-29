@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { getRadialPinScreenAnchor } from '../game/buddiesRadialInteractPinSystem';
+import { getRadialPinScreenAnchor } from '../game/cerriaRadialInteractPinSystem';
 import { soundEngine } from '../game/audio';
 
 export interface PinAnchoredMenuItem {

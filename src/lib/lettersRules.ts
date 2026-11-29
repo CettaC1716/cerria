@@ -11,7 +11,7 @@ import { CERRIA_CITY_NAME } from './cerriaBrand';
  *   (read + reply + embedded decision card)
  */
 
-export type BuddiesLetterKind =
+export type CerriaLetterKind =
   | 'announcement'
   | 'invitation'
   | 'trade_offer'
@@ -19,21 +19,21 @@ export type BuddiesLetterKind =
   | 'certificate'
   | 'message';
 
-export type LegacyBuddiesLetterKind = 'property_purchase' | 'item_purchase';
+export type LegacyCerriaLetterKind = 'property_purchase' | 'item_purchase';
 
-export type BuddiesLetterInputKind = BuddiesLetterKind | LegacyBuddiesLetterKind;
+export type CerriaLetterInputKind = CerriaLetterKind | LegacyCerriaLetterKind;
 
-export type BuddiesLetterDecisionState = 'pending' | 'accepted' | 'declined';
+export type CerriaLetterDecisionState = 'pending' | 'accepted' | 'declined';
 
-export interface BuddiesLetterPayload {
+export interface CerriaLetterPayload {
   // Email & formal letter fields
   senderName?: string;
   senderAccount?: string;
   body?: string;
   replyToLetterId?: string;
   replyToSubject?: string;
-  letterKind?: BuddiesLetterKind;
-  decisionState?: BuddiesLetterDecisionState;
+  letterKind?: CerriaLetterKind;
+  decisionState?: CerriaLetterDecisionState;
   decisionUpdatedAt?: string;
 
   // Event invitation fields
@@ -67,19 +67,19 @@ export interface BuddiesLetterPayload {
   paymentTx?: string;
 }
 
-export interface BuddiesLetter {
+export interface CerriaLetter {
   id: string;
   recipientAccount: string;
-  kind: BuddiesLetterKind;
+  kind: CerriaLetterKind;
   title: string;
-  payload: BuddiesLetterPayload;
+  payload: CerriaLetterPayload;
   txHash: string | null;
   isRead: boolean;
-  decisionState: BuddiesLetterDecisionState | null;
+  decisionState: CerriaLetterDecisionState | null;
   createdAt: string;
 }
 
-const CANONICAL_LETTER_KINDS = new Set<BuddiesLetterKind>([
+const CANONICAL_LETTER_KINDS = new Set<CerriaLetterKind>([
   'announcement',
   'invitation',
   'trade_offer',
@@ -88,19 +88,19 @@ const CANONICAL_LETTER_KINDS = new Set<BuddiesLetterKind>([
   'message',
 ]);
 
-const DECISION_BEARING_KINDS = new Set<BuddiesLetterKind>([
+const DECISION_BEARING_KINDS = new Set<CerriaLetterKind>([
   'invitation',
   'trade_offer',
   'friend_request',
 ]);
 
-const READ_ONLY_KINDS = new Set<BuddiesLetterKind>([
+const READ_ONLY_KINDS = new Set<CerriaLetterKind>([
   'announcement',
   'certificate',
 ]);
 
-export function isCanonicalLetterKind(value: unknown): value is BuddiesLetterKind {
-  return typeof value === 'string' && CANONICAL_LETTER_KINDS.has(value as BuddiesLetterKind);
+export function isCanonicalLetterKind(value: unknown): value is CerriaLetterKind {
+  return typeof value === 'string' && CANONICAL_LETTER_KINDS.has(value as CerriaLetterKind);
 }
 
 /**
@@ -109,8 +109,8 @@ export function isCanonicalLetterKind(value: unknown): value is BuddiesLetterKin
  */
 export function normalizeLetterKind(
   rawKind: string | null | undefined,
-  payload?: BuddiesLetterPayload | null,
-): BuddiesLetterKind {
+  payload?: CerriaLetterPayload | null,
+): CerriaLetterKind {
   if (payload?.letterKind && isCanonicalLetterKind(payload.letterKind)) {
     return payload.letterKind;
   }
@@ -133,18 +133,18 @@ export function normalizeLetterKind(
   return 'message';
 }
 
-export function hasLetterDecisionCard(kind: BuddiesLetterKind): boolean {
+export function hasLetterDecisionCard(kind: CerriaLetterKind): boolean {
   return DECISION_BEARING_KINDS.has(kind);
 }
 
-export function isLetterReadOnly(kind: BuddiesLetterKind): boolean {
+export function isLetterReadOnly(kind: CerriaLetterKind): boolean {
   return READ_ONLY_KINDS.has(kind);
 }
 
 export function normalizeLetterDecisionState(
-  kind: BuddiesLetterKind,
+  kind: CerriaLetterKind,
   rawState: unknown,
-): BuddiesLetterDecisionState | null {
+): CerriaLetterDecisionState | null {
   if (!hasLetterDecisionCard(kind)) return null;
   if (rawState === 'accepted' || rawState === 'declined' || rawState === 'pending') {
     return rawState;
@@ -153,26 +153,26 @@ export function normalizeLetterDecisionState(
 }
 
 export function letterNeedsAnswer(
-  letter: Pick<BuddiesLetter, 'kind' | 'decisionState'>,
+  letter: Pick<CerriaLetter, 'kind' | 'decisionState'>,
 ): boolean {
   return hasLetterDecisionCard(letter.kind) && letter.decisionState === 'pending';
 }
 
 export function canReplyToLetter(
-  letter: Pick<BuddiesLetter, 'kind' | 'payload'>,
+  letter: Pick<CerriaLetter, 'kind' | 'payload'>,
 ): boolean {
   return !isLetterReadOnly(letter.kind);
 }
 
 export function getLetterReplyRecipientAccount(
-  letter: Pick<BuddiesLetter, 'payload'>,
+  letter: Pick<CerriaLetter, 'payload'>,
 ): string | null {
   const raw = (letter.payload.senderAccount || letter.payload.sellerAccount || '').trim().toLowerCase();
   return raw.length >= 2 ? raw : null;
 }
 
 export function getLetterSenderDisplayName(
-  letter: Pick<BuddiesLetter, 'kind' | 'payload'>,
+  letter: Pick<CerriaLetter, 'kind' | 'payload'>,
 ): string {
   const explicit = letter.payload.senderName?.trim();
   if (explicit) return explicit;
@@ -189,7 +189,7 @@ export function getLetterSenderDisplayName(
   return letter.payload.senderAccount?.trim() || 'Cerria Citizen';
 }
 
-export function getLetterKindLabel(kind: BuddiesLetterKind): string {
+export function getLetterKindLabel(kind: CerriaLetterKind): string {
   switch (kind) {
     case 'announcement':
       return 'City Notice';
@@ -206,7 +206,7 @@ export function getLetterKindLabel(kind: BuddiesLetterKind): string {
   }
 }
 
-export function getLetterDecisionCopy(kind: BuddiesLetterKind): {
+export function getLetterDecisionCopy(kind: CerriaLetterKind): {
   heading: string;
   acceptLabel: string;
   declineLabel: string;
@@ -258,7 +258,7 @@ export interface LetterListRowState {
 }
 
 export function getLetterListRowState(
-  letter: Pick<BuddiesLetter, 'kind' | 'isRead' | 'decisionState'>,
+  letter: Pick<CerriaLetter, 'kind' | 'isRead' | 'decisionState'>,
 ): LetterListRowState {
   const isUnread = !letter.isRead;
   const needsAnswer = letterNeedsAnswer(letter);

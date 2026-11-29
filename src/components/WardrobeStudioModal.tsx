@@ -36,7 +36,7 @@ import { useAdaptiveViewport } from '../lib/useAdaptiveViewport';
 import {
   computeWardrobeStudioLayout,
   type WardrobeStudioAdaptiveLayout,
-} from '../game/buddiesAdaptiveViewportRules';
+} from '../game/cerriaAdaptiveViewportRules';
 import {
   applyBuddyRigBodyShape,
   applyCitizenClothingTint,
@@ -45,16 +45,16 @@ import {
   loadModularApparelGltf,
   setBlitzStylizedCharViewportSize,
   setBuddyRigModularOutfitUrls,
-  upgradeBuddyRigWithCharBuddiesGlb,
+  upgradeBuddyRigWithCharCerriaGlb,
   type BuddyCharacterRig,
-} from '../game/buddiesBlitzShadersAndAssets';
+} from '../game/cerriaShadersAndAssets';
 import {
   applyBuddyRigFaceCustomization,
   drawStylizedEyeOnCanvas,
   drawStylizedEyebrowOnCanvas,
   drawStylizedLipsOnCanvas,
   drawStylizedNoseOnCanvas,
-} from '../game/buddiesFaceCompositor';
+} from '../game/cerriaFaceCompositor';
 import {
   DEFAULT_MALE_UNDERWEAR_ITEM_ID,
   DEFAULT_WARDROBE_ANIM_SET_ID,
@@ -97,7 +97,7 @@ import {
   type WardrobeSortMode,
   type WardrobeStudioCategoryId,
   type WardrobeStyleCategoryId,
-} from '../game/buddiesWardrobeStudioRules';
+} from '../game/cerriaWardrobeStudioRules';
 import { soundEngine } from '../game/audio';
 import {
   getCachedWardrobeItemThumbnail,
@@ -807,7 +807,7 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
     if (!controller || !controller.mixer) return;
 
     // Pick strictly from pre-sanitized, upright, PelvisRoot-retargeted clips prepared by
-    // `upgradeBuddyRigWithCharBuddiesGlb` so external raw Z-up/cm tracks can never tip or sink the avatar.
+    // `upgradeBuddyRigWithCharCerriaGlb` so external raw Z-up/cm tracks can never tip or sink the avatar.
     let targetClip: THREE.AnimationClip | null = null;
     for (const name of candidates) {
       const found = controller.clips.get(name);
@@ -829,7 +829,7 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
       return;
     }
 
-    // Stop any initial action started inside upgradeBuddyRigWithCharBuddiesGlb cleanly
+    // Stop any initial action started inside upgradeBuddyRigWithCharCerriaGlb cleanly
     controller.mixer.stopAllAction();
     nextAction.reset();
     nextAction.setLoop(THREE.LoopRepeat, Infinity);
@@ -964,7 +964,7 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
         return;
       }
 
-      upgradeBuddyRigWithCharBuddiesGlb(studioRig, baseGltf, null, null);
+      upgradeBuddyRigWithCharCerriaGlb(studioRig, baseGltf, null, null);
       if (disposed) return;
 
       const currentDraft = draftRef.current;

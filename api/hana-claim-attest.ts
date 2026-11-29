@@ -194,7 +194,7 @@ export async function handleHanaClaimAttestRequest(
   const emailHashHex = crypto.createHash('sha256').update(email, 'utf8').digest('hex');
   const issuedAtMs = Date.now();
   // Canonical message — must stay byte-identical with
-  // BuddiesMarketContract::hana_claim_attestation_message in the contract.
+  // CerriaMarketContract::hana_claim_attestation_message in the contract.
   const message = ['buddies-hana-claim-v1', accountId, emailHashHex, String(issuedAtMs)].join('|');
   const signature = crypto.sign(null, Buffer.from(message, 'utf8'), attester.keyObject);
 

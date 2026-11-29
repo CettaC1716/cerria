@@ -14,8 +14,8 @@ import {
   getCitizenProfile,
   listCitizenDirectory,
   pickCitizenContextualDialogue,
-} from '../game/buddiesCitizenRoles';
-import type { CaughtFishItem } from '../game/buddiesFishingMarket';
+} from '../game/cerriaCitizenRoles';
+import type { CaughtFishItem } from '../game/cerriaFishingMarket';
 import {
   canLongConversation,
   canPairPose,
@@ -44,7 +44,7 @@ import { TogethernessDockIcon } from './TogethernessDockIcon';
 import {
   resolveChatTogethernessOptions,
 } from '../game/npcTogethernessSession';
-import type { UrbanScooterKind } from '../game/buddiesUrbanScooterRules';
+import type { UrbanScooterKind } from '../game/cerriaUrbanScooterRules';
 import {
   EMPTY_GIFT_PICKER_HINT,
   buildNpcPairPoseDecisionReply,

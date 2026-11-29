@@ -6,18 +6,18 @@ import {
   type ArcadeSlotEvaluation,
   type ArcadeSlotSymbolId,
   spinArcadeSlotReels,
-} from '../game/buddiesArcadeSlots';
+} from '../game/cerriaArcadeSlots';
 import {
   FORTUNE_WHEEL_SECTORS,
   LUCKY_DRAW_TILES,
   type LuckyDrawSpinEvaluation,
   spinEmeraldFortuneWheel,
   spinLuckyDrawTile,
-} from '../game/buddiesGrandCasinoGames';
+} from '../game/cerriaGrandCasinoGames';
 import {
   CASINO_SLOT_VARIANT_META,
   type CasinoSlotGameVariant,
-} from '../game/buddiesGrandCasinoRules';
+} from '../game/cerriaGrandCasinoRules';
 
 export type CasinoSlotSvgKey =
   | 'seven'

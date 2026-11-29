@@ -4,7 +4,7 @@ import {
   type CityRentalLotStatus,
   type CommercialSystemConfig,
   type ShopBuildingFormId,
-} from './buddiesCityRentalLotsRules';
+} from './cerriaCityRentalLotsRules';
 import { MS_PER_DAY } from '../lib/cerriaBrand';
 
 export { MS_PER_DAY };

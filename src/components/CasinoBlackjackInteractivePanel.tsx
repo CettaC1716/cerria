@@ -5,7 +5,7 @@ import {
   type CardSuit,
   type PlayingCard,
   evaluateBlackjackHandTotal,
-} from '../game/buddiesGrandCasinoGames';
+} from '../game/cerriaGrandCasinoGames';
 
 export interface CasinoBlackjackInteractivePanelProps {
   isActive: boolean;

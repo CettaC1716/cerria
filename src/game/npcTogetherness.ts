@@ -3,7 +3,7 @@ import {
   type AStarNavGrid,
   type CityAmbientNpcActivity,
   type CityAmbientNpcWaypoint,
-} from './buddiesBlitzRules';
+} from './cerriaRules';
 import {
   canPairPose,
   canRideTogether,
@@ -22,8 +22,8 @@ import {
   type NpcTimeSlotWindow,
 } from './npcPersonaRegistry';
 import { ensureAllNpcPersonasRegistered } from './personas/index';
-import type { UrbanScooterKind } from './buddiesUrbanScooterRules';
-import type { CitizenId } from './buddiesCitizenRoles';
+import type { UrbanScooterKind } from './cerriaUrbanScooterRules';
+import type { CitizenId } from './cerriaCitizenRoles';
 
 /**
  * NPC Togetherness Mechanics + Deterministic Schedule & Emotion Clip Hooks (Foundation F3)

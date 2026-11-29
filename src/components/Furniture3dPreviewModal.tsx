@@ -13,7 +13,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { buildOriginalBuddiesCatalogFurnitureMesh } from '../game/buddiesInteriorAssets';
+import { buildOriginalCerriaCatalogFurnitureMesh } from '../game/cerriaInteriorAssets';
 import { soundEngine } from '../game/audio';
 import {
   prepareStudioFurnitureGroup,
@@ -122,7 +122,7 @@ export const Furniture3dPreviewModal: React.FC<{
     canvas.width = renderW;
     canvas.height = renderH;
 
-    const rawMesh = buildOriginalBuddiesCatalogFurnitureMesh(activeCatalogId);
+    const rawMesh = buildOriginalCerriaCatalogFurnitureMesh(activeCatalogId);
     const wrapper = prepareStudioFurnitureGroup(rawMesh, 1.48);
 
     // Compute a small per-frame globe spin target if Holo Command Globe

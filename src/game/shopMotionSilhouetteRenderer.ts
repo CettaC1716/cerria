@@ -4,15 +4,15 @@ import {
   getCachedLoadedBlitzAssets,
   loadAndAttachExternalStyleAnimationClip,
   loadModularApparelGltf,
-  upgradeBuddyRigWithCharBuddiesGlb,
+  upgradeBuddyRigWithCharCerriaGlb,
   type BuddyCharacterRig,
-} from './buddiesBlitzShadersAndAssets';
+} from './cerriaShadersAndAssets';
 import {
   classifyDefaultAvatarSlotFromMeshName,
   getWardrobeCatalogItemById,
   type WardrobeCatalogItem,
   type WardrobeDanceKind,
-} from './buddiesWardrobeStudioRules';
+} from './cerriaWardrobeStudioRules';
 
 const DEFAULT_FEMALE_SILHOUETTE_GLB = '/assets/avatars/blitz-female-03.glb';
 const DEFAULT_MALE_SILHOUETTE_GLB = '/assets/avatars/blitz-male-player.glb';
@@ -296,7 +296,7 @@ async function createSilhouetteRigInstance(
   const root = new THREE.Group();
   root.userData.disableNpcOutline = true;
   const rig = createDummyBuddyRig(root, isSoftwareGl);
-  upgradeBuddyRigWithCharBuddiesGlb(rig, baseGltf, null, null);
+  upgradeBuddyRigWithCharCerriaGlb(rig, baseGltf, null, null);
 
   const ctrl = rig.customGlbController;
   if (!ctrl?.glbRoot) return null;

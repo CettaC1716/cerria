@@ -5,11 +5,11 @@ import {
   CityTransitStationId,
   getCityTransitDestinationById,
   getTravelDistrictDestinations,
-} from '../game/buddiesBlitzRules';
+} from '../game/cerriaRules';
 import { soundEngine } from '../game/audio';
 import { TabletDeviceMockupShell } from './TabletDeviceMockupShell';
 
-import type { HouseArchitectureStyle } from '../game/buddiesBlitzRules';
+import type { HouseArchitectureStyle } from '../game/cerriaRules';
 
 export interface PublicApartmentEntry {
   id: string;
@@ -77,9 +77,9 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
   const [kioskThumbnails, setKioskThumbnails] = useState<Record<string, string>>(() => {
     if (typeof window !== 'undefined') {
       const winStore = window as unknown as {
-        __BUDDIES_KIOSK_THUMBNAILS__?: Record<string, string>;
+        __CERRIA_KIOSK_THUMBNAILS__?: Record<string, string>;
       };
-      return winStore.__BUDDIES_KIOSK_THUMBNAILS__ ?? {};
+      return winStore.__CERRIA_KIOSK_THUMBNAILS__ ?? {};
     }
     return {};
   });
@@ -88,10 +88,10 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
     if (typeof window === 'undefined') return;
     const syncThumbnails = () => {
       const winStore = window as unknown as {
-        __BUDDIES_KIOSK_THUMBNAILS__?: Record<string, string>;
+        __CERRIA_KIOSK_THUMBNAILS__?: Record<string, string>;
       };
-      if (winStore.__BUDDIES_KIOSK_THUMBNAILS__) {
-        setKioskThumbnails({ ...winStore.__BUDDIES_KIOSK_THUMBNAILS__ });
+      if (winStore.__CERRIA_KIOSK_THUMBNAILS__) {
+        setKioskThumbnails({ ...winStore.__CERRIA_KIOSK_THUMBNAILS__ });
       }
     };
     syncThumbnails();
@@ -104,9 +104,9 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
   useEffect(() => {
     if (!isOpen || typeof window === 'undefined') return;
     const winStore = window as unknown as {
-      __BUDDIES_KIOSK_THUMBNAILS__?: Record<string, string>;
+      __CERRIA_KIOSK_THUMBNAILS__?: Record<string, string>;
     };
-    const store = winStore.__BUDDIES_KIOSK_THUMBNAILS__;
+    const store = winStore.__CERRIA_KIOSK_THUMBNAILS__;
     if (store) {
       setKioskThumbnails({ ...store });
     }

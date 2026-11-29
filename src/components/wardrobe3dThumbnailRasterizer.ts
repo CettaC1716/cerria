@@ -3,8 +3,8 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   loadModularApparelGltf,
   parseModularAssetSlotFragment,
-} from '../game/buddiesBlitzShadersAndAssets';
-import { classifyDefaultAvatarSlotFromMeshName } from '../game/buddiesWardrobeStudioRules';
+} from '../game/cerriaShadersAndAssets';
+import { classifyDefaultAvatarSlotFromMeshName } from '../game/cerriaWardrobeStudioRules';
 
 const thumbnailCache = new Map<string, string>();
 const inFlightRequests = new Map<string, Promise<string | null>>();

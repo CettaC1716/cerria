@@ -18,7 +18,7 @@ import {
   type CityTransitDestinationSpec,
   type CityTransitStationId,
   getTravelDistrictDestinations,
-} from '../game/buddiesBlitzRules';
+} from '../game/cerriaRules';
 import {
   MERCHANT_CATALOG_ITEMS,
   MerchantAgentMarketState,
@@ -27,7 +27,7 @@ import {
   NpcChatTransactionIntent,
   evaluateLulToCyonExchangeQuote,
   evaluateMerchantItemQuote,
-} from '../game/buddiesMerchantPricing';
+} from '../game/cerriaMerchantPricing';
 import { soundEngine } from '../game/audio';
 import {
   HOUSE_OWNERSHIP_PRICE_RESPITE,
@@ -871,9 +871,9 @@ export function InlineTeleportPlacesPanel({
   const [kioskThumbnails, setKioskThumbnails] = useState<Record<string, string>>(() => {
     if (typeof window !== 'undefined') {
       const winStore = window as unknown as {
-        __BUDDIES_KIOSK_THUMBNAILS__?: Record<string, string>;
+        __CERRIA_KIOSK_THUMBNAILS__?: Record<string, string>;
       };
-      return winStore.__BUDDIES_KIOSK_THUMBNAILS__ ?? {};
+      return winStore.__CERRIA_KIOSK_THUMBNAILS__ ?? {};
     }
     return {};
   });
@@ -886,10 +886,10 @@ export function InlineTeleportPlacesPanel({
     if (typeof window === 'undefined') return;
     const syncThumbnails = () => {
       const winStore = window as unknown as {
-        __BUDDIES_KIOSK_THUMBNAILS__?: Record<string, string>;
+        __CERRIA_KIOSK_THUMBNAILS__?: Record<string, string>;
       };
-      if (winStore.__BUDDIES_KIOSK_THUMBNAILS__) {
-        setKioskThumbnails({ ...winStore.__BUDDIES_KIOSK_THUMBNAILS__ });
+      if (winStore.__CERRIA_KIOSK_THUMBNAILS__) {
+        setKioskThumbnails({ ...winStore.__CERRIA_KIOSK_THUMBNAILS__ });
       }
     };
     syncThumbnails();

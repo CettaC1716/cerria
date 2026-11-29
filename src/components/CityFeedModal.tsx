@@ -39,8 +39,8 @@ import {
   isFollowingPlayer,
   isFriendWith,
   type PlayerSocialGraph,
-} from '../game/buddiesSocialGraph';
-import { normalizePlayerPrivacyKey } from '../game/buddiesPrivacySettings';
+} from '../game/cerriaSocialGraph';
+import { normalizePlayerPrivacyKey } from '../game/cerriaPrivacySettings';
 import {
   fetchPlayerProfilesByAccounts,
   type SearchedPlayerProfile,

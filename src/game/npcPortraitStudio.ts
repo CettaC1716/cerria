@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CitizenId } from './buddiesCitizenRoles';
+import type { CitizenId } from './cerriaCitizenRoles';
 import {
   getNpcStudioPalette,
   getPlayerStudioPalette,
@@ -8,7 +8,7 @@ import {
 import {
   setBlitzStylizedCharViewportSize,
   type BuddyCharacterRig,
-} from './buddiesBlitzShadersAndAssets';
+} from './cerriaShadersAndAssets';
 
 export interface NpcPortraitCaptureResult {
   avatarUrl: string;

@@ -4,7 +4,7 @@ import {
   getAnyRoleBadgeSpec,
   type AnyRoleBadgeId,
   type RoleBadgeIconKind,
-} from '../game/buddiesProfileIdentity';
+} from '../game/cerriaProfileIdentity';
 
 export function renderRoleBadgeIcon(
   icon: RoleBadgeIconKind,
@@ -43,7 +43,7 @@ const SIZE_CLASSES: Record<NonNullable<RoleBadgeCircleProps['size']>, { box: str
 };
 
 /**
- * Circular role badge matching the Buddies identity design:
+ * Circular role badge matching the Cerria identity design:
  * filled role-colored circle, crisp white icon, and a thin dark ring.
  */
 export const RoleBadgeCircle: React.FC<RoleBadgeCircleProps> = ({

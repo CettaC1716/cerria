@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 /**
  * RETIRED (27 Nov 2026): the catalog shop buildings are now owner-supplied 3D models
  * integrated under the package standard (see docs/commercial-block-layout.md §2 and
- * src/game/buddiesCityRentalLotsRules.ts). Do NOT re-run this script — it would
+ * src/game/cerriaCityRentalLotsRules.ts). Do NOT re-run this script — it would
  * overwrite the real models in public/assets/buildings/ with the old procedural
  * placeholders. Kept for history only.
  *

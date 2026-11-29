@@ -1,13 +1,13 @@
-import { CAFE_MENU_ITEMS } from './buddiesCafeRules';
-import { FASHION_APPAREL_CATALOG_ITEMS } from './buddiesFashionKioskRules';
+import { CAFE_MENU_ITEMS } from './cerriaCafeRules';
+import { FASHION_APPAREL_CATALOG_ITEMS } from './cerriaFashionKioskRules';
 import {
   FISH_SPECIES_CATALOG,
   type CaughtFishItem,
   type FishRarityTier,
   type FishingWaterZoneId,
-} from './buddiesFishingMarket';
-import { MERCHANT_CATALOG_ITEMS } from './buddiesMerchantPricing';
-import { WARDROBE_STUDIO_ITEMS } from './buddiesWardrobeStudioRules';
+} from './cerriaFishingMarket';
+import { MERCHANT_CATALOG_ITEMS } from './cerriaMerchantPricing';
+import { WARDROBE_STUDIO_ITEMS } from './cerriaWardrobeStudioRules';
 import {
   applyNpcGiftCloseness,
   getLocalClosenessDateKey,

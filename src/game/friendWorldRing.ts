@@ -1,4 +1,4 @@
-import { isFriendWith, type PlayerSocialGraph } from './buddiesSocialGraph';
+import { isFriendWith, type PlayerSocialGraph } from './cerriaSocialGraph';
 
 /**
  * WS16 (Revised) — In-World Mutual Friend Blue Radial Ring

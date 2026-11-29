@@ -5,14 +5,14 @@ import type {
   FishingPhaseState,
   FishingWaterDetection,
   ShorelineMinigameState,
-} from '../game/buddiesFishingMarket';
+} from '../game/cerriaFishingMarket';
 
 /**
  * ============================================================================
  * SHORELINE 3D PROCEDURAL FISH STUDIO PORTRAIT & HUD OVERLAYS
  * ============================================================================
  * Directly adapts Shoreline's `FishGeometry.js`, `FishSpecies.js`, `FishPortrait.js`,
- * and `GameHUD.js` into Three.js + React for Buddies Blitz:
+ * and `GameHUD.js` into Three.js + React for Cerria:
  *   1. Superellipse cross-section procedural fish mesh (`prof`, `section`, `outline`)
  *      with dorsal, anal, pectoral, pelvic, and forked/lunate caudal fins + eyes.
  *   2. Live 60 FPS vertex wave animation (swimming tail-flick + gentle flank turn)

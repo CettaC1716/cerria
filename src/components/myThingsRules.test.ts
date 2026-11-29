@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FASHION_APPAREL_CATALOG_ITEMS } from '../game/buddiesFashionKioskRules';
-import { URBAN_SCOOTER_CATALOG_ITEMS } from '../game/buddiesUrbanScooterRules';
+import { FASHION_APPAREL_CATALOG_ITEMS } from '../game/cerriaFashionKioskRules';
+import { URBAN_SCOOTER_CATALOG_ITEMS } from '../game/cerriaUrbanScooterRules';
 import {
   DEFAULT_COLLECTIBLE_BADGE_IDS,
   MY_THINGS_SECTIONS,

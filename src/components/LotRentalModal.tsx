@@ -18,7 +18,7 @@ import {
   SHOP_BUILDING_FORMS,
   type ShopBuildingFormId,
   type ShopBuildingFormSpec,
-} from '../game/buddiesCityRentalLotsRules';
+} from '../game/cerriaCityRentalLotsRules';
 import {
   MS_PER_DAY,
   resolveLotLifecycleStatus,

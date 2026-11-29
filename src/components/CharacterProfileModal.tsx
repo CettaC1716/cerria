@@ -56,7 +56,7 @@ import {
   writeStoredProfileIdentity,
   type PlayerProfileIdentity,
   type PlayerRoleBadgeId,
-} from '../game/buddiesProfileIdentity';
+} from '../game/cerriaProfileIdentity';
 import {
   canSendPrivateMessageTo,
   DEFAULT_PLAYER_PRIVACY_SETTINGS,
@@ -64,7 +64,7 @@ import {
   PRIVACY_SETTINGS_UPDATED_EVENT,
   readStoredPrivacySettings,
   type PlayerPrivacySettings,
-} from '../game/buddiesPrivacySettings';
+} from '../game/cerriaPrivacySettings';
 import {
   canShowAddFriendAction,
   DEFAULT_PLAYER_SOCIAL_GRAPH,
@@ -74,7 +74,7 @@ import {
   readStoredSocialGraph,
   SOCIAL_GRAPH_UPDATED_EVENT,
   type PlayerSocialGraph,
-} from '../game/buddiesSocialGraph';
+} from '../game/cerriaSocialGraph';
 import {
   CITY_FEED_UPDATED_EVENT,
   deleteCityFeedPost,

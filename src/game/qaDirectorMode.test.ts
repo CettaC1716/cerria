@@ -25,17 +25,17 @@ import {
 import {
   CITY_RENTAL_LOTS,
   SHOP_BUILDING_FORM_IDS,
-} from './buddiesCityRentalLotsRules';
+} from './cerriaCityRentalLotsRules';
 import { createEmptyLotRentalStore } from './shopRentalEngine';
 import {
   AMBIENT_NPC_CAPSULE_RADIUS,
   computeLocalPedestrianAvoidance2D,
-} from './buddiesCharacterCollisionRules';
+} from './cerriaCharacterCollisionRules';
 import {
   CITY_AMBIENT_NPC_PRESETS,
   stepCityAmbientNpcSchedule,
   type CityAmbientNpcPreset,
-} from './buddiesBlitzRules';
+} from './cerriaRules';
 
 test('QA Director availability flag respects explicit override and initial state matches dev gate', () => {
   assert.equal(isQaDirectorAvailable(true), true);

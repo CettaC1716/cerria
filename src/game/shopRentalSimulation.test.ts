@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ShopBuildingFormId } from './buddiesCityRentalLotsRules';
+import type { ShopBuildingFormId } from './cerriaCityRentalLotsRules';
 import { createEmptyLotRentalStore, MS_PER_DAY, type LotRentalRecord } from './shopRentalEngine';
 import {
   endSimulatedLotRental,

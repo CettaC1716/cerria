@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
-import { DEFAULT_COMMERCIAL_CONFIG } from './buddiesCityRentalLotsRules';
+import { DEFAULT_COMMERCIAL_CONFIG } from './cerriaCityRentalLotsRules';
 import {
   MS_PER_DAY,
   createEmptyLotRentalStore,

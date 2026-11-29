@@ -44,7 +44,7 @@ import {
   isHanaHousingTopicQuery,
   detectHousingPromptLang,
   type NpcChatTransactionIntent,
-} from '../game/buddiesMerchantPricing';
+} from '../game/cerriaMerchantPricing';
 import { soundEngine } from '../game/audio';
 import {
   canLongConversation,
@@ -62,7 +62,7 @@ import {
   detectChatTogethernessIntent,
   resolveChatTogethernessOptions,
 } from '../game/npcTogethernessSession';
-import type { UrbanScooterKind } from '../game/buddiesUrbanScooterRules';
+import type { UrbanScooterKind } from '../game/cerriaUrbanScooterRules';
 import {
   buildNpcPairPoseDecisionReply,
   canGiftNpcToday,
@@ -96,12 +96,12 @@ import {
 import type {
   CityTransitDestinationSpec,
   CityTransitStationId,
-} from '../game/buddiesBlitzRules';
+} from '../game/cerriaRules';
 import {
   getFishSpeciesRespiteStandardPrice,
   type CaughtFishItem,
   type FishNftMarketplaceListing,
-} from '../game/buddiesFishingMarket';
+} from '../game/cerriaFishingMarket';
 import type {
   DbPropertyListingRow,
   FishNftMarketSalesStats,

@@ -10,8 +10,8 @@ import {
   X,
 } from 'lucide-react';
 import { soundEngine } from '../game/audio';
-import { SOCIAL_EMOTE_QUICK_LIST } from '../game/buddiesRemotePresenceSync';
-import type { WardrobeCatalogItem } from '../game/buddiesWardrobeStudioRules';
+import { SOCIAL_EMOTE_QUICK_LIST } from '../game/cerriaRemotePresenceSync';
+import type { WardrobeCatalogItem } from '../game/cerriaWardrobeStudioRules';
 import {
   MOTION_SILHOUETTE_ORB_BG,
   MotionSilhouetteThumb,

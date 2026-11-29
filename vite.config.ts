@@ -295,15 +295,15 @@ export default defineConfig(({ command, mode }) => {
               }
               return undefined;
             }
-            if (id.includes('buddiesBlitzShadersAndAssets')) {
+            if (id.includes('cerriaShadersAndAssets')) {
               return 'game-shaders-assets';
             }
             if (
-              id.includes('buddiesAmusementParkBuilder') ||
-              id.includes('buddiesBeachClubBuilder') ||
-              id.includes('buddiesCentralParkBuilder') ||
-              id.includes('buddiesUrbanScooterBuilder') ||
-              id.includes('buddiesLShapedCafeAssets')
+              id.includes('cerriaAmusementParkBuilder') ||
+              id.includes('cerriaBeachClubBuilder') ||
+              id.includes('cerriaCentralParkBuilder') ||
+              id.includes('cerriaUrbanScooterBuilder') ||
+              id.includes('cerriaLShapedCafeAssets')
             ) {
               return 'game-world-builders';
             }

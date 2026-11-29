@@ -50,7 +50,7 @@ import {
   buildRightNowSenseBlock,
   isCompanionOffDutyActivity,
 } from '../../api/npc-chat';
-import type { WardrobeCatalogItem } from './buddiesWardrobeStudioRules';
+import type { WardrobeCatalogItem } from './cerriaWardrobeStudioRules';
 
 function buildStoreAtScore(npcId: NpcId, targetScore: number): NpcClosenessStore {
   let store = createEmptyNpcClosenessStore();

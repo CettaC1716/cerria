@@ -18,7 +18,7 @@ import {
 import { getNpcPersona, type NpcEmotionTag } from './npcPersonaRegistry';
 import { ensureAllNpcPersonasRegistered } from './personas/index';
 import type { NpcTogethernessStateSnapshot } from './npcTogetherness';
-import type { UrbanScooterKind } from './buddiesUrbanScooterRules';
+import type { UrbanScooterKind } from './cerriaUrbanScooterRules';
 
 /**
  * WS12 — Contextual Ride/Walk-Together Chat Invitation & Session Flow

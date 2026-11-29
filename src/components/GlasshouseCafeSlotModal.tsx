@@ -30,8 +30,8 @@ import {
   type ArcadeSlotEvaluation,
   type ArcadeSlotSymbolId,
   spinArcadeSlotReels,
-} from '../game/buddiesArcadeSlots';
-import type { PlayerLevelProgress } from '../game/buddiesCafeRules';
+} from '../game/cerriaArcadeSlots';
+import type { PlayerLevelProgress } from '../game/cerriaCafeRules';
 
 interface WinningBeamLine {
   coords: ReadonlyArray<{ col: number; row: number }>;

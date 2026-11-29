@@ -1,5 +1,5 @@
 import type { CityFeedPost } from './cityFeedService';
-import type { BuddiesLetter } from './supabaseClient';
+import type { CerriaLetter } from './supabaseClient';
 import { CERRIA_CITY_NAME } from './cerriaBrand';
 
 /**
@@ -78,7 +78,7 @@ export interface CityNewsCardSummary {
 
 export function buildCityNewsCardSummary(params: {
   latestPost?: Pick<CityFeedPost, 'text' | 'authorName' | 'location' | 'createdAtMs'> | null;
-  latestUnreadLetter?: Pick<BuddiesLetter, 'title' | 'createdAt' | 'isRead'> | null;
+  latestUnreadLetter?: Pick<CerriaLetter, 'title' | 'createdAt' | 'isRead'> | null;
   onlinePeersCount?: number;
 }): CityNewsCardSummary {
   const post = params.latestPost ?? null;

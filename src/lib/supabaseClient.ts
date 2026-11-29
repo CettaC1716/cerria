@@ -1,5 +1,5 @@
 /**
- * Supabase Full-Stack Client for Buddies Blitz
+ * Supabase Full-Stack Client for Cerria
  * Handles:
  * - Real-time Social Chat (`bb_social_messages`)
  * - Player Profile & Balances (`bb_profiles`)
@@ -13,11 +13,11 @@ import { createClient, SupabaseClient, RealtimeChannel } from '@supabase/supabas
 import {
   normalizeLetterDecisionState,
   normalizeLetterKind,
-  type BuddiesLetter,
-  type BuddiesLetterDecisionState,
-  type BuddiesLetterInputKind,
-  type BuddiesLetterKind,
-  type BuddiesLetterPayload,
+  type CerriaLetter,
+  type CerriaLetterDecisionState,
+  type CerriaLetterInputKind,
+  type CerriaLetterKind,
+  type CerriaLetterPayload,
 } from './lettersRules';
 import type {
   Nep171GamepassSubAccountLedger,
@@ -28,13 +28,13 @@ import {
   FISH_SPECIES_CATALOG,
   type FishNftMarketplaceListing,
   type FishingWaterZoneId,
-} from '../game/buddiesFishingMarket';
-import type { NpcTreasuryLedger } from '../game/buddiesMerchantPricing';
+} from '../game/cerriaFishingMarket';
+import type { NpcTreasuryLedger } from '../game/cerriaMerchantPricing';
 import {
   reconcileWorldPeerPacket,
   resolveContrastingTextColor,
   sanitizeHexColor,
-} from '../game/buddiesRemotePresenceSync';
+} from '../game/cerriaRemotePresenceSync';
 import {
   DEFAULT_PLAYER_ROLE_BADGE,
   isPlayerRoleBadgeId,
@@ -42,15 +42,15 @@ import {
   sanitizeLinkInput,
   sanitizeProjectName,
   type PlayerRoleBadgeId,
-} from '../game/buddiesProfileIdentity';
+} from '../game/cerriaProfileIdentity';
 import {
   isApartmentVisitPermission,
   isPrivateMessagePermission,
   parsePrivacySettingsFromSkinsTags,
   type ApartmentVisitPermission,
   type PrivateMessagePermission,
-} from '../game/buddiesPrivacySettings';
-import { parseSocialGraphFromSkinsTags } from '../game/buddiesSocialGraph';
+} from '../game/cerriaPrivacySettings';
+import { parseSocialGraphFromSkinsTags } from '../game/cerriaSocialGraph';
 
 const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
 
@@ -2210,11 +2210,11 @@ export async function upsertPropertyListingToSupabase(
 }
 
 export type {
-  BuddiesLetter,
-  BuddiesLetterDecisionState,
-  BuddiesLetterInputKind,
-  BuddiesLetterKind,
-  BuddiesLetterPayload,
+  CerriaLetter,
+  CerriaLetterDecisionState,
+  CerriaLetterInputKind,
+  CerriaLetterKind,
+  CerriaLetterPayload,
 };
 
 /* ------------------------------------------------------------------ */
@@ -2229,7 +2229,7 @@ interface DbLetterRow {
   recipient_account: string;
   kind: string;
   title: string;
-  payload: BuddiesLetterPayload | null;
+  payload: CerriaLetterPayload | null;
   tx_hash: string | null;
   is_read: boolean;
   created_at: string;
@@ -2237,16 +2237,16 @@ interface DbLetterRow {
 
 export async function createLetterForAccount(params: {
   recipientAccount: string;
-  kind: BuddiesLetterInputKind;
+  kind: CerriaLetterInputKind;
   title: string;
-  payload: BuddiesLetterPayload;
+  payload: CerriaLetterPayload;
   txHash?: string | null;
 }): Promise<boolean> {
   const cleanRecipient = sanitizeAccountId(params.recipientAccount);
   if (!supabase || cleanRecipient.length < 2) return false;
   const canonicalKind = normalizeLetterKind(params.kind, params.payload);
   const initialDecision = normalizeLetterDecisionState(canonicalKind, params.payload.decisionState);
-  const enrichedPayload: BuddiesLetterPayload = {
+  const enrichedPayload: CerriaLetterPayload = {
     ...params.payload,
     letterKind: canonicalKind,
     ...(initialDecision ? { decisionState: initialDecision } : {}),
@@ -2279,7 +2279,7 @@ export async function createLetterForAccount(params: {
 export async function fetchLettersForAccount(
   accountId: string,
   limit = 50,
-): Promise<BuddiesLetter[]> {
+): Promise<CerriaLetter[]> {
   const cleanAccount = sanitizeAccountId(accountId);
   if (!supabase || cleanAccount.length < 2) return [];
   try {
@@ -2291,7 +2291,7 @@ export async function fetchLettersForAccount(
       .limit(limit);
     if (error || !data) return [];
     return (data as DbLetterRow[]).map((row) => {
-      const payload: BuddiesLetterPayload = row.payload ?? {};
+      const payload: CerriaLetterPayload = row.payload ?? {};
       const kind = normalizeLetterKind(row.kind, payload);
       const decisionState = normalizeLetterDecisionState(kind, payload.decisionState);
       return {
@@ -2326,12 +2326,12 @@ export async function markLetterRead(letterId: string): Promise<boolean> {
 
 export async function updateLetterDecision(
   letterId: string,
-  decisionState: Exclude<BuddiesLetterDecisionState, 'pending'>,
-  existingPayload: BuddiesLetterPayload,
+  decisionState: Exclude<CerriaLetterDecisionState, 'pending'>,
+  existingPayload: CerriaLetterPayload,
 ): Promise<boolean> {
   if (!supabase || !letterId) return false;
   try {
-    const nextPayload: BuddiesLetterPayload = {
+    const nextPayload: CerriaLetterPayload = {
       ...existingPayload,
       decisionState,
       decisionUpdatedAt: new Date().toISOString(),

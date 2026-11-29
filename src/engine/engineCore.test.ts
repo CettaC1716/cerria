@@ -13,7 +13,7 @@ import {
   DEFAULT_HOUSE_VISIT_CAMERA_OBSTRUCTION_BOXES,
   HOUSE_VISIT_INDOOR_BOUNDS,
   INDOOR_ORBIT_CAMERA_CONFIG,
-} from '../game/buddiesCafeRules';
+} from '../game/cerriaCafeRules';
 
 test('TypedEventBus delivers typed payloads, supports once/unsubscribe, and leaves zero dangling listeners', () => {
   const bus = new TypedEventBus<GameEventMap>();

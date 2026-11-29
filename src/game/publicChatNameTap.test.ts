@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { NearbyEntityUser } from '../components/SocialChatModal';
-import { DEFAULT_PLAYER_PRIVACY_SETTINGS } from './buddiesPrivacySettings';
+import { DEFAULT_PLAYER_PRIVACY_SETTINGS } from './cerriaPrivacySettings';
 import {
   addFollowingEntry,
   addFriendEntry,
   addPendingOutgoingFriendRequest,
   DEFAULT_PLAYER_SOCIAL_GRAPH,
-} from './buddiesSocialGraph';
+} from './cerriaSocialGraph';
 import {
   resolveProfileDockActions,
   resolvePublicChatSenderAction,

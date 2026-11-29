@@ -19,7 +19,7 @@ import { soundEngine } from '../game/audio';
 import {
   isExcludedUglyPoseItem,
   type WardrobeCatalogItem,
-} from '../game/buddiesWardrobeStudioRules';
+} from '../game/cerriaWardrobeStudioRules';
 import {
   AVATAR_PHOTO_STORAGE_KEY,
   PROFILE_IDENTITY_UPDATED_EVENT,

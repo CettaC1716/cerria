@@ -10,8 +10,8 @@ import {
   type NpcClosenessStore,
   type NpcId,
 } from './npcClosenessEngine';
-import type { UrbanScooterKind } from './buddiesUrbanScooterRules';
-import type { WardrobeCatalogItem } from './buddiesWardrobeStudioRules';
+import type { UrbanScooterKind } from './cerriaUrbanScooterRules';
+import type { WardrobeCatalogItem } from './cerriaWardrobeStudioRules';
 import {
   detectChatTogethernessIntent,
   evaluateTogethernessInvitation,

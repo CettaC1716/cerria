@@ -2,7 +2,7 @@ import {
   DEFAULT_COMMERCIAL_CONFIG,
   SHOP_BUILDING_FORMS,
   type ShopBuildingFormId,
-} from './buddiesCityRentalLotsRules';
+} from './cerriaCityRentalLotsRules';
 import {
   MS_PER_DAY,
   resolveLotLifecycleStatus,

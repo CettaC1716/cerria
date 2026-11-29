@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { BLENDER_MODULAR_WARDROBE_ITEMS } from '../src/game/buddiesBlitzGeneratedWardrobeOutfits';
+import { BLENDER_MODULAR_WARDROBE_ITEMS } from '../src/game/cerriaGeneratedWardrobeOutfits';
 
 /**
  * Vercel Serverless Function: `/api/wardrobe-purchase`
@@ -46,7 +46,7 @@ export interface ServerWardrobeCatalogEntry {
  * Wardrobe purchases settle in CYON, never in $LUL wages. Source catalogs keep
  * legacy LUL-denominated list prices; the CYON shelf price is derived with the
  * same rule as the client (`convertWardrobeLulPriceToCyon` in
- * `src/game/buddiesWardrobeStudioRules.ts`):
+ * `src/game/cerriaWardrobeStudioRules.ts`):
  * `clamp(round(priceLul * 2 / 5) * 5, 10, 100)` for paid items (rounded to the
  * nearest 5), 0 for free items.
  */

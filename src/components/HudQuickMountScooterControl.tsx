@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   URBAN_SCOOTER_CATALOG_ITEMS,
   type UrbanScooterKind,
-} from '../game/buddiesUrbanScooterRules';
+} from '../game/cerriaUrbanScooterRules';
 
 export interface HudQuickMountScooterControlProps {
   ownedScooterIds: readonly string[];

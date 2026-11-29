@@ -14,11 +14,11 @@ import {
   getNearBlocksNftTokenUrl,
   type UrbanScooterCatalogItem,
   type UrbanScooterKind,
-} from '../game/buddiesUrbanScooterRules';
+} from '../game/cerriaUrbanScooterRules';
 import {
   createElectricScooterBike3D,
   createPushKickScooter3D,
-} from '../game/buddiesUrbanScooterBuilder';
+} from '../game/cerriaUrbanScooterBuilder';
 import {
   getProjectedGroupBounds,
   prepareFittedStudioGroup,

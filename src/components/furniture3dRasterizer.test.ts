@@ -6,7 +6,7 @@ import {
   prepareStudioFurnitureGroup,
   rasterizeTexturedGroupToBuffer,
 } from './furniture3dRasterizer';
-import { buildOriginalBuddiesCatalogFurnitureMesh } from '../game/buddiesInteriorAssets';
+import { buildOriginalCerriaCatalogFurnitureMesh } from '../game/cerriaInteriorAssets';
 
 function countNonWhiteOpaquePixels(pixels: Uint8ClampedArray): {
   opaqueCount: number;
@@ -83,7 +83,7 @@ test('samples UV CanvasTexture/DataTexture maps with RepeatWrapping for visible 
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
 
-  // Material base color is #ffffff (exactly like BUDDIES_SLOT_MATERIALS.joinery!)
+  // Material base color is #ffffff (exactly like CERRIA_SLOT_MATERIALS.joinery!)
   const mat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     map: tex,
@@ -147,7 +147,7 @@ test('renders all procedural catalog furniture items with rich non-white colors'
   ];
 
   for (const id of furnitureIds) {
-    const meshGroup = buildOriginalBuddiesCatalogFurnitureMesh(id);
+    const meshGroup = buildOriginalCerriaCatalogFurnitureMesh(id);
     const wrapper = prepareStudioFurnitureGroup(meshGroup, 1.48);
     wrapper.rotation.set(0.24, 0.62, 0);
 
@@ -181,7 +181,7 @@ test('prepareFittedStudioGroup fits all furniture items inside viewport bounds w
   const pixels = new Uint8ClampedArray(w * h * 4);
 
   for (const id of furnitureIds) {
-    const meshGroup = buildOriginalBuddiesCatalogFurnitureMesh(id);
+    const meshGroup = buildOriginalCerriaCatalogFurnitureMesh(id);
     const wrapper = prepareFittedStudioGroup(meshGroup, {
       cameraZ: 2.9,
       fovDeg: 24,

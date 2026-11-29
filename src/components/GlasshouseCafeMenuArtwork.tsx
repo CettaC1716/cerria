@@ -1,5 +1,5 @@
 import React from 'react';
-import type { CafeMenuItemSpec } from '../game/buddiesCafeRules';
+import type { CafeMenuItemSpec } from '../game/cerriaCafeRules';
 
 export const CafeMenuItemArtwork: React.FC<{
   itemId: CafeMenuItemSpec['id'];

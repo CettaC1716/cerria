@@ -28,7 +28,7 @@ import {
   type CafeMenuItemSpec,
   type CafeWorkShiftState,
   type PlayerLevelProgress,
-} from '../game/buddiesCafeRules';
+} from '../game/cerriaCafeRules';
 import { CafeMenuItemArtwork } from './GlasshouseCafeMenuArtwork';
 import { type NearbyEntityUser } from './SocialChatModal';
 import { soundEngine } from '../game/audio';
@@ -854,7 +854,7 @@ export const CafeWorkShiftBottomDock: React.FC<CafeWorkShiftBottomDockProps> = (
         setDockLeftPx(null);
         return;
       }
-      const chatBarEl = document.querySelector('[data-buddies-chat-bar="true"]');
+      const chatBarEl = document.querySelector('[data-cerria-chat-bar="true"]');
       const chatRect = chatBarEl?.getBoundingClientRect();
       setDockLeftPx(chatRect && chatRect.width > 0 ? Math.round(chatRect.right) + 14 : null);
     };

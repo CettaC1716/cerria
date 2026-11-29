@@ -4,14 +4,14 @@ import {
   isPlayerBlocked,
   normalizePlayerPrivacyKey,
   type PlayerPrivacySettings,
-} from './buddiesPrivacySettings';
+} from './cerriaPrivacySettings';
 import {
   canShowAddFriendAction,
   hasPendingOutgoingFriendRequest,
   isFollowingPlayer,
   isFriendWith,
   type PlayerSocialGraph,
-} from './buddiesSocialGraph';
+} from './cerriaSocialGraph';
 import { npcIdToCitizenId, resolveNpcId } from './npcClosenessEngine';
 import { getNpcPersona } from './npcPersonaRegistry';
 import { ensureAllNpcPersonasRegistered } from './personas/index';
