@@ -348,8 +348,8 @@ export const CENTRAL_PARK_PROP_RELOCATION_MANIFEST: readonly CentralParkPropRelo
   // Note: Legacy industrial pipe stacks (#504, #505) were retired when the harbor apron became Beach Club / Taman Ria.
   { id: 524, kind: 'bench', fromX: 23.8, fromZ: 0.0, toX: -47.5, toZ: -10.2, toRotY: -Math.PI / 2, reason: 'Relocated legacy central bench to NW Oasis lakeside lawn' },
   { id: 525, kind: 'bench', fromX: 25.2, fromZ: 0.0, toX: -47.5, toZ: 10.2, toRotY: -Math.PI / 2, reason: 'Relocated legacy central bench to SW Oasis lakeside lawn' },
-  { id: 582, kind: 'recycle_bin', fromX: 24.5, fromZ: -2.3, toX: -47.5, toZ: -7.8, toRotY: -Math.PI / 2, reason: 'Paired with relocated bench 524 at NW Oasis' },
-  { id: 583, kind: 'recycle_bin', fromX: 24.5, fromZ: 2.3, toX: -47.5, toZ: 7.8, toRotY: -Math.PI / 2, reason: 'Paired with relocated bench 525 at SW Oasis' },
+  { id: 582, kind: 'recycle_bin', fromX: 24.5, fromZ: -2.3, toX: -47.5, toZ: -13.3, toRotY: -Math.PI / 2, reason: 'Paired with relocated bench 524 at NW Oasis (3.1m clear of vintage bench span)' },
+  { id: 583, kind: 'recycle_bin', fromX: 24.5, fromZ: 2.3, toX: -47.5, toZ: 13.3, toRotY: -Math.PI / 2, reason: 'Paired with relocated bench 525 at SW Oasis (3.1m clear of vintage bench span)' },
   { id: 575, kind: 'flower_cluster', fromX: 26.5, fromZ: -4.2, toX: -44.5, toZ: -9.8, toRotY: 0.6, reason: 'Moved legacy flower cluster to NW Oasis grass border' },
   { id: 576, kind: 'flower_cluster', fromX: 26.5, fromZ: 4.2, toX: -44.5, toZ: 9.8, toRotY: -0.6, reason: 'Moved legacy flower cluster to SW Oasis grass border' },
   { id: 598, kind: 'river_rock', fromX: 48.0, fromZ: -8.5, toX: -37.2, toZ: -11.8, toRotY: 0.7, reason: 'Moved boulder to NW Oasis lakeside shore' },

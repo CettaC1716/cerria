@@ -42,7 +42,6 @@ import {
 } from '../game/npcTogethernessRegistry';
 import { TogethernessDockIcon } from './TogethernessDockIcon';
 import {
-  resolveChatTogethernessOptions,
 } from '../game/npcTogethernessSession';
 import type { UrbanScooterKind } from '../game/cerriaUrbanScooterRules';
 import {
@@ -899,22 +898,10 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
                 <div className="px-3.5 py-2.5 border-t border-white/10 shrink-0 bg-black/15 space-y-1.5">
                   {namedNpcId && !isPhoneChat &&
                     (() => {
-                      const ctxOpts = resolveChatTogethernessOptions({
-                        npcId: namedNpcId,
-                        playerScooterKind,
-                        togethernessState: npcTogethernessState,
-                      });
-                      const showEndSession =
-                        ctxOpts.showGetOffOption &&
-                        Boolean(
-                          ctxOpts.isRidingWithThisNpc
-                            ? onToggleNpcRideTogether
-                            : onToggleNpcWalkTogether,
-                        );
                       const showStopPairPose =
                         npcTogethernessState.pairPoseNpcId === namedNpcId &&
                         Boolean(onTriggerNpcPairPose);
-                      if (!showEndSession && !showStopPairPose) return null;
+                      if (!showStopPairPose) return null;
 
                       return (
                         <div
@@ -922,39 +909,7 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
                           data-npc-togetherness-actions="true"
                           data-npc-chat-session-controls="true"
                         >
-                          {(ctxOpts.isRidingWithThisNpc || ctxOpts.isWalkingWithThisNpc) && (
-                            <div
-                              data-npc-session-context-badge="true"
-                              className="text-[10px] font-semibold text-emerald-200/90 flex items-center gap-1.5"
-                            >
-                              <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                              {ctxOpts.isRidingWithThisNpc
-                                ? 'Riding together on your scooter bike'
-                                : 'Walking together'}
-                            </div>
-                          )}
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {showEndSession && (
-                              <button
-                                type="button"
-                                data-npc-get-off-btn="true"
-                                data-npc-dock-chip="end"
-                                aria-label={ctxOpts.getOffLabel}
-                                title={ctxOpts.getOffLabel}
-                                onClick={() => {
-                                  soundEngine.playUiClick();
-                                  if (ctxOpts.isRidingWithThisNpc) {
-                                    onToggleNpcRideTogether?.(namedNpcId);
-                                  } else {
-                                    onToggleNpcWalkTogether?.(namedNpcId);
-                                  }
-                                }}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[10.5px] font-semibold cursor-pointer transition-colors bg-amber-500/30 hover:bg-amber-500/45 text-amber-100 border border-amber-300/45"
-                              >
-                                <TogethernessDockIcon kind="end" className="w-4 h-4 shrink-0" />
-                                <span>{ctxOpts.getOffLabel}</span>
-                              </button>
-                            )}
                             {showStopPairPose && onTriggerNpcPairPose && (
                               <button
                                 type="button"

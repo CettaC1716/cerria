@@ -60,7 +60,6 @@ import {
 } from '../game/npcTogetherness';
 import {
   detectChatTogethernessIntent,
-  resolveChatTogethernessOptions,
 } from '../game/npcTogethernessSession';
 import type { UrbanScooterKind } from '../game/cerriaUrbanScooterRules';
 import {
@@ -542,7 +541,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
   onNpcConversationTurn,
   onGiveNpcOwnedGift,
   npcTogethernessState = EMPTY_NPC_TOGETHERNESS_STATE,
-  playerScooterKind = null,
+  playerScooterKind: _playerScooterKind = null,
   onToggleNpcWalkTogether,
   onTriggerNpcPairPose,
   onToggleNpcRideTogether,
@@ -3150,57 +3149,17 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                       : merchantLocation === 'central_plaza'
                         ? 'nadia'
                         : 'hana';
-                  const ctxOpts = resolveChatTogethernessOptions({
-                    npcId: merchantNpcId,
-                    playerScooterKind,
-                    togethernessState: npcTogethernessState,
-                  });
-                  const showGetOff =
-                    ctxOpts.showGetOffOption &&
-                    Boolean(
-                      ctxOpts.isRidingWithThisNpc
-                        ? onToggleNpcRideTogether
-                        : onToggleNpcWalkTogether,
-                    );
                   const showStopPairPose =
                     npcTogethernessState.pairPoseNpcId === merchantNpcId &&
                     Boolean(onTriggerNpcPairPose);
-                  if (!showGetOff && !showStopPairPose) return null;
+                  if (!showStopPairPose) return null;
                   return (
                     <div
                       className="space-y-1.5 pb-1 border-b border-white/10"
                       data-merchant-togetherness-actions="true"
                       data-npc-chat-action-dock="true"
                     >
-                      {(ctxOpts.isRidingWithThisNpc || ctxOpts.isWalkingWithThisNpc) && (
-                        <div
-                          data-npc-session-context-badge="true"
-                          className="text-[10px] font-semibold text-emerald-200/90 flex items-center gap-1.5"
-                        >
-                          <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                          {ctxOpts.isRidingWithThisNpc
-                            ? 'Riding together on your scooter bike'
-                            : 'Walking together'}
-                        </div>
-                      )}
                       <div className="flex flex-wrap gap-1.5">
-                        {showGetOff && (
-                          <button
-                            type="button"
-                            data-npc-get-off-btn="true"
-                            onClick={() => {
-                              soundEngine.playUiClick();
-                              if (ctxOpts.isRidingWithThisNpc) {
-                                onToggleNpcRideTogether?.(merchantNpcId);
-                              } else {
-                                onToggleNpcWalkTogether?.(merchantNpcId);
-                              }
-                            }}
-                            className="px-2.5 py-1 rounded-full text-[10.5px] font-semibold cursor-pointer transition-colors bg-amber-500/30 hover:bg-amber-500/45 text-amber-100 border border-amber-300/45"
-                          >
-                            {ctxOpts.getOffLabel}
-                          </button>
-                        )}
                         {showStopPairPose && onTriggerNpcPairPose && (
                           <button
                             type="button"

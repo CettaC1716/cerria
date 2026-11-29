@@ -16406,7 +16406,7 @@ export default function App() {
             isOwner={false}
             ownerAccountId={ownerAccount}
             visitorAccountId={(hud.nearWalletId || playerUid || 'guest').trim()}
-            respiteBalance={respiteBalance > 0 ? respiteBalance : 1250}
+            respiteBalance={respiteBalance}
             cyonBalance={cyonBalance}
             ownedMerchantItemIds={effectiveOwnedMerchantItemIds}
             ownedApparelIds={effectiveOwnedApparelIds}
@@ -16760,7 +16760,7 @@ export default function App() {
         hud.worldMode !== 'warzone' && (
           <div
             data-npc-togetherness-pill="true"
-            className="fixed bottom-[calc(142px+var(--safe-bottom))] left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/85 border border-white/20 text-white shadow-lg backdrop-blur-md pointer-events-auto"
+            className="fixed bottom-[calc(58px+var(--safe-bottom))] right-3 sm:right-5 z-40 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/85 border border-white/20 text-white shadow-lg backdrop-blur-md pointer-events-auto"
           >
             <span className="text-xs font-medium text-white/90">
               {npcTogethernessState.ridingNpcId
@@ -17724,6 +17724,17 @@ export default function App() {
             onQaTeleportToLot={handleQaTeleportToLot}
             onQaOpenLotRentalModal={handleQaOpenLotRentalModal}
             onQaResetShopsOverride={handleQaResetShopsOverride}
+            onQaEnterApartment={(modelId, mode) =>
+              dispatchQaArenaCommand({ type: 'enter_apartment', modelId, mode })
+            }
+            onQaExitApartment={() =>
+              dispatchQaArenaCommand({ type: 'exit_apartment' })
+            }
+            onQaOpenApartmentsCatalog={() => {
+              setWestPlazaInitialDept('apartments');
+              setDistrictStorefrontMap(loadPersistedStorefrontCatalogMap());
+              setActiveDistrictPlazaCatalog('WEST-PLAZA');
+            }}
           />
         )}
     </main>

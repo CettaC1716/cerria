@@ -1396,6 +1396,22 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
           }
           clearMeshes();
           const clone = SkeletonUtils.clone(template) as THREE.Group;
+          const nodesToStrip: THREE.Object3D[] = [];
+          clone.traverse((node) => {
+            const n = node.name || '';
+            if (
+              /^Col_/i.test(n) ||
+              /^Backdrop_/i.test(n) ||
+              /SkyDome/i.test(n) ||
+              /^Spring_Terrain/i.test(n) ||
+              /^Spring_Tree_Cutouts/i.test(n)
+            ) {
+              nodesToStrip.push(node);
+            }
+          });
+          for (const node of nodesToStrip) {
+            node.parent?.remove(node);
+          }
           turntableGroup.add(fitObjectIntoTurntableStage(clone, 1.7));
         });
         return;

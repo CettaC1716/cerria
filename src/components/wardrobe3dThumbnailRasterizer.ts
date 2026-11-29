@@ -111,12 +111,23 @@ export async function renderWardrobeItemThumbnail(
         if ((node as THREE.Mesh).isMesh) {
           const m = node as THREE.Mesh;
           const lower = (m.name || '').toLowerCase();
+          const parentLower = (m.parent?.name || '').toLowerCase();
           if (
             lower.includes('outline') ||
             lower.includes('_skin') ||
             lower.includes('basedoll') ||
             lower.startsWith('head_') ||
-            lower.startsWith('ears_')
+            lower.startsWith('ears_') ||
+            lower.startsWith('col_') ||
+            parentLower.startsWith('col_') ||
+            lower.startsWith('backdrop_') ||
+            parentLower.startsWith('backdrop_') ||
+            lower.includes('skydome') ||
+            parentLower.includes('skydome') ||
+            lower.startsWith('spring_terrain') ||
+            parentLower.startsWith('spring_terrain') ||
+            lower.startsWith('spring_tree_cutouts') ||
+            parentLower.startsWith('spring_tree_cutouts')
           ) {
             m.visible = false;
             return;
@@ -166,10 +177,11 @@ export async function renderWardrobeItemThumbnail(
         cloned.scale.setScalar(scale);
         cloned.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
       }
-      holder.rotation.y = 0.28;
+      const isHouseGlb = glbPath.includes('/assets/houses/');
+      holder.rotation.y = isHouseGlb ? -0.58 : 0.28;
 
       ctx.scene.add(holder);
-      ctx.camera.position.set(0, 0.08, 2.35);
+      ctx.camera.position.set(0, isHouseGlb ? 0.92 : 0.08, isHouseGlb ? 2.15 : 2.35);
       ctx.camera.lookAt(0, 0, 0);
       ctx.renderer.setClearColor(0x000000, 0);
       ctx.renderer.clear();

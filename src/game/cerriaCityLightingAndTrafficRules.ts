@@ -449,38 +449,8 @@ const RAW_CITY_LAMPS: readonly RawLampEntry[] = [
   { id: 'lamp_t2_beach_club_entry_s', tier: 2, district: 'beach_club', x: 78.85, z: 35.5, rotY: 0 },
   { id: 'lamp_t2_se_beach_entry', tier: 2, district: 'se_beach', x: 75.85, z: 45.2, rotY: 0 },
   { id: 'lamp_t2_se_beach_south', tier: 2, district: 'se_beach', x: 75.85, z: 103.5, rotY: 0 },
-  // Commercial Block Avenue Sidewalk Lanterns (on the raised +0.09m block plateau, centered on the
-  // 4.80m avenue sidewalks at |x - avenue| = 7.6m, one per lot frontage so every shop entrance is lit;
-  // Tier 2 pedestals are used here because Tier 3 poles must stand at y=0 on grass verges).
-  // Central Avenue West Sidewalk (x = -7.6, serving the x = -20 lot column frontages;
-  // the z = -/+65.8 end lanterns step clear of the avenue-mouth pedestrian signs)
-  { id: 'lamp_t2_cave_w_n1', tier: 2, district: 'residential', x: -7.6, z: -65.8, rotY: Math.PI / 2 },
-  { id: 'lamp_t2_cave_w_n2', tier: 2, district: 'residential', x: -7.6, z: -70.33, rotY: Math.PI / 2 },
-  { id: 'lamp_t2_cave_w_n3', tier: 2, district: 'residential', x: -7.6, z: -90.33, rotY: Math.PI / 2 },
-  { id: 'lamp_t2_cave_w_n4', tier: 2, district: 'residential', x: -7.6, z: -97.5, rotY: Math.PI / 2 },
-  { id: 'lamp_t2_cave_w_s1', tier: 2, district: 'residential', x: -7.6, z: 65.8, rotY: Math.PI / 2 },
-  { id: 'lamp_t2_cave_w_s2', tier: 2, district: 'residential', x: -7.6, z: 70.33, rotY: Math.PI / 2 },
-  { id: 'lamp_t2_cave_w_s3', tier: 2, district: 'residential', x: -7.6, z: 90.33, rotY: Math.PI / 2 },
-  { id: 'lamp_t2_cave_w_s4', tier: 2, district: 'residential', x: -7.6, z: 97.5, rotY: Math.PI / 2 },
-  // Central Avenue East Sidewalk (x = +7.6, serving the x = +20 lot column frontages;
-  // the end lanterns step clear of the avenue-mouth signs, so the front-row lanterns sit at z = -/+72.5)
-  { id: 'lamp_t2_cave_e_n1', tier: 2, district: 'residential', x: 7.6, z: -67.0, rotY: -Math.PI / 2 },
-  { id: 'lamp_t2_cave_e_n2', tier: 2, district: 'residential', x: 7.6, z: -72.5, rotY: -Math.PI / 2 },
-  { id: 'lamp_t2_cave_e_n3', tier: 2, district: 'residential', x: 7.6, z: -90.33, rotY: -Math.PI / 2 },
-  { id: 'lamp_t2_cave_e_n4', tier: 2, district: 'residential', x: 7.6, z: -97.5, rotY: -Math.PI / 2 },
-  { id: 'lamp_t2_cave_e_s1', tier: 2, district: 'residential', x: 7.6, z: 67.0, rotY: -Math.PI / 2 },
-  { id: 'lamp_t2_cave_e_s2', tier: 2, district: 'residential', x: 7.6, z: 72.5, rotY: -Math.PI / 2 },
-  { id: 'lamp_t2_cave_e_s3', tier: 2, district: 'residential', x: 7.6, z: 90.33, rotY: -Math.PI / 2 },
-  { id: 'lamp_t2_cave_e_s4', tier: 2, district: 'residential', x: 7.6, z: 97.5, rotY: -Math.PI / 2 },
-  // West Avenue East Sidewalk (x = -52.4, North block only — the South-West block's west column is
-  // the Model Estate House yard, which carries its own glow panes and no public frontage lanterns)
-  { id: 'lamp_t2_wave_n1', tier: 2, district: 'residential', x: -52.4, z: -70.33, rotY: -Math.PI / 2 },
-  { id: 'lamp_t2_wave_n2', tier: 2, district: 'residential', x: -52.4, z: -90.33, rotY: -Math.PI / 2 },
-  // East Avenue West Sidewalk (x = +52.4, serving the x = +40 lot column frontages)
-  { id: 'lamp_t2_eave_n1', tier: 2, district: 'residential', x: 52.4, z: -70.33, rotY: Math.PI / 2 },
-  { id: 'lamp_t2_eave_n2', tier: 2, district: 'residential', x: 52.4, z: -90.33, rotY: Math.PI / 2 },
-  { id: 'lamp_t2_eave_s1', tier: 2, district: 'residential', x: 52.4, z: 70.33, rotY: Math.PI / 2 },
-  { id: 'lamp_t2_eave_s2', tier: 2, district: 'residential', x: 52.4, z: 90.33, rotY: Math.PI / 2 },
+  // Note: Commercial block avenue sidewalk brick pedestal garden lanterns were removed per user request
+  // so commercial plot sidewalks stay clean beside claim kiosks.
 
   // =========================================================================
   // TIER 3: MODERN NAVY-CHARCOAL LED STREETLAMPS (~4.62m) — 54 lamps

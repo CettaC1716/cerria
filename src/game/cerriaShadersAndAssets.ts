@@ -24169,36 +24169,9 @@ export function createCurvedPlanetEnvironment(
           }
         }
 
-        // 3. Painted ONE-WAY Direction Arrows on the Tram Lane (centerline
-        //    |x| = 65.0 / |z| = 47.0), pointing along the tram's direction of
-        //    travel — the ring is one-way: eastbound on the north edge,
-        //    southbound on the east edge, westbound on the south edge,
-        //    northbound on the west edge. Centers sit clear of every zebra
-        //    crossing and signalized approach clear zone on their leg.
+        // 3. Painted ONE-WAY Direction Arrows on the Outer Car Lane only
+        //    (Tram lane arrows removed per user request so tram rails stay clean).
         float dirArrows = 0.0;
-        // North edge (tram eastbound, +X)
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-40.0, -47.0), vec2(1.0, 0.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-21.0, -47.0), vec2(1.0, 0.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-2.0, -47.0), vec2(1.0, 0.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(24.0, -47.0), vec2(1.0, 0.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(43.0, -47.0), vec2(1.0, 0.0), gradP));
-        // South edge (tram westbound, -X)
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-38.0, 47.0), vec2(-1.0, 0.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-24.0, 47.0), vec2(-1.0, 0.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(0.0, 47.0), vec2(-1.0, 0.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(24.0, 47.0), vec2(-1.0, 0.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(38.0, 47.0), vec2(-1.0, 0.0), gradP));
-        // West edge (tram northbound, -Z)
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-65.0, -30.0), vec2(0.0, -1.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-65.0, -19.0), vec2(0.0, -1.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-65.0, 3.0), vec2(0.0, -1.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-65.0, 16.0), vec2(0.0, -1.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-65.0, 29.0), vec2(0.0, -1.0), gradP));
-        // East edge (tram southbound, +Z)
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(65.0, -29.0), vec2(0.0, 1.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(65.0, -16.0), vec2(0.0, 1.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(65.0, 14.0), vec2(0.0, 1.0), gradP));
-        dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(65.0, 27.0), vec2(0.0, 1.0), gradP));
         // Outer car-lane ONE-WAY arrows (aligned clockwise with the ring's one-way traffic law)
         dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(-30.0, -52.85), vec2(1.0, 0.0), gradP));
         dirArrows = max(dirArrows, evalRoadDirectionArrow(p, vec2(34.0, -52.85), vec2(1.0, 0.0), gradP));
@@ -43869,6 +43842,296 @@ export function buildBlackCityTransitKioskMesh(
   kioskRoot.userData.greenFootRing = kioskGreenFootRing;
 
   return kioskRoot;
+}
+
+/**
+ * Spawns the Plaza Vintage Park Bench (cast-iron scrolled armrests + contoured honey-teak slats,
+ * BENCH_GOLDEN_SCALE = 1.58) strictly WITHOUT planter boxes or flower pots, matching the
+ * outdoor park bench placement convention (inner 180° yaw so wrapper.rotation.y === prop.rotY).
+ */
+export function spawnVintageParkBenchOnlyProp(
+  parentGroup: THREE.Group,
+  worldX: number,
+  worldZ: number,
+  rotY: number,
+  windUniforms: BlitzWindUniforms,
+  isSoftwareGl: boolean,
+): THREE.Group {
+  const BENCH_GOLDEN_SCALE = 1.58;
+  const wrapper = new THREE.Group();
+  wrapper.frustumCulled = false;
+  wrapper.position.set(worldX, 0, worldZ);
+  wrapper.rotation.y = rotY;
+  parentGroup.add(wrapper);
+
+  const bGrp = new THREE.Group();
+  // Flip inner model 180 deg so local +Z front matches the park bench prop rotY convention
+  bGrp.rotation.y = Math.PI;
+  bGrp.scale.setScalar(BENCH_GOLDEN_SCALE);
+  wrapper.add(bGrp);
+
+  const COL_CAST_IRON = '#3d4b42';
+  const COL_CAST_IRON_DARK = '#2f3b34';
+  const COL_CAST_IRON_HIGHLIGHT = '#506357';
+  const COL_TIMBER_SLAT = '#df9b52';
+  const COL_TIMBER_CREST = '#cf8940';
+
+  const matCache = new Map<string, THREE.MeshLambertMaterial>();
+  const getMat = (colorHex: string) => {
+    let mat = matCache.get(colorHex);
+    if (!mat) {
+      mat = new THREE.MeshLambertMaterial({ color: colorHex });
+      matCache.set(colorHex, mat);
+    }
+    return mat;
+  };
+
+  const addToonBenchPart = (
+    geo: THREE.BufferGeometry,
+    colorHex: string,
+    pos: [number, number, number],
+    rot: [number, number, number],
+    toonStrokeWidth = 0.009,
+    castShad = true,
+  ) => {
+    const mesh = new THREE.Mesh(geo, getMat(colorHex));
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    mesh.rotation.set(rot[0], rot[1], rot[2]);
+    mesh.castShadow = castShad && !isSoftwareGl;
+    mesh.receiveShadow = !isSoftwareGl;
+    upgradeMeshToBlitzWorldMaterial(mesh, windUniforms);
+    bGrp.add(mesh);
+    if (toonStrokeWidth > 0) {
+      const stroke = createBlitzStrokeMesh(geo, toonStrokeWidth, '#1e1915');
+      if (stroke) {
+        stroke.position.copy(mesh.position);
+        stroke.rotation.copy(mesh.rotation);
+        bGrp.add(stroke);
+      }
+    }
+    return mesh;
+  };
+
+  const addCurvedIronBar = (
+    pts: [number, number, number][],
+    radius: number,
+    tubularSegments: number,
+    colorHex: string,
+    scaleX = 1.18,
+    toonStrokeWidth = 0.0075,
+  ) => {
+    const curve = new THREE.CatmullRomCurve3(
+      pts.map(([px, py, pz]) => new THREE.Vector3(px, py, pz)),
+      false,
+      'centripetal',
+      0.5,
+    );
+    const lowSegs = Math.max(8, Math.round(tubularSegments * 0.45));
+    const tubeGeo = new THREE.TubeGeometry(curve, lowSegs, radius, 6, false);
+    if (scaleX !== 1) {
+      const avgX = pts.reduce((acc, p) => acc + p[0], 0) / pts.length;
+      tubeGeo.translate(-avgX, 0, 0);
+      tubeGeo.scale(scaleX, 1, 1);
+      tubeGeo.translate(avgX, 0, 0);
+    }
+    addToonBenchPart(tubeGeo, colorHex, [0, 0, 0], [0, 0, 0], toonStrokeWidth, false);
+  };
+
+  // 1. Cast-Iron End Frames (Left x = -1.00m & Right x = +1.00m)
+  for (const sideSign of [-1, 1]) {
+    const fx = sideSign * 1.00;
+    const flareOut = sideSign * 0.042;
+    const frontFootX = fx + flareOut;
+    const rearFootX = fx + flareOut;
+
+    addToonBenchPart(
+      new THREE.CylinderGeometry(0.046, 0.058, 0.036, 6),
+      COL_CAST_IRON_DARK,
+      [frontFootX, 0.018, 0.295],
+      [0, 0, 0],
+      0.007,
+      false,
+    );
+    addToonBenchPart(
+      new THREE.CylinderGeometry(0.046, 0.058, 0.036, 6),
+      COL_CAST_IRON_DARK,
+      [rearFootX, 0.018, -0.285],
+      [0, 0, 0],
+      0.007,
+      false,
+    );
+
+    addCurvedIronBar(
+      [
+        [fx, 1.078, -0.352],
+        [fx, 1.148, -0.330],
+        [fx, 1.010, -0.268],
+        [fx, 0.710, -0.198],
+        [fx, 0.520, -0.120],
+        [fx, 0.504, 0.095],
+        [fx, 0.536, 0.278],
+        [fx, 0.468, 0.312],
+        [fx, 0.458, 0.272],
+      ],
+      0.028,
+      24,
+      COL_CAST_IRON,
+      1.25,
+      0.0085,
+    );
+
+    addCurvedIronBar(
+      [
+        [frontFootX, 0.025, 0.295],
+        [fx + flareOut * 0.5, 0.16, 0.252],
+        [fx, 0.36, 0.268],
+        [fx, 0.525, 0.255],
+      ],
+      0.029,
+      14,
+      COL_CAST_IRON,
+      1.22,
+      0.0085,
+    );
+    addCurvedIronBar(
+      [
+        [rearFootX, 0.025, -0.285],
+        [fx + flareOut * 0.5, 0.18, -0.228],
+        [fx, 0.38, -0.185],
+        [fx, 0.680, -0.196],
+      ],
+      0.029,
+      14,
+      COL_CAST_IRON,
+      1.22,
+      0.0085,
+    );
+
+    addCurvedIronBar(
+      [
+        [fx, 0.768, -0.212],
+        [fx, 0.788, 0.015],
+        [fx, 0.770, 0.238],
+        [fx, 0.715, 0.278],
+        [fx, 0.638, 0.188],
+        [fx, 0.728, 0.168],
+        [fx, 0.686, 0.224],
+      ],
+      0.026,
+      24,
+      COL_CAST_IRON_HIGHLIGHT,
+      1.25,
+      0.008,
+    );
+
+    addCurvedIronBar(
+      [
+        [fx, 0.528, 0.245],
+        [fx, 0.642, 0.222],
+        [fx, 0.636, 0.115],
+        [fx, 0.748, -0.202],
+      ],
+      0.020,
+      14,
+      COL_CAST_IRON,
+      1.18,
+      0.0065,
+    );
+
+    addCurvedIronBar(
+      [
+        [fx + flareOut * 0.35, 0.155, 0.248],
+        [fx, 0.252, 0.025],
+        [fx + flareOut * 0.35, 0.155, -0.212],
+      ],
+      0.019,
+      12,
+      COL_CAST_IRON_DARK,
+      1.18,
+      0.0065,
+    );
+    addCurvedIronBar(
+      [
+        [fx, 0.252, 0.025],
+        [fx, 0.355, 0.092],
+        [fx, 0.455, 0.058],
+        [fx, 0.415, 0.025],
+      ],
+      0.016,
+      12,
+      COL_CAST_IRON_HIGHLIGHT,
+      1.15,
+      0.006,
+    );
+    addCurvedIronBar(
+      [
+        [fx, 0.252, 0.025],
+        [fx, 0.355, -0.042],
+        [fx, 0.455, -0.008],
+        [fx, 0.415, 0.025],
+      ],
+      0.016,
+      12,
+      COL_CAST_IRON_HIGHLIGHT,
+      1.15,
+      0.006,
+    );
+  }
+
+  // 2. Contoured Honey-Teak Timber Seat & Backrest Slats + Bullnose & Crest Rail
+  const benchSpanW = 2.04;
+  const bullnoseGeo = new THREE.CylinderGeometry(0.028, 0.028, benchSpanW, 8);
+  bullnoseGeo.rotateZ(Math.PI / 2);
+  bullnoseGeo.scale(1, 0.85, 1.25);
+  addToonBenchPart(bullnoseGeo, COL_TIMBER_SLAT, [0, 0.542, 0.282], [0.24, 0, 0], 0.0085, true);
+
+  const seatSlats: [number, number, number, number][] = [
+    [0.546, 0.212, 0.070, 0.12],
+    [0.532, 0.132, 0.076, 0.05],
+    [0.522, 0.048, 0.076, -0.01],
+    [0.524, -0.036, 0.076, -0.06],
+    [0.538, -0.118, 0.076, -0.12],
+  ];
+  for (const [sy, sz, sDepth, sPitch] of seatSlats) {
+    const slatGeo = new RoundedBoxGeometry(benchSpanW, 0.034, sDepth, 1, 0.008);
+    addToonBenchPart(slatGeo, COL_TIMBER_SLAT, [0, sy, sz], [sPitch, 0, 0], 0.0085, true);
+  }
+
+  const backSlats: [number, number, number, number][] = [
+    [0.665, -0.182, 0.094, -0.19],
+    [0.778, -0.208, 0.094, -0.22],
+    [0.892, -0.238, 0.094, -0.24],
+    [1.006, -0.270, 0.096, -0.26],
+  ];
+  for (const [by, bz, bHeight, bPitch] of backSlats) {
+    const bSlatGeo = new RoundedBoxGeometry(benchSpanW, bHeight, 0.034, 1, 0.008);
+    addToonBenchPart(bSlatGeo, COL_TIMBER_SLAT, [0, by, bz], [bPitch, 0, 0], 0.0085, true);
+  }
+
+  const crestGeo = new THREE.CylinderGeometry(0.030, 0.030, benchSpanW + 0.02, 8);
+  crestGeo.rotateZ(Math.PI / 2);
+  crestGeo.scale(1, 0.95, 0.80);
+  addToonBenchPart(crestGeo, COL_TIMBER_CREST, [0, 1.088, -0.298], [-0.28, 0, 0], 0.0085, true);
+
+  // 3. 3 Rear Support Straps (strictly NO planter boxes / flower pots!)
+  for (const strapX of [-0.64, 0.0, 0.64]) {
+    addCurvedIronBar(
+      [
+        [strapX, 0.518, 0.235],
+        [strapX, 0.502, -0.105],
+        [strapX, 0.565, -0.182],
+        [strapX, 0.895, -0.258],
+        [strapX, 1.095, -0.328],
+      ],
+      0.020,
+      12,
+      COL_CAST_IRON,
+      1.35,
+      0.007,
+    );
+  }
+
+  return wrapper;
 }
 
 const viteHotCtx = (

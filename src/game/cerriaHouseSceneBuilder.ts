@@ -4,6 +4,43 @@ import { wireGltfDecoders } from './cerriaGltfDecoders';
 
 /** Public path of the owner-supplied Glass Modern house scene GLB. */
 export const GLASS_MODERN_HOUSE_GLB_PATH = '/assets/houses/glass_modern_house.glb';
+/** Public path of the 2-story Spring Courtyard Villa apartment scene GLB. */
+export const SPRING_COURTYARD_VILLA_GLB_PATH = '/assets/houses/spring_courtyard_villa.glb';
+
+export type ApartmentBuildingModelId = 'glass_modern' | 'spring_courtyard_villa';
+
+export interface ApartmentBuildingModelSpec {
+  id: ApartmentBuildingModelId;
+  name: string;
+  short: string;
+  tag: string;
+  glbPath: string;
+}
+
+export const APARTMENT_BUILDING_MODELS: Record<
+  ApartmentBuildingModelId,
+  ApartmentBuildingModelSpec
+> = {
+  glass_modern: {
+    id: 'glass_modern',
+    name: 'Glass Modern House',
+    short: 'Glass Modern',
+    tag: '1F · Zen Garden',
+    glbPath: GLASS_MODERN_HOUSE_GLB_PATH,
+  },
+  spring_courtyard_villa: {
+    id: 'spring_courtyard_villa',
+    name: 'Spring Courtyard Villa',
+    short: 'Spring Villa',
+    tag: '2F · Courtyard',
+    glbPath: SPRING_COURTYARD_VILLA_GLB_PATH,
+  },
+};
+
+export const APARTMENT_BUILDING_MODEL_IDS: readonly ApartmentBuildingModelId[] = [
+  'glass_modern',
+  'spring_courtyard_villa',
+];
 
 /**
  * Vertical stretch factor applied around `y = 0` to the apartment's architectural
@@ -127,9 +164,12 @@ export interface GlassModernHouseSceneHandle {
    * `house_visit` camera obstruction solver. Populated in place on GLB load.
    */
   cameraColliders: HouseCameraObstructionBox[];
-  /** Shows/hides the tagged `Roof_*` / `Ceiling_*` nodes (visit vs studio). */
+  /** Shows/hides the tagged `Roof_*` / `Ceiling_*` / `Villa_Roof` nodes (visit vs studio). */
   setRoofCeilingVisible: (visible: boolean) => void;
   isRoofCeilingVisible: () => boolean;
+  /** Hot-swaps the loaded apartment GLB inside the private-house interior room. */
+  loadApartmentModel: (modelId: ApartmentBuildingModelId) => void;
+  getActiveModelId: () => ApartmentBuildingModelId;
   dispose: () => void;
 }
 
@@ -168,6 +208,8 @@ export function buildGlassModernHouseScene(
   const cameraColliders: HouseCameraObstructionBox[] = [];
   const roofCeilingNodes: THREE.Object3D[] = [];
   let roofCeilingVisible = false;
+  let activeModelId: ApartmentBuildingModelId = 'glass_modern';
+  let loadSeq = 0;
 
   const setRoofCeilingVisible = (visible: boolean) => {
     roofCeilingVisible = visible;
@@ -176,27 +218,77 @@ export function buildGlassModernHouseScene(
     }
   };
 
-  if (typeof window !== 'undefined') {
+  const disposeRootChildren = () => {
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    const disposedMats = new Set<THREE.Material>();
+    for (const child of [...root.children]) {
+      child.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (m.geometry && !disposedGeos.has(m.geometry)) {
+          disposedGeos.add(m.geometry);
+          m.geometry.dispose();
+        }
+        if (m.material) {
+          const mats = Array.isArray(m.material) ? m.material : [m.material];
+          for (const mat of mats) {
+            if (!disposedMats.has(mat)) {
+              disposedMats.add(mat);
+              mat.dispose();
+            }
+          }
+        }
+      });
+      root.remove(child);
+    }
+    colliders.length = 0;
+    cameraColliders.length = 0;
+    roofCeilingNodes.length = 0;
+  };
+
+  const loadApartmentModel = (modelId: ApartmentBuildingModelId) => {
+    activeModelId = modelId;
+    const mySeq = ++loadSeq;
+    const spec = APARTMENT_BUILDING_MODELS[modelId] ?? APARTMENT_BUILDING_MODELS.glass_modern;
+    if (modelId === 'glass_modern') {
+      root.position.set(
+        GLASS_MODERN_HOUSE_MOUNT_OFFSET.x,
+        GLASS_MODERN_HOUSE_MOUNT_OFFSET.y,
+        GLASS_MODERN_HOUSE_MOUNT_OFFSET.z,
+      );
+    } else {
+      root.position.set(0, 0, 0);
+    }
+
+    if (typeof window === 'undefined') return;
     wireGltfDecoders(new GLTFLoader()).load(
-      GLASS_MODERN_HOUSE_GLB_PATH,
+      spec.glbPath,
       (gltf) => {
-        if (!root.parent) return; // room was torn down meanwhile
+        if (mySeq !== loadSeq || !root.parent) return; // stale load or room torn down
+        disposeRootChildren();
         root.add(gltf.scene);
 
-        const backdrop = gltf.scene.getObjectByName('Backdrop_GoldenHour_SkyDome');
-        if (backdrop && backdrop.parent) {
-          backdrop.parent.remove(backdrop);
-        }
-
-        // First pass: raise the apartment architectural shell around y = 0 so
-        // ceilings, beams, walls, glass mullions, and door headers lift
-        // cleanly together with zero gaps before extracting world AABBs.
+        const backdropNodes: THREE.Object3D[] = [];
         gltf.scene.traverse((obj) => {
-          if (isHouseShellHeightScaledNodeName(obj.name)) {
-            obj.position.y *= HOUSE_SHELL_HEIGHT_SCALE;
-            obj.scale.y *= HOUSE_SHELL_HEIGHT_SCALE;
+          if (
+            obj.name === 'Backdrop_GoldenHour_SkyDome' ||
+            /SkyDome/i.test(obj.name)
+          ) {
+            backdropNodes.push(obj);
           }
         });
+        for (const bNode of backdropNodes) {
+          bNode.parent?.remove(bNode);
+        }
+
+        // First pass: raise the Glass Modern apartment architectural shell around y = 0.
+        if (modelId === 'glass_modern') {
+          gltf.scene.traverse((obj) => {
+            if (isHouseShellHeightScaledNodeName(obj.name)) {
+              obj.position.y *= HOUSE_SHELL_HEIGHT_SCALE;
+              obj.scale.y *= HOUSE_SHELL_HEIGHT_SCALE;
+            }
+          });
+        }
         root.updateWorldMatrix(true, true);
 
         const parentOffsetY = root.parent ? root.parent.position.y : 0;
@@ -249,7 +341,11 @@ export function buildGlassModernHouseScene(
               }
             }
           }
-          if (obj.name.startsWith('Roof_') || obj.name.startsWith('Ceiling_')) {
+          if (
+            obj.name.startsWith('Roof_') ||
+            obj.name.startsWith('Ceiling_') ||
+            obj.name === 'Villa_Roof'
+          ) {
             roofCeilingNodes.push(obj);
             obj.visible = roofCeilingVisible;
           }
@@ -262,27 +358,13 @@ export function buildGlassModernHouseScene(
         // and every interaction rule; only the shell visual is missing.
       },
     );
-  }
+  };
+
+  loadApartmentModel('glass_modern');
 
   const dispose = () => {
-    const disposedGeos = new Set<THREE.BufferGeometry>();
-    const disposedMats = new Set<THREE.Material>();
-    root.traverse((obj) => {
-      const m = obj as THREE.Mesh;
-      if (m.geometry && !disposedGeos.has(m.geometry)) {
-        disposedGeos.add(m.geometry);
-        m.geometry.dispose();
-      }
-      if (m.material) {
-        const mats = Array.isArray(m.material) ? m.material : [m.material];
-        for (const mat of mats) {
-          if (!disposedMats.has(mat)) {
-            disposedMats.add(mat);
-            mat.dispose();
-          }
-        }
-      }
-    });
+    loadSeq++;
+    disposeRootChildren();
   };
 
   return {
@@ -291,6 +373,8 @@ export function buildGlassModernHouseScene(
     cameraColliders,
     setRoofCeilingVisible,
     isRoofCeilingVisible: () => roofCeilingVisible,
+    loadApartmentModel,
+    getActiveModelId: () => activeModelId,
     dispose,
   };
 }

@@ -64,6 +64,14 @@ import {
   renderMotionSilhouetteThumbnail,
 } from '../game/shopMotionSilhouetteRenderer';
 import { soundEngine } from '../game/audio';
+import {
+  HANA_WEST_PLAZA_ATELIER_DROP,
+  NADIA_CENTRAL_PLAZA_ATELIER_DROP,
+  computeCurrentAtelierDropWindow,
+  evaluateAtelierDropCountdown,
+  resolveAtelierDropShowcaseItems,
+  resolveCentralPlazaAtelierDropShowcaseItems,
+} from '../game/atelierDropRules';
 
 export interface ShopStorefrontTabletModalProps {
   lotId: string;
@@ -148,7 +156,7 @@ const storeItemUnitPrice = (
 const storeItemPriceLabel = (item: StoreCatalogItem): string =>
   `${storeItemUnitPrice(item).toLocaleString()} ${storeItemCurrency(item)}`;
 
-type TabletTabId = 'home' | 'catalog' | 'shop' | 'bag' | 'manage';
+type TabletTabId = 'home' | 'atelier_drop' | 'catalog' | 'shop' | 'bag' | 'manage';
 
 interface BagLineItem {
   key: string;
@@ -624,7 +632,9 @@ const CatalogItemThumbnail: React.FC<{
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const outfitGlbPath =
-    item.previewGlbPath && item.previewGlbPath.includes('/assets/outfit/')
+    item.previewGlbPath &&
+    (item.previewGlbPath.includes('/assets/outfit/') ||
+      item.previewGlbPath.includes('/assets/houses/'))
       ? item.previewGlbPath
       : null;
   const motionItemId =
@@ -823,9 +833,64 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   const [activeTab, setActiveTab] = useState<TabletTabId>(() =>
     isWestPlazaHub && initialWestPlazaDepartment ? 'shop' : 'home',
   );
+  const [atelierDropNowMs, setAtelierDropNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    if (!isDistrictHub) return;
+    setAtelierDropNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setAtelierDropNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isDistrictHub]);
+
+  const activeAtelierDropSpec = isCentralPlazaHub
+    ? NADIA_CENTRAL_PLAZA_ATELIER_DROP
+    : HANA_WEST_PLAZA_ATELIER_DROP;
+
+  const atelierDropWindow = useMemo(
+    () => computeCurrentAtelierDropWindow(atelierDropNowMs),
+    [atelierDropNowMs],
+  );
+  const atelierDropCountdown = useMemo(
+    () =>
+      evaluateAtelierDropCountdown(
+        atelierDropNowMs,
+        atelierDropWindow.startsAtMs,
+        atelierDropWindow.endsAtMs,
+      ),
+    [atelierDropNowMs, atelierDropWindow.startsAtMs, atelierDropWindow.endsAtMs],
+  );
+  const atelierDropShowcaseItems = useMemo(
+    () =>
+      isWestPlazaHub
+        ? resolveAtelierDropShowcaseItems(westPlazaDepts, HANA_WEST_PLAZA_ATELIER_DROP)
+        : isCentralPlazaHub
+          ? resolveCentralPlazaAtelierDropShowcaseItems(
+              centralPlazaDepts,
+              NADIA_CENTRAL_PLAZA_ATELIER_DROP,
+            )
+          : [],
+    [isWestPlazaHub, isCentralPlazaHub, westPlazaDepts, centralPlazaDepts],
+  );
+  const [selectedAtelierDropSlotId, setSelectedAtelierDropSlotId] = useState<string>(
+    activeAtelierDropSpec.slots[0]?.slotId ?? 'atelier_drop_01',
+  );
+  const activeAtelierDropEntry = useMemo(
+    () =>
+      atelierDropShowcaseItems.find((entry) => entry.slotId === selectedAtelierDropSlotId) ??
+      atelierDropShowcaseItems[0] ??
+      null,
+    [atelierDropShowcaseItems, selectedAtelierDropSlotId],
+  );
+
   const dioramaViewPreset: ShopBuildingDioramaViewPreset =
-    activeTab === 'home' ? 'home' : activeTab === 'shop' ? 'shop_corner' : 'hidden';
-  const isDioramaInteractiveTab = activeTab === 'home' || activeTab === 'shop';
+    activeTab === 'home'
+      ? 'home'
+      : activeTab === 'shop' || activeTab === 'atelier_drop'
+        ? 'shop_corner'
+        : 'hidden';
+  const isDioramaInteractiveTab =
+    activeTab === 'home' || activeTab === 'shop' || activeTab === 'atelier_drop';
   useEffect(() => {
     if (isWestPlazaHub && initialWestPlazaDepartment) {
       setActiveWestPlazaDept(initialWestPlazaDepartment);
@@ -989,11 +1054,17 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   const allCatalogItemsForBag = useMemo(
     () =>
       isWestPlazaHub
-        ? Object.values(westPlazaDepts).flatMap((dept) => dept.items)
+        ? [
+            ...Object.values(westPlazaDepts).flatMap((dept) => dept.items),
+            ...atelierDropShowcaseItems.map((entry) => entry.catalogItem),
+          ]
         : isCentralPlazaHub
-          ? Object.values(centralPlazaDepts).flatMap((dept) => dept.items)
+          ? [
+              ...Object.values(centralPlazaDepts).flatMap((dept) => dept.items),
+              ...atelierDropShowcaseItems.map((entry) => entry.catalogItem),
+            ]
           : config.items,
-    [isWestPlazaHub, isCentralPlazaHub, westPlazaDepts, centralPlazaDepts, config.items],
+    [isWestPlazaHub, isCentralPlazaHub, westPlazaDepts, atelierDropShowcaseItems, centralPlazaDepts, config.items],
   );
 
   const theme = SHOP_BUILDING_THEMES[buildingFormId] ?? SHOP_BUILDING_THEMES.brick_rooftop_deck;
@@ -1186,6 +1257,104 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       ];
     });
     showToast(`Added ${quantity}× ${activeItem.title} (${activeColor?.label ?? ''}) to My Bag.`);
+  };
+
+  const handleAddDropItemToBag = (item: StoreCatalogItem) => {
+    if (atelierDropCountdown.status === 'ended') {
+      showToast('This Atelier Drop window has ended.');
+      return;
+    }
+    if (item.escrowStockCount <= 0) {
+      showToast(`${item.title} is currently sold out.`);
+      return;
+    }
+    soundEngine.playUiClick();
+    const color = item.colorVariants[0];
+    const tier = item.optionTiers[0];
+    const colorId = color?.id ?? 'default';
+    const tierId = tier?.id ?? 'default';
+    const key = `${item.id}:${colorId}:${tierId}`;
+    setBagItems((prev) => {
+      const idx = prev.findIndex((p) => p.key === key);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = {
+          ...next[idx],
+          quantity: Math.min(item.escrowStockCount, next[idx].quantity + 1),
+        };
+        return next;
+      }
+      return [...prev, { key, itemId: item.id, colorId, tierId, quantity: 1 }];
+    });
+    showToast(`Added Atelier Drop piece "${item.title}" to My Bag.`);
+  };
+
+  const handleInstantBuyDropItem = (item: StoreCatalogItem) => {
+    if (atelierDropCountdown.status === 'ended') {
+      showToast('This Atelier Drop window has ended.');
+      return;
+    }
+    const color = item.colorVariants[0];
+    const tier = item.optionTiers[0];
+    const currency = storeItemCurrency(item);
+    const unitPrice = storeItemUnitPrice(item, tier);
+    if (isStoreItemOwned(item) && unitPrice === 0) {
+      soundEngine.playUiClick();
+      showToast(`${item.title} is already owned in your Wardrobe — ready to wear!`);
+      return;
+    }
+    if (currency === 'CYON') {
+      if (!onCyonPurchase) {
+        showToast('CerCoins checkout is unavailable at this store.');
+        return;
+      }
+      if (cyonBalance < unitPrice) {
+        showToast(
+          `Insufficient CerCoins balance (${cyonBalance} CerCoins available, ${unitPrice} required).`,
+        );
+        return;
+      }
+      soundEngine.playUiSuccess();
+      onCyonPurchase({
+        items: [
+          {
+            item,
+            colorLabel: color?.label ?? 'Standard',
+            tierLabel: tier?.label ?? 'Standard',
+            unitPriceCyon: unitPrice,
+            quantity: 1,
+          },
+        ],
+        grossCyon: unitPrice,
+      });
+      showToast(
+        unitPrice > 0
+          ? `Minted Atelier Drop "${item.title}" for ${unitPrice} CerCoins — added to your Wardrobe & Bag.`
+          : `Claimed Atelier Drop "${item.title}" — added to your Wardrobe & Bag.`,
+      );
+      return;
+    }
+    const settlement = computeAtomicSaleSettlement(unitPrice);
+    if (respiteBalance < settlement.grossRespite) {
+      showToast(
+        `Insufficient RESPITE balance (${respiteBalance} RESPITE available, ${settlement.grossRespite} required).`,
+      );
+      return;
+    }
+    soundEngine.playUiSuccess();
+    onAtomicPurchase({
+      items: [
+        {
+          item,
+          colorLabel: color?.label ?? 'Standard',
+          tierLabel: tier?.label ?? 'Standard',
+          unitPriceRespite: unitPrice,
+          quantity: 1,
+        },
+      ],
+      ...settlement,
+    });
+    showToast(`Minted Atelier Drop "${item.title}" for ${unitPrice} RESPITE.`);
   };
 
   const handleInstantAtomicBuySingle = () => {
@@ -1477,7 +1646,10 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
               data-lot-rental-close="true"
               onClick={() => {
                 soundEngine.playUiClick();
-                if (activeTab === 'shop' || (isDistrictHub && activeTab === 'bag')) {
+                if (
+                  activeTab === 'shop' ||
+                  (isDistrictHub && (activeTab === 'bag' || activeTab === 'atelier_drop'))
+                ) {
                   setActiveTab('home');
                 } else {
                   onClose();
@@ -1488,7 +1660,8 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
             >
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
               <span>
-                {activeTab === 'shop' || (isDistrictHub && activeTab === 'bag')
+                {activeTab === 'shop' ||
+                (isDistrictHub && (activeTab === 'bag' || activeTab === 'atelier_drop'))
                   ? 'Back'
                   : 'Back to City'}
               </span>
@@ -1518,7 +1691,8 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
             )}
           </div>
 
-          {/* Center: Floating Cream Pill Navigation */}
+          {/* Center: Floating Cream Pill Navigation (hidden on dedicated Atelier Drop minting page) */}
+          {activeTab !== 'atelier_drop' && (
           <nav
             aria-label="Storefront navigation"
             className="flex items-center gap-1 p-1.5 rounded-full border shadow-[0_6px_20px_rgba(35,24,18,0.06)] overflow-x-auto pointer-events-auto"
@@ -1642,6 +1816,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     );
                   })}
           </nav>
+          )}
 
           {/* Right: Wallet Balance & Search */}
           <div className="flex items-center gap-2 shrink-0 pointer-events-auto">
@@ -1808,16 +1983,21 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                   <div className="mt-4 space-y-2 max-w-[230px] pointer-events-auto">
                     {(isDistrictHub
                       ? ([
-                          { id: 'home' as const, label: 'HOME' },
-                          { id: 'bag' as const, label: `MY BAG (${totalBagCount})` },
+                          { id: 'home' as const, label: 'HOME', badge: null },
+                          {
+                            id: 'atelier_drop' as const,
+                            label: 'ATELIER DROP',
+                            badge: atelierDropCountdown.status === 'live' ? 'LIVE' : null,
+                          },
+                          { id: 'bag' as const, label: `MY BAG (${totalBagCount})`, badge: null },
                         ] as const)
                       : ([
-                          { id: 'home' as const, label: 'HOME' },
-                          { id: 'catalog' as const, label: 'CATALOG' },
-                          { id: 'shop' as const, label: 'SHOP' },
-                          { id: 'bag' as const, label: `MY BAG (${totalBagCount})` },
+                          { id: 'home' as const, label: 'HOME', badge: null },
+                          { id: 'catalog' as const, label: 'CATALOG', badge: null },
+                          { id: 'shop' as const, label: 'SHOP', badge: null },
+                          { id: 'bag' as const, label: `MY BAG (${totalBagCount})`, badge: null },
                           ...(canAccessManage
-                            ? [{ id: 'manage' as const, label: 'MANAGE STORE' }]
+                            ? [{ id: 'manage' as const, label: 'MANAGE STORE', badge: null }]
                             : []),
                         ] as const)
                     ).map((navItem) => {
@@ -1839,7 +2019,28 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                             color: active ? '#FFFFFF' : theme.primaryTextHex,
                           }}
                         >
-                          <span>{navItem.label}</span>
+                          <span className="flex items-center gap-2">
+                            <span>{navItem.label}</span>
+                            {navItem.badge && (
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold tracking-widest uppercase"
+                                style={{
+                                  backgroundColor: active
+                                    ? 'rgba(255,255,255,0.22)'
+                                    : theme.accentSoftBgHex,
+                                  color: active ? '#FFFFFF' : theme.activeNavPillHex,
+                                }}
+                              >
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full animate-pulse"
+                                  style={{
+                                    backgroundColor: active ? '#FFFFFF' : theme.activeNavPillHex,
+                                  }}
+                                />
+                                {navItem.badge}
+                              </span>
+                            )}
+                          </span>
                           <span aria-hidden="true">›</span>
                         </button>
                       );
@@ -2914,6 +3115,405 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
           )}
 
           {/* --------------------------------------------------------------- */}
+          {/* VIEW 2B: ATELIER DROP (2-COLUMN FOCUS + 3D TURNTABLE + DIORAMA) */}
+          {/* --------------------------------------------------------------- */}
+          {activeTab === 'atelier_drop' && isDistrictHub && activeAtelierDropEntry && (() => {
+            const dropItem = activeAtelierDropEntry.catalogItem;
+            const dropColor = dropItem.colorVariants[0];
+            const dropTier = dropItem.optionTiers[0];
+            const dropBagKey = `${dropItem.id}:${dropColor?.id ?? 'default'}:${dropTier?.id ?? 'default'}`;
+            const isDropInBag = bagItems.some((line) => line.key === dropBagKey);
+            const dropOwned = isStoreItemOwned(dropItem);
+            const isDropEnded = atelierDropCountdown.status === 'ended';
+
+            return (
+              <div className="h-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch pointer-events-none">
+                {/* Left 4-Col Anchor Column: Atelier Drop Heading + Compact Countdown + "you are here" 3D Diorama */}
+                <div className="lg:col-span-4 flex flex-col justify-between py-2 pointer-events-none">
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setActiveTab('home');
+                      }}
+                      className="text-[11px] font-bold tracking-[0.16em] uppercase hover:underline cursor-pointer flex items-center gap-1.5 pointer-events-auto"
+                      style={{ color: theme.mutedTextHex }}
+                    >
+                      <span>{activeAtelierDropSpec.backLinkLabel}</span>
+                    </button>
+
+                    <div>
+                      <span
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-extrabold tracking-[0.16em] uppercase"
+                        style={{
+                          backgroundColor: theme.accentSoftBgHex,
+                          color: theme.activeNavPillHex,
+                        }}
+                      >
+                        <span
+                          className="w-1.5 h-1.5 rounded-full animate-pulse"
+                          style={{ backgroundColor: theme.activeNavPillHex }}
+                        />
+                        {activeAtelierDropSpec.eventPillLabel}
+                      </span>
+
+                      <h1
+                        className="mt-2 text-4xl sm:text-[44px] leading-none font-normal tracking-tight"
+                        style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                      >
+                        {activeAtelierDropSpec.title}{' '}
+                        <span style={{ color: theme.activeNavPillHex }}>♥</span>
+                      </h1>
+
+                      <p
+                        className="mt-2 text-[10.5px] font-bold tracking-[0.16em] uppercase"
+                        style={{ color: theme.mutedTextHex }}
+                      >
+                        {activeAtelierDropSpec.curatorLine}
+                      </p>
+                    </div>
+
+                    {/* Compact Countdown Card */}
+                    <div
+                      className="max-w-[300px] rounded-[20px] border p-3.5 shadow-[0_8px_20px_rgba(35,24,18,0.05)] space-y-2.5 pointer-events-auto"
+                      style={{
+                        backgroundColor: theme.cardBgHex,
+                        borderColor: theme.borderHex,
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="text-[9.5px] font-extrabold tracking-[0.14em] uppercase"
+                          style={{ color: theme.mutedTextHex }}
+                        >
+                          DROP WINDOW CLOSES IN
+                        </span>
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[9px] font-extrabold tracking-wider uppercase"
+                          style={{
+                            backgroundColor: theme.accentSoftBgHex,
+                            color: theme.activeNavPillHex,
+                          }}
+                        >
+                          {activeAtelierDropSpec.tokenStandardBadge}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            {
+                              label: 'HRS',
+                              value: String(atelierDropCountdown.totalHours).padStart(2, '0'),
+                            },
+                            {
+                              label: 'MIN',
+                              value: String(atelierDropCountdown.minutes).padStart(2, '0'),
+                            },
+                            {
+                              label: 'SEC',
+                              value: String(atelierDropCountdown.seconds).padStart(2, '0'),
+                            },
+                          ] as const
+                        ).map((unit) => (
+                          <div
+                            key={unit.label}
+                            className="rounded-xl border py-2 px-2 text-center"
+                            style={{
+                              backgroundColor: '#FFFFFF',
+                              borderColor: theme.borderHex,
+                            }}
+                          >
+                            <div
+                              className="text-xl font-extrabold tabular-nums leading-none"
+                              style={{ color: theme.primaryTextHex }}
+                            >
+                              {unit.value}
+                            </div>
+                            <div
+                              className="mt-1 text-[9px] font-bold tracking-[0.14em] uppercase"
+                              style={{ color: theme.mutedTextHex }}
+                            >
+                              {unit.label}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bottom-Left "you are here" pill & arrow above persistent 3D building diorama */}
+                  <div className="flex flex-col items-center pt-2 pointer-events-none">
+                    <div
+                      className="px-4 py-1.5 rounded-full border shadow-sm text-lg italic"
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderColor: theme.borderHex,
+                        color: theme.accentHex,
+                        fontFamily: "'Playfair Display', Georgia, serif",
+                      }}
+                    >
+                      you are here
+                    </div>
+                    <svg
+                      viewBox="0 0 36 32"
+                      className="w-7 h-6 my-1"
+                      style={{ color: theme.accentHex }}
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M14 2 C19 10, 21 18, 20 27 M14 22 L20 28 L26 21"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                    <div
+                      ref={shopDioramaAnchorRef}
+                      className="w-full h-[210px] pointer-events-none"
+                      aria-hidden="true"
+                    />
+                  </div>
+                </div>
+
+                {/* Right 8-Col Main Atelier Drop Showcase Card */}
+                <div
+                  className="lg:col-span-8 rounded-[28px] border p-5 sm:p-6 flex flex-col justify-between shadow-[0_12px_36px_rgba(35,24,18,0.05)] pointer-events-auto"
+                  style={{
+                    backgroundColor: theme.cardBgHex,
+                    borderColor: theme.borderHex,
+                  }}
+                >
+                  {/* Top Collection Header & Remaining Mint */}
+                  <div className="space-y-1 pb-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="text-[11px] font-extrabold tracking-[0.16em] uppercase"
+                        style={{ color: theme.mutedTextHex }}
+                      >
+                        {activeAtelierDropSpec.collectionHeading}
+                      </span>
+                      <span
+                        className="px-2.5 py-0.5 rounded-full text-[9.5px] font-extrabold tracking-[0.14em] uppercase"
+                        style={{
+                          backgroundColor: theme.accentSoftBgHex,
+                          color: theme.activeNavPillHex,
+                        }}
+                      >
+                        {activeAtelierDropSpec.collectionBadge}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                      <span
+                        className="font-extrabold tracking-[0.14em] uppercase"
+                        style={{ color: theme.accentHex }}
+                      >
+                        LIMITED MINT · {activeAtelierDropEntry.editionCap} EDITIONS
+                      </span>
+                      <span className="font-bold" style={{ color: theme.primaryTextHex }}>
+                        Remaining Mint: {activeAtelierDropEntry.remainingMint} /{' '}
+                        {activeAtelierDropEntry.editionCap}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Center Product Split: Left 3D Turntable | Right Edition Details & Mint Actions */}
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch my-auto">
+                    {/* Left: Interactive 3D Product Turntable Stage */}
+                    <div className="md:col-span-5 flex flex-col relative">
+                      <ShopProduct3DTurntable
+                        archetype={dropItem.archetype3d}
+                        primaryHex={dropColor?.primaryHex ?? theme.accentHex}
+                        secondaryHex={dropColor?.secondaryHex ?? theme.darkButtonHex}
+                        accentHex={dropColor?.accentHex ?? theme.accentHex}
+                        stageBgHex={theme.stageBgHex}
+                        previewGlbPath={dropItem.previewGlbPath}
+                        previewFurnitureId={dropItem.previewFurnitureId}
+                        previewScooterKind={dropItem.previewScooterKind}
+                        previewCafeFoodId={dropItem.previewCafeFoodId}
+                        previewGiftKind={dropItem.previewGiftKind}
+                        previewMotionItemId={
+                          dropItem.archetype3d === 'motion_pose'
+                            ? (dropItem.linkedInventoryItemId ?? undefined)
+                            : undefined
+                        }
+                        previewImageUrl={dropItem.previewImageUrl}
+                        previewThumbFlipY={dropItem.previewThumbFlipY}
+                        previewImageAlt={dropItem.title}
+                      />
+                      {dropOwned && (
+                        <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#16A34A] text-white text-[10px] font-extrabold tracking-wide uppercase flex items-center gap-1 shadow-sm pointer-events-none">
+                          <Check className="w-3 h-3 stroke-[3]" aria-hidden="true" />
+                          <span>Owned</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Right: Edition Metadata, 2x2 Specs & Mint CTA */}
+                    <div className="md:col-span-7 flex flex-col justify-between space-y-3">
+                      <div className="space-y-1.5">
+                        <p
+                          className="text-[10.5px] font-extrabold tracking-[0.18em] uppercase"
+                          style={{ color: theme.accentHex }}
+                        >
+                          {activeAtelierDropEntry.editionHeaderLabel}
+                        </p>
+
+                        <h2
+                          className="text-2xl sm:text-[32px] font-bold leading-tight"
+                          style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                        >
+                          {dropItem.title}
+                        </h2>
+
+                        <div className="flex flex-wrap items-baseline gap-2.5">
+                          <span
+                            className="text-xl sm:text-2xl font-extrabold tabular-nums"
+                            style={{ color: theme.accentHex }}
+                          >
+                            {storeItemPriceLabel(dropItem)}
+                          </span>
+                          <span
+                            className="text-[11px] font-bold tracking-[0.12em] uppercase tabular-nums"
+                            style={{ color: theme.mutedTextHex }}
+                          >
+                            · CLOSES IN {atelierDropCountdown.compactHms}
+                          </span>
+                        </div>
+
+                        <p
+                          className="text-xs leading-relaxed pt-0.5"
+                          style={{ color: theme.mutedTextHex }}
+                        >
+                          {dropItem.description}
+                        </p>
+                      </div>
+
+                      {/* 2x2 Editorial Spec Grid */}
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {(
+                          [
+                            { label: 'DROP EVENT', value: activeAtelierDropEntry.dropEventLabel },
+                            {
+                              label: 'TOKEN STANDARD',
+                              value: activeAtelierDropEntry.tokenStandardLabel,
+                            },
+                            {
+                              label: 'EDITION CAP',
+                              value: `${activeAtelierDropEntry.editionCap} Minted Units`,
+                            },
+                            {
+                              label: 'AVATAR DELIVERY',
+                              value: activeAtelierDropEntry.avatarDeliveryLabel,
+                            },
+                          ] as const
+                        ).map((spec) => (
+                          <div
+                            key={spec.label}
+                            className="rounded-2xl border px-3.5 py-2.5"
+                            style={{
+                              backgroundColor: '#FFFFFF',
+                              borderColor: theme.borderHex,
+                            }}
+                          >
+                            <p
+                              className="text-[9.5px] font-extrabold tracking-[0.16em] uppercase"
+                              style={{ color: theme.mutedTextHex }}
+                            >
+                              {spec.label}
+                            </p>
+                            <p className="mt-0.5 text-xs font-extrabold truncate">{spec.value}</p>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Dual Pill CTA Row */}
+                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          disabled={isDropEnded || activeAtelierDropEntry.remainingMint <= 0}
+                          onClick={() => handleAddDropItemToBag(dropItem)}
+                          className="flex-1 min-w-[175px] py-3 px-4 rounded-full text-xs font-extrabold tracking-wider uppercase text-white shadow-sm hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5"
+                          style={{
+                            backgroundColor: isDropInBag ? '#16A34A' : theme.activeNavPillHex,
+                          }}
+                        >
+                          {isDropInBag ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
+                              <span>ADDED TO BAG</span>
+                            </>
+                          ) : (
+                            <span>+ ADD DROP TO BAG</span>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isDropEnded || activeAtelierDropEntry.remainingMint <= 0}
+                          onClick={() => handleInstantBuyDropItem(dropItem)}
+                          className="py-3 px-5 rounded-full text-xs font-extrabold tracking-wider uppercase text-white shadow-sm hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-40"
+                          style={{ backgroundColor: theme.darkButtonHex }}
+                        >
+                          MINT NFT NOW
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bottom Horizontal 6-Item Limited Edition Selector Strip */}
+                  <div
+                    className="pt-3 mt-3 border-t flex items-stretch gap-2.5 overflow-x-auto pb-1"
+                    style={{ borderColor: theme.borderHex }}
+                  >
+                    {atelierDropShowcaseItems.map((entry) => {
+                      const isSelected = entry.slotId === activeAtelierDropEntry.slotId;
+                      return (
+                        <button
+                          key={entry.slotId}
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            setSelectedAtelierDropSlotId(entry.slotId);
+                          }}
+                          className="shrink-0 w-[124px] rounded-2xl border p-2.5 flex flex-col items-center text-center transition-all cursor-pointer"
+                          style={{
+                            backgroundColor: isSelected ? '#FFFFFF' : theme.cardBgHex,
+                            borderColor: isSelected ? theme.activeNavPillHex : theme.borderHex,
+                            boxShadow: isSelected
+                              ? `0 0 0 1px ${theme.activeNavPillHex}`
+                              : undefined,
+                          }}
+                        >
+                          <CatalogItemThumbnail
+                            item={entry.catalogItem}
+                            fallbackPrimaryHex={theme.accentHex}
+                            fallbackSecondaryHex={theme.darkButtonHex}
+                            fallbackAccentHex={theme.accentHex}
+                            sizeClass="w-10 h-10"
+                          />
+                          <span className="mt-1.5 text-[11px] font-bold truncate w-full">
+                            {entry.catalogItem.title}
+                          </span>
+                          <span
+                            className="mt-0.5 text-[10px] font-bold tabular-nums"
+                            style={{ color: theme.accentHex }}
+                          >
+                            {entry.catalogItem.basePriceRespite} R · {entry.remainingMint} left
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* --------------------------------------------------------------- */}
           {/* VIEW 3: CATALOG (FULL COLLECTION GRID)                          */}
           {/* --------------------------------------------------------------- */}
           {activeTab === 'catalog' && (
@@ -3774,13 +4374,17 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
             <div>
               <p className="text-xs font-extrabold leading-tight">
                 {isWestPlazaHub
-                  ? activeTab === 'shop'
-                    ? activeWestDept.storeTitle
-                    : 'West Plaza Commercial Hub'
+                  ? activeTab === 'atelier_drop'
+                    ? activeAtelierDropSpec.footerTitle
+                    : activeTab === 'shop'
+                      ? activeWestDept.storeTitle
+                      : 'West Plaza Commercial Hub'
                   : isCentralPlazaHub
-                    ? activeTab === 'shop'
-                      ? activeCentralDept.storeTitle
-                      : 'Central Plaza Lifestyle Hub'
+                    ? activeTab === 'atelier_drop'
+                      ? activeAtelierDropSpec.footerTitle
+                      : activeTab === 'shop'
+                        ? activeCentralDept.storeTitle
+                        : 'Central Plaza Lifestyle Hub'
                     : config.brandName}
               </p>
               <p
@@ -3788,13 +4392,17 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                 style={{ color: theme.mutedTextHex }}
               >
                 {isWestPlazaHub
-                  ? activeTab === 'shop'
-                    ? activeWestDept.brandCategory
-                    : 'OUTFITS · VEHICLES · APARTMENTS · FURNITURE'
+                  ? activeTab === 'atelier_drop'
+                    ? `TIMED NFT DROP · CLOSES IN ${atelierDropCountdown.compactHms}`
+                    : activeTab === 'shop'
+                      ? activeWestDept.brandCategory
+                      : 'OUTFITS · VEHICLES · APARTMENTS · FURNITURE'
                   : isCentralPlazaHub
-                    ? activeTab === 'shop'
-                      ? activeCentralDept.brandCategory
-                      : 'GLOW · CERRIA BITES & SIPS · RED STUDIO'
+                    ? activeTab === 'atelier_drop'
+                      ? `TIMED NFT DROP · CLOSES IN ${atelierDropCountdown.compactHms}`
+                      : activeTab === 'shop'
+                        ? activeCentralDept.brandCategory
+                        : 'GLOW · CERRIA BITES & SIPS · RED STUDIO'
                     : config.brandCategory}
               </p>
             </div>

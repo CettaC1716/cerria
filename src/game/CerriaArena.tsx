@@ -403,6 +403,7 @@ import {
   BlitzWeaponId,
   stepBlitzTankTracks,
   spawnRealBlitzPropFromGlb,
+  spawnVintageParkBenchOnlyProp,
   stepRealBlitzPropsAnimation,
   getBlitzDefaultLightDirection,
   getCachedLoadedCitizenGlbs,
@@ -1842,33 +1843,34 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
 
     const LOBBY_SEAT_SPOTS: readonly LobbySeatSpot[] = [
       // North-East Integrated Concrete Planter Benches + Aligned Vintage Park Benches along East-North Promenade
-      { id: 'lobby_bench_en_1', x: -81.23, z: -24.85, yaw: Math.PI, seatLiftY: 0.07, indicatorHeightY: 1.32 },
-      { id: 'lobby_bench_en_2', x: -81.23, z: -23.25, yaw: Math.PI, seatLiftY: 0.07, indicatorHeightY: 1.32 },
+      { id: 'lobby_bench_en_1', x: -81.23, z: -24.85, yaw: Math.PI, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'lobby_bench_en_2', x: -81.23, z: -23.25, yaw: Math.PI, seatLiftY: -0.11, indicatorHeightY: 1.32 },
       // Municipal Hall & Clock Tower Cast-Iron Promenade Bench (1.25x -> ~0.78m seat height)
-      { id: 'lobby_civic_bench_side', x: -86.24, z: -30.41, yaw: 0, seatLiftY: 0.10, indicatorHeightY: 1.24 },
+      { id: 'lobby_civic_bench_side', x: -86.24, z: -30.41, yaw: 0, seatLiftY: 0.0, indicatorHeightY: 1.24 },
       // Vintage Park Bench & Planter Box next to East-North Vintage Lamppost
-      { id: 'lobby_vintage_bench_1', x: -81.23, z: -17.65, yaw: Math.PI, seatLiftY: 0.07, indicatorHeightY: 1.32 },
-      { id: 'lobby_vintage_bench_2', x: -81.23, z: -16.05, yaw: Math.PI, seatLiftY: 0.07, indicatorHeightY: 1.32 },
+      { id: 'lobby_vintage_bench_1', x: -81.23, z: -17.65, yaw: Math.PI, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'lobby_vintage_bench_2', x: -81.23, z: -16.05, yaw: Math.PI, seatLiftY: -0.11, indicatorHeightY: 1.32 },
       // North Grand Casino Staging Promenade Vintage Park Benches (bench-only, facing East +X toward Valet Loop)
-      { id: 'casino_vintage_bench_s', x: -78.59, z: -56.6, yaw: 0.0, seatLiftY: 0.12, indicatorHeightY: 1.42 },
-      { id: 'casino_vintage_bench_n', x: -78.59, z: -84.6, yaw: 0.0, seatLiftY: 0.12, indicatorHeightY: 1.42 },
-      // City Park Benches
-      // Park bench yaws are in CHARACTER facing convention (unit forward = (cos yaw, -sin yaw)).
-      // The rendered bench's front is -(sin rotY, cos rotY), NOT +(sin, cos): the prop template
-      // is built from bench.glb's first scene node (Bench.002), whose baked quaternion is a
-      // 180-degree yaw that spawnRealBlitzPropFromGlb preserves — so the placed bench is
-      // flipped 180 degrees vs the raw GLB geometry. Correct conversion: spot yaw = rotY + PI/2.
-      // (Copying rotY verbatim seated players 90 degrees off; rotY - PI/2 faced the backrest.)
-      { id: 'park_bench_520', x: 2.0, z: -34.5, yaw: Math.PI / 2, seatLiftY: 0.0, indicatorHeightY: 1.25 },
-      { id: 'park_bench_521', x: 2.0, z: -29.5, yaw: -Math.PI / 2, seatLiftY: 0.0, indicatorHeightY: 1.25 },
-      { id: 'park_bench_522', x: -1.0, z: 29.8, yaw: 0.0, seatLiftY: 0.0, indicatorHeightY: 1.25 },
-      { id: 'park_bench_523', x: -1.0, z: 34.2, yaw: 0.0, seatLiftY: 0.0, indicatorHeightY: 1.25 },
-      { id: 'park_bench_524', x: -47.5, z: -10.2, yaw: 0.0, seatLiftY: 0.0, indicatorHeightY: 1.25 },
-      { id: 'park_bench_525', x: -47.5, z: 10.2, yaw: 0.0, seatLiftY: 0.0, indicatorHeightY: 1.25 },
-      { id: 'park_bench_526', x: -44.2, z: -2.0, yaw: 0.0, seatLiftY: 0.0, indicatorHeightY: 1.25 },
-      { id: 'park_bench_527', x: -44.2, z: 2.0, yaw: 0.0, seatLiftY: 0.0, indicatorHeightY: 1.25 },
-      { id: 'park_bench_528', x: -9.5, z: -41.8, yaw: Math.PI / 2, seatLiftY: 0.0, indicatorHeightY: 1.25 },
-      { id: 'park_bench_529', x: -9.5, z: 41.8, yaw: -Math.PI / 2, seatLiftY: 0.0, indicatorHeightY: 1.25 },
+      { id: 'casino_vintage_bench_s', x: -78.59, z: -56.6, yaw: 0.0, seatLiftY: -0.02, indicatorHeightY: 1.42 },
+      { id: 'casino_vintage_bench_n', x: -78.59, z: -84.6, yaw: 0.0, seatLiftY: -0.02, indicatorHeightY: 1.42 },
+      // City Park Benches (Vintage Park Bench, BENCH_GOLDEN_SCALE=1.58, 3.22m wide).
+      // Scenic park benches (#520, #521, #524, #525, #526, #527) support 2 avatars side-by-side (±0.72m).
+      { id: 'park_bench_520_l', x: -4.52, z: -34.5, yaw: Math.PI / 2, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_520_r', x: -3.08, z: -34.5, yaw: Math.PI / 2, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_521_l', x: 1.28, z: -29.5, yaw: -Math.PI / 2, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_521_r', x: 2.72, z: -29.5, yaw: -Math.PI / 2, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_522', x: -1.0, z: 29.8, yaw: 0.0, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_523', x: -1.0, z: 34.2, yaw: 0.0, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_524_l', x: -47.5, z: -10.92, yaw: 0.0, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_524_r', x: -47.5, z: -9.48, yaw: 0.0, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_525_l', x: -47.5, z: 9.48, yaw: 0.0, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_525_r', x: -47.5, z: 10.92, yaw: 0.0, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_526_l', x: -44.2, z: -2.72, yaw: 0.0, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_526_r', x: -44.2, z: -1.28, yaw: 0.0, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_527_l', x: -44.2, z: 1.28, yaw: 0.0, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_527_r', x: -44.2, z: 2.72, yaw: 0.0, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_528', x: -9.5, z: -41.8, yaw: Math.PI / 2, seatLiftY: -0.11, indicatorHeightY: 1.32 },
+      { id: 'park_bench_529', x: -9.5, z: 41.8, yaw: -Math.PI / 2, seatLiftY: -0.11, indicatorHeightY: 1.32 },
       // Beachfront Harbor Pergola Timber Plank Bench (`Laying_—_Runway_Catwalk_Stylish_#20` lounge pose)
       {
         id: 'beach_pergola_bench_1',
@@ -1963,13 +1965,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     const getSeatedAnchor = (spot: LobbySeatSpot) => {
       // Beach loungers shift slightly toward the backrest (+0.12) while Adirondack chairs
       // shift slightly forward (-0.12) so hands behind head and heels align cleanly.
-      const backShift = spot.id.startsWith('park_bench')
+      // Outdoor park benches now use the Vintage Park Bench (BENCH_GOLDEN_SCALE=1.58), centered at 0.
+      const backShift = spot.id.startsWith('beach_lounger')
         ? 0.12
-        : spot.id.startsWith('beach_lounger')
-          ? 0.12
-          : spot.id.startsWith('beach_chair')
-            ? -0.12
-            : 0;
+        : spot.id.startsWith('beach_chair')
+          ? -0.12
+          : 0;
       return {
         x: spot.x - Math.cos(spot.yaw) * backShift,
         z: spot.z + Math.sin(spot.yaw) * backShift,
@@ -4419,16 +4420,26 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       };
       const targetGltf = gltfMap[prop.kind];
       const baseH = getPropBaseHeight(prop.kind) * prop.scale;
-      const wrapper = spawnRealBlitzPropFromGlb(
-        realPropsGroup,
-        targetGltf,
-        prop.x,
-        prop.z,
-        prop.rotY,
-        baseH,
-        windUniforms,
-        isSoftwareGl,
-      );
+      const wrapper =
+        prop.kind === 'bench'
+          ? spawnVintageParkBenchOnlyProp(
+              realPropsGroup,
+              prop.x,
+              prop.z,
+              prop.rotY,
+              windUniforms,
+              isSoftwareGl,
+            )
+          : spawnRealBlitzPropFromGlb(
+              realPropsGroup,
+              targetGltf,
+              prop.x,
+              prop.z,
+              prop.rotY,
+              baseH,
+              windUniforms,
+              isSoftwareGl,
+            );
       if (wrapper) {
         const sidewalkLiftY =
           isPointOnOuterTramSidewalk(prop.x, prop.z) || isPointOnInnerTramSidewalk(prop.x, prop.z)
@@ -5106,18 +5117,55 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       posZ: number = npc.z,
       fallbackYaw: number = npc.yaw,
     ) => {
+      if (npc.isSitting) {
+        let nearestFreeSpot: LobbySeatSpot | null = null;
+        let nearestFreeDist = 1.35;
+        let nearestAnySpot: LobbySeatSpot | null = null;
+        let nearestAnyDist = 1.35;
+        for (let si = 0; si < LOBBY_SEAT_SPOTS.length; si++) {
+          const spot = LOBBY_SEAT_SPOTS[si];
+          const d = Math.hypot(spot.x - posX, spot.z - posZ);
+          if (d >= 1.35) continue;
+          if (d < nearestAnyDist) {
+            nearestAnyDist = d;
+            nearestAnySpot = spot;
+          }
+          const takenByPlayer =
+            Boolean(playerUnit && playerUnit.alive && playerUnit.isSitting && activeSeatedSpot) &&
+            Math.hypot((playerUnit?.x ?? 9999) - spot.x, (playerUnit?.z ?? 9999) - spot.z) < 0.85;
+          if (!takenByPlayer && d < nearestFreeDist) {
+            nearestFreeDist = d;
+            nearestFreeSpot = spot;
+          }
+        }
+        const matchedSpot = nearestFreeSpot ?? nearestAnySpot;
+        if (matchedSpot) {
+          const anchor = getSeatedAnchor(matchedSpot);
+          const groundY = getTerrainElevation(anchor.x, anchor.z);
+          return {
+            seatFacingYaw: matchedSpot.yaw,
+            renderX: anchor.x,
+            groundY,
+            renderZ: anchor.z,
+            resolvedSeatLiftY: matchedSpot.seatLiftY,
+          };
+        }
+      }
       const prevIdx =
         (npc.waypointIdx - 1 + npc.preset.waypoints.length) % npc.preset.waypoints.length;
       const arrivedStop =
         npc.seatOverride && npc.seatOverride.wpIdx === prevIdx
           ? npc.seatOverride
           : npc.preset.waypoints[prevIdx];
-      const seatFacingYaw = arrivedStop?.yaw ?? fallbackYaw;
+      const seatFacingYaw =
+        arrivedStop && Math.hypot(arrivedStop.x - posX, arrivedStop.z - posZ) <= 1.5
+          ? (arrivedStop.yaw ?? fallbackYaw)
+          : fallbackYaw;
       const seatShift = npc.isSitting ? resolveAmbientSeatBackShift(posX, posZ) : 0;
       const renderX = seatShift !== 0 ? posX - Math.cos(seatFacingYaw) * seatShift : posX;
       const renderZ = seatShift !== 0 ? posZ + Math.sin(seatFacingYaw) * seatShift : posZ;
       const groundY = getTerrainElevation(renderX, renderZ);
-      return { seatFacingYaw, renderX, groundY, renderZ };
+      return { seatFacingYaw, renderX, groundY, renderZ, resolvedSeatLiftY: npc.activeSeatLiftY };
     };
 
     // WS10: Per-client post-interaction linger state (25s after dialogue closes, 15m early-end)
@@ -6909,7 +6957,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           }
         }
 
-        const { seatFacingYaw, renderX, groundY, renderZ } = resolveCitizenRenderAnchor(
+        const { seatFacingYaw, renderX, groundY, renderZ, resolvedSeatLiftY } = resolveCitizenRenderAnchor(
           npc,
           finalX,
           finalZ,
@@ -6962,7 +7010,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           if (npc.rig.activeSocialClipName === 'scooter_bike_idle.001') {
             npc.rig.activeSocialClipName = undefined;
           }
-          const sitLiftY = npc.isSitting ? npc.activeSeatLiftY + 0.178 : 0;
+          const sitLiftY = npc.isSitting ? resolvedSeatLiftY + 0.178 : 0;
           npc.bodyGroup.position.y = sitLiftY;
 
           applyPlanetCurvatureToObject(
@@ -24595,6 +24643,57 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   mp.vx *= -0.4;
                   mp.vz *= -0.4;
                 }
+                // Collide pushable props (e.g. recycle_bin) cleanly against solid benches so bins never clip into benches
+                if (mp.category === 'pushable') {
+                  const mpRadius = Math.max(0.48, mp.radius);
+                  for (let bi = 0; bi < activeMapProps.length; bi++) {
+                    const bench = activeMapProps[bi];
+                    if (!bench.alive || bench.kind !== 'bench') continue;
+                    const bHalfX = Math.max(bench.halfX ?? 0, 1.65);
+                    const bHalfZ = Math.max(bench.halfZ ?? 0, 0.55);
+                    const cosB = Math.cos(bench.rotY);
+                    const sinB = Math.sin(bench.rotY);
+                    const dx = mp.x - bench.x;
+                    const dz = mp.z - bench.z;
+                    const localX = dx * cosB - dz * sinB;
+                    const localZ = dx * sinB + dz * cosB;
+                    const clampedX = Math.max(-bHalfX, Math.min(bHalfX, localX));
+                    const clampedZ = Math.max(-bHalfZ, Math.min(bHalfZ, localZ));
+                    const sepX = localX - clampedX;
+                    const sepZ = localZ - clampedZ;
+                    const sepDist = Math.hypot(sepX, sepZ);
+                    if (sepDist < mpRadius) {
+                      let nxLocal = 0;
+                      let nzLocal = 1;
+                      let pushDist = mpRadius - sepDist;
+                      if (sepDist > 1e-4) {
+                        nxLocal = sepX / sepDist;
+                        nzLocal = sepZ / sepDist;
+                      } else {
+                        const penX = bHalfX - Math.abs(localX);
+                        const penZ = bHalfZ - Math.abs(localZ);
+                        if (penX < penZ) {
+                          nxLocal = localX >= 0 ? 1 : -1;
+                          nzLocal = 0;
+                          pushDist = penX + mpRadius;
+                        } else {
+                          nxLocal = 0;
+                          nzLocal = localZ >= 0 ? 1 : -1;
+                          pushDist = penZ + mpRadius;
+                        }
+                      }
+                      const nxWorld = nxLocal * cosB + nzLocal * sinB;
+                      const nzWorld = -nxLocal * sinB + nzLocal * cosB;
+                      mp.x += nxWorld * pushDist;
+                      mp.z += nzWorld * pushDist;
+                      const vn = mp.vx * nxWorld + mp.vz * nzWorld;
+                      if (vn < 0) {
+                        mp.vx -= 1.4 * vn * nxWorld;
+                        mp.vz -= 1.4 * vn * nzWorld;
+                      }
+                    }
+                  }
+                }
                 mp.rotY += mp.rotVelY * dt;
                 const damp = Math.exp(-5.2 * dt);
                 mp.vx *= damp;
@@ -39365,6 +39464,23 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         qaPreviewAllShopBuildings = Boolean(cmd.previewAllBuildings);
         qaDebugShopBounds3D = Boolean(cmd.debugBounds3D);
         qaLastTelemetryEmitMs = 0;
+        return;
+      }
+      if (cmd.type === 'enter_apartment') {
+        glassModernHouseScene.loadApartmentModel(cmd.modelId);
+        syncHouseSceneModeVisibility(cmd.mode === 'visit');
+        window.dispatchEvent(
+          new CustomEvent('open-house-interior-ui', {
+            detail: {
+              isSampleEntry: true,
+              houseStyle: 'glass_modern',
+            },
+          }),
+        );
+        return;
+      }
+      if (cmd.type === 'exit_apartment') {
+        window.dispatchEvent(new CustomEvent('exit-house-interior-ui'));
         return;
       }
       if (cmd.type === 'teleport_to_lot' && playerUnit) {

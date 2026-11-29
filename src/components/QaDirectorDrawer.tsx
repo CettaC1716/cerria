@@ -28,6 +28,11 @@ import {
   SHOP_BUILDING_FORM_IDS,
   type ShopBuildingFormId,
 } from '../game/cerriaCityRentalLotsRules';
+import {
+  APARTMENT_BUILDING_MODELS,
+  APARTMENT_BUILDING_MODEL_IDS,
+  type ApartmentBuildingModelId,
+} from '../game/cerriaHouseSceneBuilder';
 import { resolveLotLifecycleStatus, type LotRentalStore } from '../game/shopRentalEngine';
 import {
   QA_CLOSENESS_PRESETS,
@@ -108,6 +113,9 @@ export interface QaDirectorDrawerProps {
   onQaTeleportToLot: (lotId: string) => void;
   onQaOpenLotRentalModal: (lotId: string) => void;
   onQaResetShopsOverride: () => void;
+  onQaEnterApartment?: (modelId: ApartmentBuildingModelId, mode: 'visit' | 'studio') => void;
+  onQaExitApartment?: () => void;
+  onQaOpenApartmentsCatalog?: () => void;
 }
 
 export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
@@ -137,10 +145,15 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
   onQaTeleportToLot,
   onQaOpenLotRentalModal,
   onQaResetShopsOverride,
+  onQaEnterApartment,
+  onQaExitApartment,
+  onQaOpenApartmentsCatalog,
 }) => {
   const [activeTab, setActiveTab] = useState<QaTabId>('shops');
   const [selectedNpc, setSelectedNpc] = useState<NpcId>('mira');
   const [selectedLotId, setSelectedLotId] = useState<string>(CITY_RENTAL_LOTS[0]?.slotId ?? 'lot-n-01');
+  const [selectedApartmentId, setSelectedApartmentId] =
+    useState<ApartmentBuildingModelId>('spring_courtyard_villa');
   const [lastActionNote, setLastActionNote] = useState<string>('');
 
   const note = (msg: string) => setLastActionNote(msg);
@@ -820,6 +833,94 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
                 className="w-full py-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[10.5px] font-semibold cursor-pointer"
               >
                 Remove Building (Keep Rental / Test Paving Revert)
+              </button>
+            </div>
+
+            {/* Apartment Buildings QA (Glass Modern House & Spring Courtyard Villa) */}
+            <div
+              data-qa-apartments-panel="true"
+              className="p-2.5 rounded-lg bg-[#131b2c] border border-emerald-500/35 space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-100 flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-emerald-300" />
+                  <span>Apartment Buildings QA</span>
+                </span>
+                <span className="text-[10px] font-mono text-emerald-300">
+                  {APARTMENT_BUILDING_MODELS[selectedApartmentId].short}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {APARTMENT_BUILDING_MODEL_IDS.map((aptId) => {
+                  const spec = APARTMENT_BUILDING_MODELS[aptId];
+                  const selected = selectedApartmentId === aptId;
+                  return (
+                    <button
+                      key={aptId}
+                      type="button"
+                      data-qa-apartment-model={aptId}
+                      onClick={() => {
+                        setSelectedApartmentId(aptId);
+                        note(`Selected apartment model: ${spec.name}.`);
+                      }}
+                      className={`px-2 py-1.5 rounded text-left border cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-emerald-500/20 text-emerald-100 border-emerald-400/60'
+                          : 'bg-slate-900 text-slate-200 border-slate-700 hover:bg-slate-800'
+                      }`}
+                    >
+                      <div className="text-[10.5px] font-bold leading-tight">{spec.short}</div>
+                      <div className="text-[9.5px] font-mono text-slate-400 mt-0.5">{spec.tag}</div>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  data-qa-apartment-visit="true"
+                  onClick={() => {
+                    onQaEnterApartment?.(selectedApartmentId, 'visit');
+                    note(`Entered ${APARTMENT_BUILDING_MODELS[selectedApartmentId].name} (Walk-In Visit).`);
+                  }}
+                  className="px-2 py-1.5 rounded bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-100 border border-emerald-400/50 text-[10.5px] font-semibold cursor-pointer"
+                >
+                  Walk-In Visit
+                </button>
+                <button
+                  type="button"
+                  data-qa-apartment-studio="true"
+                  onClick={() => {
+                    onQaEnterApartment?.(selectedApartmentId, 'studio');
+                    note(`Entered ${APARTMENT_BUILDING_MODELS[selectedApartmentId].name} (Decor Studio).`);
+                  }}
+                  className="px-2 py-1.5 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/50 text-[10.5px] font-semibold cursor-pointer"
+                >
+                  Decor Studio
+                </button>
+                <button
+                  type="button"
+                  data-qa-apartment-exit="true"
+                  onClick={() => {
+                    onQaExitApartment?.();
+                    note('Exited apartment back to City.');
+                  }}
+                  className="px-2 py-1.5 rounded bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-[10.5px] font-semibold cursor-pointer"
+                >
+                  Exit to City
+                </button>
+              </div>
+              <button
+                type="button"
+                data-qa-apartment-catalog="true"
+                onClick={() => {
+                  onQaOpenApartmentsCatalog?.();
+                  note('Opened West Plaza Apartments Catalog.');
+                }}
+                className="w-full py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 text-[10.5px] font-semibold cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <ExternalLink className="w-3 h-3" />
+                <span>Open Apartments Catalog (West Plaza)</span>
               </button>
             </div>
 

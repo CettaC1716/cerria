@@ -4926,9 +4926,9 @@ test('3-Currency Economy (LUL, CYON, RESPITE), NPC Merchant Dynamic Pricing, Ban
 
   // 2. Dynamic pricing quote with reasoning tooltip for Non-NFT (CYON) and NFT (RESPITE)
   const carbonRod = MERCHANT_CATALOG_ITEMS.find((i) => i.id === 'fishing_rod_carbon_pro')!;
-  const neonTheme = MERCHANT_CATALOG_ITEMS.find((i) => i.id === 'theme_cyber_neon')!;
+  const katanaRack = MERCHANT_CATALOG_ITEMS.find((i) => i.id === 'nft_golden_katana_rack')!;
   const q1 = evaluateMerchantItemQuote(state, carbonRod);
-  const q2 = evaluateMerchantItemQuote(state, neonTheme);
+  const q2 = evaluateMerchantItemQuote(state, katanaRack);
   assert.ok(q1.buyPrice > 0 && q1.sellbackPrice > 0);
   assert.ok(q1.reasoningTooltip.includes('CYON'));
   assert.ok(q2.reasoningTooltip.includes('RESPITE'));

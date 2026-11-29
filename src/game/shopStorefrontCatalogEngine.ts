@@ -1263,13 +1263,7 @@ export function buildWestPlazaDepartments(): Record<
     isFeatured: true,
   }));
 
-  // 3. APARTMENTS — Real Glass Modern House Deed + Real NFT House Themes
-  const houseThemePalette: Record<string, [string, string, string]> = {
-    theme_japanese_zen: ['#E8DFD1', '#7A5438', '#E8A5B8'],
-    theme_cyber_neon: ['#1F2937', '#0F172A', '#22D3EE'],
-    theme_royal_gold: ['#D9B45A', '#3B2C1A', '#F59E0B'],
-  };
-
+  // 3. APARTMENTS — Real 3D Private Residences (Glass Modern House & Spring Courtyard Villa)
   const apartmentItems: StoreCatalogItem[] = [
     {
       id: 'wp_apt_glass_modern_house',
@@ -1277,7 +1271,7 @@ export function buildWestPlazaDepartments(): Record<
       title: 'Glass Modern House',
       categoryLabel: 'NFT PROPERTY DEED · PRIVATE RESIDENCE',
       description:
-        'Glass-walled modern house wrapped around a private zen garden with lotus pond, bamboo grove, and maple shade, plus a full private cutaway studio inside.',
+        'Glass-walled modern apartment wrapped around a private zen garden with lotus pond, bamboo grove, and maple shade, plus a full private cutaway studio inside.',
       basePriceRespite: HOUSE_OWNERSHIP_PRICE_RESPITE,
       escrowStockCount: 20,
       linkedInventoryItemId: 'private_house_deed',
@@ -1294,7 +1288,7 @@ export function buildWestPlazaDepartments(): Record<
       optionTiers: defaultOptionTier,
       externalUrl: '',
       externalCtaLabel: '',
-      previewImageUrl: '/assets/kiosk/glass_modern_exterior.jpg',
+      previewGlbPath: '/assets/houses/glass_modern_house.glb',
       previewSpecs: [
         { label: 'Plot Zoning', value: 'Private Residence Deed' },
         { label: 'Architecture', value: 'Glass Modern & Zen Garden' },
@@ -1304,47 +1298,39 @@ export function buildWestPlazaDepartments(): Record<
       isBestseller: true,
       isFeatured: true,
     },
-    ...MERCHANT_CATALOG_ITEMS.filter((it) => it.category === 'nft_house_theme').map(
-      (themeItem, idx) => {
-        const [pHex, sHex, aHex] = houseThemePalette[themeItem.id] ?? [
-          '#E8DFD1',
-          '#3B2C1A',
-          '#A6543A',
-        ];
-        return {
-          id: `wp_apt_${themeItem.id}`,
-          slotIndex: idx + 1,
-          title: themeItem.name,
-          categoryLabel: 'HOUSE ARCHITECTURE THEME · NFT',
-          description: themeItem.description,
-          basePriceRespite: themeItem.basePrice,
-          escrowStockCount: themeItem.initialStock,
-          linkedInventoryItemId: themeItem.id,
-          archetype3d: 'apartment_deed' as const,
-          colorVariants: [
-            {
-              id: 'default',
-              label: themeItem.name,
-              primaryHex: pHex,
-              secondaryHex: sHex,
-              accentHex: aHex,
-            },
-          ],
-          optionTiers: defaultOptionTier,
-          externalUrl: '',
-          externalCtaLabel: '',
-          previewImageUrl: '/assets/kiosk/glass_modern_interior.jpg',
-          previewSpecs: [
-            { label: 'Category', value: 'Exterior & Garden Theme' },
-            { label: 'Token Standard', value: 'NEP-245 NFT' },
-            { label: 'Apply Inside', value: 'My Apartment Editor' },
-            { label: 'Currency', value: themeItem.currency },
-          ],
-          isBestseller: idx < 2,
-          isFeatured: true,
-        };
-      },
-    ),
+    {
+      id: 'wp_apt_spring_courtyard_villa',
+      slotIndex: 1,
+      title: 'Spring Courtyard Villa',
+      categoryLabel: 'NFT PROPERTY DEED · 2-STORY VILLA',
+      description:
+        'Two-story Cerria Spring Courtyard Villa featuring sunlit timber terraces, blooming seasonal courtyard landscaping, and spacious multi-level living quarters.',
+      basePriceRespite: 180,
+      escrowStockCount: 12,
+      linkedInventoryItemId: 'spring_courtyard_villa_deed',
+      archetype3d: 'apartment_deed',
+      colorVariants: [
+        {
+          id: 'default',
+          label: 'Spring Courtyard',
+          primaryHex: '#F3E9DC',
+          secondaryHex: '#5C4433',
+          accentHex: '#D97757',
+        },
+      ],
+      optionTiers: defaultOptionTier,
+      externalUrl: '',
+      externalCtaLabel: '',
+      previewGlbPath: '/assets/houses/spring_courtyard_villa.glb',
+      previewSpecs: [
+        { label: 'Plot Zoning', value: '2-Story Villa Deed' },
+        { label: 'Architecture', value: 'Spring Courtyard · 2 Floors' },
+        { label: 'Studio Slots', value: '8 Custom Placements' },
+        { label: 'Access', value: 'Smartphone · My Apartment' },
+      ],
+      isBestseller: true,
+      isFeatured: true,
+    },
   ];
 
   // 4. FURNITURE — Exact all 7 real NFT Collector Furniture items from MERCHANT_CATALOG_ITEMS

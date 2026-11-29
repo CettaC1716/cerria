@@ -179,7 +179,9 @@ export type QaArenaCommand =
   | { type: 'set_world_hour_override'; hour: number | null }
   | { type: 'set_telemetry_active'; active: boolean }
   | { type: 'teleport_to_lot'; lotId: string }
-  | { type: 'set_shop_qa_visuals'; previewAllBuildings: boolean; debugBounds3D: boolean };
+  | { type: 'set_shop_qa_visuals'; previewAllBuildings: boolean; debugBounds3D: boolean }
+  | { type: 'enter_apartment'; modelId: 'glass_modern' | 'spring_courtyard_villa'; mode: 'visit' | 'studio' }
+  | { type: 'exit_apartment' };
 
 export type QaShopLeaseStatePreset =
   | 'available'
