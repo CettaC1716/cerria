@@ -59,7 +59,6 @@ test('partitionMyThingsInventory groups existing inventory into Items, Vehicles,
     hasHouseOwnership: true,
     caughtFishCount: 3,
     listedFishCount: 1,
-    recruitedCompanionsCount: 2,
     characterGender: 'female',
   });
 
@@ -78,9 +77,9 @@ test('partitionMyThingsInventory groups existing inventory into Items, Vehicles,
   assert.equal(result.ownedPropertyItems.length, 2);
   assert.equal(result.sectionCounts.properties, 4);
 
-  // Collectibles: 3 caught fish + 1 listed fish + 2 companions = 6
-  assert.equal(result.sectionCounts.collectibles, 6);
-  assert.equal(result.totalCount, 14);
+  // Collectibles: 3 caught fish + 1 listed fish = 4
+  assert.equal(result.sectionCounts.collectibles, 4);
+  assert.equal(result.totalCount, 12);
 });
 
 test('buildProfileAssetTiles derives the 6 profile tiles from My Things ownership data', () => {

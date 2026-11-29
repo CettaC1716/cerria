@@ -130,10 +130,7 @@ import {
   getNearBlocksTxUrl,
   isActiveWalletReadOnlyObserver,
   isCitizenSubAccountId,
-  type FamilyMemberContractPlanId,
-  type FamilyMemberOrderId,
   type NearRespiteSwapReceipt,
-  type RecruitedFamilyMemberAgent,
   resolveApiUrl,
 } from '../lib/nearClient';
 
@@ -178,7 +175,6 @@ interface NpcMerchantAndHouseModalProps {
     priceRespite: number,
     style?: 'glass_modern',
   ) => Promise<boolean> | boolean | void;
-  recruitedFamilyMembers?: RecruitedFamilyMemberAgent[];
   propertyListings?: DbPropertyListingRow[];
   busyPropertyListingId?: string | null;
   onCreatePropertyListing?: (input: {
@@ -190,10 +186,6 @@ interface NpcMerchantAndHouseModalProps {
   onCancelPropertyListing?: (listingId: string) => Promise<void> | void;
   onBuyPropertyListing?: (listing: DbPropertyListingRow) => Promise<boolean>;
   onCompletePropertyTransfer?: (listing: DbPropertyListingRow) => Promise<boolean>;
-  onRecruitFamilyMember?: (
-    planId: FamilyMemberContractPlanId,
-  ) => Promise<RecruitedFamilyMemberAgent | null> | RecruitedFamilyMemberAgent | null | void;
-  onCommandFamilyMember?: (agentId: string, orderId: FamilyMemberOrderId) => void;
   ownedItemIds: string[];
   activeHouseThemeId: string;
   interiorPlacement: HouseInteriorPlacementState;
@@ -480,15 +472,12 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
   walletConnected,
   hasHouseOwnership = false,
   onBuyHouseWithRespite,
-  recruitedFamilyMembers = [],
   propertyListings: _propertyListings = [],
   busyPropertyListingId: _busyPropertyListingId = null,
   onCreatePropertyListing: _onCreatePropertyListing,
   onCancelPropertyListing: _onCancelPropertyListing,
   onBuyPropertyListing: _onBuyPropertyListing,
   onCompletePropertyTransfer: _onCompletePropertyTransfer,
-  onRecruitFamilyMember: _onRecruitFamilyMember,
-  onCommandFamilyMember: _onCommandFamilyMember,
   ownedItemIds,
   activeHouseThemeId,
   interiorPlacement: _interiorPlacement,
@@ -1465,7 +1454,6 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
           hasHouseOwnership,
           hanaWelcomeNearClaimed: Boolean(hanaWelcomeNearClaimed || hanaClaimResult?.ok),
           caughtFishCount: caughtFishBucket.length,
-          recruitedFamilyCount: recruitedFamilyMembers.length,
           fishMarketListings,
           fishSalesStats,
         },
@@ -1607,7 +1595,6 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
               hasHouseOwnership,
               hanaWelcomeNearClaimed: Boolean(hanaWelcomeNearClaimed || hanaClaimResult?.ok),
               caughtFishCount: caughtFishBucket.length,
-              recruitedFamilyCount: recruitedFamilyMembers.length,
               simulatedDay: marketState.dayCounter,
               shopCyonReserve: marketState.treasuryCyon,
               isShopBroke: marketState.isShopBroke,
@@ -3823,7 +3810,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
 
           {/* ===============================================================
               TAB 3: CATALOG (TACTICAL KIOSK-STYLE SELECTABLE & PAGINATED MENU)
-              - Lobby Cafe (Hana): Slide 01/02 HOUSE & Slide 02/02 FAMILY MEMBER
+              - Lobby Cafe (Hana): HOUSE catalog slide
               - East Beach House (Kai): Paginated 2x2 Fishing Rods, Reels & Tackle Kiosk
              =============================================================== */}
           {activeTab === 'katalog' && (() => {

@@ -1295,7 +1295,6 @@ export interface NpcConciergeLiveContext {
   hasHouseOwnership?: boolean;
   hanaWelcomeNearClaimed?: boolean;
   caughtFishCount?: number;
-  recruitedFamilyCount?: number;
   fishMarketListings?: ReadonlyArray<{
     speciesName: string;
     rarity: string;
@@ -1502,16 +1501,6 @@ export function generateNpcMerchantReply(
     )
   ) {
     return `Earn CerBucks at Glasshouse Cafe shifts, in the Warzone, or by selling regular fish to Kai, then exchange ${quote.lulCostFor10Cyon} CerBucks for ${quote.cyonGranted} CerCoins in the Exchange tab to buy standard gear and furniture. Swap NEAR into RESPITE (1 NEAR = 400 RESPITE) or sell Fish NFTs on Kai's market to use RESPITE for a Private House (100 RESPITE) and collector items. Balance: ${balances.lul} CerBucks, ${balances.cyon} CerCoins, ${balances.respite} RESPITE.${guestNotice}`;
-  }
-
-  // 9. Family Member Companions
-  if (
-    /\b(family|companion|helper|harvester|recruit|hire|agent|pendamping|asisten)\b/.test(q)
-  ) {
-    const activeCount = liveContext?.recruitedFamilyCount ?? 0;
-    const countNote =
-      activeCount > 0 ? ` You currently have ${activeCount} active Family Member companion(s).` : '';
-    return `You can hire a Family Member companion in Hana's Catalog for 15 RESPITE (1 Week), 45 RESPITE (1 Month), or 180 RESPITE (1 Year). Once hired, assign them to collect Warzone crates, fish along the shore, or guard your base.${countNote}${guestNotice}`;
   }
 
   // 10. Private House, Plots & 3D Furniture Studio

@@ -82,7 +82,6 @@ export interface NpcAgentRequestPayload {
     hasHouseOwnership?: boolean;
     hanaWelcomeNearClaimed?: boolean;
     caughtFishCount?: number;
-    recruitedFamilyCount?: number;
     simulatedDay?: number;
     shopCyonReserve?: number;
     isShopBroke?: boolean;
@@ -309,18 +308,17 @@ export function buildNpcSystemInstruction(
     '  * LUL: Earned from Glasshouse Cafe barista shifts, selling raw fish to Kai, or fighting in the Warzone Arena.',
     '  * CYON: Shop currency exchanged from LUL in the EXCHANGE tab (used for outfits, fishing tackle, and basic furniture). If shop CYON reserve runs low, players can support the shop with 300 LUL to get a 45 CYON bonus and 15% catalog discount.',
     '  * NEAR: Wallet balance (0.30 NEAR free welcome bonus from Hana for signed-in players). Swaps into RESPITE at 1 NEAR = 400 RESPITE (0.25 NEAR = 100 RESPITE, minimum 0.0025 NEAR = 1 RESPITE) in EXCHANGE (one-way swap to keep the game economy fair).',
-    '  * RESPITE: City currency used to buy a Private House (100 RESPITE), rent a Commercial Shop Lot and place a shop building, recruit Family Member companions (15 / 45 / 180 RESPITE for 1-Week, 1-Month, or 1-Year), buy or list houses and furniture on the Property Market, trade on Kai\'s Fish Market, or send directly to friends from the Wallet menu.',
+    '  * RESPITE: City currency used to buy a Private House (100 RESPITE), rent a Commercial Shop Lot and place a shop building, buy or list houses and furniture on the Property Market, trade on Kai\'s Fish Market, or send directly to friends from the Wallet menu.',
     '- Private House & Residential Plots: 8 plots surround the city. Bottom-left Blue Plot #0 is an open Model House anyone can enter to preview 3D interior decorating. Buying a Private House (Glass Modern House, 100 RESPITE in Catalog) lets a player claim an empty plot at its kiosk and customize furniture, themes, floor/wall finishes, lighting, and room mood in the 3D Studio.',
     '- Commercial Shop Lots: Players can rent an open shop lot in the city, place their own shop building (Brick Rooftop Deck, Glass Corner 3-Story, or Canopy Storefront), and set a custom logo on the rooftop sign.',
     '- Glasshouse Cafe Job: Players can visit the Glasshouse Cafe in Central Plaza to start a 3-order Barista shift and earn +12 LUL per served order.',
-    '- Family Member Companions: Recruited in the CATALOG tab using RESPITE; players can give them orders like Follow Me, Patrol Yard, Relax at Home, or Guard Base.',
     '- Warzone Arena: 4v4 Blue vs Red tactical mode entered via any Transit Kiosk.',
     '- Controls: WASD or Arrow keys to walk, Shift to sprint, Space to jump, click NPCs or kiosks to interact, and open Bag or Wallet from the HUD.',
     '',
     'LIVE GAME STATE RIGHT NOW (USE THESE EXACT NUMBERS WHEN RELEVANT):',
     `- Talking with: ${playerStatus}`,
     `- Player balances: ${Number(s.lulBalance ?? 0)} LUL, ${Number(s.cyonBalance ?? 0)} CYON, ${Number(s.respiteBalance ?? 0)} RESPITE, ${Number(s.nearBalance ?? 0).toFixed(2)} NEAR.`,
-    `- Player owns Private House: ${s.hasHouseOwnership ? 'Yes' : 'No'}. Starter 0.30 NEAR claimed: ${s.hanaWelcomeNearClaimed ? 'Yes' : 'Not yet'}. Fish in player bag: ${Number(s.caughtFishCount ?? 0)}/20. Active companions: ${Number(s.recruitedFamilyCount ?? 0)}.`,
+    `- Player owns Private House: ${s.hasHouseOwnership ? 'Yes' : 'No'}. Starter 0.30 NEAR claimed: ${s.hanaWelcomeNearClaimed ? 'Yes' : 'Not yet'}. Fish in player bag: ${Number(s.caughtFishCount ?? 0)}/20.`,
     `- Shop status (Day #${Number(s.simulatedDay ?? 1)}): Exchange rate ${Number(s.lulCostFor10Cyon ?? 25)} LUL -> ${Number(s.cyonGranted ?? 10)} CYON. Shop CYON reserve: ${Number(s.shopCyonReserve ?? 500)} CYON${s.isShopBroke ? ' (LOW RESERVE - needs 300 LUL player support)' : ''}${s.investorDiscountActive ? ' (15% supporter discount active)' : ''}.`,
     `- ${topSaleLine}`,
     recentSaleLine ? `- ${recentSaleLine}` : '',

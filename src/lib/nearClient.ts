@@ -778,23 +778,11 @@ export interface OnChainHouseDeed {
   key_epoch: number;
 }
 
-export interface OnChainFamilyMemberContract {
-  contract_id: string;
-  owner_id: string;
-  member_number: number;
-  plan_id: string;
-  active_order: string;
-  hired_at_ms: number;
-  expires_at_ms: number;
-  price_paid_respite: string;
-}
-
 export interface OnChainCitizenEstateSummary {
   account_id: string;
   respite_balance: string;
   owns_house: boolean;
   house_deed: OnChainHouseDeed | null;
-  family_contracts: OnChainFamilyMemberContract[];
   fish_nft_count: number;
 }
 
@@ -1504,90 +1492,6 @@ export const RESPITE_NEP141_METADATA = {
 } as const;
 
 export const HOUSE_OWNERSHIP_PRICE_RESPITE = 100;
-
-export type FamilyMemberContractPlanId = '1_week' | '1_month' | '1_year';
-export type FamilyMemberOrderId = 'collect_boxes' | 'go_fishing' | 'warzone_attack';
-
-export interface FamilyMemberContractPlan {
-  id: FamilyMemberContractPlanId;
-  label: string;
-  shortLabel: string;
-  durationDays: number;
-  priceRespite: number;
-  description: string;
-}
-
-export const FAMILY_MEMBER_CONTRACT_PLANS: FamilyMemberContractPlan[] = [
-  {
-    id: '1_week',
-    label: '1 Week Contract',
-    shortLabel: '1 WEEK',
-    durationDays: 7,
-    priceRespite: 15,
-    description: 'Recruit a Family Member AI companion for 7 days (15 RESPITE).',
-  },
-  {
-    id: '1_month',
-    label: '1 Month Contract',
-    shortLabel: '1 MONTH',
-    durationDays: 30,
-    priceRespite: 45,
-    description: 'Recruit a Family Member AI companion for 30 days (45 RESPITE — Best Value).',
-  },
-  {
-    id: '1_year',
-    label: '1 Year Contract',
-    shortLabel: '1 YEAR',
-    durationDays: 365,
-    priceRespite: 180,
-    description: 'Recruit an elite Family Member AI companion for 365 days (180 RESPITE).',
-  },
-];
-
-export interface FamilyMemberOrderSpec {
-  id: FamilyMemberOrderId;
-  label: string;
-  shortLabel: string;
-  description: string;
-  rewardLul: number;
-}
-
-export const FAMILY_MEMBER_ORDER_SPECS: FamilyMemberOrderSpec[] = [
-  {
-    id: 'collect_boxes',
-    label: 'Collect Supply Crates',
-    shortLabel: 'COLLECT BOXES',
-    description: 'Patrols Warzone drop zones, collects crates, and stacks your 2x2x2 base pad.',
-    rewardLul: 15,
-  },
-  {
-    id: 'go_fishing',
-    label: 'Shoreline Fishing',
-    shortLabel: 'GO FISHING',
-    description: 'Casts lines at Central Oasis Lake & East Beach to stock your fish bucket.',
-    rewardLul: 12,
-  },
-  {
-    id: 'warzone_attack',
-    label: 'Warzone Escort & Defense',
-    shortLabel: 'WARZONE GUARD',
-    description: 'Escorts your commander and defends claimed base perimeters.',
-    rewardLul: 20,
-  },
-];
-
-export interface RecruitedFamilyMemberAgent {
-  agentId: string;
-  name: string;
-  contractAddress: string;
-  planId: FamilyMemberContractPlanId;
-  planLabel: string;
-  pricePaidRespite: number;
-  recruitedAtIso: string;
-  expiresAtIso: string;
-  activeOrder: FamilyMemberOrderId;
-  nearTxHash: string;
-}
 
 export interface NearRespiteSwapReceipt {
   direction: 'near_to_respite' | 'respite_to_near';

@@ -905,7 +905,7 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
               TAB 1: HOUSE DEEDS (Clean Bento Property Card + Bottom Selector Strip)
              =============================================================== */}
           {activeCatalogTab === 'house' && (
-            <div data-catalog-house-and-family-panel="true" className="space-y-4">
+            <div data-catalog-house-panel="true" className="space-y-4">
               {/* Top 2-Column Featured Property Showcase */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
                 {/* Left Column: Architectural Exterior / Interior Hero Card */}

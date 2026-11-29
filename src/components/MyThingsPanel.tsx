@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bike, Fish, Gift, Home, Shirt, Sparkles, X } from 'lucide-react';
+import { Bike, Fish, Gift, Home, Shirt, X } from 'lucide-react';
 import { filterGiftPickerItems } from '../game/npcGiftEngine';
 import { soundEngine } from '../game/audio';
 import type { CaughtFishItem, FishNftMarketplaceListing } from '../game/cerriaFishingMarket';
 import type { UrbanScooterKind } from '../game/cerriaUrbanScooterRules';
-import type { RecruitedFamilyMemberAgent } from '../lib/nearClient';
 import { Fish3dThumbnail, type Fish3dPreviewSpec } from './Fish3dPreviewModal';
 import { Furniture3dThumbnail } from './Furniture3dThumbnail';
 import { WalletAssetPortraitCard } from './WalletAssetPortraitCard';
@@ -66,7 +65,6 @@ export interface MyThingsPanelProps {
   onEnterOwnHouse?: () => void;
   caughtFishBucket: readonly CaughtFishItem[];
   playerListedFish: readonly FishNftMarketplaceListing[];
-  recruitedFamilyMembers: readonly RecruitedFamilyMemberAgent[];
   onPreviewFish: (spec: Fish3dPreviewSpec) => void;
   onReleaseFish: (fishId: string) => void;
   placedLotIdByBuildingForm?: Partial<Record<string, string>>;
@@ -160,7 +158,6 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
   onEnterOwnHouse,
   caughtFishBucket,
   playerListedFish,
-  recruitedFamilyMembers,
   onPreviewFish,
   onReleaseFish,
   placedLotIdByBuildingForm,
@@ -178,7 +175,6 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
         hasHouseOwnership,
         caughtFishCount: caughtFishBucket.length,
         listedFishCount: playerListedFish.length,
-        recruitedCompanionsCount: recruitedFamilyMembers.length,
         characterGender,
       }),
     [
@@ -188,7 +184,6 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
       hasHouseOwnership,
       caughtFishBucket.length,
       playerListedFish.length,
-      recruitedFamilyMembers.length,
       characterGender,
     ],
   );
@@ -769,30 +764,6 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
             data-my-things-section="collectibles"
             className="grid grid-cols-2 @[460px]:grid-cols-3 gap-x-3 gap-y-4 pt-2.5 pb-2"
           >
-            {/* Recruited Companions */}
-            {recruitedFamilyMembers.map((member) => (
-              <WalletAssetPortraitCard
-                key={member.agentId}
-                dataAttrs={{ 'data-my-things-companion': member.agentId }}
-                brandLabel="Companion"
-                badgeLabel={member.planLabel}
-                badgeTone="amber"
-                title={sanitizeOwnedItemLabel(member.name)}
-                statusLabel="Active"
-                statusTone="emerald"
-                visual={
-                  <div className="relative w-full h-full flex flex-col items-center justify-center text-center p-3">
-                    <div className="w-12 h-12 rounded-2xl bg-amber-500/12 border border-amber-500/20 flex items-center justify-center text-lg font-bold text-amber-700 shadow-xs">
-                      {member.name.slice(0, 1).toUpperCase()}
-                    </div>
-                    <div className="mt-2 text-[10px] font-semibold text-neutral-600 flex items-center gap-1">
-                      <Sparkles className="w-3 h-3 text-amber-600" aria-hidden="true" />
-                      <span>Companion</span>
-                    </div>
-                  </div>
-                }
-              />
-            ))}
 
             {/* Caught Fish (all catches in bucket) */}
             {caughtFishBucket.map((fish) => {
@@ -919,13 +890,12 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
               );
             })}
 
-            {recruitedFamilyMembers.length === 0 &&
-              caughtFishBucket.length === 0 &&
+              {caughtFishBucket.length === 0 &&
               playerListedFish.length === 0 && (
                 <div className="col-span-full py-8 px-4 text-center rounded-2xl bg-[#eef0f4]/92 border border-white/80 shadow-[0_8px_22px_rgba(15,23,42,0.16)] text-slate-700 text-xs space-y-1">
                   <div className="font-semibold text-slate-900">No collectibles yet</div>
                   <div className="text-[11px] text-slate-500">
-                    Fish you catch and companions you recruit will appear here.
+                    Fish you catch will appear here.
                   </div>
                 </div>
               )}

@@ -91,7 +91,6 @@ export interface MyThingsInventoryInput {
   hasHouseOwnership: boolean;
   caughtFishCount: number;
   listedFishCount: number;
-  recruitedCompanionsCount: number;
   characterGender: 'male' | 'female';
 }
 
@@ -186,7 +185,7 @@ export function partitionMyThingsInventory(
     vehicles: ownedVehicles.length,
     properties: (input.hasHouseOwnership ? 1 : 0) + propertyItemsTotalQty,
     collectibles:
-      input.caughtFishCount + input.listedFishCount + input.recruitedCompanionsCount,
+      input.caughtFishCount + input.listedFishCount,
   };
 
   const totalCount =
@@ -273,7 +272,6 @@ export function buildProfileAssetTiles(input: ProfileAssetTileInput): ProfileAss
     hasHouseOwnership: input.hasHouseOwnership,
     caughtFishCount: Math.max(0, input.caughtFishCount),
     listedFishCount: Math.max(0, input.listedFishCount),
-    recruitedCompanionsCount: 0,
     characterGender: input.characterGender,
   });
 

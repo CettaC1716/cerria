@@ -491,8 +491,6 @@ import {
   type QaShopLeaseStatePreset,
 } from './game/qaDirectorMode';
 import {
-  FAMILY_MEMBER_CONTRACT_PLANS,
-  FAMILY_MEMBER_ORDER_SPECS,
   HOUSE_OWNERSHIP_PRICE_RESPITE,
   NEAR_CONFIG,
   checkCitizenSubAccountAvailability,
@@ -526,7 +524,6 @@ import {
   type NearWalletConnectionResult,
   type Nep171GamepassSubAccountLedger,
   type OnChainNftSubAccountLedger,
-  type RecruitedFamilyMemberAgent,
   resolveApiUrl,
   resolvePostClaimNearBalance,
   setLocalTxConfirmHandler,
@@ -2367,9 +2364,6 @@ export default function App() {
   const [houseEntryScanState, setHouseEntryScanState] = useState<'idle' | 'scanning' | 'verified'>(
     'idle',
   );
-  const [recruitedFamilyMembers, setRecruitedFamilyMembers] = useState<
-    RecruitedFamilyMemberAgent[]
-  >([]);
   const [ownedMerchantItemIds, setOwnedMerchantItemIds] = useState<string[]>(() =>
     QA_UNLOCK_ALL_PURCHASABLE_ITEMS ? [...QA_ALL_UNLOCKED_MERCHANT_IDS] : [],
   );
@@ -7043,27 +7037,6 @@ export default function App() {
         respiteBalanceRef.current = adjustedOnChainRespite;
         setRespiteBalance(adjustedOnChainRespite);
       }
-      if (onChainEstate && Array.isArray(onChainEstate.family_contracts) && onChainEstate.family_contracts.length > 0) {
-        setRecruitedFamilyMembers(
-          onChainEstate.family_contracts.map((fc, idx) => {
-            const plan =
-              FAMILY_MEMBER_CONTRACT_PLANS.find((p) => p.id === fc.plan_id) ||
-              FAMILY_MEMBER_CONTRACT_PLANS[0];
-            return {
-              agentId: fc.contract_id,
-              name: `FAMILY MEMBER #${fc.member_number || idx + 1}`,
-              contractAddress: `family-${fc.member_number || idx + 1}.${NEAR_CONFIG.masterAccountId}`,
-              planId: plan.id,
-              planLabel: plan.shortLabel,
-              pricePaidRespite: Number(fc.price_paid_respite || plan.priceRespite) || plan.priceRespite,
-              recruitedAtIso: new Date(fc.hired_at_ms || Date.now()).toISOString(),
-              expiresAtIso: new Date(fc.expires_at_ms || Date.now() + 7 * 86400_000).toISOString(),
-              activeOrder: (fc.active_order as RecruitedFamilyMemberAgent['activeOrder']) || 'collect_boxes',
-              nearTxHash: '',
-            };
-          }),
-        );
-      }
 
       const ownsHouseVerified = Boolean(gamepassVerify.verified || onChainEstate?.owns_house);
       const verifiedTokenId =
@@ -10621,7 +10594,6 @@ export default function App() {
         }}
         caughtFishBucket={caughtFishBucket}
         playerListedFish={playerListedFish}
-        recruitedFamilyMembers={recruitedFamilyMembers}
         onPreviewFish={setPreview3dFish}
         onReleaseFish={(fishId) => {
           setCaughtFishBucket((prev) => prev.filter((f) => f.id !== fishId));
@@ -14205,120 +14177,12 @@ export default function App() {
         hanaWelcomeNearClaimed={hanaWelcomeNearClaimed}
         onClaimHanaWelcomeNear={handleClaimHanaWelcomeNear}
         onBuyHouseWithRespite={handleBuyHouseWithRespite}
-        recruitedFamilyMembers={recruitedFamilyMembers}
         propertyListings={propertyListings}
         busyPropertyListingId={busyPropertyListingId}
         onCreatePropertyListing={handleCreatePropertyListing}
         onCancelPropertyListing={handleCancelPropertyListing}
         onBuyPropertyListing={handleBuyPropertyListing}
         onCompletePropertyTransfer={handleCompletePropertyTransfer}
-        onRecruitFamilyMember={async (planId) => {
-          const plan =
-            FAMILY_MEMBER_CONTRACT_PLANS.find((p) => p.id === planId) ||
-            FAMILY_MEMBER_CONTRACT_PLANS[0];
-          if (respiteBalance < plan.priceRespite) return null;
-          const actorAccount = hud.nearWalletId || playerUid;
-
-          const memberNumber = recruitedFamilyMembers.length + 1;
-          const now = new Date();
-          const expires = new Date(now.getTime() + plan.durationDays * 86400 * 1000);
-          const agentId = `family-member-${Date.now().toString(36)}`;
-          const contractAddress = `family-${memberNumber}.buddiesblitz.testnet`;
-
-          const res = await executeMarketContractCallOnChain({
-            signerAccountId: actorAccount || undefined,
-            methodName: 'purchase_citizen_asset',
-            args: {
-              asset_id: 'family_member',
-              plan_id: plan.id,
-              order_id: 'collect_boxes',
-            },
-          });
-          if (!res.ok || !res.txHash) return null;
-          const resolvedActor = res.signerAccountId || hudRef.current.nearWalletId || actorAccount;
-
-          let nextRespite = Math.max(0, respiteBalance - plan.priceRespite);
-          if (resolvedActor) {
-            const liveRespiteStr = await fetchNep141Balance(
-              NEAR_CONFIG.nep141RespiteContractId,
-              resolvedActor,
-              'optimistic',
-            );
-            if (liveRespiteStr !== null) {
-              nextRespite = Math.max(0, Number(liveRespiteStr) || 0);
-            }
-          }
-          setRespiteBalance(nextRespite);
-
-          const newMember: RecruitedFamilyMemberAgent = {
-            agentId,
-            name: `FAMILY MEMBER #${memberNumber}`,
-            contractAddress,
-            planId: plan.id,
-            planLabel: plan.shortLabel,
-            pricePaidRespite: plan.priceRespite,
-            recruitedAtIso: now.toISOString(),
-            expiresAtIso: expires.toISOString(),
-            activeOrder: 'collect_boxes',
-            nearTxHash: res.txHash,
-          };
-          setRecruitedFamilyMembers((prev) => [newMember, ...prev]);
-          const recruiterMerchantNpc: NpcId | null =
-            merchantLocation === 'central_plaza'
-              ? 'nadia'
-              : merchantLocation === 'lobby_cafe'
-                ? 'hana'
-                : null;
-          if (recruiterMerchantNpc) {
-            handleRecordMerchantPurchaseCloseness(
-              recruiterMerchantNpc,
-              plan.priceRespite,
-              'RESPITE',
-            );
-          }
-
-          if (resolvedActor) {
-            void syncPlayerBalancesToSupabase({
-              nearAccountId: resolvedActor,
-              lulBalance: hud.gold,
-              cyonBalance,
-              respiteBalance: nextRespite,
-            });
-            void logMarketTransactionToSupabase({
-              merchant_id: merchantLocation === 'beach_house' ? 'beach_house' : 'lobby_cafe',
-              actor_near_account: resolvedActor,
-              action_type: 'buy_item',
-              item_id: `family_member_${plan.id}`,
-              nep245_token_id: newMember.contractAddress,
-              currency: 'RESPITE',
-              amount: 1,
-              unit_price: plan.priceRespite,
-              reasoning_summary: `Recruited ${newMember.name} (${plan.label}) for ${plan.priceRespite} RESPITE.`,
-              near_tx_hash: newMember.nearTxHash,
-            });
-          }
-          return newMember;
-        }}
-        onCommandFamilyMember={(agentId, orderId) => {
-          const orderSpec =
-            FAMILY_MEMBER_ORDER_SPECS.find((o) => o.id === orderId) ||
-            FAMILY_MEMBER_ORDER_SPECS[0];
-          setRecruitedFamilyMembers((prev) =>
-            prev.map((m) => (m.agentId === agentId ? { ...m, activeOrder: orderId } : m)),
-          );
-          if (orderId === 'go_fishing') {
-            const caught = rollRandomCaughtFish({
-              waterZone: 'east_beach',
-              caughtByAccount: hud.nearWalletId || playerUid || '',
-            });
-            setCaughtFishBucket((prev) => [caught, ...prev]);
-          } else {
-            dispatchBuddyAction(`adjustPlayerLul:${orderSpec.rewardLul}`);
-            if (orderId === 'warzone_attack') {
-              dispatchBuddyAction('kioskSelectRecipe:buddy_infantry');
-            }
-          }
-        }}
         ownedItemIds={effectiveOwnedMerchantItemIds}
         activeHouseThemeId={activeHouseThemeId}
         interiorPlacement={interiorPlacement}

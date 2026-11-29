@@ -95,7 +95,7 @@ OFF-CHAIN GAMEPLAY LAYER (Zero Gas, No On-Chain Token Printing from Grinding)
 
 ON-CHAIN TREASURY & P2P OWNERSHIP LAYER (market.buddiesblitz.testnet, v1.7.0)
   NEAR Testnet ──> swap_near_for_respite() [One-Way 1 NEAR = 400 RESPITE] ──> RESPITE (NEP-141)
-     ├──> purchase_citizen_asset() ──> House Ownership Deed (100 R) / Family AI Contracts (15 / 45 / 180 R)
+     ├──> purchase_citizen_asset() ──> House Ownership Deed (100 R)
      ├──> buy_merchant_item() / sell_merchant_item() ──> Pre-Minted NEP-245 NFT Furniture Only
      └──> Player-to-Player & NPC Treasury Settlement
             ├── Minted Fish NFTs (NEP-171): list_fish_nft / buy_fish_nft (Players or kai.buddiesblitz.testnet)
@@ -106,7 +106,7 @@ ON-CHAIN TREASURY & P2P OWNERSHIP LAYER (market.buddiesblitz.testnet, v1.7.0)
 |---|---|---|---|---|
 | `LUL` | Off-chain Postgres + HUD | Warzone drops, Glasshouse Cafe shifts (`10–24 LUL`/order, `+25 LUL` shift bonus), raw fish sales | Converts only to `CYON` via NPC Exchange | Cannot withdraw or swap into `RESPITE` or `NEAR`; ground drops expire in `40s` |
 | `CYON` | Off-chain Postgres + HUD | Converted from `LUL` | Standard non-NFT gear and fishing tackle | Strictly isolated from `RESPITE`; furniture is NFT-only and cannot be bought with `CYON` |
-| `RESPITE` | On-chain NEP-141 / NEP-145 | One-way `swap_near_for_respite()` (`1 NEAR = 400 RESPITE`, min `0.0025 NEAR`) or P2P NFT sales | House Deeds (`100 R`), Family AI (`15/45/180 R`), NEP-245 Collector Furniture, P2P & Escrow Markets | Zero emission from gameplay grinding; live RPC `ft_balance_of` overrides UI cache |
+| `RESPITE` | On-chain NEP-141 / NEP-145 | One-way `swap_near_for_respite()` (`1 NEAR = 400 RESPITE`, min `0.0025 NEAR`) or P2P NFT sales | House Deeds (`100 R`), NEP-245 Collector Furniture, P2P & Escrow Markets | Zero emission from gameplay grinding; live RPC `ft_balance_of` overrides UI cache |
 
 ### 3. Functional Sub-Account Deeds (`nfts`)
 Every House Ownership Deed (`house-deed-*`, e.g., `house-deed-0001`) binds an on-chain `NftSubAccountLedger` record (`estate-XXXX.buddiesblitz.testnet`):
@@ -203,7 +203,7 @@ curl -s -X POST https://rpc.testnet.fastnear.com -H "Content-Type: application/j
    - **See:** Minting writes on-chain species, zone, rarity, and weight attributes verified by Ed25519 signature. Haggling runs deterministic step/ceiling logic while allowing `kai.buddiesblitz.testnet` to buy qualifying Fish NFTs with real on-chain `RESPITE`.
 5. **Glasshouse Cafe Barista Shift, NEO-STRIKE Slots & Separated 4v4 Warzone Arena**
    - **Do:** Enter **Glasshouse Cafe** inside Central Plaza to prepare 3 orders (`10–24 LUL` each, depending on the item, plus `+25 LUL` when you finish the shift), then play the **NEO-STRIKE 777 Slots** cabinet by the cafe windows. Return to the **Transit Kiosk (`[E]`) -> `WARZONE ARENA`**, pick **`BLUE TEAM`** or **`RED TEAM`**, stack crates on `2x2x2` team pads, and press **`EXIT WARZONE`** when finished.
-   - **See:** The slot cabinet takes `LUL` bets (`2 / 5 / 10 / 25`) on weighted 32-stop reels and pays entirely in off-chain `LUL`: `7-7-7` jackpot `50x`, triple Diamond `20x`, Star `12x`, Bell `8x`, Coffee `5x`, Cherry `3x`, with pair pays up to `4x`. Combat weapons, crates, and Family Member AI squad companions operate exclusively inside the Warzone arena, never inside the peaceful city plaza.
+   - **See:** The slot cabinet takes `LUL` bets (`2 / 5 / 10 / 25`) on weighted 32-stop reels and pays entirely in off-chain `LUL`: `7-7-7` jackpot `50x`, triple Diamond `20x`, Star `12x`, Bell `8x`, Coffee `5x`, Cherry `3x`, with pair pays up to `4x`. Combat weapons and crates operate exclusively inside the Warzone arena, never inside the peaceful city plaza.
 
 ---
 
@@ -263,7 +263,7 @@ src/
     buddiesDailyMissions.ts             Daily mission catalog, per-account progress & local-day reset
     buddiesInteriorAssets.ts            Pavilion architectural studio & OBB furniture placement
     buddiesBlitzWorldBuilder.ts         Coastal city geometry, tram line & Warzone map builder
-    buddiesBlitzSquadAi.ts              Octile A* pathfinding & Warzone-only Family Member companion AI
+    buddiesBlitzSquadAi.ts              Octile A* pathfinding & Warzone squad AI
     buddiesAmusementParkBuilder.ts      Harbor amusement district structures and animated rides
     buddiesCafeInteriorBuilder.ts       Glasshouse Cafe interactive interior layout
     audio.ts                            Procedural Web Audio synthesizer

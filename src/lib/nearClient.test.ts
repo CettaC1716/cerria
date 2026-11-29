@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FAMILY_MEMBER_CONTRACT_PLANS,
   HOUSE_OWNERSHIP_PRICE_RESPITE,
   NEAR_CONFIG,
   RESPITE_NEP141_METADATA,
@@ -115,14 +114,6 @@ test('on-chain economic constants match contracts/buddies-market/src/lib.rs 1:1'
   assert.equal(RESPITE_NEP141_METADATA.symbol, 'RESPITE');
   assert.equal(RESPITE_NEP141_METADATA.decimals, 0);
   assert.equal(RESPITE_NEP141_METADATA.rateRespitePerNear, 400);
-  assert.deepEqual(
-    FAMILY_MEMBER_CONTRACT_PLANS.map((p) => ({ id: p.id, price: p.priceRespite })),
-    [
-      { id: '1_week', price: 15 },
-      { id: '1_month', price: 45 },
-      { id: '1_year', price: 180 },
-    ],
-  );
 });
 
 test('executeNearTestnetAndRespiteSwap enforces one-way NEAR -> RESPITE anti-bot treasury firewall', async () => {
