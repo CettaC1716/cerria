@@ -289,5 +289,4 @@ supabase_mvp_schema.sql                 Idempotent PostgreSQL tables, RLS polici
 ## Acknowledgments & License
 
 - **License**: Released under the [MIT License](LICENSE).
-- **Open-Source Attribution**: Shoreline fishing bite scheduling, line-tension fight mechanics, catch showcase flow, and analytical multi-cascade wave evaluation were adapted from the MIT-licensed project **Tidewater** by Dan Greenheck (DRG Software Solutions LLC, [https://github.com/dgreenheck/tidewater](https://github.com/dgreenheck/tidewater)). Full license text and file-level attribution are documented in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 - **Prior Hackathon Baseline**: `CettaC1716/buddies` is the sole hackathon submission repository, consolidating an earlier Nov 5-8 prototype branch created within the NEAR Hackathon 2026 development window.

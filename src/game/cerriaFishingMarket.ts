@@ -2,8 +2,7 @@
  * ============================================================================
  * CERRIA 3D — SHORELINE 60FPS WATER & FISHING ENGINE + KAI'S NFT MARKET
  * ============================================================================
- * Economy & Gameplay Rules (fishing loop adapted from the MIT-licensed Tidewater project
- * by Dan Greenheck / DRG Software Solutions LLC - see THIRD-PARTY-NOTICES.md):
+ * Economy & Gameplay Rules:
  *   1. LUL is earned ONLY in the Warzone (high supply from combat & crates).
  *   2. Fishing at East Beach or Central Oasis Lake uses the adapted tactile loop:
  *      - Charge-to-Cast (0..100% power -> 8m..28m ballistic cast + 48-seg catenary line)
@@ -109,8 +108,7 @@ export interface FishNftMarketplaceListing {
 }
 
 /**
- * Shared 60 FPS analytical multi-cascade wave evaluator (adapted from the MIT-licensed
- * Tidewater project by Dan Greenheck / DRG Software Solutions LLC - see THIRD-PARTY-NOTICES.md).
+ * Shared 60 FPS analytical multi-cascade wave evaluator.
  * Used by both the 3D floating bobber and water surface shaders so the bobber
  * tracks wave crests and troughs with zero GPU-to-CPU pipeline stalls.
  */
