@@ -5,6 +5,10 @@
  * - This is a screen-privacy lock stored only on this device.
  * - The PIN is never transmitted over any network and never stored in plaintext.
  * - Stored as a salted PBKDF2-SHA256 hash in localStorage.
+ * - The record is bound to one wallet identity (walletId). A PIN set for one
+ *   wallet never locks another wallet on the same device: a new or different
+ *   wallet always starts with no PIN configured. Records written before this
+ *   binding existed carry no walletId and are ignored for every wallet.
  */
 
 export const WALLET_PIN_STORAGE_KEY = 'bb_wallet_pin_hash_v1';
@@ -19,6 +23,13 @@ export interface StoredWalletPinRecord {
   iterations: number;
   saltHex: string;
   hashHex: string;
+  walletId: string;
+}
+
+function normalizeWalletPinOwnerId(walletId: string | null | undefined): string | null {
+  if (typeof walletId !== 'string') return null;
+  const trimmed = walletId.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 export interface PinStorageLike {
@@ -104,9 +115,11 @@ async function derivePinHashHex(
 }
 
 export function readStoredWalletPinRecord(
+  walletId: string | null | undefined,
   storage: PinStorageLike | null = getDefaultStorage(),
 ): StoredWalletPinRecord | null {
-  if (!storage) return null;
+  const ownerId = normalizeWalletPinOwnerId(walletId);
+  if (!ownerId || !storage) return null;
   try {
     const raw = storage.getItem(WALLET_PIN_STORAGE_KEY);
     if (!raw) return null;
@@ -120,7 +133,8 @@ export function readStoredWalletPinRecord(
       typeof parsed.saltHex === 'string' &&
       parsed.saltHex.length >= 16 &&
       typeof parsed.hashHex === 'string' &&
-      parsed.hashHex.length === 64
+      parsed.hashHex.length === 64 &&
+      parsed.walletId === ownerId
     ) {
       return parsed as StoredWalletPinRecord;
     }
@@ -131,14 +145,22 @@ export function readStoredWalletPinRecord(
 }
 
 export function hasWalletPinConfigured(
+  walletId: string | null | undefined,
   storage: PinStorageLike | null = getDefaultStorage(),
 ): boolean {
-  return readStoredWalletPinRecord(storage) !== null;
+  return readStoredWalletPinRecord(walletId, storage) !== null;
 }
 
-export async function createWalletPinRecord(pin: string): Promise<StoredWalletPinRecord> {
+export async function createWalletPinRecord(
+  pin: string,
+  walletId: string,
+): Promise<StoredWalletPinRecord> {
   if (!isValidWalletPinFormat(pin)) {
     throw new Error('PIN must be 4 to 6 digits.');
+  }
+  const ownerId = normalizeWalletPinOwnerId(walletId);
+  if (!ownerId) {
+    throw new Error('A wallet is required to set a PIN.');
   }
   const webCrypto = getWebCrypto();
   const saltBytes = new Uint8Array(SALT_BYTE_LENGTH);
@@ -150,14 +172,16 @@ export async function createWalletPinRecord(pin: string): Promise<StoredWalletPi
     iterations: PBKDF2_ITERATIONS,
     saltHex: bytesToHex(saltBytes),
     hashHex,
+    walletId: ownerId,
   };
 }
 
 export async function saveWalletPin(
   pin: string,
+  walletId: string,
   storage: PinStorageLike | null = getDefaultStorage(),
 ): Promise<StoredWalletPinRecord> {
-  const record = await createWalletPinRecord(pin);
+  const record = await createWalletPinRecord(pin, walletId);
   if (storage) {
     try {
       storage.setItem(WALLET_PIN_STORAGE_KEY, JSON.stringify(record));
@@ -170,10 +194,11 @@ export async function saveWalletPin(
 
 export async function verifyWalletPin(
   pin: string,
+  walletId: string | null | undefined,
   storage: PinStorageLike | null = getDefaultStorage(),
 ): Promise<boolean> {
   if (!isValidWalletPinFormat(pin)) return false;
-  const record = readStoredWalletPinRecord(storage);
+  const record = readStoredWalletPinRecord(walletId, storage);
   if (!record) return false;
   try {
     const saltBytes = hexToBytes(record.saltHex);
@@ -185,10 +210,23 @@ export async function verifyWalletPin(
 }
 
 export function clearWalletPin(
+  walletId: string | null = null,
   storage: PinStorageLike | null = getDefaultStorage(),
 ): void {
   if (!storage) return;
   try {
+    if (walletId !== null) {
+      // Scoped clear: only remove the record bound to this wallet.
+      const raw = storage.getItem(WALLET_PIN_STORAGE_KEY);
+      if (!raw) return;
+      let boundId: unknown = null;
+      try {
+        boundId = (JSON.parse(raw) as Partial<StoredWalletPinRecord>).walletId;
+      } catch {
+        return;
+      }
+      if (boundId !== normalizeWalletPinOwnerId(walletId)) return;
+    }
     storage.removeItem(WALLET_PIN_STORAGE_KEY);
   } catch {
     // ignore

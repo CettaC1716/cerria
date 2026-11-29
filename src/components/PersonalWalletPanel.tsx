@@ -171,9 +171,9 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
   hanaWelcomeNearClaimed = false,
   onClaimHanaWelcomeNear,
 }) => {
-  const [hasPin, setHasPin] = useState<boolean>(() => hasWalletPinConfigured());
+  const [hasPin, setHasPin] = useState<boolean>(() => hasWalletPinConfigured(walletId));
   const [pinStep, setPinStep] = useState<'enter' | 'create' | 'confirm'>(() =>
-    hasWalletPinConfigured() ? 'enter' : 'create',
+    hasWalletPinConfigured(walletId) ? 'enter' : 'create',
   );
   const [pinDraft, setPinDraft] = useState<string>('');
   const [firstPinDraft, setFirstPinDraft] = useState<string>('');
@@ -209,10 +209,24 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
     }
   }, [hideBalancesDefault]);
 
+  // The PIN belongs to a wallet, not to this device: whenever the active
+  // wallet changes, re-derive PIN status so a new wallet never inherits the
+  // previous wallet's PIN lock and always starts at the create step.
+  useEffect(() => {
+    const configured = hasWalletPinConfigured(walletId);
+    setHasPin(configured);
+    if (!isUnlocked) {
+      setPinStep(configured ? 'enter' : 'create');
+      setPinDraft('');
+      setFirstPinDraft('');
+      setPinError(null);
+    }
+  }, [walletId]);
+
   // Re-sync PIN status whenever Wallet locks
   useEffect(() => {
     if (!isUnlocked) {
-      const configured = hasWalletPinConfigured();
+      const configured = hasWalletPinConfigured(walletId);
       setHasPin(configured);
       setPinStep(configured ? 'enter' : 'create');
       setPinDraft('');
@@ -225,7 +239,7 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
         peekTimerRef.current = null;
       }
     }
-  }, [isUnlocked, hideBalancesDefault]);
+  }, [isUnlocked, hideBalancesDefault, walletId]);
 
   // Cleanup peek timer on unmount
   useEffect(() => {
@@ -329,7 +343,7 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
       }
       setIsVerifyingPin(true);
       try {
-        await saveWalletPin(pinDraft);
+        await saveWalletPin(pinDraft, walletId);
         setHasPin(true);
         setPinDraft('');
         setFirstPinDraft('');
@@ -346,7 +360,7 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
 
     setIsVerifyingPin(true);
     try {
-      const ok = await verifyWalletPin(pinDraft);
+      const ok = await verifyWalletPin(pinDraft, walletId);
       if (ok) {
         setPinDraft('');
         setPinError(null);

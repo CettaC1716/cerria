@@ -11,6 +11,9 @@ import {
   type PinStorageLike,
 } from './walletPinLock';
 
+const WALLET_A = 'alice.buddiesblitz.testnet';
+const WALLET_B = 'bob.buddiesblitz.testnet';
+
 function createMemoryStorage(): PinStorageLike & { dump(): Record<string, string> } {
   const map = new Map<string, string>();
   return {
@@ -38,11 +41,12 @@ describe('walletPinLock', () => {
 
   it('stores PIN only as a salted hash and never plaintext', async () => {
     const storage = createMemoryStorage();
-    assert.equal(hasWalletPinConfigured(storage), false);
+    assert.equal(hasWalletPinConfigured(WALLET_A, storage), false);
 
-    const record = await saveWalletPin('4829', storage);
-    assert.equal(hasWalletPinConfigured(storage), true);
+    const record = await saveWalletPin('4829', WALLET_A, storage);
+    assert.equal(hasWalletPinConfigured(WALLET_A, storage), true);
     assert.equal(record.algorithm, 'pbkdf2-sha256');
+    assert.equal(record.walletId, WALLET_A);
     assert.ok(record.saltHex.length >= 32);
     assert.equal(record.hashHex.length, 64);
 
@@ -50,32 +54,71 @@ describe('walletPinLock', () => {
     assert.ok(rawStored);
     assert.equal(rawStored.includes('4829'), false);
 
-    assert.equal(await verifyWalletPin('4829', storage), true);
-    assert.equal(await verifyWalletPin('4820', storage), false);
-    assert.equal(await verifyWalletPin('123456', storage), false);
-    assert.equal(await verifyWalletPin('abc', storage), false);
+    assert.equal(await verifyWalletPin('4829', WALLET_A, storage), true);
+    assert.equal(await verifyWalletPin('4820', WALLET_A, storage), false);
+    assert.equal(await verifyWalletPin('123456', WALLET_A, storage), false);
+    assert.equal(await verifyWalletPin('abc', WALLET_A, storage), false);
   });
 
   it('uses a fresh random salt for each save', async () => {
     const storageA = createMemoryStorage();
     const storageB = createMemoryStorage();
-    const recA = await saveWalletPin('5555', storageA);
-    const recB = await saveWalletPin('5555', storageB);
+    const recA = await saveWalletPin('5555', WALLET_A, storageA);
+    const recB = await saveWalletPin('5555', WALLET_A, storageB);
     assert.notEqual(recA.saltHex, recB.saltHex);
     assert.notEqual(recA.hashHex, recB.hashHex);
-    assert.equal(await verifyWalletPin('5555', storageA), true);
-    assert.equal(await verifyWalletPin('5555', storageB), true);
+    assert.equal(await verifyWalletPin('5555', WALLET_A, storageA), true);
+    assert.equal(await verifyWalletPin('5555', WALLET_A, storageB), true);
+  });
+
+  it('binds the PIN to one wallet: a different wallet starts with no PIN', async () => {
+    const storage = createMemoryStorage();
+    await saveWalletPin('4829', WALLET_A, storage);
+
+    // Wallet B on the same device must not inherit wallet A's PIN lock.
+    assert.equal(hasWalletPinConfigured(WALLET_B, storage), false);
+    assert.equal(readStoredWalletPinRecord(WALLET_B, storage), null);
+    assert.equal(await verifyWalletPin('4829', WALLET_B, storage), false);
+
+    // The owning wallet is unaffected.
+    assert.equal(hasWalletPinConfigured(WALLET_A, storage), true);
+    assert.equal(await verifyWalletPin('4829', WALLET_A, storage), true);
+  });
+
+  it('ignores legacy device-only records that carry no wallet binding', async () => {
+    const storage = createMemoryStorage();
+    const record = await saveWalletPin('4829', WALLET_A, storage);
+    const legacy = { ...record } as unknown as Record<string, unknown>;
+    delete legacy.walletId;
+    storage.setItem(WALLET_PIN_STORAGE_KEY, JSON.stringify(legacy));
+
+    // A pre-binding record must not lock any wallet, not even its creator's:
+    // ownership can no longer be proven, so every wallet starts fresh.
+    assert.equal(readStoredWalletPinRecord(WALLET_A, storage), null);
+    assert.equal(hasWalletPinConfigured(WALLET_A, storage), false);
+    assert.equal(await verifyWalletPin('4829', WALLET_A, storage), false);
+  });
+
+  it('clearWalletPin only removes the record bound to the given wallet', async () => {
+    const storage = createMemoryStorage();
+    await saveWalletPin('123456', WALLET_A, storage);
+
+    clearWalletPin(WALLET_B, storage);
+    assert.equal(hasWalletPinConfigured(WALLET_A, storage), true);
+
+    clearWalletPin(WALLET_A, storage);
+    assert.equal(hasWalletPinConfigured(WALLET_A, storage), false);
   });
 
   it('handles corrupted storage and clearWalletPin cleanly', async () => {
     const storage = createMemoryStorage();
     storage.setItem(WALLET_PIN_STORAGE_KEY, '{not-json');
-    assert.equal(readStoredWalletPinRecord(storage), null);
-    assert.equal(hasWalletPinConfigured(storage), false);
+    assert.equal(readStoredWalletPinRecord(WALLET_A, storage), null);
+    assert.equal(hasWalletPinConfigured(WALLET_A, storage), false);
 
-    await saveWalletPin('123456', storage);
-    assert.equal(hasWalletPinConfigured(storage), true);
-    clearWalletPin(storage);
-    assert.equal(hasWalletPinConfigured(storage), false);
+    await saveWalletPin('123456', WALLET_A, storage);
+    assert.equal(hasWalletPinConfigured(WALLET_A, storage), true);
+    clearWalletPin(WALLET_A, storage);
+    assert.equal(hasWalletPinConfigured(WALLET_A, storage), false);
   });
 });
