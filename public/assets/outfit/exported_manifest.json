@@ -11,31 +11,31 @@
       {
         "file": "/assets/avatars/male-vtaper.glb",
         "morphId": "2614B7D3",
-        "label": "Blitz V-Taper",
+        "label": "V-Taper",
         "kb": 1942
       },
       {
         "file": "/assets/avatars/male-athletic.glb",
         "morphId": "9719FD2E",
-        "label": "Blitz Atletis Ringan",
+        "label": "Atletis Ringan",
         "kb": 1942
       },
       {
         "file": "/assets/avatars/male-trapezoid.glb",
         "morphId": "90DAC29C",
-        "label": "Blitz Trapezoid",
+        "label": "Trapezoid",
         "kb": 1942
       },
       {
         "file": "/assets/avatars/male-full-trapezoid.glb",
         "morphId": "A73A6ECD",
-        "label": "Blitz Full Trapezoid",
+        "label": "Full Trapezoid",
         "kb": 1942
       },
       {
         "file": "/assets/avatars/male-rectangle.glb",
         "morphId": "ED018566",
-        "label": "Blitz Rectangle",
+        "label": "Rectangle",
         "kb": 1942
       }
     ]
@@ -625,7 +625,7 @@
       "sourceId": "103A59F9",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Golden Hour 2",
+      "label": "Golden Hour 2",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_golden_hour_2_103A59F9.glb",
       "kb": 233
     },
@@ -634,7 +634,7 @@
       "sourceId": "1129BF91",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Urban 2",
+      "label": "Urban 2",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_urban_2_1129BF91.glb",
       "kb": 389
     },
@@ -643,7 +643,7 @@
       "sourceId": "11F864B4",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Campus Street 1",
+      "label": "Campus Street 1",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_campus_street_1_11F864B4.glb",
       "kb": 244
     },
@@ -652,7 +652,7 @@
       "sourceId": "136DF0C8",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Catcafe 1",
+      "label": "Catcafe 1",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_catcafe_1_136DF0C8.glb",
       "kb": 342
     },
@@ -661,7 +661,7 @@
       "sourceId": "16129296",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Iridescent 1",
+      "label": "Iridescent 1",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_iridescent_1_16129296.glb",
       "kb": 226
     },
@@ -670,7 +670,7 @@
       "sourceId": "183108B1",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Couturetribe Hair 2",
+      "label": "Couturetribe Hair 2",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_couturetribe_hair_2_183108B1.glb",
       "kb": 332
     },
@@ -679,7 +679,7 @@
       "sourceId": "191A1AAB",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz July 23 Sub 1",
+      "label": "July 23 Sub 1",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_july_23_sub_1_191A1AAB.glb",
       "kb": 286
     },
@@ -688,7 +688,7 @@
       "sourceId": "197D1830",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Unplugged 1",
+      "label": "Unplugged 1",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_unplugged_1_197D1830.glb",
       "kb": 206
     },
@@ -697,7 +697,7 @@
       "sourceId": "1BDE717",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Business 2",
+      "label": "Business 2",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_business_2_1BDE717.glb",
       "kb": 301
     },
@@ -706,7 +706,7 @@
       "sourceId": "1C67B8F0",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Unplugged 2",
+      "label": "Unplugged 2",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_unplugged_2_1C67B8F0.glb",
       "kb": 275
     },
@@ -715,7 +715,7 @@
       "sourceId": "1E4C0D13",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Y 2 Waves 3",
+      "label": "Y 2 Waves 3",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_y_2_waves_3_1E4C0D13.glb",
       "kb": 246
     },
@@ -724,7 +724,7 @@
       "sourceId": "20815BE6",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz April 239",
+      "label": "April 239",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_april_239_20815BE6.glb",
       "kb": 210
     },
@@ -733,7 +733,7 @@
       "sourceId": "20AF9C85",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Aqua 2",
+      "label": "Aqua 2",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_aqua_2_20AF9C85.glb",
       "kb": 337
     },
@@ -742,7 +742,7 @@
       "sourceId": "236D6335",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Galentines 251",
+      "label": "Galentines 251",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_galentines_251_236D6335.glb",
       "kb": 279
     },
@@ -751,7 +751,7 @@
       "sourceId": "23FBA725",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Painteddesert Hair 1",
+      "label": "Painteddesert Hair 1",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_painteddesert_hair_1_23FBA725.glb",
       "kb": 168
     },
@@ -760,7 +760,7 @@
       "sourceId": "253A7737",
       "gender": "female",
       "slot": "hair",
-      "label": "Blitz Aequinox 1",
+      "label": "Aequinox 1",
       "glbPath": "/assets/outfit/hair_extra/hair_f_blitz_aequinox_1_253A7737.glb",
       "kb": 223
     },
@@ -769,7 +769,7 @@
       "sourceId": "10B657BD",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Luxe Street 1",
+      "label": "Luxe Street 1",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_luxe_street_1_10B657BD.glb",
       "kb": 336
     },
@@ -778,7 +778,7 @@
       "sourceId": "14A2F982",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz London 2",
+      "label": "London 2",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_london_2_14A2F982.glb",
       "kb": 246
     },
@@ -787,7 +787,7 @@
       "sourceId": "15023A78",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Centerstage 4",
+      "label": "Centerstage 4",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_centerstage_4_15023A78.glb",
       "kb": 251
     },
@@ -796,7 +796,7 @@
       "sourceId": "1574F69D",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Aqua 1",
+      "label": "Aqua 1",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_aqua_1_1574F69D.glb",
       "kb": 287
     },
@@ -805,7 +805,7 @@
       "sourceId": "172D4FF2",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Pixelpark 2",
+      "label": "Pixelpark 2",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_pixelpark_2_172D4FF2.glb",
       "kb": 300
     },
@@ -814,7 +814,7 @@
       "sourceId": "18181D54",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Valbotq 12",
+      "label": "Valbotq 12",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_valbotq_12_18181D54.glb",
       "kb": 291
     },
@@ -823,7 +823,7 @@
       "sourceId": "19691530",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Trend 1",
+      "label": "Trend 1",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_trend_1_19691530.glb",
       "kb": 464
     },
@@ -832,7 +832,7 @@
       "sourceId": "1A62DA52",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Color Coded Hair 1",
+      "label": "Color Coded Hair 1",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_color_coded_hair_1_1A62DA52.glb",
       "kb": 170
     },
@@ -841,7 +841,7 @@
       "sourceId": "1B362893",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Thursdayevent 1",
+      "label": "Thursdayevent 1",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_thursdayevent_1_1B362893.glb",
       "kb": 408
     },
@@ -850,7 +850,7 @@
       "sourceId": "1EF4FB56",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Steamexclusive 1",
+      "label": "Steamexclusive 1",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_steamexclusive_1_1EF4FB56.glb",
       "kb": 245
     },
@@ -859,7 +859,7 @@
       "sourceId": "206BD226",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz June Cyber Bot Peak 1",
+      "label": "June Cyber Bot Peak 1",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_june_cyber_bot_peak_1_206BD226.glb",
       "kb": 376
     },
@@ -868,7 +868,7 @@
       "sourceId": "209B83DA",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Veilededge 1",
+      "label": "Veilededge 1",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_veilededge_1_209B83DA.glb",
       "kb": 345
     },
@@ -877,7 +877,7 @@
       "sourceId": "217A2BA1",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Neonpunk 1",
+      "label": "Neonpunk 1",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_neonpunk_1_217A2BA1.glb",
       "kb": 375
     },
@@ -886,7 +886,7 @@
       "sourceId": "22343542",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Dark Fantasy 1",
+      "label": "Dark Fantasy 1",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_dark_fantasy_1_22343542.glb",
       "kb": 205
     },
@@ -895,7 +895,7 @@
       "sourceId": "2453766E",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Veilededge 1 #2",
+      "label": "Veilededge 1 #2",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_veilededge_1_2_2453766E.glb",
       "kb": 353
     },
@@ -904,7 +904,7 @@
       "sourceId": "2AC39DFB",
       "gender": "male",
       "slot": "hair",
-      "label": "Blitz Saturdayiap 1",
+      "label": "Saturdayiap 1",
       "glbPath": "/assets/outfit/hair_extra/hair_m_blitz_saturdayiap_1_2AC39DFB.glb",
       "kb": 374
     }
