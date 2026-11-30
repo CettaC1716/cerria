@@ -1499,53 +1499,11 @@ export interface CentralPlazaDepartmentConfig {
 }
 
 /**
- * Explicit RESPITE shelf prices for Central Plaza's wardrobe-derived
- * departments (price reset — respite-price-list.md §4 and §7).
- * RESPITE prices are fixed per-item values, never derived by formula
- * from another currency's price. A wardrobe item added later and not
- * yet listed here falls back to the department's entry-tier price
- * until it is priced explicitly.
+ * Central Plaza shelf prices come from the wardrobe items themselves
+ * (explicit RESPITE price = Nadia-store SBT shelf; otherwise the CerCoins
+ * conversion). The old fixed RESPITE tables from the retired price list
+ * were removed with the launch catalog diet (30 Nov 2026).
  */
-const GLOW_FACE_RESPITE_PRICE_BY_ITEM_ID: Readonly<Record<string, number>> = {
-  // Top tier — 600 RESPITE
-  face_eyes_hazel_warm: 600,
-  face_eyes_sapphire_sky: 600,
-  face_lips_peach_nude: 600,
-  face_lips_rose_velvet: 600,
-  face_brows_soft_straight: 600,
-  face_brows_sleek_arch: 600,
-  // Entry tier — 300 RESPITE
-  face_eyes_espresso_doll: 300,
-  face_eyes_smoky_emerald: 300,
-  face_eyes_violet_idol: 300,
-  face_lips_cherry_gloss: 300,
-  face_lips_berry_plum: 300,
-  face_lips_coral_blush: 300,
-  face_brows_bold_blade: 300,
-  face_brows_feather_gold: 300,
-  face_brows_sharp_noir: 300,
-};
-const GLOW_FACE_DEFAULT_RESPITE_PRICE = 300;
-
-const RED_STUDIO_RESPITE_PRICE_BY_ITEM_ID: Readonly<Record<string, number>> = {
-  // Top tier — 1,250 RESPITE
-  style_anim_default: 1250,
-  style_anim_runway: 1250,
-  style_anim_calm: 1250,
-  style_dance_groove: 1250,
-  style_dance_wave: 1250,
-  style_dance_cheer: 1250,
-  // Entry tier — 750 RESPITE
-  style_anim_energetic: 750,
-  style_anim_sassy: 750,
-  style_anim_formal: 750,
-  style_anim_street: 750,
-  style_anim_urban: 750,
-  style_dance_salute: 750,
-  style_dance_idol_pop: 750,
-  style_dance_hiphop: 750,
-};
-const RED_STUDIO_DEFAULT_RESPITE_PRICE = 750;
 
 function interleaveByGroup<T>(groups: readonly T[][]): T[] {
   const result: T[] = [];
@@ -1632,7 +1590,9 @@ export function buildCentralPlazaDepartments(): Record<
       [],
       'all',
       'featured',
-    ).allVisible.filter((w) => !w.isStarterDefault);
+    ).allVisible.filter(
+      (w) => !w.isStarterDefault && ((w.priceRespite ?? 0) > 0 || w.priceLul > 0),
+    );
 
     return rawItems.map((w, idx) => {
       const pHex = w.swatchGradient?.[0] || slotDef.fallbackPalette[0];
@@ -1652,8 +1612,16 @@ export function buildCentralPlazaDepartments(): Record<
         title: w.name,
         categoryLabel: slotDef.categoryUpper,
         description: `${w.subtitle}. Unlocks immediately in your Wardrobe Face & Makeup menu.`,
-        basePriceRespite:
-          GLOW_FACE_RESPITE_PRICE_BY_ITEM_ID[w.id] ?? GLOW_FACE_DEFAULT_RESPITE_PRICE,
+        // Shelf price comes from the item itself: an explicit RESPITE price
+        // means the Nadia-store SBT shelf; otherwise the item is a CerCoins
+        // listing priced by the wardrobe conversion.
+        ...(typeof w.priceRespite === 'number' && w.priceRespite > 0
+          ? { basePriceRespite: w.priceRespite }
+          : {
+              basePriceRespite: 0,
+              priceCurrency: 'CYON' as const,
+              basePriceCyon: getWardrobeCatalogItemPriceCyon(w),
+            }),
         escrowStockCount: 99,
         linkedInventoryItemId: w.id,
         archetype3d: 'beauty_palette',
@@ -1844,7 +1812,9 @@ export function buildCentralPlazaDepartments(): Record<
       [],
       'all',
       'featured',
-    ).allVisible.filter((w) => !w.isStarterDefault);
+    ).allVisible.filter(
+      (w) => !w.isStarterDefault && ((w.priceRespite ?? 0) > 0 || w.priceLul > 0),
+    );
 
     return rawItems.map((w, idx) => {
       const pHex = w.swatchGradient?.[0] || slotDef.fallbackPalette[0];
@@ -1856,8 +1826,16 @@ export function buildCentralPlazaDepartments(): Record<
         title: w.name,
         categoryLabel: slotDef.categoryUpper,
         description: `${w.subtitle}. Unlocks immediately for your avatar in Wardrobe Style & city emotes.`,
-        basePriceRespite:
-          RED_STUDIO_RESPITE_PRICE_BY_ITEM_ID[w.id] ?? RED_STUDIO_DEFAULT_RESPITE_PRICE,
+        // Shelf price comes from the item itself: an explicit RESPITE price
+        // means the Nadia-store SBT shelf; otherwise the item is a CerCoins
+        // listing priced by the wardrobe conversion.
+        ...(typeof w.priceRespite === 'number' && w.priceRespite > 0
+          ? { basePriceRespite: w.priceRespite }
+          : {
+              basePriceRespite: 0,
+              priceCurrency: 'CYON' as const,
+              basePriceCyon: getWardrobeCatalogItemPriceCyon(w),
+            }),
         escrowStockCount: 99,
         linkedInventoryItemId: w.id,
         archetype3d: 'motion_pose',

@@ -18,6 +18,8 @@ import {
   enforcePublicModestyOnDraft,
   getVisibleBuiltInWardrobePresets,
   getWardrobeCatalogItemById,
+  getWardrobeCatalogItemCurrency,
+  getWardrobeCatalogItemPriceRespite,
   getWardrobeDraftStorageKey,
   partitionWardrobeCategoryItems,
   purchaseWardrobeCatalogItem,
@@ -605,6 +607,28 @@ test('New Female Player master base & 5 modular outfits are free/owned in Wardro
   assert.equal(classifyDefaultAvatarSlotFromMeshName('hair_blitz_Hair_ClipIt_Mesh'), 'hair');
 });
 
+test('explicit RESPITE shelf price marks a Nadia-store SBT item', () => {
+  const sbtItem: WardrobeCatalogItem = {
+    id: 'test_sbt_item',
+    slot: 'top',
+    gender: 'female',
+    name: 'Test Couture Top',
+    subtitle: '',
+    collection: '',
+    priceLul: 0,
+    priceRespite: 12,
+    isStarterDefault: false,
+    glbPath: null,
+    swatchGradient: ['#101010', '#202020'],
+    accentHex: '#404040',
+  };
+  assert.equal(getWardrobeCatalogItemCurrency(sbtItem), 'RESPITE');
+  assert.equal(getWardrobeCatalogItemPriceRespite(sbtItem), 12);
+  const cercoinsItem: WardrobeCatalogItem = { ...sbtItem, id: 'test_cercoins_item', priceRespite: undefined, priceLul: 20, name: 'Plain Top' };
+  assert.equal(getWardrobeCatalogItemCurrency(cercoinsItem), 'CYON');
+  assert.equal(getWardrobeCatalogItemPriceRespite(cercoinsItem), 0);
+});
+
 test('New Male Player master base, Male Body Shapes, Beauty catalog, and Style Animations catalog exist on disk', () => {
   assert.ok(fs.existsSync(path.join(process.cwd(), 'public/assets/avatars/new-male-player.glb')));
   for (const maleShape of [
@@ -627,15 +651,15 @@ test('New Male Player master base, Male Body Shapes, Beauty catalog, and Style A
     counts: Record<string, number>;
     items: Array<{ id: string; f?: { url: string }; m?: { url: string }; thumbUrl?: string }>;
   };
-  // Launch diet (owner decision, 30 Nov 2026): beauty catalog cut to the
-  // launch core — per category 5 free + 5 CerCoins items; the rest is
-  // archived off-bundle (RESPITE picks recorded as Nadia SBT stock).
-  assert.equal(beautyJson.total, 80, `Expected 80 beauty items, got ${beautyJson.total}`);
-  assert.equal(beautyJson.counts.eyes, 10);
-  assert.equal(beautyJson.counts.brows, 10);
-  assert.equal(beautyJson.counts.lips, 10);
-  assert.equal(beautyJson.counts.eyeshadow, 10);
-  assert.equal(beautyJson.counts.blush, 10);
+  // Launch diet (owner decision, 30 Nov 2026): beauty catalog carries the
+  // launch core — per category 5 free + 5 CerCoins + 10 Nadia-store SBT
+  // (RESPITE) items; the rest is archived off-bundle.
+  assert.equal(beautyJson.total, 148, `Expected 148 beauty items, got ${beautyJson.total}`);
+  assert.equal(beautyJson.counts.eyes, 20);
+  assert.equal(beautyJson.counts.brows, 20);
+  assert.equal(beautyJson.counts.lips, 20);
+  assert.equal(beautyJson.counts.eyeshadow, 20);
+  assert.equal(beautyJson.counts.blush, 20);
   // Spot check first 10 files exist on disk
   for (const it of beautyJson.items.slice(0, 10)) {
     const checkUrl = it.f?.url ?? it.m?.url;
@@ -655,20 +679,21 @@ test('New Male Player master base, Male Body Shapes, Beauty catalog, and Style A
       receiveGlbPath?: string;
     }>;
   };
-  // Launch diet (owner decision, 30 Nov 2026): animations catalog cut to
-  // the launch core — per category/gender 5 free + 5 CerCoins items, with
-  // the default anim set always kept; the rest is archived off-bundle.
-  assert.equal(animJson.total, 76, `Expected 76 style animations, got ${animJson.total}`);
-  assert.equal(animJson.counts.anim_set, 31, `Expected 31 full 4-state anim sets, got ${animJson.counts.anim_set}`);
-  assert.equal(animJson.counts.dance, 10);
-  assert.equal(animJson.counts.action, 10);
-  assert.equal(animJson.counts.pose, 10);
-  assert.equal(animJson.counts.paired, 15, `Expected 15 paired animations, got ${animJson.counts.paired}`);
+  // Launch diet (owner decision, 30 Nov 2026): animations catalog carries
+  // the launch core — per category/gender 5 free + 5 CerCoins + 10
+  // Nadia-store SBT (RESPITE) items, with the default anim set and the
+  // NPC-togetherness paired animations always kept; rest archived.
+  assert.equal(animJson.total, 145, `Expected 145 style animations, got ${animJson.total}`);
+  assert.equal(animJson.counts.anim_set, 60, `Expected 60 full 4-state anim sets, got ${animJson.counts.anim_set}`);
+  assert.equal(animJson.counts.dance, 20);
+  assert.equal(animJson.counts.action, 20);
+  assert.equal(animJson.counts.pose, 20);
+  assert.equal(animJson.counts.paired, 25, `Expected 25 paired animations, got ${animJson.counts.paired}`);
   for (const it of animJson.items.slice(0, 10)) {
     assert.ok(fs.existsSync(path.join(process.cwd(), 'public', it.glbPath)));
   }
   const pairedItems = animJson.items.filter((x) => x.category === 'paired');
-  assert.equal(pairedItems.length, 15);
+  assert.equal(pairedItems.length, 25);
   for (const p of pairedItems) {
     assert.ok(
       p.initiateGlbPath && fs.existsSync(path.join(process.cwd(), 'public', p.initiateGlbPath)),
@@ -689,9 +714,9 @@ test('New Male Player master base, Male Body Shapes, Beauty catalog, and Style A
   };
   // Launch diet (owner decision, 30 Nov 2026): underwear catalog cut to the
   // launch core — 10 free + 10 CerCoins items; the rest is archived off-bundle.
-  assert.equal(uwJson.total, 20, `Expected 20 underwear/corewear items, got ${uwJson.total}`);
-  assert.equal(uwJson.counts.female, 10);
-  assert.equal(uwJson.counts.male, 10);
+  assert.equal(uwJson.total, 40, `Expected 40 underwear/corewear items, got ${uwJson.total}`);
+  assert.equal(uwJson.counts.female, 20);
+  assert.equal(uwJson.counts.male, 20);
   for (const it of uwJson.items) {
     assert.ok(fs.existsSync(path.join(process.cwd(), 'public', it.uv.url)), `Missing ${it.uv.url}`);
     if (it.thumbUrl) {

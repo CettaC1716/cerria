@@ -1,9 +1,9 @@
 {
  "version": 1,
- "total": 20,
+ "total": 40,
  "counts": {
-  "female": 10,
-  "male": 10
+  "female": 20,
+  "male": 20
  },
  "items": [
   {
@@ -335,6 +335,366 @@
     "h": 1024
    },
    "priceLul": 10
+  },
+  {
+   "id": "uw_underwear_f_4a9ef486",
+   "sourceId": "4A9EF486",
+   "subSlot": "underwear",
+   "gender": "female",
+   "label": "Pink Lace Lingerie",
+   "tag": "Lingerie",
+   "thumbUrl": "/assets/underwear/thumbs/4A9EF486_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/4A9EF486_f.webp",
+    "x": 0,
+    "y": 466,
+    "w": 579,
+    "h": 502
+   },
+   "tier": "RESPITE",
+   "priceRespite": 12
+  },
+  {
+   "id": "uw_underwear_f_dea2008e",
+   "sourceId": "DEA2008E",
+   "subSlot": "underwear",
+   "gender": "female",
+   "label": "Lavender Modesty Patch",
+   "tag": "Lingerie",
+   "thumbUrl": "/assets/underwear/thumbs/DEA2008E_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/DEA2008E_f.webp",
+    "x": 0,
+    "y": 479,
+    "w": 602,
+    "h": 370
+   },
+   "tier": "RESPITE",
+   "priceRespite": 10
+  },
+  {
+   "id": "uw_underwear_f_3b06155",
+   "sourceId": "3B06155",
+   "subSlot": "underwear",
+   "gender": "female",
+   "label": "Mint Lace Underwear",
+   "tag": "Lingerie",
+   "thumbUrl": "/assets/underwear/thumbs/3B06155_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/3B06155_f.webp",
+    "x": 0,
+    "y": 479,
+    "w": 602,
+    "h": 362
+   },
+   "tier": "RESPITE",
+   "priceRespite": 9
+  },
+  {
+   "id": "uw_underwear_f_73ce8339",
+   "sourceId": "73CE8339",
+   "subSlot": "underwear",
+   "gender": "female",
+   "label": "Gold Bedazzled Set",
+   "tag": "Lingerie",
+   "thumbUrl": "/assets/underwear/thumbs/73CE8339_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/73CE8339_f.webp",
+    "x": 0,
+    "y": 471,
+    "w": 583,
+    "h": 496
+   },
+   "tier": "RESPITE",
+   "priceRespite": 8
+  },
+  {
+   "id": "uw_underwear_f_b1ad9954",
+   "sourceId": "B1AD9954",
+   "subSlot": "underwear",
+   "gender": "female",
+   "label": "Pink Beach Bikini",
+   "tag": "Bikini",
+   "thumbUrl": "/assets/underwear/thumbs/B1AD9954_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/B1AD9954_f.webp",
+    "x": 0,
+    "y": 482,
+    "w": 606,
+    "h": 484
+   },
+   "tier": "RESPITE",
+   "priceRespite": 7
+  },
+  {
+   "id": "uw_underwear_f_7be94f01",
+   "sourceId": "7BE94F01",
+   "subSlot": "underwear",
+   "gender": "female",
+   "label": "Panda Underwear (Couple)",
+   "tag": "Bra Set",
+   "thumbUrl": "/assets/underwear/thumbs/7BE94F01_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/7BE94F01_f.webp",
+    "x": 0,
+    "y": 469,
+    "w": 606,
+    "h": 552
+   },
+   "tier": "RESPITE",
+   "priceRespite": 6
+  },
+  {
+   "id": "uw_underwear_f_84a495a1",
+   "sourceId": "84A495A1",
+   "subSlot": "underwear",
+   "gender": "female",
+   "label": "Paris White Lace Lingerie",
+   "tag": "Lingerie",
+   "thumbUrl": "/assets/underwear/thumbs/84A495A1_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/84A495A1_f.webp",
+    "x": 0,
+    "y": 474,
+    "w": 606,
+    "h": 514
+   },
+   "tier": "RESPITE",
+   "priceRespite": 5
+  },
+  {
+   "id": "uw_underwear_f_48820038",
+   "sourceId": "48820038",
+   "subSlot": "underwear",
+   "gender": "female",
+   "label": "Paris Black Lace Lingerie",
+   "tag": "Lingerie",
+   "thumbUrl": "/assets/underwear/thumbs/48820038_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/48820038_f.webp",
+    "x": 0,
+    "y": 465,
+    "w": 576,
+    "h": 514
+   },
+   "tier": "RESPITE",
+   "priceRespite": 5
+  },
+  {
+   "id": "uw_underwear_f_4674e119",
+   "sourceId": "4674E119",
+   "subSlot": "underwear",
+   "gender": "female",
+   "label": "Paris Black Strappy Lingerie",
+   "tag": "Lingerie",
+   "thumbUrl": "/assets/underwear/thumbs/4674E119_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/4674E119_f.webp",
+    "x": 0,
+    "y": 477,
+    "w": 606,
+    "h": 485
+   },
+   "tier": "RESPITE",
+   "priceRespite": 4
+  },
+  {
+   "id": "uw_underwear_f_95a98dd",
+   "sourceId": "95A98DD",
+   "subSlot": "underwear",
+   "gender": "female",
+   "label": "Pop-Star Mesh Bodysuit",
+   "tag": "Bodysuit",
+   "thumbUrl": "/assets/underwear/thumbs/95A98DD_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/95A98DD_f.webp",
+    "x": 0,
+    "y": 485,
+    "w": 582,
+    "h": 519
+   },
+   "tier": "RESPITE",
+   "priceRespite": 4
+  },
+  {
+   "id": "uw_underwear_m_d19e520b",
+   "sourceId": "D19E520B",
+   "subSlot": "underwear",
+   "gender": "male",
+   "label": "Long White Branded Boxers",
+   "tag": "Boxer",
+   "thumbUrl": "/assets/underwear/thumbs/D19E520B_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/D19E520B_m.webp",
+    "x": 11,
+    "y": 390,
+    "w": 572,
+    "h": 239
+   },
+   "tier": "RESPITE",
+   "priceRespite": 12
+  },
+  {
+   "id": "uw_underwear_m_8d22b76f",
+   "sourceId": "8D22B76F",
+   "subSlot": "underwear",
+   "gender": "male",
+   "label": "Long Black Branded Boxers",
+   "tag": "Boxer",
+   "thumbUrl": "/assets/underwear/thumbs/8D22B76F_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/8D22B76F_m.webp",
+    "x": 11,
+    "y": 390,
+    "w": 572,
+    "h": 239
+   },
+   "tier": "RESPITE",
+   "priceRespite": 10
+  },
+  {
+   "id": "uw_underwear_m_1a2ae7c3",
+   "sourceId": "1A2AE7C3",
+   "subSlot": "underwear",
+   "gender": "male",
+   "label": "Grey Branded Boxers #2",
+   "tag": "Boxer",
+   "thumbUrl": "/assets/underwear/thumbs/1A2AE7C3_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/1A2AE7C3_m.webp",
+    "x": 11,
+    "y": 437,
+    "w": 572,
+    "h": 190
+   },
+   "tier": "RESPITE",
+   "priceRespite": 9
+  },
+  {
+   "id": "uw_underwear_m_326b43aa",
+   "sourceId": "326B43AA",
+   "subSlot": "underwear",
+   "gender": "male",
+   "label": "Red-Black Plaid Briefs",
+   "tag": "Brief",
+   "thumbUrl": "/assets/underwear/thumbs/326B43AA_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/326B43AA_m.webp",
+    "x": 2,
+    "y": 410,
+    "w": 594,
+    "h": 222
+   },
+   "tier": "RESPITE",
+   "priceRespite": 8
+  },
+  {
+   "id": "uw_underwear_m_615562d1",
+   "sourceId": "615562D1",
+   "subSlot": "underwear",
+   "gender": "male",
+   "label": "Red White-Trim Boxers",
+   "tag": "Boxer",
+   "thumbUrl": "/assets/underwear/thumbs/615562D1_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/615562D1_m.webp",
+    "x": 11,
+    "y": 390,
+    "w": 572,
+    "h": 239
+   },
+   "tier": "RESPITE",
+   "priceRespite": 7
+  },
+  {
+   "id": "uw_underwear_m_14b185e5",
+   "sourceId": "14B185E5",
+   "subSlot": "underwear",
+   "gender": "male",
+   "label": "Panda Boxers (Couple)",
+   "tag": "Boxer",
+   "thumbUrl": "/assets/underwear/thumbs/14B185E5_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/14B185E5_m.webp",
+    "x": 2,
+    "y": 410,
+    "w": 594,
+    "h": 222
+   },
+   "tier": "RESPITE",
+   "priceRespite": 6
+  },
+  {
+   "id": "uw_underwear_m_2002fd4b",
+   "sourceId": "2002FD4B",
+   "subSlot": "underwear",
+   "gender": "male",
+   "label": "Red Polka-Dot Briefs",
+   "tag": "Brief",
+   "thumbUrl": "/assets/underwear/thumbs/2002FD4B_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/2002FD4B_m.webp",
+    "x": 0,
+    "y": 375,
+    "w": 620,
+    "h": 647
+   },
+   "tier": "RESPITE",
+   "priceRespite": 5
+  },
+  {
+   "id": "uw_underwear_m_795211a3",
+   "sourceId": "795211A3",
+   "subSlot": "underwear",
+   "gender": "male",
+   "label": "Red-Navy Plaid Briefs",
+   "tag": "Brief",
+   "thumbUrl": "/assets/underwear/thumbs/795211A3_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/795211A3_m.webp",
+    "x": 2,
+    "y": 410,
+    "w": 594,
+    "h": 222
+   },
+   "tier": "RESPITE",
+   "priceRespite": 5
+  },
+  {
+   "id": "uw_underwear_m_bc6acc24",
+   "sourceId": "BC6ACC24",
+   "subSlot": "underwear",
+   "gender": "male",
+   "label": "Heart-Print Boxers",
+   "tag": "Boxer",
+   "thumbUrl": "/assets/underwear/thumbs/BC6ACC24_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/BC6ACC24_m.webp",
+    "x": 0,
+    "y": 408,
+    "w": 614,
+    "h": 216
+   },
+   "tier": "RESPITE",
+   "priceRespite": 4
+  },
+  {
+   "id": "uw_underwear_m_4caa0ab6",
+   "sourceId": "4CAA0AB6",
+   "subSlot": "underwear",
+   "gender": "male",
+   "label": "Japanese Wave Boxers",
+   "tag": "Boxer",
+   "thumbUrl": "/assets/underwear/thumbs/4CAA0AB6_t.webp",
+   "uv": {
+    "url": "/assets/underwear/items/4CAA0AB6_m.webp",
+    "x": 0,
+    "y": 384,
+    "w": 620,
+    "h": 293
+   },
+   "tier": "RESPITE",
+   "priceRespite": 4
   }
  ]
 }

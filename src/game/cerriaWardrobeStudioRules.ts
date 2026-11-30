@@ -145,6 +145,12 @@ export interface WardrobeCatalogItem {
   subtitle: string;
   collection: string;
   priceLul: number;
+  /**
+   * Explicit RESPITE shelf price for Nadia-store (SBT) items. When set, the
+   * item is not sold through the wardrobe CerCoins path at all — it is
+   * bought at Nadia's Central Plaza store and owned on-chain.
+   */
+  priceRespite?: number;
   isStarterDefault: boolean;
   glbPath: string | null;
   thumbUrl?: string | null;
@@ -1721,6 +1727,9 @@ interface RawBeautyCatalogJson {
     m?: BeautyUvLayerSpec;
     /** Explicit owner-set price; defaults to free when absent. */
     priceLul?: number;
+    /** Nadia-store (SBT) tier marker + explicit RESPITE price. */
+    tier?: string;
+    priceRespite?: number;
   }>;
 }
 
@@ -1741,6 +1750,9 @@ interface RawAnimCatalogJson {
     receiveGlbPath?: string;
     /** Explicit owner-set price; defaults to free when absent. */
     priceLul?: number;
+    /** Nadia-store (SBT) tier marker + explicit RESPITE price. */
+    tier?: string;
+    priceRespite?: number;
   }>;
 }
 
@@ -1756,6 +1768,9 @@ interface RawFittedOutfitCatalogJson {
     accentHex?: string;
     /** Explicit owner-set price; wins over the hash-tier fallback when present. */
     priceLul?: number;
+    /** Nadia-store (SBT) tier marker + explicit RESPITE price. */
+    tier?: string;
+    priceRespite?: number;
   }>;
 }
 
@@ -1771,6 +1786,9 @@ interface RawUnderwearCatalogJson {
     uv: BeautyUvLayerSpec;
     /** Explicit owner-set price; defaults to free when absent. */
     priceLul?: number;
+    /** Nadia-store (SBT) tier marker + explicit RESPITE price. */
+    tier?: string;
+    priceRespite?: number;
   }>;
 }
 
@@ -1957,6 +1975,10 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
           collection: isCore ? 'Corewear · Singlet/Bustier' : 'Underwear · Essentials',
           priceLul:
             typeof u.priceLul === 'number' && Number.isFinite(u.priceLul) ? u.priceLul : 0,
+          priceRespite:
+            typeof u.priceRespite === 'number' && Number.isFinite(u.priceRespite)
+              ? u.priceRespite
+              : undefined,
           isStarterDefault: false,
           glbPath: null,
           thumbUrl: u.thumbUrl ?? null,
@@ -1995,6 +2017,10 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
             typeof f.priceLul === 'number' && Number.isFinite(f.priceLul)
               ? f.priceLul
               : computeWardrobeOutfitPriceLul(f.id, f.slot),
+          priceRespite:
+            typeof f.priceRespite === 'number' && Number.isFinite(f.priceRespite)
+              ? f.priceRespite
+              : undefined,
           isStarterDefault: false,
           glbPath: f.glbPath,
           swatchGradient: grad,
@@ -2019,6 +2045,10 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
           collection: pal.col,
           priceLul:
             typeof b.priceLul === 'number' && Number.isFinite(b.priceLul) ? b.priceLul : 0,
+          priceRespite:
+            typeof b.priceRespite === 'number' && Number.isFinite(b.priceRespite)
+              ? b.priceRespite
+              : undefined,
           isStarterDefault: false,
           glbPath: null,
           thumbUrl: b.thumbUrl ?? null,
@@ -2048,6 +2078,10 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
             collection: pal.col,
             priceLul:
               typeof a.priceLul === 'number' && Number.isFinite(a.priceLul) ? a.priceLul : 0,
+            priceRespite:
+              typeof a.priceRespite === 'number' && Number.isFinite(a.priceRespite)
+                ? a.priceRespite
+                : undefined,
             isStarterDefault: false,
             glbPath: null,
             animSet: {
@@ -2077,6 +2111,10 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
             collection: pal.col,
             priceLul:
               typeof a.priceLul === 'number' && Number.isFinite(a.priceLul) ? a.priceLul : 0,
+            priceRespite:
+              typeof a.priceRespite === 'number' && Number.isFinite(a.priceRespite)
+                ? a.priceRespite
+                : undefined,
             isStarterDefault: false,
             glbPath: null,
             pairedAnim: {
@@ -2107,6 +2145,10 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
             collection: pal.col,
             priceLul:
               typeof a.priceLul === 'number' && Number.isFinite(a.priceLul) ? a.priceLul : 0,
+            priceRespite:
+              typeof a.priceRespite === 'number' && Number.isFinite(a.priceRespite)
+                ? a.priceRespite
+                : undefined,
             isStarterDefault: false,
             glbPath: null,
             dancePose: {
@@ -2981,10 +3023,14 @@ export function isSpecialWardrobeItem(item: WardrobeCatalogItem): boolean {
 }
 
 export function getWardrobeCatalogItemCurrency(item: WardrobeCatalogItem): 'RESPITE' | 'CYON' {
+  // An explicit RESPITE shelf price (Nadia-store SBT tier) always wins over
+  // the legacy "special item" heuristic.
+  if (typeof item.priceRespite === 'number' && item.priceRespite > 0) return 'RESPITE';
   return isSpecialWardrobeItem(item) ? 'RESPITE' : 'CYON';
 }
 
 export function getWardrobeCatalogItemPriceRespite(item: WardrobeCatalogItem): number {
+  if (typeof item.priceRespite === 'number' && item.priceRespite > 0) return item.priceRespite;
   if (!isSpecialWardrobeItem(item)) return 0;
   return Math.max(5, Math.round(getWardrobeCatalogItemPriceCyon(item) / 5));
 }
@@ -3019,6 +3065,18 @@ export function purchaseWardrobeCatalogItem(
       nextOwnedIds: [...ownedApparelIds],
       nextCyonBalance: currentCyonBalance,
       priceChargedCyon: 0,
+    };
+  }
+  if (typeof item.priceRespite === 'number' && item.priceRespite > 0) {
+    // Nadia-store (SBT) tier: never settled through the wardrobe CerCoins
+    // path — the player buys it at Nadia's Central Plaza store instead.
+    return {
+      ok: false,
+      alreadyOwned: false,
+      nextOwnedIds: [...ownedApparelIds],
+      nextCyonBalance: currentCyonBalance,
+      priceChargedCyon: 0,
+      errorMessage: "Sold at Nadia's store in Central Plaza — it cannot be bought from the Wardrobe.",
     };
   }
   const priceCyon = getWardrobeCatalogItemPriceCyon(item);
