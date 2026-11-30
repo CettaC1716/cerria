@@ -1,0 +1,656 @@
+{
+ "version": 1,
+ "total": 40,
+ "counts": {
+  "female_bottoms": 5,
+  "female_hair": 5,
+  "female_shoes": 5,
+  "female_top": 5,
+  "male_bottoms": 5,
+  "male_hair": 5,
+  "male_shoes": 5,
+  "male_top": 5
+ },
+ "items": [
+  {
+   "id": "fit_f_bottoms_2ccf0814",
+   "sourceId": "2CCF0814",
+   "slot": "bottoms",
+   "gender": "female",
+   "name": "Basic Shorts",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/bottoms/2CCF0814.glb",
+   "swatchGradient": [
+    "#c6b3d0",
+    "#534b57"
+   ],
+   "accentHex": "#c6b3d0",
+   "kb": 278,
+   "priceLul": 24
+  },
+  {
+   "id": "fit_f_bottoms_989f5419",
+   "sourceId": "989F5419",
+   "slot": "bottoms",
+   "gender": "female",
+   "name": "Hiphopsep 244",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/bottoms/989F5419.glb",
+   "swatchGradient": [
+    "#f3e5ce",
+    "#666056"
+   ],
+   "accentHex": "#f3e5ce",
+   "kb": 259,
+   "priceLul": 34
+  },
+  {
+   "id": "fit_f_bottoms_86f68674",
+   "sourceId": "86F68674",
+   "slot": "bottoms",
+   "gender": "female",
+   "name": "Ink Graphic Shorts 1",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/bottoms/86F68674.glb",
+   "swatchGradient": [
+    "#191513",
+    "#0b0908"
+   ],
+   "accentHex": "#191513",
+   "kb": 338,
+   "priceLul": 18
+  },
+  {
+   "id": "fit_f_bottoms_315bb15b",
+   "sourceId": "315BB15B",
+   "slot": "bottoms",
+   "gender": "female",
+   "name": "Sambapartyyouth 1",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/bottoms/315BB15B.glb",
+   "swatchGradient": [
+    "#3b1e2a",
+    "#190c12"
+   ],
+   "accentHex": "#3b1e2a",
+   "kb": 311,
+   "priceLul": 20
+  },
+  {
+   "id": "fit_f_bottoms_96b736aa",
+   "sourceId": "96B736AA",
+   "slot": "bottoms",
+   "gender": "female",
+   "name": "Sport Shorts",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/bottoms/96B736AA.glb",
+   "swatchGradient": [
+    "#191d28",
+    "#0a0c11"
+   ],
+   "accentHex": "#191d28",
+   "kb": 285,
+   "priceLul": 28
+  },
+  {
+   "id": "fit_f_hair_e0e28643",
+   "sourceId": "E0E28643",
+   "slot": "hair",
+   "gender": "female",
+   "name": "Coastal Hair 2",
+   "collection": "Glow Salon · Hair",
+   "glbPath": "/assets/outfit/fitted/female/hair/E0E28643.glb",
+   "swatchGradient": [
+    "#484a56",
+    "#1e1f24"
+   ],
+   "accentHex": "#484a56",
+   "kb": 74,
+   "priceLul": 25
+  },
+  {
+   "id": "fit_f_hair_bb994b02",
+   "sourceId": "BB994B02",
+   "slot": "hair",
+   "gender": "female",
+   "name": "Cruzcapture Hair 1",
+   "collection": "Glow Salon · Hair",
+   "glbPath": "/assets/outfit/fitted/female/hair/BB994B02.glb",
+   "swatchGradient": [
+    "#6076ac",
+    "#283248"
+   ],
+   "accentHex": "#6076ac",
+   "kb": 83,
+   "priceLul": 22
+  },
+  {
+   "id": "fit_f_hair_fbe5f443",
+   "sourceId": "FBE5F443",
+   "slot": "hair",
+   "gender": "female",
+   "name": "Influencer Shannon Hair 1",
+   "collection": "Glow Salon · Hair",
+   "glbPath": "/assets/outfit/fitted/female/hair/FBE5F443.glb",
+   "swatchGradient": [
+    "#6e5f58",
+    "#2e2825"
+   ],
+   "accentHex": "#6e5f58",
+   "kb": 101,
+   "priceLul": 18
+  },
+  {
+   "id": "fit_f_hair_4fc1d019",
+   "sourceId": "4FC1D019",
+   "slot": "hair",
+   "gender": "female",
+   "name": "Verona Classic Hair 2",
+   "collection": "Glow Salon · Hair",
+   "glbPath": "/assets/outfit/fitted/female/hair/4FC1D019.glb",
+   "swatchGradient": [
+    "#b89256",
+    "#4d3d24"
+   ],
+   "accentHex": "#b89256",
+   "kb": 112,
+   "priceLul": 15
+  },
+  {
+   "id": "fit_f_hair_a2dd34f6",
+   "sourceId": "A2DD34F6",
+   "slot": "hair",
+   "gender": "female",
+   "name": "Verona Classic Hair 2 #2",
+   "collection": "Glow Salon · Hair",
+   "glbPath": "/assets/outfit/fitted/female/hair/A2DD34F6.glb",
+   "swatchGradient": [
+    "#6076ac",
+    "#283248"
+   ],
+   "accentHex": "#6076ac",
+   "kb": 117,
+   "priceLul": 12
+  },
+  {
+   "id": "fit_f_shoes_b7b023da",
+   "sourceId": "B7B023DA",
+   "slot": "shoes",
+   "gender": "female",
+   "name": "Countingsheep Slippers 3",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/shoes/B7B023DA.glb",
+   "swatchGradient": [
+    "#91b8cd",
+    "#3d4d56"
+   ],
+   "accentHex": "#91b8cd",
+   "kb": 68,
+   "priceLul": 30
+  },
+  {
+   "id": "fit_f_shoes_183596cf",
+   "sourceId": "183596CF",
+   "slot": "shoes",
+   "gender": "female",
+   "name": "Cruziapssf 20211",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/shoes/183596CF.glb",
+   "swatchGradient": [
+    "#c988a4",
+    "#543945"
+   ],
+   "accentHex": "#c988a4",
+   "kb": 82,
+   "priceLul": 18
+  },
+  {
+   "id": "fit_f_shoes_705a72b0",
+   "sourceId": "705A72B0",
+   "slot": "shoes",
+   "gender": "female",
+   "name": "Elska Sneakers",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/shoes/705A72B0.glb",
+   "swatchGradient": [
+    "#4d3a58",
+    "#201825"
+   ],
+   "accentHex": "#4d3a58",
+   "kb": 70,
+   "priceLul": 26
+  },
+  {
+   "id": "fit_f_shoes_ea309144",
+   "sourceId": "EA309144",
+   "slot": "shoes",
+   "gender": "female",
+   "name": "Millennial 1",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/shoes/EA309144.glb",
+   "swatchGradient": [
+    "#e7e0fb",
+    "#615e69"
+   ],
+   "accentHex": "#e7e0fb",
+   "kb": 85,
+   "priceLul": 15
+  },
+  {
+   "id": "fit_f_shoes_50b36f4",
+   "sourceId": "50B36F4",
+   "slot": "shoes",
+   "gender": "female",
+   "name": "Starter Trainers 5",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/shoes/50B36F4.glb",
+   "swatchGradient": [
+    "#c58479",
+    "#533733"
+   ],
+   "accentHex": "#c58479",
+   "kb": 76,
+   "priceLul": 22
+  },
+  {
+   "id": "fit_f_top_5287d430",
+   "sourceId": "5287D430",
+   "slot": "top",
+   "gender": "female",
+   "name": "Chicago Top 1",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/top/5287D430.glb",
+   "swatchGradient": [
+    "#c7947e",
+    "#543e35"
+   ],
+   "accentHex": "#c7947e",
+   "kb": 153,
+   "priceLul": 18
+  },
+  {
+   "id": "fit_f_top_c10f2aa3",
+   "sourceId": "C10F2AA3",
+   "slot": "top",
+   "gender": "female",
+   "name": "Unplugged 2 #2",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/top/C10F2AA3.glb",
+   "swatchGradient": [
+    "#fde3df",
+    "#6a605e"
+   ],
+   "accentHex": "#fde3df",
+   "kb": 157,
+   "priceLul": 32
+  },
+  {
+   "id": "fit_f_top_db0a67d2",
+   "sourceId": "DB0A67D2",
+   "slot": "top",
+   "gender": "female",
+   "name": "Vegas 2",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/top/DB0A67D2.glb",
+   "swatchGradient": [
+    "#fee7e3",
+    "#6b615f"
+   ],
+   "accentHex": "#fee7e3",
+   "kb": 168,
+   "priceLul": 38
+  },
+  {
+   "id": "fit_f_top_48a532cf",
+   "sourceId": "48A532CF",
+   "slot": "top",
+   "gender": "female",
+   "name": "Y 2 Kthrowback 1",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/top/48A532CF.glb",
+   "swatchGradient": [
+    "#dfd4e5",
+    "#5e5960"
+   ],
+   "accentHex": "#dfd4e5",
+   "kb": 184,
+   "priceLul": 22
+  },
+  {
+   "id": "fit_f_top_6a38d12d",
+   "sourceId": "6A38D12D",
+   "slot": "top",
+   "gender": "female",
+   "name": "Y 2 Kthrowback 1 #2",
+   "collection": "Blitz Boutique · Women",
+   "glbPath": "/assets/outfit/fitted/female/top/6A38D12D.glb",
+   "swatchGradient": [
+    "#35322d",
+    "#161513"
+   ],
+   "accentHex": "#35322d",
+   "kb": 180,
+   "priceLul": 26
+  },
+  {
+   "id": "fit_m_bottoms_e45d402a",
+   "sourceId": "E45D402A",
+   "slot": "bottoms",
+   "gender": "male",
+   "name": "Couturextravaganza 2",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/bottoms/E45D402A.glb",
+   "swatchGradient": [
+    "#fee8e4",
+    "#6b6160"
+   ],
+   "accentHex": "#fee8e4",
+   "kb": 537,
+   "priceLul": 34
+  },
+  {
+   "id": "fit_m_bottoms_5fe1e245",
+   "sourceId": "5FE1E245",
+   "slot": "bottoms",
+   "gender": "male",
+   "name": "Glitzglam 1 #2",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/bottoms/5FE1E245.glb",
+   "swatchGradient": [
+    "#f8ece2",
+    "#68635f"
+   ],
+   "accentHex": "#f8ece2",
+   "kb": 560,
+   "priceLul": 20
+  },
+  {
+   "id": "fit_m_bottoms_1b0a9eab",
+   "sourceId": "1B0A9EAB",
+   "slot": "bottoms",
+   "gender": "male",
+   "name": "Ink Graphic Shorts 2",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/bottoms/1B0A9EAB.glb",
+   "swatchGradient": [
+    "#1b2b24",
+    "#0b120f"
+   ],
+   "accentHex": "#1b2b24",
+   "kb": 500,
+   "priceLul": 28
+  },
+  {
+   "id": "fit_m_bottoms_e4ec4523",
+   "sourceId": "E4EC4523",
+   "slot": "bottoms",
+   "gender": "male",
+   "name": "Mali 1",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/bottoms/E4EC4523.glb",
+   "swatchGradient": [
+    "#7099b0",
+    "#2f404a"
+   ],
+   "accentHex": "#7099b0",
+   "kb": 517,
+   "priceLul": 18
+  },
+  {
+   "id": "fit_m_bottoms_438d9e30",
+   "sourceId": "438D9E30",
+   "slot": "bottoms",
+   "gender": "male",
+   "name": "Retro Diner 1",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/bottoms/438D9E30.glb",
+   "swatchGradient": [
+    "#284236",
+    "#111c17"
+   ],
+   "accentHex": "#284236",
+   "kb": 540,
+   "priceLul": 24
+  },
+  {
+   "id": "fit_m_hair_5ef6ae66",
+   "sourceId": "5EF6AE66",
+   "slot": "hair",
+   "gender": "male",
+   "name": "Alternative 6",
+   "collection": "Glow Salon · Hair",
+   "glbPath": "/assets/outfit/fitted/male/hair/5EF6AE66.glb",
+   "swatchGradient": [
+    "#484a56",
+    "#1e1f24"
+   ],
+   "accentHex": "#484a56",
+   "kb": 137,
+   "priceLul": 22
+  },
+  {
+   "id": "fit_m_hair_f23872eb",
+   "sourceId": "F23872EB",
+   "slot": "hair",
+   "gender": "male",
+   "name": "Demonic Hair 1",
+   "collection": "Glow Salon · Hair",
+   "glbPath": "/assets/outfit/fitted/male/hair/F23872EB.glb",
+   "swatchGradient": [
+    "#6076ac",
+    "#283248"
+   ],
+   "accentHex": "#6076ac",
+   "kb": 149,
+   "priceLul": 15
+  },
+  {
+   "id": "fit_m_hair_60845074",
+   "sourceId": "60845074",
+   "slot": "hair",
+   "gender": "male",
+   "name": "Heritage 1",
+   "collection": "Glow Salon · Hair",
+   "glbPath": "/assets/outfit/fitted/male/hair/60845074.glb",
+   "swatchGradient": [
+    "#a85c80",
+    "#472736"
+   ],
+   "accentHex": "#a85c80",
+   "kb": 105,
+   "priceLul": 25
+  },
+  {
+   "id": "fit_m_hair_79f64953",
+   "sourceId": "79F64953",
+   "slot": "hair",
+   "gender": "male",
+   "name": "Medusa Short Shaggy",
+   "collection": "Glow Salon · Hair",
+   "glbPath": "/assets/outfit/fitted/male/hair/79F64953.glb",
+   "swatchGradient": [
+    "#6e5f58",
+    "#2e2825"
+   ],
+   "accentHex": "#6e5f58",
+   "kb": 154,
+   "priceLul": 12
+  },
+  {
+   "id": "fit_m_hair_8571c95e",
+   "sourceId": "8571C95E",
+   "slot": "hair",
+   "gender": "male",
+   "name": "Prevailreload 1",
+   "collection": "Glow Salon · Hair",
+   "glbPath": "/assets/outfit/fitted/male/hair/8571C95E.glb",
+   "swatchGradient": [
+    "#484a56",
+    "#1e1f24"
+   ],
+   "accentHex": "#484a56",
+   "kb": 146,
+   "priceLul": 18
+  },
+  {
+   "id": "fit_m_shoes_62c0a36e",
+   "sourceId": "62C0A36E",
+   "slot": "shoes",
+   "gender": "male",
+   "name": "Countingsheep Slippers 3",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/shoes/62C0A36E.glb",
+   "swatchGradient": [
+    "#bd869e",
+    "#4f3843"
+   ],
+   "accentHex": "#bd869e",
+   "kb": 84,
+   "priceLul": 15
+  },
+  {
+   "id": "fit_m_shoes_3d7b3738",
+   "sourceId": "3D7B3738",
+   "slot": "shoes",
+   "gender": "male",
+   "name": "Harajuku Trainers 1",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/shoes/3D7B3738.glb",
+   "swatchGradient": [
+    "#4b6e5e",
+    "#202e28"
+   ],
+   "accentHex": "#4b6e5e",
+   "kb": 79,
+   "priceLul": 22
+  },
+  {
+   "id": "fit_m_shoes_b48a1aa7",
+   "sourceId": "B48A1AA7",
+   "slot": "shoes",
+   "gender": "male",
+   "name": "Scandiskate Shoes 1",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/shoes/B48A1AA7.glb",
+   "swatchGradient": [
+    "#b77e8e",
+    "#4d353c"
+   ],
+   "accentHex": "#b77e8e",
+   "kb": 81,
+   "priceLul": 18
+  },
+  {
+   "id": "fit_m_shoes_5d07f0ea",
+   "sourceId": "5D07F0EA",
+   "slot": "shoes",
+   "gender": "male",
+   "name": "Smartskele 1",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/shoes/5D07F0EA.glb",
+   "swatchGradient": [
+    "#1d2326",
+    "#0c0f10"
+   ],
+   "accentHex": "#1d2326",
+   "kb": 83,
+   "priceLul": 26
+  },
+  {
+   "id": "fit_m_shoes_6e19b5f2",
+   "sourceId": "6E19B5F2",
+   "slot": "shoes",
+   "gender": "male",
+   "name": "Varsity 6",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/shoes/6E19B5F2.glb",
+   "swatchGradient": [
+    "#6a4555",
+    "#2c1d24"
+   ],
+   "accentHex": "#6a4555",
+   "kb": 79,
+   "priceLul": 30
+  },
+  {
+   "id": "fit_m_top_7df6ef18",
+   "sourceId": "7DF6EF18",
+   "slot": "top",
+   "gender": "male",
+   "name": "Colorpop Bunny Club 1",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/top/7DF6EF18.glb",
+   "swatchGradient": [
+    "#ebbbc5",
+    "#634e53"
+   ],
+   "accentHex": "#ebbbc5",
+   "kb": 405,
+   "priceLul": 18
+  },
+  {
+   "id": "fit_m_top_6d26ad23",
+   "sourceId": "6D26AD23",
+   "slot": "top",
+   "gender": "male",
+   "name": "Festival Suit",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/top/6D26AD23.glb",
+   "swatchGradient": [
+    "#fef7eb",
+    "#6b6863"
+   ],
+   "accentHex": "#fef7eb",
+   "kb": 534,
+   "priceLul": 22
+  },
+  {
+   "id": "fit_m_top_3d513303",
+   "sourceId": "3D513303",
+   "slot": "top",
+   "gender": "male",
+   "name": "Offthehookvest 1",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/top/3D513303.glb",
+   "swatchGradient": [
+    "#d5b4e4",
+    "#594b60"
+   ],
+   "accentHex": "#d5b4e4",
+   "kb": 310,
+   "priceLul": 26
+  },
+  {
+   "id": "fit_m_top_42567787",
+   "sourceId": "42567787",
+   "slot": "top",
+   "gender": "male",
+   "name": "Urbanresetsplittop 1",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/top/42567787.glb",
+   "swatchGradient": [
+    "#e9f6fe",
+    "#62676b"
+   ],
+   "accentHex": "#e9f6fe",
+   "kb": 238,
+   "priceLul": 38
+  },
+  {
+   "id": "fit_m_top_c4aeae04",
+   "sourceId": "C4AEAE04",
+   "slot": "top",
+   "gender": "male",
+   "name": "Zebraedit 261",
+   "collection": "Blitz Boutique · Men",
+   "glbPath": "/assets/outfit/fitted/male/top/C4AEAE04.glb",
+   "swatchGradient": [
+    "#401d31",
+    "#1b0c14"
+   ],
+   "accentHex": "#401d31",
+   "kb": 363,
+   "priceLul": 32
+  }
+ ]
+}
