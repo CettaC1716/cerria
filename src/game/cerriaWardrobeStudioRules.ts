@@ -1719,6 +1719,8 @@ interface RawBeautyCatalogJson {
     thumbUrl?: string | null;
     f?: BeautyUvLayerSpec;
     m?: BeautyUvLayerSpec;
+    /** Explicit owner-set price; defaults to free when absent. */
+    priceLul?: number;
   }>;
 }
 
@@ -1737,6 +1739,8 @@ interface RawAnimCatalogJson {
     sitGlbPath?: string;
     initiateGlbPath?: string;
     receiveGlbPath?: string;
+    /** Explicit owner-set price; defaults to free when absent. */
+    priceLul?: number;
   }>;
 }
 
@@ -2013,7 +2017,8 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
           name: b.label,
           subtitle: pal.col,
           collection: pal.col,
-          priceLul: 0,
+          priceLul:
+            typeof b.priceLul === 'number' && Number.isFinite(b.priceLul) ? b.priceLul : 0,
           isStarterDefault: false,
           glbPath: null,
           thumbUrl: b.thumbUrl ?? null,
@@ -2041,7 +2046,8 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
             name: a.label,
             subtitle: a.styleTag ? `${a.styleTag} · Idle/Walk/Run/Sit` : 'Idle · Walk · Run · Sit',
             collection: pal.col,
-            priceLul: 0,
+            priceLul:
+              typeof a.priceLul === 'number' && Number.isFinite(a.priceLul) ? a.priceLul : 0,
             isStarterDefault: false,
             glbPath: null,
             animSet: {
@@ -2069,7 +2075,8 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
             name: a.label,
             subtitle: a.styleTag || (subKind === 'dance' ? 'Dance Duo' : 'Pose Duo'),
             collection: pal.col,
-            priceLul: 0,
+            priceLul:
+              typeof a.priceLul === 'number' && Number.isFinite(a.priceLul) ? a.priceLul : 0,
             isStarterDefault: false,
             glbPath: null,
             pairedAnim: {
@@ -2098,7 +2105,8 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
             name: a.label,
             subtitle: `${pal.tag} Mocap`,
             collection: pal.col,
-            priceLul: 0,
+            priceLul:
+              typeof a.priceLul === 'number' && Number.isFinite(a.priceLul) ? a.priceLul : 0,
             isStarterDefault: false,
             glbPath: null,
             dancePose: {
