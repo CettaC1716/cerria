@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  NPC_ATTENTION_PAUSE_DURATION_SEC,
+  NPC_ATTENTION_PAUSE_MAX_DIST_M,
   NPC_POST_INTERACTION_LINGER_DURATION_SEC,
   NPC_POST_INTERACTION_LINGER_MAX_DIST_M,
   createIdleNpcLingerState,
   findNearestWaypointIndex,
   resetNpcLingerTimer,
+  startNpcAttentionState,
+  startNpcLingerState,
   stepNpcPostInteractionLinger,
+  triggerNpcAttentionPauseState,
 } from './npcPostInteractionLinger';
 
 const SAMPLE_WAYPOINTS = [
@@ -188,4 +193,134 @@ test('WS10 linger expires after 25s and resumes patrol at nearest waypoint witho
   assert.equal(res.endedThisFrame, true);
   assert.equal(res.endReason, 'expired');
   assert.equal(res.resumeWaypointIdx, 3); // nearest to (9, 24) is (10, 25)
+});
+
+test('Attention pause (>5s) stops and turns both named and ambient NPCs toward player, then resumes walking after 5.5s', () => {
+  assert.ok(NPC_ATTENTION_PAUSE_DURATION_SEC > 5);
+  assert.equal(NPC_ATTENTION_PAUSE_DURATION_SEC, 5.5);
+  assert.equal(NPC_ATTENTION_PAUSE_MAX_DIST_M, 8);
+
+  for (const npcId of ['city_plaza_nadia', 'npc_hana', 'ambient_passerby_01']) {
+    let state = triggerNpcAttentionPauseState(createIdleNpcLingerState());
+    assert.equal(state.active, true);
+    assert.equal(state.mode, 'attention');
+    assert.equal(state.remainingSec, 5.5);
+
+    let res = stepNpcPostInteractionLinger({
+      state,
+      npcId,
+      wasTalking: false,
+      isTalking: false,
+      npcX: 21,
+      npcZ: 1,
+      npcYaw: 0,
+      playerX: 21,
+      playerZ: 4,
+      waypoints: SAMPLE_WAYPOINTS,
+      dt: 0.25,
+    });
+    assert.equal(res.isLingering, true);
+    assert.equal(res.endedThisFrame, false);
+    assert.notEqual(res.yaw, 0, `${npcId} should turn toward the player`);
+    state = res.state;
+
+    // 5.25s total (21 steps of 0.25s) should STILL be holding attention (>5s requirement)
+    for (let i = 0; i < 20; i++) {
+      res = stepNpcPostInteractionLinger({
+        state,
+        npcId,
+        wasTalking: false,
+        isTalking: false,
+        npcX: 21,
+        npcZ: 1,
+        npcYaw: res.yaw,
+        playerX: 21,
+        playerZ: 4,
+        waypoints: SAMPLE_WAYPOINTS,
+        dt: 0.25,
+      });
+      state = res.state;
+    }
+    assert.equal(res.isLingering, true);
+
+    // Final step crosses 5.5s -> expires and resumes walking from nearest waypoint
+    res = stepNpcPostInteractionLinger({
+      state,
+      npcId,
+      wasTalking: false,
+      isTalking: false,
+      npcX: 21,
+      npcZ: 1,
+      npcYaw: res.yaw,
+      playerX: 21,
+      playerZ: 4,
+      waypoints: SAMPLE_WAYPOINTS,
+      dt: 0.25,
+    });
+    assert.equal(res.isLingering, false);
+    assert.equal(res.endedThisFrame, true);
+    assert.equal(res.endReason, 'expired');
+    assert.equal(res.resumeWaypointIdx, 1);
+  }
+});
+
+test('Attention pause ends early when player walks >8m away, preserves longer post_chat linger, and transitions into 25s post_chat when dialogue completes', () => {
+  // 1. Ends early beyond 8m
+  const started = startNpcAttentionState();
+  const far = stepNpcPostInteractionLinger({
+    state: started,
+    npcId: 'ambient_passerby_02',
+    wasTalking: false,
+    isTalking: false,
+    npcX: 21,
+    npcZ: 1,
+    npcYaw: 0,
+    playerX: 30,
+    playerZ: 1,
+    waypoints: SAMPLE_WAYPOINTS,
+    dt: 0.1,
+  });
+  assert.equal(far.isLingering, false);
+  assert.equal(far.endedThisFrame, true);
+  assert.equal(far.endReason, 'player_far');
+  assert.equal(far.resumeWaypointIdx, 1);
+
+  // 2. Does not shorten a longer active 25s post_chat linger
+  const longLinger = startNpcLingerState(20);
+  const preserved = triggerNpcAttentionPauseState(longLinger);
+  assert.equal(preserved.mode, 'post_chat');
+  assert.equal(preserved.remainingSec, 20);
+
+  // 3. Dialogue opening/closing transitions named NPC from attention into full 25s post_chat linger
+  const duringTalk = stepNpcPostInteractionLinger({
+    state: startNpcAttentionState(),
+    npcId: 'city_plaza_nadia',
+    wasTalking: false,
+    isTalking: true,
+    npcX: 21,
+    npcZ: 1,
+    npcYaw: 0,
+    playerX: 21,
+    playerZ: 3,
+    waypoints: SAMPLE_WAYPOINTS,
+    dt: 0.1,
+  });
+  assert.equal(duringTalk.isLingering, false);
+
+  const afterTalk = stepNpcPostInteractionLinger({
+    state: duringTalk.state,
+    npcId: 'city_plaza_nadia',
+    wasTalking: true,
+    isTalking: false,
+    npcX: 21,
+    npcZ: 1,
+    npcYaw: 0,
+    playerX: 21,
+    playerZ: 3,
+    waypoints: SAMPLE_WAYPOINTS,
+    dt: 0.1,
+  });
+  assert.equal(afterTalk.isLingering, true);
+  assert.equal(afterTalk.state.mode, 'post_chat');
+  assert.ok(afterTalk.state.remainingSec > 24.5);
 });

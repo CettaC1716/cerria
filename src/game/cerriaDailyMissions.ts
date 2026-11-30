@@ -9,8 +9,11 @@ export type DailyMissionId =
   | 'buy_scooter'
   | 'visit_claimed_house';
 
+export type DailyMissionCategory = 'daily' | 'milestone';
+
 export interface DailyMissionDefinition {
   id: DailyMissionId;
+  category: DailyMissionCategory;
   title: string;
   description: string;
   hintText: string;
@@ -38,6 +41,12 @@ export interface DailyMissionsState {
 export interface DailyMissionsSummary {
   completedCount: number;
   totalCount: number;
+  dailyCompletedCount: number;
+  dailyTotalCount: number;
+  dailyClaimableCount: number;
+  milestoneCompletedCount: number;
+  milestoneTotalCount: number;
+  milestoneClaimableCount: number;
   claimableMissionCount: number;
   bonusReady: boolean;
   bonusClaimed: boolean;
@@ -53,6 +62,7 @@ export const DAILY_ALL_CLEAR_BONUS = {
 export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
   {
     id: 'meet_kai',
+    category: 'daily',
     title: 'Meet Kai at Beachfront Harbor',
     description: 'Say hello to coastal merchant Kai at Kai Fish Market or on the pier.',
     hintText: 'Head to Kai Fish Market at the east boardwalk and open a chat with Kai.',
@@ -60,10 +70,11 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
     rewardLul: 25,
     rewardXp: 30,
     shortcutStationId: 'kai_fish_market',
-    shortcutLabel: 'GO TO KAI',
+    shortcutLabel: 'Go to Kai',
   },
   {
     id: 'work_cafe',
+    category: 'daily',
     title: 'Work a Shift at Glasshouse Cafe',
     description: 'Clock in as a barista at Glasshouse Cafe and serve a customer order.',
     hintText: 'Enter Glasshouse Cafe in Central Plaza, start a shift, and serve 1 order.',
@@ -71,10 +82,11 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
     rewardLul: 35,
     rewardXp: 40,
     shortcutStationId: 'central_plaza',
-    shortcutLabel: 'GO TO CAFE',
+    shortcutLabel: 'Go to Cafe',
   },
   {
     id: 'go_fishing',
+    category: 'daily',
     title: 'Catch a Fish',
     description: 'Cast your fishing rod and reel in a catch at Beachfront Harbor or NW Lake.',
     hintText: 'Equip your fishing rod near water and land 1 catch.',
@@ -82,43 +94,47 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
     rewardLul: 35,
     rewardXp: 40,
     shortcutStationId: 'beachfront_harbor',
-    shortcutLabel: 'GO TO PIER',
+    shortcutLabel: 'Go to Pier',
   },
   {
     id: 'buy_house',
-    title: 'Buy Your House',
-    description: 'Buy the House Deed at the Real Estate Kiosk.',
+    category: 'milestone',
+    title: 'Buy Your House Deed',
+    description: 'Purchase the House Deed at the Real Estate Kiosk.',
     hintText: 'The deed costs 100 RESPITE — your starter pack already holds 400.',
     targetCount: 1,
     rewardLul: 35,
     rewardXp: 40,
     shortcutStationId: 'central_plaza',
-    shortcutLabel: 'GO TO KIOSK',
+    shortcutLabel: 'Go to Kiosk',
   },
   {
     id: 'claim_plot_house',
+    category: 'milestone',
     title: 'Activate Your Apartment',
-    description: 'Use your House Deed in My Things or the Real Estate Kiosk to access your private apartment.',
+    description: 'Use your House Deed in My Things or the Real Estate Kiosk to unlock your apartment.',
     hintText: 'Buy a House Deed first, then open My Things or the Real Estate Kiosk to enter your apartment.',
     targetCount: 1,
     rewardLul: 40,
     rewardXp: 45,
     shortcutStationId: 'central_plaza',
-    shortcutLabel: 'OPEN MY HOME',
+    shortcutLabel: 'Open Home',
   },
   {
     id: 'buy_scooter',
+    category: 'milestone',
     title: 'Buy a Scooter',
-    description: 'Buy any scooter at the Urban Scooter Showroom.',
+    description: 'Purchase any electric scooter at the Urban Scooter Showroom.',
     hintText: 'Kick Scooter 15 RESPITE, Scooter Bike 30 RESPITE — both are NFTs you truly own.',
     targetCount: 1,
     rewardLul: 30,
     rewardXp: 35,
     shortcutStationId: 'central_plaza',
-    shortcutLabel: 'GO TO SHOWROOM',
+    shortcutLabel: 'Showroom',
   },
   {
     id: 'visit_claimed_house',
+    category: 'daily',
     title: 'Visit Your Private Apartment',
     description: 'Step inside your private apartment from My Things or the Real Estate Kiosk.',
     hintText: 'Open My Things (Properties) or the Real Estate Kiosk and tap Enter Apartment.',
@@ -126,9 +142,17 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
     rewardLul: 45,
     rewardXp: 50,
     shortcutStationId: 'central_plaza',
-    shortcutLabel: 'ENTER HOME',
+    shortcutLabel: 'Enter Home',
   },
 ] as const;
+
+export const REPEATABLE_DAILY_MISSIONS = DAILY_MISSIONS_CATALOG.filter(
+  (def) => def.category === 'daily',
+);
+
+export const CITY_MILESTONE_MISSIONS = DAILY_MISSIONS_CATALOG.filter(
+  (def) => def.category === 'milestone',
+);
 
 const MISSION_MAP: Record<DailyMissionId, DailyMissionDefinition> = {
   meet_kai: DAILY_MISSIONS_CATALOG[0],
@@ -156,6 +180,26 @@ export function getLocalDailyDateKey(now: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
+export function formatDailyResetCountdown(now: Date = new Date()): string {
+  const nextMidnight = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + 1,
+    0,
+    0,
+    0,
+    0,
+  );
+  const diffMs = Math.max(0, nextMidnight.getTime() - now.getTime());
+  const totalMinutes = Math.ceil(diffMs / 60000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours <= 0) {
+    return `${minutes}m`;
+  }
+  return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+}
+
 export function getDailyMissionsStorageKey(accountKey?: string | null): string {
   const clean = (accountKey || '').trim().toLowerCase();
   return `bb_daily_missions_v1:${clean || 'guest'}`;
@@ -180,6 +224,10 @@ export function createInitialDailyMissionsState(
   };
 }
 
+/**
+ * Resets only repeatable `daily` missions and the Daily All-Clear Bonus on a new calendar day.
+ * One-time `milestone` goals (`buy_house`, `claim_plot_house`, `buy_scooter`) persist permanently.
+ */
 export function ensureDailyMissionsCurrentDay(
   state: DailyMissionsState,
   currentDateKey: string = getLocalDailyDateKey(),
@@ -187,7 +235,42 @@ export function ensureDailyMissionsCurrentDay(
   if (state.dateKey === currentDateKey) {
     return state;
   }
-  return createInitialDailyMissionsState(currentDateKey);
+  const next = createInitialDailyMissionsState(currentDateKey);
+  for (const def of CITY_MILESTONE_MISSIONS) {
+    const prevEntry = state.missions[def.id];
+    if (prevEntry) {
+      next.missions[def.id] = { ...prevEntry };
+    }
+  }
+  return next;
+}
+
+function sanitizeEntryForDef(
+  entryRaw: unknown,
+  def: DailyMissionDefinition,
+): DailyMissionProgressEntry {
+  if (!entryRaw || typeof entryRaw !== 'object') {
+    return createEmptyEntry();
+  }
+  const entryObj = entryRaw as Record<string, unknown>;
+  const rawProgress =
+    typeof entryObj.progress === 'number' && Number.isFinite(entryObj.progress)
+      ? Math.floor(entryObj.progress)
+      : 0;
+  const progress = Math.max(0, Math.min(def.targetCount, rawProgress));
+  const claimed = Boolean(entryObj.claimed) && progress >= def.targetCount;
+  return {
+    progress,
+    claimed,
+    completedAtIso:
+      progress >= def.targetCount && typeof entryObj.completedAtIso === 'string'
+        ? entryObj.completedAtIso
+        : null,
+    claimedAtIso:
+      claimed && typeof entryObj.claimedAtIso === 'string'
+        ? entryObj.claimedAtIso
+        : null,
+  };
 }
 
 export function sanitizeDailyMissionsState(
@@ -198,45 +281,30 @@ export function sanitizeDailyMissionsState(
     return createInitialDailyMissionsState(currentDateKey);
   }
   const obj = raw as Record<string, unknown>;
-  if (typeof obj.dateKey !== 'string' || obj.dateKey !== currentDateKey) {
-    return createInitialDailyMissionsState(currentDateKey);
-  }
   const rawMissions =
     obj.missions && typeof obj.missions === 'object'
       ? (obj.missions as Record<string, unknown>)
       : {};
+  const isSameDay = typeof obj.dateKey === 'string' && obj.dateKey === currentDateKey;
   const next = createInitialDailyMissionsState(currentDateKey);
+
   for (const def of DAILY_MISSIONS_CATALOG) {
-    const entryRaw = rawMissions[def.id];
-    if (!entryRaw || typeof entryRaw !== 'object') continue;
-    const entryObj = entryRaw as Record<string, unknown>;
-    const rawProgress =
-      typeof entryObj.progress === 'number' && Number.isFinite(entryObj.progress)
-        ? Math.floor(entryObj.progress)
-        : 0;
-    const progress = Math.max(0, Math.min(def.targetCount, rawProgress));
-    const claimed = Boolean(entryObj.claimed) && progress >= def.targetCount;
-    next.missions[def.id] = {
-      progress,
-      claimed,
-      completedAtIso:
-        progress >= def.targetCount && typeof entryObj.completedAtIso === 'string'
-          ? entryObj.completedAtIso
-          : null,
-      claimedAtIso:
-        claimed && typeof entryObj.claimedAtIso === 'string'
-          ? entryObj.claimedAtIso
-          : null,
-    };
+    // Always preserve permanent one-time milestones even across day rollovers.
+    if (def.category === 'milestone' || isSameDay) {
+      next.missions[def.id] = sanitizeEntryForDef(rawMissions[def.id], def);
+    }
   }
-  const allComplete = DAILY_MISSIONS_CATALOG.every(
-    (def) => next.missions[def.id].progress >= def.targetCount,
-  );
-  next.bonusClaimed = Boolean(obj.bonusClaimed) && allComplete;
-  next.bonusClaimedAtIso =
-    next.bonusClaimed && typeof obj.bonusClaimedAtIso === 'string'
-      ? obj.bonusClaimedAtIso
-      : null;
+
+  if (isSameDay) {
+    const allDailyComplete = REPEATABLE_DAILY_MISSIONS.every(
+      (def) => next.missions[def.id].progress >= def.targetCount,
+    );
+    next.bonusClaimed = Boolean(obj.bonusClaimed) && allDailyComplete;
+    next.bonusClaimedAtIso =
+      next.bonusClaimed && typeof obj.bonusClaimedAtIso === 'string'
+        ? obj.bonusClaimedAtIso
+        : null;
+  }
   return next;
 }
 
@@ -366,25 +434,104 @@ export function claimDailyAllClearBonus(
   };
 }
 
+export interface ClaimAllReadyMissionsResult {
+  claimedCount: number;
+  totalRewardLul: number;
+  totalRewardXp: number;
+  bonusClaimedNow: boolean;
+  nextState: DailyMissionsState;
+}
+
+export function claimAllReadyMissions(
+  prevState: DailyMissionsState,
+  scope: 'all' | DailyMissionCategory = 'all',
+  currentDateKey: string = getLocalDailyDateKey(),
+  nowIso: string = new Date().toISOString(),
+): ClaimAllReadyMissionsResult {
+  let state = ensureDailyMissionsCurrentDay(prevState, currentDateKey);
+  let claimedCount = 0;
+  let totalRewardLul = 0;
+  let totalRewardXp = 0;
+  let bonusClaimedNow = false;
+
+  const targets =
+    scope === 'all'
+      ? DAILY_MISSIONS_CATALOG
+      : DAILY_MISSIONS_CATALOG.filter((def) => def.category === scope);
+
+  for (const def of targets) {
+    const res = claimDailyMissionReward(state, def.id, currentDateKey, nowIso);
+    if (res.claimed) {
+      state = res.nextState;
+      claimedCount += 1;
+      totalRewardLul += res.rewardLul;
+      totalRewardXp += res.rewardXp;
+    }
+  }
+
+  if (scope === 'all' || scope === 'daily') {
+    const bonusRes = claimDailyAllClearBonus(state, currentDateKey, nowIso);
+    if (bonusRes.claimed) {
+      state = bonusRes.nextState;
+      claimedCount += 1;
+      totalRewardLul += bonusRes.rewardLul;
+      totalRewardXp += bonusRes.rewardXp;
+      bonusClaimedNow = true;
+    }
+  }
+
+  return {
+    claimedCount,
+    totalRewardLul,
+    totalRewardXp,
+    bonusClaimedNow,
+    nextState: state,
+  };
+}
+
 export function summarizeDailyMissions(state: DailyMissionsState): DailyMissionsSummary {
-  let completedCount = 0;
-  let claimableMissionCount = 0;
-  for (const def of DAILY_MISSIONS_CATALOG) {
+  let dailyCompletedCount = 0;
+  let dailyClaimableCount = 0;
+  for (const def of REPEATABLE_DAILY_MISSIONS) {
     const entry = state.missions[def.id];
     if (entry.progress >= def.targetCount) {
-      completedCount += 1;
+      dailyCompletedCount += 1;
       if (!entry.claimed) {
-        claimableMissionCount += 1;
+        dailyClaimableCount += 1;
       }
     }
   }
-  const totalCount = DAILY_MISSIONS_CATALOG.length;
-  const bonusReady = completedCount >= totalCount && !state.bonusClaimed;
+
+  let milestoneCompletedCount = 0;
+  let milestoneClaimableCount = 0;
+  for (const def of CITY_MILESTONE_MISSIONS) {
+    const entry = state.missions[def.id];
+    if (entry.progress >= def.targetCount) {
+      milestoneCompletedCount += 1;
+      if (!entry.claimed) {
+        milestoneClaimableCount += 1;
+      }
+    }
+  }
+
+  const dailyTotalCount = REPEATABLE_DAILY_MISSIONS.length;
+  const milestoneTotalCount = CITY_MILESTONE_MISSIONS.length;
+  const claimableMissionCount = dailyClaimableCount + milestoneClaimableCount;
+  const bonusReady = dailyCompletedCount >= dailyTotalCount && !state.bonusClaimed;
   const allClaimed =
-    completedCount >= totalCount && claimableMissionCount === 0 && state.bonusClaimed;
+    dailyCompletedCount >= dailyTotalCount &&
+    dailyClaimableCount === 0 &&
+    state.bonusClaimed;
+
   return {
-    completedCount,
-    totalCount,
+    completedCount: dailyCompletedCount,
+    totalCount: dailyTotalCount,
+    dailyCompletedCount,
+    dailyTotalCount,
+    dailyClaimableCount,
+    milestoneCompletedCount,
+    milestoneTotalCount,
+    milestoneClaimableCount,
     claimableMissionCount,
     bonusReady,
     bonusClaimed: state.bonusClaimed,

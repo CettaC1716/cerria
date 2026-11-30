@@ -5,6 +5,12 @@ import {
   mergeVertices as hl,
 } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBlitzStrokeMesh } from './cerriaShadersAndAssets';
+import {
+  GLASS_MODERN_BACK_SHELF_PLACEMENT,
+  GLASS_MODERN_STATIC_FURNITURE_PLACEMENTS,
+  GLASS_MODERN_TV_UNIT_PLACEMENT,
+  SPRING_VILLA_STATIC_FURNITURE_PLACEMENTS,
+} from './cerriaCafeRules';
 
 /**
  * Procedural 3D Cutaway House Interior & Catalog Furniture Geometry Builders
@@ -2329,106 +2335,184 @@ export const CERRIA_ZONE_COLLIDERS: ReadonlyArray<{
   hw: number;
   hd: number;
 }> = [
-  // Dining zone
-  { x: -3.25, z: 2.15, ry: 0, hw: 0.85, hd: 0.45 },
-  { x: -3.7, z: 1.33, ry: 0, hw: 0.23, hd: 0.24 },
-  { x: -2.8, z: 1.33, ry: 0, hw: 0.23, hd: 0.24 },
-  { x: -3.7, z: 2.97, ry: Math.PI, hw: 0.23, hd: 0.24 },
-  { x: -2.8, z: 2.97, ry: Math.PI, hw: 0.23, hd: 0.24 },
-  { x: -4.95, z: 3.35, ry: 0, hw: 0.2, hd: 0.2 },
-  // Bedroom zone (proportional bed + bench)
-  { x: 3.35, z: -2.46, ry: 0, hw: 1.06, hd: 1.13 },
-  { x: 1.76, z: -3.45, ry: 0, hw: 0.28, hd: 0.2 },
-  { x: 4.94, z: -3.45, ry: 0, hw: 0.28, hd: 0.2 },
-  { x: 3.35, z: -0.88, ry: 0, hw: 0.72, hd: 0.22 },
-  { x: 4.95, z: 0.05, ry: -Math.PI / 2, hw: 0.8, hd: 0.3 },
-  { x: 4.95, z: 1.25, ry: 0, hw: 0.22, hd: 0.22 },
-  // Study zone (open pavilion layout without interior partition wall)
-  { x: 3.55, z: 2.15, ry: 0, hw: 0.7, hd: 0.33 },
-  { x: 3.55, z: 2.84, ry: Math.PI, hw: 0.3, hd: 0.3 },
-  { x: 5.05, z: 2.35, ry: -Math.PI / 2, hw: 0.5, hd: 0.17 },
-  { x: 4.55, z: 3.2, ry: (-5 * Math.PI) / 8, hw: 0.4, hd: 0.42 },
-  { x: 2.3, z: 3.4, ry: 0, hw: 0.2, hd: 0.2 },
-  // Living zone (TV credenza first, then the sectional in two boxes)
-  { x: -4.92, z: -0.6, ry: Math.PI / 2, hw: 1.2, hd: 0.38 },
-  { x: -2.35, z: -0.6, ry: -Math.PI / 2, hw: 1.35, hd: 0.48 },
-  { x: -3.16, z: 0.28, ry: -Math.PI / 2, hw: 0.48, hd: 0.34 },
-  { x: -3.38, z: -0.95, ry: 0, hw: 0.45, hd: 0.45 },
-  { x: -1.55, z: -1.95, ry: -Math.PI / 2, hw: 0.18, hd: 0.18 },
-  { x: -0.75, z: -2.75, ry: (-5 * Math.PI) / 8, hw: 0.4, hd: 0.42 },
-  { x: -2.9, z: 0.95, ry: 0, hw: 0.28, hd: 0.28 },
-  { x: -1.8, z: 0.85, ry: 0, hw: 0.23, hd: 0.23 },
+  // Dining zone (SW bay, clear of Kit_Cab_West, Sofa Chaise, Pouf, and MainDoor)
+  { x: -3.15, z: 2.55, ry: 0, hw: 0.85, hd: 0.45 },
+  { x: -3.6, z: 1.84, ry: 0, hw: 0.23, hd: 0.24 },
+  { x: -2.7, z: 1.84, ry: 0, hw: 0.23, hd: 0.24 },
+  { x: -3.6, z: 3.28, ry: Math.PI, hw: 0.23, hd: 0.24 },
+  { x: -2.7, z: 3.28, ry: Math.PI, hw: 0.23, hd: 0.24 },
+  { x: -4.88, z: 3.25, ry: 0, hw: 0.2, hd: 0.2 },
+  // Bedroom zone (NE room `x [0.96..5.14], z [-3.54..0.64]`; wardrobe is built into GLB)
+  { x: 3.35, z: -2.38, ry: 0, hw: 1.06, hd: 1.13 },
+  { x: 1.78, z: -3.26, ry: 0, hw: 0.28, hd: 0.2 },
+  { x: 4.84, z: -3.26, ry: 0, hw: 0.28, hd: 0.2 },
+  { x: 3.35, z: -0.84, ry: 0, hw: 0.72, hd: 0.22 },
+  { x: 4.8, z: 0.3, ry: 0, hw: 0.22, hd: 0.22 },
+  // Study nook against solid Part_Center_N wall (North of Bedroom Door)
+  { x: 0.44, z: -1.78, ry: -Math.PI / 2, hw: 0.7, hd: 0.33 },
+  { x: -0.24, z: -1.78, ry: Math.PI / 2, hw: 0.3, hd: 0.3 },
+  { x: 0.64, z: -3.02, ry: -Math.PI / 2, hw: 0.5, hd: 0.17 },
+  // SE foyer reading corner (against Part_Center_S wall, South of Bathroom Door)
+  { x: 0.2, z: 2.92, ry: (-3 * Math.PI) / 4, hw: 0.4, hd: 0.42 },
+  // Living zone (TV wall + sectional main/chaise + coffee + lamp + side + pouf)
+  { x: -4.79, z: 0.22, ry: Math.PI / 2, hw: 1.25, hd: 0.34 },
+  { x: -2.22, z: 0.1, ry: -Math.PI / 2, hw: 1.35, hd: 0.48 },
+  { x: -3.04, z: 0.98, ry: -Math.PI / 2, hw: 0.47, hd: 0.33 },
+  { x: -3.32, z: -0.16, ry: 0, hw: 0.45, hd: 0.45 },
+  { x: -1.45, z: -1.05, ry: -Math.PI / 3, hw: 0.18, hd: 0.18 },
+  { x: -1.98, z: -1.72, ry: 0, hw: 0.23, hd: 0.23 },
+  { x: -4.08, z: -0.88, ry: 0, hw: 0.28, hd: 0.28 },
 ];
 
 /**
- * Builds the static background room furniture zones (`Wr` Dining, `Ur` Bedroom, `Vr` Study, plus wall shelves)
- * so the 10.6m x 7.4m cutaway studio is populated with warm interior props.
+ * Builds the static background room furniture zones for the Glass Modern House,
+ * keeping the native GLB Bathroom & Kitchen 100% clear of overlapping props.
  */
 export function buildCerriaInteriorBackgroundZones(): i.Group {
   const grp = new i.Group();
   grp.name = 'CerriaInteriorBackgroundZones';
-  const Ce = Math.PI / 8;
 
-  const staticPlacements: [string, number, number, number][] = [
-    // Dining Zone (`Wr`)
-    ['dining', -3.25, 2.15, 0],
-    ['chair', -3.7, 1.33, 0],
-    ['chair', -2.8, 1.33, 0],
-    ['chair', -3.7, 2.97, 8 * Ce],
-    ['chair', -2.8, 2.97, 8 * Ce],
-    ['snake', -4.95, 3.35, 0],
-    // Bedroom Zone (`Ur`) — Enlarged & slightly widened bed + flanking nightstands + bench
-    ['bed', 3.35, -2.46, 0],
-    ['nightstand', 1.76, -3.45, 0],
-    ['nightstand', 4.94, -3.45, 0],
-    ['bench', 3.35, -0.88, 0],
-    ['rug', 3.35, -1.62, 0],
-    ['wardrobe', 4.95, 0.05, -4 * Ce],
-    ['plant2', 4.95, 1.25, 0],
-    // Study / Office Zone (`Vr`) — Open pavilion layout with bookcase along right wall
-    ['desk', 3.55, 2.15, 0],
-    ['taskchair', 3.55, 2.84, 8 * Ce],
-    ['bookcase', 5.05, 2.35, -4 * Ce],
-    ['armchair', 4.55, 3.2, -5 * Ce],
-    ['snake', 2.3, 3.4, 0],
-    // Living Room Set: sectional facing the TV wall on the left wall
-    ['sofa', -2.35, -0.6, -4 * Ce],
-    ['coffee', -3.38, -0.95, 0],
-    ['rug', -3.2, -0.6, 4 * Ce],
-    ['lamp', -1.55, -1.95, -4 * Ce],
-    ['armchair', -0.75, -2.75, -5 * Ce],
-    ['pouf', -2.9, 0.95, 0],
-    ['side', -1.8, 0.85, 0],
-  ];
-
-  for (const [type, x, z, ry] of staticPlacements) {
-    const buildFn = CERRIA_FURNITURE_BUILDERS[type];
+  for (const item of GLASS_MODERN_STATIC_FURNITURE_PLACEMENTS) {
+    const buildFn = CERRIA_FURNITURE_BUILDERS[item.type];
     if (!buildFn) continue;
     const itemGrp = buildFn();
-    itemGrp.position.set(x, 0, z);
-    itemGrp.rotation.y = ry;
+    itemGrp.position.set(item.x, item.y, item.z);
+    itemGrp.rotation.y = item.ry;
     itemGrp.traverse((c) => {
       c.raycast = () => {};
     });
     grp.add(itemGrp);
   }
 
-  // Wall-mounted floating shelves (`xc`, `["shelf", "B", -4, 1.58]` on Back Wall)
+  // Wall-mounted floating shelves mounted cleanly on solid Part_Center_S partition wall
   const backShelves = xc();
-  backShelves.position.set(-4.0, 1.58, -3.62);
+  backShelves.position.set(
+    GLASS_MODERN_BACK_SHELF_PLACEMENT.x,
+    GLASS_MODERN_BACK_SHELF_PLACEMENT.y,
+    GLASS_MODERN_BACK_SHELF_PLACEMENT.z,
+  );
+  backShelves.rotation.y = GLASS_MODERN_BACK_SHELF_PLACEMENT.ry;
   backShelves.traverse((c) => {
     c.raycast = () => {};
   });
   grp.add(backShelves);
 
-  // TV entertainment wall against the left wall, facing the sectional
+  // TV entertainment wall against the left wall, south of Kit_Cab_West
   const tvUnit = TvUnit();
-  tvUnit.position.set(-4.78, 0, -0.6);
-  tvUnit.rotation.y = Math.PI / 2;
+  tvUnit.position.set(
+    GLASS_MODERN_TV_UNIT_PLACEMENT.x,
+    GLASS_MODERN_TV_UNIT_PLACEMENT.y,
+    GLASS_MODERN_TV_UNIT_PLACEMENT.z,
+  );
+  tvUnit.rotation.y = GLASS_MODERN_TV_UNIT_PLACEMENT.ry;
   tvUnit.traverse((c) => {
     c.raycast = () => {};
   });
   grp.add(tvUnit);
+
+  return grp;
+}
+
+/**
+ * Height-aware floor colliders for `buildSpringVillaInteriorZones()`, matching
+ * the 2-story Spring Courtyard Villa (`spring_courtyard_villa.glb`) floorplan
+ * (1F floor Y = 0.20, 2F floor Y = 4.00) with clear walkways through every door,
+ * archway, staircase, kitchen island, and fireplace.
+ */
+export const SPRING_VILLA_ZONE_COLLIDERS: ReadonlyArray<{
+  x: number;
+  z: number;
+  ry: number;
+  hw: number;
+  hd: number;
+  minY: number;
+  maxY: number;
+}> = [
+  // 1F East Grand Living Salon (Y = 0.20)
+  { x: 7.5, z: 5.0, ry: Math.PI / 2, hw: 1.35, hd: 0.48, minY: 0.2, maxY: 1.2 },
+  { x: 8.31, z: 4.12, ry: Math.PI / 2, hw: 0.48, hd: 0.34, minY: 0.2, maxY: 1.1 },
+  { x: 9.15, z: 5.25, ry: 0, hw: 0.45, hd: 0.45, minY: 0.2, maxY: 0.9 },
+  { x: 9.75, z: 2.75, ry: -Math.PI / 6, hw: 0.4, hd: 0.42, minY: 0.2, maxY: 1.15 },
+  { x: 9.75, z: 7.35, ry: (-5 * Math.PI) / 6, hw: 0.4, hd: 0.42, minY: 0.2, maxY: 1.15 },
+  { x: 7.5, z: 2.95, ry: 0, hw: 0.23, hd: 0.23, minY: 0.2, maxY: 0.9 },
+  { x: 7.45, z: 7.05, ry: Math.PI / 4, hw: 0.18, hd: 0.18, minY: 0.2, maxY: 1.8 },
+  { x: 10.65, z: 6.45, ry: 0, hw: 0.28, hd: 0.28, minY: 0.2, maxY: 0.7 },
+  { x: 6.2, z: 9.28, ry: Math.PI, hw: 0.5, hd: 0.17, minY: 0.2, maxY: 2.1 },
+  { x: 11.75, z: 1.35, ry: 0, hw: 0.22, hd: 0.22, minY: 0.2, maxY: 1.5 },
+  { x: 11.75, z: 8.75, ry: 0, hw: 0.2, hd: 0.2, minY: 0.2, maxY: 1.3 },
+  // 1F North-West L-Wing Garden Dining & Sunroom (Y = 0.20)
+  { x: -8.4, z: -5.2, ry: 0, hw: 0.85, hd: 0.45, minY: 0.2, maxY: 1.1 },
+  { x: -8.85, z: -6.02, ry: 0, hw: 0.23, hd: 0.24, minY: 0.2, maxY: 1.1 },
+  { x: -7.95, z: -6.02, ry: 0, hw: 0.23, hd: 0.24, minY: 0.2, maxY: 1.1 },
+  { x: -8.85, z: -4.38, ry: Math.PI, hw: 0.23, hd: 0.24, minY: 0.2, maxY: 1.1 },
+  { x: -7.95, z: -4.38, ry: Math.PI, hw: 0.23, hd: 0.24, minY: 0.2, maxY: 1.1 },
+  { x: -12.28, z: -5.2, ry: Math.PI / 2, hw: 0.5, hd: 0.17, minY: 0.2, maxY: 2.1 },
+  { x: -11.0, z: -8.25, ry: Math.PI / 4, hw: 0.4, hd: 0.42, minY: 0.2, maxY: 1.15 },
+  { x: -10.05, z: -8.75, ry: 0, hw: 0.23, hd: 0.23, minY: 0.2, maxY: 0.9 },
+  { x: -11.8, z: -8.85, ry: Math.PI / 4, hw: 0.18, hd: 0.18, minY: 0.2, maxY: 1.8 },
+  { x: -5.2, z: -8.75, ry: 0, hw: 0.22, hd: 0.22, minY: 0.2, maxY: 1.5 },
+  { x: -11.8, z: -1.15, ry: 0, hw: 0.2, hd: 0.2, minY: 0.2, maxY: 1.3 },
+  // 1F West Kitchen Corner Accent (Y = 0.20, well clear of GLB island & doorway)
+  { x: -5.7, z: 8.95, ry: Math.PI, hw: 0.72, hd: 0.22, minY: 0.2, maxY: 0.9 },
+  { x: -4.45, z: 9.0, ry: 0, hw: 0.2, hd: 0.2, minY: 0.2, maxY: 1.3 },
+  // 2F West Master Bedroom Suite (Y = 4.00)
+  { x: -8.2, z: 8.15, ry: Math.PI, hw: 1.06, hd: 1.13, minY: 4.0, maxY: 5.3 },
+  { x: -9.85, z: 9.1, ry: Math.PI, hw: 0.28, hd: 0.2, minY: 4.0, maxY: 4.85 },
+  { x: -6.55, z: 9.1, ry: Math.PI, hw: 0.28, hd: 0.2, minY: 4.0, maxY: 4.85 },
+  { x: -8.2, z: 6.55, ry: Math.PI, hw: 0.72, hd: 0.22, minY: 4.0, maxY: 4.7 },
+  { x: -12.15, z: 5.0, ry: Math.PI / 2, hw: 0.8, hd: 0.3, minY: 4.0, maxY: 6.1 },
+  { x: -5.1, z: 7.75, ry: (-3 * Math.PI) / 4, hw: 0.4, hd: 0.42, minY: 4.0, maxY: 5.0 },
+  { x: -4.45, z: 8.75, ry: 0, hw: 0.18, hd: 0.18, minY: 4.0, maxY: 5.6 },
+  { x: -11.8, z: 1.35, ry: 0, hw: 0.22, hd: 0.22, minY: 4.0, maxY: 5.3 },
+  // 2F East Study & Lounge Suite (Y = 4.00)
+  { x: 8.2, z: 6.8, ry: 0, hw: 0.7, hd: 0.33, minY: 4.0, maxY: 4.95 },
+  { x: 8.2, z: 7.52, ry: Math.PI, hw: 0.3, hd: 0.3, minY: 4.0, maxY: 5.0 },
+  { x: 12.25, z: 5.2, ry: -Math.PI / 2, hw: 0.5, hd: 0.17, minY: 4.0, maxY: 5.9 },
+  { x: 5.35, z: 7.9, ry: Math.PI / 4, hw: 0.4, hd: 0.42, minY: 4.0, maxY: 5.0 },
+  { x: 4.5, z: 8.55, ry: 0, hw: 0.23, hd: 0.23, minY: 4.0, maxY: 4.7 },
+  { x: 11.8, z: 8.75, ry: 0, hw: 0.18, hd: 0.18, minY: 4.0, maxY: 5.6 },
+  { x: 11.8, z: 1.35, ry: 0, hw: 0.2, hd: 0.2, minY: 4.0, maxY: 5.1 },
+];
+
+/**
+ * Builds the model-specific 1F + 2F interior furnishings for the 2-story
+ * Spring Courtyard Villa (`spring_courtyard_villa.glb`). Every piece sits flush
+ * on the true slab height (`y = 0.20` on 1F, `y = 4.00` on 2F) inside real
+ * interior rooms so nothing ever protrudes through exterior walls or onto the
+ * travertine pool deck.
+ */
+export function buildSpringVillaInteriorZones(): i.Group {
+  const grp = new i.Group();
+  grp.name = 'SpringVillaInteriorZones';
+
+  for (const item of SPRING_VILLA_STATIC_FURNITURE_PLACEMENTS) {
+    const buildFn = CERRIA_FURNITURE_BUILDERS[item.type];
+    if (!buildFn) continue;
+    const itemGrp = buildFn();
+    itemGrp.position.set(item.x, item.y, item.z);
+    itemGrp.rotation.y = item.ry;
+    itemGrp.traverse((c) => {
+      c.raycast = () => {};
+    });
+    grp.add(itemGrp);
+  }
+
+  // Wall-mounted shelves cleanly flush on interior solid walls (zero exterior protrusion!)
+  const livingWallShelves = xc();
+  livingWallShelves.position.set(3.9, 1.78, 1.95);
+  livingWallShelves.rotation.y = Math.PI / 2;
+  livingWallShelves.traverse((c) => {
+    c.raycast = () => {};
+  });
+  grp.add(livingWallShelves);
+
+  const diningWallShelves = xc();
+  diningWallShelves.position.set(-12.54, 1.8, -2.5);
+  diningWallShelves.rotation.y = Math.PI / 2;
+  diningWallShelves.traverse((c) => {
+    c.raycast = () => {};
+  });
+  grp.add(diningWallShelves);
 
   return grp;
 }

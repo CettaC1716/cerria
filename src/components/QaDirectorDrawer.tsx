@@ -315,23 +315,30 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const nextVal = !allPreviewOn;
+                    const nextVal = !(allPreviewOn && qaState.freeBuyAndLotSim);
                     onUpdateQaState({
                       enabled: true,
                       previewApparelAndPoses: nextVal,
                       previewVehicles: nextVal,
                       previewMerchantAndShops: nextVal,
                       previewCafeGifts: nextVal,
+                      freeBuyAndLotSim: nextVal,
                     });
-                    note(nextVal ? 'All catalog categories unlocked in QA preview.' : 'All virtual previews disabled.');
+                    note(
+                      nextVal
+                        ? 'All catalog categories & Free Buy / QA Lot Sim unlocked in QA memory.'
+                        : 'All virtual previews & QA Free Buy disabled.',
+                    );
                   }}
                   className={`px-2.5 py-1 rounded text-[10.5px] font-bold border cursor-pointer ${
-                    qaState.enabled && allPreviewOn
+                    qaState.enabled && allPreviewOn && qaState.freeBuyAndLotSim
                       ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
                       : 'bg-slate-800 text-slate-200 border-slate-600'
                   }`}
                 >
-                  {qaState.enabled && allPreviewOn ? 'All Unlocked' : 'Unlock All'}
+                  {qaState.enabled && allPreviewOn && qaState.freeBuyAndLotSim
+                    ? 'All Unlocked + Free Buy'
+                    : 'Unlock All + Free Buy'}
                 </button>
               </div>
 
@@ -362,6 +369,33 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
                   );
                 })}
               </div>
+
+              <button
+                type="button"
+                data-qa-free-buy-toggle="true"
+                onClick={() => {
+                  const nextVal = !qaState.freeBuyAndLotSim;
+                  onUpdateQaState({ enabled: true, freeBuyAndLotSim: nextVal });
+                  note(
+                    nextVal
+                      ? 'QA Free Buy & Lot Sim ON — catalog buys & lot rentals cost 0 in memory.'
+                      : 'QA Free Buy OFF — lot rentals & catalog buys use real RESPITE + Wallet Confirm.',
+                  );
+                }}
+                className={`w-full px-2.5 py-1.5 rounded text-left text-[11px] font-semibold border cursor-pointer transition-colors flex items-center justify-between gap-2 ${
+                  qaState.enabled && qaState.freeBuyAndLotSim
+                    ? 'bg-cyan-500/15 text-cyan-200 border-cyan-400/50'
+                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                }`}
+              >
+                <span>
+                  {qaState.enabled && qaState.freeBuyAndLotSim ? '✓ ' : '○ '}
+                  Free Buy &amp; Lot Rental Sim (0 Cost · No Login)
+                </span>
+                <span className="text-[9.5px] font-mono uppercase">
+                  {qaState.enabled && qaState.freeBuyAndLotSim ? 'QA FREE' : 'REAL PAY'}
+                </span>
+              </button>
             </div>
 
             <div className="p-2.5 rounded-lg bg-[#131b2c] border border-slate-700/80 space-y-2">
@@ -706,6 +740,33 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
                     : '○ 3D Bounds & Margins'}
                 </button>
               </div>
+              <button
+                type="button"
+                data-qa-shop-free-sim="true"
+                onClick={() => {
+                  const nextVal = !qaState.freeBuyAndLotSim;
+                  onUpdateQaState({ enabled: true, freeBuyAndLotSim: nextVal });
+                  note(
+                    nextVal
+                      ? 'Lot Rental Mode: QA Free Sim (0 RESPITE, guest allowed).'
+                      : 'Lot Rental Mode: Production (50 RESPITE + Wallet Confirm Modal).',
+                  );
+                }}
+                className={`w-full px-2.5 py-1.5 rounded text-[10.5px] font-bold border cursor-pointer transition-colors flex items-center justify-between gap-2 ${
+                  qaState.enabled && qaState.freeBuyAndLotSim
+                    ? 'bg-emerald-500/18 text-emerald-200 border-emerald-400/50'
+                    : 'bg-amber-500/15 text-amber-200 border-amber-400/45'
+                }`}
+              >
+                <span>
+                  {qaState.enabled && qaState.freeBuyAndLotSim
+                    ? '✓ Lot Rent & Shop Buy: QA Free Sim (0 Cost)'
+                    : '○ Lot Rent & Shop Buy: Production (50 RESPITE + Confirm)'}
+                </span>
+                <span className="font-mono text-[9.5px] uppercase">
+                  {qaState.enabled && qaState.freeBuyAndLotSim ? 'QA' : 'PROD'}
+                </span>
+              </button>
               {telemetry?.shops && (
                 <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 pt-1 border-t border-slate-800">
                   <span>3D Visible: {telemetry.shops.visibleBuildingsCount}/16</span>

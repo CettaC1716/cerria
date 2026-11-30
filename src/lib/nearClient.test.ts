@@ -660,6 +660,7 @@ test('resolvePostClaimNearBalance protects new players from post-claim balance l
   });
   assert.equal(rpcMiss.nextNearBalance, 0.38);
   assert.equal(rpcMiss.receiptConfirmedOnChain, false);
+
 });
 
 test('NEAR balance and Hana treasury view helpers forward optimistic finality and report RPC verification status', async () => {

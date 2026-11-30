@@ -65,6 +65,8 @@ export interface QaDirectorState {
   previewCafeGifts: boolean;
   /** Extra virtual LUL available during QA session (0 when QA disabled). */
   qaBonusLul: number;
+  /** QA-only mode allowing 0-cost catalog buys and guest lot rental simulation. */
+  freeBuyAndLotSim: boolean;
   /** Active 3D A* path & avoidance ring debug overlay in Three.js scene. */
   debugPathfinder3D: boolean;
   /** Preview all 16 commercial lots simultaneously with cycling shop building forms. */
@@ -245,6 +247,7 @@ export function createInitialQaDirectorState(devAvailable: boolean = isQaDirecto
     previewMerchantAndShops: devAvailable,
     previewCafeGifts: devAvailable,
     qaBonusLul: 0,
+    freeBuyAndLotSim: devAvailable,
     debugPathfinder3D: false,
     previewAllShopBuildings: false,
     debugShopBounds3D: false,

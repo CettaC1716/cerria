@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Check, Shirt, X } from 'lucide-react';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   registerGltfDecoderRenderer,
@@ -9,6 +10,7 @@ import {
 } from '../game/cerriaGltfDecoders';
 import {
   SHOP_BILLBOARD_MESH_SPEC,
+  SHOP_BILLBOARD_RAW_QUAD_BY_FORM,
   type ShopBuildingFormId,
   type ShopBuildingFormSpec,
 } from '../game/cerriaCityRentalLotsRules';
@@ -16,6 +18,10 @@ import type {
   CentralPlazaGiftPreviewKind,
   StoreProduct3DArchetype,
 } from '../game/shopStorefrontCatalogEngine';
+import {
+  renderShopBillboardBannerCanvas,
+  type ShopBillboardBannerTheme,
+} from '../game/shopStorefrontBillboard';
 import { buildPlazaCommercialArcade3D } from '../game/cerriaPlazaKioskArcadeBuilder';
 import { buildOriginalCerriaCatalogFurnitureMesh } from '../game/cerriaInteriorAssets';
 import {
@@ -23,6 +29,10 @@ import {
   createPushKickScooter3D,
 } from '../game/cerriaUrbanScooterBuilder';
 import { createCafeFoodPropMesh } from '../game/cerriaCafeFoodPropBuilder';
+import {
+  buildCafeFoodShowcase3D,
+  buildSpecialGiftShowcase3D,
+} from '../game/cerriaGiftShowcase3DBuilder';
 import type { CafeMenuItemId } from '../game/cerriaCafeRules';
 import { GLOW_STUDIO_SALON_GLB_PATH } from '../game/cerriaBeautySalonBuilder';
 import {
@@ -92,6 +102,8 @@ export interface ShopProduct3DTurntableProps {
   isTryingOnAvatar?: boolean;
   /** Callback invoked when the user clicks the "Try on Avatar" button in the turntable footer. */
   onToggleTryOnAvatar?: () => void;
+  /** Optional Tailwind height class override for tall editorial stages (defaults to "h-[290px] sm:h-[315px]"). */
+  heightClassName?: string;
 }
 
 export type ShopBuildingDioramaViewPreset = 'home' | 'shop_corner' | 'hidden';
@@ -103,6 +115,8 @@ export interface ShopBuilding3DDioramaProps {
   customDioramaMode?: 'lot_glb' | 'west_plaza_arcade' | 'central_plaza_trio';
   brandName: string;
   brandCategory: string;
+  footerTagline?: string;
+  bannerTheme?: ShopBillboardBannerTheme;
   accentHex: string;
   billboardLogoUrl: string | null;
   compact?: boolean;
@@ -840,106 +854,16 @@ function populateArchetypeMesh(
   }
 
   if (archetype === 'flower_bouquet') {
-    // Linen kraft wrap cone + ribbon collar + lush clustered blooms & greenery
-    const wrapCone = new THREE.Mesh(
-      regGeo(new THREE.ConeGeometry(0.44, 0.96, 22, 1, true)),
-      mats.accentMat,
-    );
-    wrapCone.rotation.x = Math.PI;
-    wrapCone.position.set(0, -0.24, 0);
-    root.add(wrapCone);
-
-    const ribbonBand = new THREE.Mesh(
-      regGeo(new THREE.TorusGeometry(0.16, 0.036, 12, 24)),
-      mats.primaryMat,
-    );
-    ribbonBand.rotation.x = Math.PI / 2;
-    ribbonBand.position.set(0, -0.44, 0);
-    root.add(ribbonBand);
-
-    const stemOffsets: Array<[number, number, number, number]> = [
-      [0, 0.34, 0, 0.17],
-      [-0.2, 0.24, 0.12, 0.14],
-      [0.2, 0.25, 0.1, 0.14],
-      [-0.14, 0.26, -0.16, 0.135],
-      [0.16, 0.22, -0.15, 0.135],
-      [0, 0.2, 0.22, 0.13],
-    ];
-    for (const [bx, by, bz, radius] of stemOffsets) {
-      const bloom = new THREE.Mesh(
-        regGeo(new THREE.DodecahedronGeometry(radius, 1)),
-        mats.primaryMat,
-      );
-      bloom.position.set(bx, by, bz);
-      root.add(bloom);
-
-      const core = new THREE.Mesh(
-        regGeo(new THREE.SphereGeometry(radius * 0.45, 10, 10)),
-        mats.secondaryMat,
-      );
-      core.position.set(bx, by + radius * 0.35, bz);
-      root.add(core);
-    }
-
-    const leafOffsets: Array<[number, number, number, number]> = [
-      [-0.3, 0.14, 0.04, 0.65],
-      [0.31, 0.15, -0.02, -0.65],
-      [0.02, 0.18, -0.28, 0.35],
-      [-0.08, 0.12, 0.28, -0.4],
-    ];
-    for (const [lx, ly, lz, rotZ] of leafOffsets) {
-      const leaf = new THREE.Mesh(
-        regGeo(new THREE.SphereGeometry(0.13, 10, 8)),
-        mats.secondaryMat,
-      );
-      leaf.scale.set(0.55, 1.45, 0.28);
-      leaf.position.set(lx, ly, lz);
-      leaf.rotation.z = rotZ;
-      root.add(leaf);
-    }
+    const built = buildSpecialGiftShowcase3D('rose_bouquet');
+    for (const d of built.disposables) disposables.push(d);
+    root.add(fitObjectIntoTurntableStage(built.group, 1.56));
     return;
   }
 
   if (archetype === 'gift_box') {
-    // Ribboned keepsake gift box with lid and satin bow
-    const boxBody = new THREE.Mesh(
-      regGeo(new THREE.BoxGeometry(0.92, 0.54, 0.72)),
-      mats.primaryMat,
-    );
-    boxBody.position.y = -0.34;
-    root.add(boxBody);
-
-    const lid = new THREE.Mesh(
-      regGeo(new THREE.BoxGeometry(0.98, 0.14, 0.78)),
-      mats.secondaryMat,
-    );
-    lid.position.y = -0.01;
-    root.add(lid);
-
-    const ribbonX = new THREE.Mesh(
-      regGeo(new THREE.BoxGeometry(1.0, 0.69, 0.12)),
-      mats.accentMat,
-    );
-    ribbonX.position.y = -0.27;
-    root.add(ribbonX);
-
-    const ribbonZ = new THREE.Mesh(
-      regGeo(new THREE.BoxGeometry(0.12, 0.69, 0.8)),
-      mats.accentMat,
-    );
-    ribbonZ.position.y = -0.27;
-    root.add(ribbonZ);
-
-    for (const side of [-1, 1] as const) {
-      const bowLoop = new THREE.Mesh(
-        regGeo(new THREE.TorusGeometry(0.14, 0.036, 10, 20)),
-        mats.accentMat,
-      );
-      bowLoop.position.set(side * 0.13, 0.14, 0);
-      bowLoop.rotation.y = side * 0.4;
-      bowLoop.rotation.z = side * -0.28;
-      root.add(bowLoop);
-    }
+    const built = buildSpecialGiftShowcase3D('macaron_box');
+    for (const d of built.disposables) disposables.push(d);
+    root.add(fitObjectIntoTurntableStage(built.group, 1.56));
     return;
   }
 
@@ -1470,6 +1394,7 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
   canTryOnAvatar = false,
   isTryingOnAvatar = false,
   onToggleTryOnAvatar,
+  heightClassName = 'h-[290px] sm:h-[315px]',
 }) => {
   const isProceduralBeautyPreview = Boolean(
     !previewImageUrl &&
@@ -1535,6 +1460,12 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
     container.innerHTML = '';
     renderer.domElement.className = 'w-full h-full block cursor-grab active:cursor-grabbing';
     container.appendChild(renderer.domElement);
+
+    // Studio PMREM environment map for glossy glazes, porcelain, glass & brushed brass
+    const pmremGen = new THREE.PMREMGenerator(renderer);
+    const envTarget = pmremGen.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envTarget.texture;
+    pmremGen.dispose();
 
     // Warm / cool studio 3-point lighting rig
     const hemiLight = new THREE.HemisphereLight(0xfff9ee, 0xd8cab8, 1.35);
@@ -1668,17 +1599,35 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
 
       clearMeshes();
 
-      if (opts.cafeFoodId) {
+      if (opts.giftKind) {
         try {
-          const foodRoot = createCafeFoodPropMesh(opts.cafeFoodId);
-          foodRoot.traverse((node) => {
-            const mesh = node as THREE.Mesh;
-            if (mesh.isMesh && mesh.geometry) meshDisposables.push(mesh.geometry);
-          });
-          turntableGroup.add(fitObjectIntoTurntableStage(foodRoot, 1.48));
+          const built = buildSpecialGiftShowcase3D(opts.giftKind);
+          for (const d of built.disposables) meshDisposables.push(d);
+          turntableGroup.add(fitObjectIntoTurntableStage(built.group, 1.58));
           return;
         } catch {
           // fall back to procedural archetype below
+        }
+      }
+
+      if (opts.cafeFoodId) {
+        try {
+          const built = buildCafeFoodShowcase3D(opts.cafeFoodId);
+          for (const d of built.disposables) meshDisposables.push(d);
+          turntableGroup.add(fitObjectIntoTurntableStage(built.group, 1.56));
+          return;
+        } catch {
+          try {
+            const foodRoot = createCafeFoodPropMesh(opts.cafeFoodId);
+            foodRoot.traverse((node) => {
+              const mesh = node as THREE.Mesh;
+              if (mesh.isMesh && mesh.geometry) meshDisposables.push(mesh.geometry);
+            });
+            turntableGroup.add(fitObjectIntoTurntableStage(foodRoot, 1.48));
+            return;
+          } catch {
+            // fall back to procedural archetype below
+          }
         }
       }
 
@@ -1867,9 +1816,9 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
       shadowGeo.dispose();
       shadowMat.dispose();
       shadowTex.dispose();
+      envTarget.dispose();
       Object.values(mats).forEach((m) => m.dispose());
       renderer.dispose();
-      renderer.forceContextLoss();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
@@ -1962,7 +1911,7 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
     return (
       <div
         key="image-preview-stage"
-        className="relative w-full h-[290px] sm:h-[315px] rounded-[24px] flex flex-col items-center justify-between p-4 overflow-hidden select-none"
+        className={`relative w-full ${heightClassName} rounded-[24px] flex flex-col items-center justify-between p-4 overflow-hidden select-none`}
         style={{ backgroundColor: stageBgHex }}
       >
         <div
@@ -1993,7 +1942,7 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
   return (
     <div
       key="webgl-turntable-stage"
-      className="relative w-full h-[290px] sm:h-[315px] rounded-[24px] flex flex-col items-center justify-between p-4 overflow-hidden select-none"
+      className={`relative w-full ${heightClassName} rounded-[24px] flex flex-col items-center justify-between p-4 overflow-hidden select-none`}
       style={{ backgroundColor: stageBgHex }}
     >
       <div ref={mountRef} className="w-full flex-1 min-h-0" />
@@ -2052,42 +2001,18 @@ function createEditorialBillboardTexture(
   brandCategory: string,
   accentHex: string,
   formId: ShopBuildingFormId,
+  footerTagline?: string,
+  bannerTheme?: ShopBillboardBannerTheme,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 192;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const isTech = formId === 'glass_corner_3story';
-    ctx.fillStyle = isTech ? '#111827' : '#F7F2E8';
-    ctx.fillRect(0, 0, 512, 192);
-
-    // Subtle border frame
-    ctx.strokeStyle = isTech ? accentHex : '#2B1D16';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(10, 10, 492, 172);
-
-    // Accent badge circle on right
-    ctx.fillStyle = accentHex;
-    ctx.beginPath();
-    ctx.arc(425, 96, 44, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Brand category kicker
-    ctx.fillStyle = isTech ? '#7DD3FC' : accentHex;
-    ctx.font = 'bold 18px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(brandCategory.toUpperCase().slice(0, 26), 34, 64);
-
-    // Main brand name
-    ctx.fillStyle = isTech ? '#FFFFFF' : '#231812';
-    ctx.font = 'bold 38px "Playfair Display", Georgia, serif';
-    ctx.fillText(brandName.slice(0, 20), 32, 114);
-
-    // Tagline strip
-    ctx.fillStyle = isTech ? '#9CA3AF' : '#6E5D4F';
-    ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
-    ctx.fillText('CERRIA COMMERCIAL AVENUE · VERIFIED STOREFRONT', 34, 148);
-  }
+  renderShopBillboardBannerCanvas(canvas, {
+    brandName,
+    brandCategory,
+    footerTagline,
+    accentHex,
+    bannerTheme,
+    formId,
+  });
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
@@ -2275,6 +2200,8 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
   customDioramaMode = 'lot_glb',
   brandName,
   brandCategory,
+  footerTagline,
+  bannerTheme,
   accentHex,
   billboardLogoUrl,
   compact = false,
@@ -2291,6 +2218,8 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
   );
   cornerAnchorRefHolder.current = cornerAnchorRef;
   const billboardMatsRef = useRef<THREE.MeshStandardMaterial[]>([]);
+  const billboardLogoUrlRef = useRef<string | null>(billboardLogoUrl);
+  billboardLogoUrlRef.current = billboardLogoUrl;
 
   useEffect(() => {
     const container = mountRef.current;
@@ -2642,6 +2571,8 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
           brandCategory,
           accentHex,
           formSpec.id,
+          footerTagline,
+          bannerTheme,
         );
         clonedDisposables.push(defaultBoardTex);
 
@@ -2661,11 +2592,21 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
             meshName === SHOP_BILLBOARD_MESH_SPEC.meshName ||
             matName === SHOP_BILLBOARD_MESH_SPEC.materialName
           ) {
+            if (!customGlbPath) {
+              const rawQuad = SHOP_BILLBOARD_RAW_QUAD_BY_FORM[formSpec.id];
+              const fittedGeo = new THREE.PlaneGeometry(rawQuad.width, rawQuad.height);
+              clonedDisposables.push(fittedGeo);
+              mesh.geometry = fittedGeo;
+              mesh.position.set(rawQuad.centerX, rawQuad.centerY, rawQuad.frontZ);
+            }
             const boardMat = new THREE.MeshStandardMaterial({
               color: '#FFFFFF',
               map: defaultBoardTex,
+              emissive: new THREE.Color('#FFFFFF'),
+              emissiveMap: defaultBoardTex,
+              emissiveIntensity: 0.62,
               roughness: 0.35,
-              metalness: 0.05,
+              metalness: 0.02,
             });
             clonedDisposables.push(boardMat);
             mesh.material = boardMat;
@@ -2690,6 +2631,35 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
         billboardMatsRef.current = bMats;
         dioramaRoot.add(instance);
         applyTransformAndRender();
+
+        // If a custom billboard image/banner was already active before GLB finished loading, apply it immediately
+        const activeLogoUrl = billboardLogoUrlRef.current;
+        if (activeLogoUrl && bMats.length > 0) {
+          const loader = new THREE.TextureLoader();
+          loader.setCrossOrigin('anonymous');
+          loader.load(
+            activeLogoUrl,
+            (tex) => {
+              if (disposed) {
+                tex.dispose();
+                return;
+              }
+              tex.colorSpace = THREE.SRGBColorSpace;
+              tex.anisotropy = 4;
+              clonedDisposables.push(tex);
+              for (const m of bMats) {
+                m.map = tex;
+                m.emissiveMap = tex;
+                m.needsUpdate = true;
+              }
+              requestRender();
+            },
+            undefined,
+            () => {
+              // Keep editorial canvas billboard on failure
+            },
+          );
+        }
       });
     }
 
@@ -2746,7 +2716,6 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
       lampBulbMat.dispose();
       for (const d of clonedDisposables) d.dispose();
       renderer.dispose();
-      renderer.forceContextLoss();
       requestRenderRef.current = null;
       syncPoseTargetRef.current = null;
       billboardMatsRef.current = [];
@@ -2776,8 +2745,10 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
         billboardLogoUrl,
         (tex) => {
           tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = 4;
           for (const m of mats) {
             m.map = tex;
+            m.emissiveMap = tex;
             m.needsUpdate = true;
           }
           requestRenderRef.current?.();
@@ -2795,13 +2766,16 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
       brandCategory,
       accentHex,
       formSpec.id,
+      footerTagline,
+      bannerTheme,
     );
     for (const m of mats) {
       m.map = editorialTex;
+      m.emissiveMap = editorialTex;
       m.needsUpdate = true;
     }
     requestRenderRef.current?.();
-  }, [brandName, brandCategory, accentHex, billboardLogoUrl, formSpec.id]);
+  }, [brandName, brandCategory, footerTagline, bannerTheme, accentHex, billboardLogoUrl, formSpec.id]);
 
   return (
     <div
@@ -2916,6 +2890,8 @@ export interface StorefrontAvatarTryOnStageProps {
   onRemoveTriedOnItem: (wardrobeItemId: string) => void;
   onReturnToBuilding: () => void;
   onSelectStoreItem?: (storeItemId: string) => void;
+  /** Hides the top-right return-to-building close button when embedded as a dedicated showcase stage (e.g. Atelier Drop). */
+  hideCloseButton?: boolean;
 }
 
 const _storefrontHeadPos = new THREE.Vector3();
@@ -2935,6 +2911,7 @@ export const StorefrontAvatarTryOnStage: React.FC<StorefrontAvatarTryOnStageProp
   onRemoveTriedOnItem,
   onReturnToBuilding,
   onSelectStoreItem,
+  hideCloseButton = false,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const rigRef = useRef<BuddyCharacterRig | null>(null);
@@ -3443,20 +3420,22 @@ export const StorefrontAvatarTryOnStage: React.FC<StorefrontAvatarTryOnStageProp
       )}
 
       {/* Minimal icon-only close button to return to 3D building without pill text clutter */}
-      <button
-        type="button"
-        data-return-building-diorama="true"
-        onClick={onReturnToBuilding}
-        className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-full border flex items-center justify-center bg-white/80 hover:bg-white transition-colors cursor-pointer shadow-2xs"
-        style={{
-          borderColor: borderHex,
-          color: mutedTextHex,
-        }}
-        title="Return to 3D Building"
-        aria-label="Return to 3D Building"
-      >
-        <X className="w-3.5 h-3.5" aria-hidden="true" />
-      </button>
+      {!hideCloseButton && (
+        <button
+          type="button"
+          data-return-building-diorama="true"
+          onClick={onReturnToBuilding}
+          className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-full border flex items-center justify-center bg-white/80 hover:bg-white transition-colors cursor-pointer shadow-2xs"
+          style={{
+            borderColor: borderHex,
+            color: mutedTextHex,
+          }}
+          title="Return to 3D Building"
+          aria-label="Return to 3D Building"
+        >
+          <X className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+      )}
 
       {/* Clean Full-Height 3D Avatar Viewport */}
       <div className="relative w-full flex-1 min-h-0 flex items-center justify-center">

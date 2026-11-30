@@ -32,6 +32,7 @@ import {
 import type { CafeMenuItemId } from './cerriaCafeRules';
 import {
   applyBuddyRigFaceCustomization,
+  ensurePerRigUniqueSkinMaterials,
   type BuddyFaceCustomizationProfile,
 } from './cerriaFaceCompositor';
 import {
@@ -145,7 +146,10 @@ import {
   syncCompanionOutlineSkinWeights,
   synchronizeModularBindAndGeometry,
 } from './cerriaWardrobeFitRules';
-import { classifyDefaultAvatarSlotFromMeshName } from './cerriaWardrobeStudioRules';
+import {
+  classifyDefaultAvatarSlotFromMeshName,
+  registerOnePieceGarmentGlbPath,
+} from './cerriaWardrobeStudioRules';
 import {
   createCharacterSecondaryPhysicsController,
   type CharacterSecondaryPhysicsController,
@@ -2616,6 +2620,40 @@ function getOrCreateBakedVertexColorWorldMaterial(
   return cached;
 }
 
+function ensureFloat32BufferAttribute(
+  geo: THREE.BufferGeometry,
+  attrName: string,
+  expectedItemSize?: number,
+): void {
+  const attr = geo.getAttribute(attrName);
+  if (!attr) return;
+  const isInterleaved = Boolean(
+    (attr as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute,
+  );
+  const targetSize = expectedItemSize ?? attr.itemSize;
+  if (
+    !isInterleaved &&
+    attr.array instanceof Float32Array &&
+    !attr.normalized &&
+    attr.itemSize === targetSize
+  ) {
+    return;
+  }
+  const count = attr.count;
+  const srcSize = attr.itemSize;
+  const f32 = new Float32Array(count * targetSize);
+  for (let i = 0; i < count; i++) {
+    const base = i * targetSize;
+    f32[base] = attr.getX(i);
+    if (targetSize >= 2 && srcSize >= 2) f32[base + 1] = attr.getY(i);
+    if (targetSize >= 3 && srcSize >= 3) f32[base + 2] = attr.getZ(i);
+    if (targetSize >= 4) {
+      f32[base + 3] = srcSize >= 4 ? attr.getW(i) : 1;
+    }
+  }
+  geo.setAttribute(attrName, new THREE.BufferAttribute(f32, targetSize));
+}
+
 export function bakeStaticGroupMeshes(
   rootGroup: THREE.Object3D,
   options?: {
@@ -2692,6 +2730,7 @@ export function bakeStaticGroupMeshes(
               g.deleteAttribute(attrName);
             }
           }
+          ensureFloat32BufferAttribute(g, 'position', 3);
           if (isNegativeDet) {
             flipNonIndexedGeometryWinding(g);
           }
@@ -2771,6 +2810,15 @@ export function bakeStaticGroupMeshes(
             ) {
               g.deleteAttribute(attrName);
             }
+          }
+          ensureFloat32BufferAttribute(g, 'position', 3);
+          ensureFloat32BufferAttribute(g, 'normal', 3);
+          ensureFloat32BufferAttribute(g, 'uv', 2);
+          if (keepVertexColor) {
+            ensureFloat32BufferAttribute(g, 'color', 3);
+          }
+          if (keepColorAndBounce) {
+            ensureFloat32BufferAttribute(g, 'aColorAndBounce', 4);
           }
           if (isNegativeDet) {
             flipNonIndexedGeometryWinding(g);
@@ -16780,6 +16828,7 @@ export function upgradeBuddyRigWithCharCerriaGlb(
   const disableNpcOutline = Boolean(rig.bodyGroupRef?.userData?.disableNpcOutline);
   glbRoot.userData.disableNpcOutline = disableNpcOutline;
   const npcOutlineMeshesToRemove: THREE.Mesh[] = [];
+  ensurePerRigUniqueSkinMaterials(glbRoot);
 
   glbRoot.traverse((node) => {
     if ((node as THREE.Bone).isBone) {
@@ -19588,6 +19637,70 @@ export function applyEquippedCostumeToBuddyRig(
   return appliedAny;
 }
 
+export function measureGarmentMeshesVerticalSpan(
+  meshes: readonly THREE.Mesh[],
+): { minY: number; maxY: number } | null {
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const mesh of meshes) {
+    const lower = (mesh.name || '').toLowerCase();
+    if (lower.includes('outline') || lower.includes('_skin')) continue;
+    const pos = mesh.geometry?.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (!pos || pos.count === 0) continue;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  if (!Number.isFinite(minY) || !Number.isFinite(maxY)) {
+    return null;
+  }
+  return { minY, maxY };
+}
+
+/**
+ * Classifies whether a set of garment meshes forms a connected one-piece garment
+ * (dress, romper, playsuit, jumpsuit, or chest-covering overall) based on its
+ * anatomical bind-pose Y span on the standardized Blitz BaseDoll coordinate frame.
+ */
+export function isOnePieceConnectedGarmentMeshes(
+  meshes: readonly THREE.Mesh[],
+  slot: 'torso' | 'legs',
+  isMaleRig: boolean,
+  hasSeparateDefaultLegs: boolean,
+): boolean {
+  const span = measureGarmentMeshesVerticalSpan(meshes);
+  if (!span) return false;
+  if (slot === 'torso') {
+    if (span.maxY <= 1.05) return false;
+    // Female BaseDoll pelvis ends around y=0.745; separate female tops end >= 0.810 while
+    // one-piece dresses/playsuits/rompers (including blitz-female-03's built-in playsuit at 0.707)
+    // extend below 0.78. Male full-body suits/jumpsuits extend below 0.56.
+    const thresholdMinY = !isMaleRig || !hasSeparateDefaultLegs ? 0.78 : 0.56;
+    return span.minY < thresholdMinY;
+  }
+  return span.maxY > 1.05;
+}
+
+function isRigMaleAvatar(glbRoot: THREE.Group): boolean {
+  let isMale = false;
+  glbRoot.traverse((node) => {
+    if (isMale) return;
+    const lower = (node.name || '').toLowerCase();
+    if (
+      lower.includes('basedoll_male') ||
+      lower.includes('armature_male') ||
+      lower.includes('male_newplayer') ||
+      /^head_1\d\d/i.test(node.name) ||
+      /(?:1m|2m)(?:highres)?(?:pbr|_|$)/i.test(node.name)
+    ) {
+      isMale = true;
+    }
+  });
+  return isMale;
+}
+
 /**
  * Loads and equips a complete modular outfit (`costume`, `hair`, `torso`, `legs`, `feet`) on a `BuddyCharacterRig`,
  * persisting across async base avatar upgrades cleanly.
@@ -19666,6 +19779,86 @@ export async function setBuddyRigModularOutfitUrls(
           slotGltf,
           parseModularAssetSlotFragment(rawUrl),
         ) || ok;
+    }
+  }
+
+  // Reconcile one-piece connected garments (dresses / rompers / playsuits / full-body suits):
+  // - If the avatar's built-in default torso garment is a one-piece dress/playsuit (e.g. blitz-female-03.glb)
+  //   and the player equips Bottoms without a separate Top, hide the built-in dress so the upper body
+  //   cleanly displays the BaseDoll's built-in bra instead of clipping under the skirt/pants.
+  // - Conversely, if a one-piece torso dress/suit or chest-covering bottoms is equipped without the opposite
+  //   slot, hide the conflicting built-in starter garment so lower/upper BaseDoll underwear displays cleanly.
+  if (!hideOuter && !costumeGltf && rig.customGlbController?.glbRoot) {
+    const glbRoot = rig.customGlbController.glbRoot;
+    const isMaleRig = isRigMaleAvatar(glbRoot);
+    const defaultTorsoState = getDefaultTorsoStateOnRig(glbRoot);
+    const defaultLegsMeshes = getDefaultSlotMeshesOnRig(glbRoot, 'legs');
+    const attachedTorsoMeshes = (glbRoot.userData.attachedCustomTorsoMeshes ?? []) as THREE.Mesh[];
+    const attachedLegsMeshes = (glbRoot.userData.attachedCustomSlotMeshes_legs ?? []) as THREE.Mesh[];
+    const hasCustomTorso = Boolean(torsoGltf && attachedTorsoMeshes.length > 0);
+    const hasCustomLegs = Boolean(legsGltf && attachedLegsMeshes.length > 0);
+    const hasSeparateDefaultLegs = defaultLegsMeshes.length > 0;
+
+    const customTorsoIsOnePiece =
+      hasCustomTorso &&
+      isOnePieceConnectedGarmentMeshes(attachedTorsoMeshes, 'torso', isMaleRig, hasSeparateDefaultLegs);
+    const customLegsIsOnePiece =
+      hasCustomLegs &&
+      isOnePieceConnectedGarmentMeshes(attachedLegsMeshes, 'legs', isMaleRig, hasSeparateDefaultLegs);
+
+    if (customTorsoIsOnePiece && effectiveTorsoUrl) {
+      registerOnePieceGarmentGlbPath(effectiveTorsoUrl);
+    }
+    if (customLegsIsOnePiece && effectiveLegsUrl) {
+      registerOnePieceGarmentGlbPath(effectiveLegsUrl);
+    }
+
+    if (hasCustomLegs && !hasCustomTorso) {
+      const defaultTorsoIsOnePiece = isOnePieceConnectedGarmentMeshes(
+        defaultTorsoState.defaultClothingMeshes,
+        'torso',
+        isMaleRig,
+        hasSeparateDefaultLegs,
+      );
+      if (defaultTorsoIsOnePiece || customLegsIsOnePiece) {
+        for (const defMesh of defaultTorsoState.defaultClothingMeshes) {
+          defMesh.visible = false;
+        }
+        updateBlitzBaseDollBodySkinTrim(glbRoot, 'torso', null);
+        ok = true;
+      }
+    } else if (hasCustomTorso && !hasCustomLegs) {
+      const defaultLegsIsOnePiece = isOnePieceConnectedGarmentMeshes(
+        defaultLegsMeshes,
+        'legs',
+        isMaleRig,
+        hasSeparateDefaultLegs,
+      );
+      if (defaultLegsIsOnePiece || customTorsoIsOnePiece) {
+        for (const defMesh of defaultLegsMeshes) {
+          defMesh.visible = false;
+        }
+        updateBlitzBaseDollBodySkinTrim(glbRoot, 'legs', null);
+        ok = true;
+      }
+    } else if (!hasCustomTorso && !hasCustomLegs) {
+      let restoredDefault = false;
+      for (const defMesh of defaultTorsoState.defaultClothingMeshes) {
+        if (!defMesh.visible) {
+          defMesh.visible = true;
+          restoredDefault = true;
+        }
+      }
+      for (const defMesh of defaultLegsMeshes) {
+        if (!defMesh.visible) {
+          defMesh.visible = true;
+          restoredDefault = true;
+        }
+      }
+      if (restoredDefault) {
+        updateBlitzBaseDollBodySkinTrim(glbRoot, 'torso', null);
+        ok = true;
+      }
     }
   }
 
@@ -43195,6 +43388,7 @@ export function buildSelfServiceTacticalKioskMesh(
           g.deleteAttribute(attrName);
         }
       }
+      ensureFloat32BufferAttribute(g, 'position', 3);
       relMat.multiplyMatrices(invRoot, child.matrixWorld);
       g.applyMatrix4(relMat);
       geos.push(g);

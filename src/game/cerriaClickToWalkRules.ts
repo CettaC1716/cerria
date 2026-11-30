@@ -26,6 +26,7 @@ import {
   isInsideEastCoastalBeachClubFootprint,
   isInsideSouthPlazaGlasshouseFootprint,
 } from './cerriaWorldBuilder';
+import { resolveMapPropRealm } from './cerriaWorldRealmSeparation';
 import {
   CENTRAL_PARK_MASTERPLAN,
   isPointInsideCentralIslandEnvelope,
@@ -709,10 +710,11 @@ export function buildCityNavGrid(options: CityNavGridOptions = {}): CityNavGridH
     rasterizeCircleObstacleToNavGrid(grid, tr.x, tr.z, 0.88 * tr.scale, 0.36);
   }
 
-  // Rasterize solid map props
+  // Rasterize solid map props (exclude warzone-only props when building Main Map navgrid)
   for (let i = 0; i < activeMapProps.length; i++) {
     const mp = activeMapProps[i];
     if (!mp.alive || mp.category !== 'solid') continue;
+    if (worldMode !== 'warzone' && resolveMapPropRealm(mp.kind) === 'warzone') continue;
     if (mp.halfX !== undefined && mp.halfZ !== undefined) {
       rasterizeObbObstacleToNavGrid(grid, mp.x, mp.z, mp.halfX, mp.halfZ, mp.rotY, 0.42);
     } else {
@@ -1909,6 +1911,12 @@ export function planInteriorClickToWalkRoute(params: {
     hd: number;
     ry: number;
   }>;
+  houseBounds?: {
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+  };
   exemptSeatId?: string | null;
 }): InteriorRoutePlanResult {
   const { room, startX, startZ, goalX, goalZ } = params;
@@ -2084,16 +2092,19 @@ export function planInteriorClickToWalkRoute(params: {
       clampFn: (x, z) => clampCasinoInteriorPosition(x, z),
     };
   } else {
+    const hb = params.houseBounds ?? CUTAWAY_ROOM_BOUNDS;
+    const span = Math.max(hb.maxX - hb.minX, hb.maxZ - hb.minZ);
+    const pad = params.houseBounds ? 0.34 : 0.55;
     spec = {
-      minX: CUTAWAY_ROOM_BOUNDS.minX,
-      maxX: CUTAWAY_ROOM_BOUNDS.maxX,
-      minZ: CUTAWAY_ROOM_BOUNDS.minZ,
-      maxZ: CUTAWAY_ROOM_BOUNDS.maxZ,
-      cellSize: 0.34,
+      minX: hb.minX,
+      maxX: hb.maxX,
+      minZ: hb.minZ,
+      maxZ: hb.maxZ,
+      cellSize: span > 22 ? 0.55 : 0.34,
       colliders: params.houseColliders ?? [],
       clampFn: (x, z) => ({
-        x: clamp(x, CUTAWAY_ROOM_BOUNDS.minX + 0.55, CUTAWAY_ROOM_BOUNDS.maxX - 0.55),
-        z: clamp(z, CUTAWAY_ROOM_BOUNDS.minZ + 0.55, CUTAWAY_ROOM_BOUNDS.maxZ - 0.55),
+        x: clamp(x, hb.minX + pad, hb.maxX - pad),
+        z: clamp(z, hb.minZ + pad, hb.maxZ - pad),
       }),
     };
   }

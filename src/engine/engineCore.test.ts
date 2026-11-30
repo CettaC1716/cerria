@@ -5,15 +5,21 @@ import {
   SceneRegistry,
   LazyModuleRegistry,
   createHouseVisitSystem,
+  doesHouseColliderBlockPlayerAtY,
   isHouseVisitSolidCollider,
   HOUSE_VISIT_PLAYER_RADIUS,
   type GameEventMap,
 } from './index';
 import {
   DEFAULT_HOUSE_VISIT_CAMERA_OBSTRUCTION_BOXES,
+  DEFAULT_SPRING_VILLA_CAMERA_OBSTRUCTION_BOXES,
   HOUSE_VISIT_INDOOR_BOUNDS,
   INDOOR_ORBIT_CAMERA_CONFIG,
+  SPRING_COURTYARD_VILLA_BOUNDS,
+  getHouseVisitFloorY,
+  isPointInsideHouseFootprint,
 } from '../game/cerriaCafeRules';
+import { SPRING_VILLA_ZONE_COLLIDERS } from '../game/cerriaInteriorAssets';
 
 test('TypedEventBus delivers typed payloads, supports once/unsubscribe, and leaves zero dangling listeners', () => {
   const bus = new TypedEventBus<GameEventMap>();
@@ -172,4 +178,108 @@ test('HouseVisitSystem enforces courtyard playable clamping, solid collider clas
   });
   assert.strictEqual(blockedPose, easingPose, 'Expected reusable scratch camera pose object');
   assert.ok(easingPose.obstructionRatio > blockedRatio && easingPose.obstructionRatio < 1.0);
+});
+
+test('Spring Courtyard Villa supports full estate bounds, height-aware colliders, multi-story floor & stair elevation, 2F camera containment, and interior-only furniture zones', () => {
+  const sys = createHouseVisitSystem();
+  sys.setActiveModelId('spring_courtyard_villa');
+  sys.resetOnEnter();
+
+  // 1. Solid collider classification covers all Spring Villa architecture & yard solids, ignoring floors
+  for (const solid of [
+    'Col_Int_G_E1',
+    'Col_Int_F2_W1',
+    'Col_Perim_North',
+    'Col_Balc_East_N',
+    'Col_Rail_F2_Gallery_N',
+    'Col_Stair_SideRail',
+    'Col_Fireplace',
+    'Col_Pool_Basin',
+    'Col_Front_Fountain',
+    'Col_Front_Planter_E',
+    'Col_Portico_Col_W',
+    'Col_Gazebo_Bench',
+    'Col_Lounger_3',
+    'Col_Tree_Sakura_FrontE',
+    'Col_RoofPergola_-5_4',
+    'Col_RoofPlanter_-49_22',
+  ]) {
+    assert.equal(isHouseVisitSolidCollider({ name: solid }), true, `${solid} must be solid`);
+  }
+  for (const floor of [
+    'Col_Floor_Main_G0',
+    'Col_Floor_LWing_G0',
+    'Col_Floor_PoolDeck_S',
+    'Col_Floor_Stair_10',
+    'Col_Floor_F2_East',
+    'Col_Floor_Balcony_Roof',
+    'Col_Floor_Estate_Ground',
+  ]) {
+    assert.equal(isHouseVisitSolidCollider({ name: floor }), false, `${floor} must be walkable`);
+  }
+
+  // 2. Vertical height band prevents 2F walls from blocking 1F doors & 1F walls from blocking 2F rooms
+  const f2NorthDoorOverhang = { minY: 4.0, maxY: 7.5 };
+  const f1Partition = { minY: 0.2, maxY: 3.68 };
+  const f2Railing = { minY: 4.0, maxY: 5.15 };
+  assert.equal(doesHouseColliderBlockPlayerAtY(f2NorthDoorOverhang, 0.2), false);
+  assert.equal(doesHouseColliderBlockPlayerAtY(f2NorthDoorOverhang, 4.0), true);
+  assert.equal(doesHouseColliderBlockPlayerAtY(f1Partition, 0.2), true);
+  assert.equal(doesHouseColliderBlockPlayerAtY(f1Partition, 4.0), false);
+  assert.equal(doesHouseColliderBlockPlayerAtY(f2Railing, 0.2), false);
+  assert.equal(doesHouseColliderBlockPlayerAtY(f2Railing, 4.0), true);
+
+  // 3. Exact slab & staircase floor elevation (no foot sinking on pool deck or 1F, smooth climb to 2F)
+  assert.equal(getHouseVisitFloorY(0, 14.0, 'spring_courtyard_villa'), 0.02);
+  assert.equal(getHouseVisitFloorY(0, 12.9, 'spring_courtyard_villa'), 0.08);
+  assert.equal(getHouseVisitFloorY(0, 11.2, 'spring_courtyard_villa'), 0.16);
+  assert.equal(getHouseVisitFloorY(0, -1.5, 'spring_courtyard_villa'), 0.1);
+  assert.equal(getHouseVisitFloorY(10, -22, 'spring_courtyard_villa'), 0.14);
+  assert.equal(getHouseVisitFloorY(8.0, 5.0, 'spring_courtyard_villa', 0.2), 0.2);
+  const midStairY = getHouseVisitFloorY(-2.7, 5.56, 'spring_courtyard_villa', 1.8);
+  assert.ok(midStairY > 1.8 && midStairY < 2.4, `Expected mid-stair elevation ~2.1m, got ${midStairY}`);
+  assert.equal(getHouseVisitFloorY(-8.0, 5.0, 'spring_courtyard_villa', 4.0), 4.0);
+  assert.equal(getHouseVisitFloorY(-8.0, -5.0, 'spring_courtyard_villa', 4.0), 4.0);
+
+  // 4. Estate playable bounds cover the full courtyard & interior (not Glass Modern's 8.67m box)
+  const pos = { x: 16.0, z: -25.0 };
+  sys.clampPlayableXZ(pos);
+  assert.equal(pos.x, 16.0);
+  assert.equal(pos.z, -25.0);
+  const farOut = { x: 40, z: -40 };
+  sys.clampPlayableXZ(farOut);
+  assert.equal(farOut.x, SPRING_COURTYARD_VILLA_BOUNDS.maxX - HOUSE_VISIT_PLAYER_RADIUS);
+  assert.equal(farOut.z, SPRING_COURTYARD_VILLA_BOUNDS.minZ + HOUSE_VISIT_PLAYER_RADIUS);
+
+  // 5. Camera containment on 2F stays above 2F floor and below roof (never clamps down to 1F!)
+  for (let i = 0; i < 60; i++) {
+    sys.stepFloorY(-2.7, 2.5, 0.05, true); // reach top of stairs (4.0)
+  }
+  for (let i = 0; i < 40; i++) {
+    sys.stepFloorY(-8.0, 5.0, 0.05, true); // walk into 2F master bedroom
+  }
+  assert.ok(Math.abs(sys.getCurrentFloorY() - 4.0) < 0.05);
+  const pose2F = sys.resolveDampedCameraPose({
+    originY: 145,
+    anchorX: -8.0,
+    anchorZ: 5.0,
+    yaw: 0.4,
+    pitch: 0.42,
+    dist: 4.0,
+    dtSec: 0.016,
+    obstructionBoxes: DEFAULT_SPRING_VILLA_CAMERA_OBSTRUCTION_BOXES,
+  });
+  assert.ok(
+    pose2F.camY > 145 + 4.4 && pose2F.camY <= 145 + 7.1,
+    `Expected 2F camera height inside 2F suite (149.4..152.1), got ${pose2F.camY}`,
+  );
+
+  // 6. Every Spring Villa interior furniture collider sits strictly inside covered villa rooms (never on the pool deck!)
+  for (const fc of SPRING_VILLA_ZONE_COLLIDERS) {
+    assert.equal(
+      isPointInsideHouseFootprint(fc.x, fc.z, 0, 'spring_courtyard_villa', fc.minY),
+      true,
+      `Spring Villa furniture at (${fc.x}, ${fc.z}, y=${fc.minY}) must sit inside interior rooms`,
+    );
+  }
 });

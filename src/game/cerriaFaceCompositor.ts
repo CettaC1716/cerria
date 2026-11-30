@@ -857,12 +857,81 @@ export function drawStylizedNoseOnCanvas(
   ctx.restore();
 }
 
-function findBaseSkinMaterials(glbRoot: THREE.Object3D): THREE.MeshStandardMaterial[] {
+/**
+ * Ensures every `blitz_Mask_*` skin material under `glbRoot` is a dedicated per-rig clone
+ * owned exclusively by `glbRoot`. Because `SkeletonUtils.clone(gltf.scene)` shares `mesh.material`
+ * references across all rigs cloned from `playerFemaleGlb` / `playerMaleGlb`, isolating these
+ * materials per `glbRoot` guarantees that previewing or trying on eyes, brows, lips, makeup,
+ * beard, or underwear in Storefront Try-On or Wardrobe Studio never mutates the live in-game
+ * public avatar's `blitz_Mask_*` material textures.
+ */
+export function ensurePerRigUniqueSkinMaterials(
+  glbRoot: THREE.Object3D,
+): THREE.MeshStandardMaterial[] {
   const found: THREE.MeshStandardMaterial[] = [];
   const seen = new Set<THREE.Material>();
+  let perRigClones = glbRoot.userData.__perRigSkinMaterialClones as
+    | Map<THREE.Material, THREE.MeshStandardMaterial>
+    | undefined;
+  if (!perRigClones) {
+    perRigClones = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+    glbRoot.userData.__perRigSkinMaterialClones = perRigClones;
+  }
+
+  const isolateOne = (rawMat: THREE.Material): THREE.Material => {
+    if (!rawMat || !/blitz_mask_/i.test(rawMat.name || '')) {
+      return rawMat;
+    }
+    if (!rawMat.userData?.__baseFaceOriginalMap && (rawMat as THREE.MeshStandardMaterial).map) {
+      rawMat.userData = {
+        ...(rawMat.userData ?? {}),
+        __baseFaceOriginalMap: (rawMat as THREE.MeshStandardMaterial).map,
+      };
+    }
+    if (rawMat.userData?.__ownerGlbRoot === glbRoot) {
+      return rawMat;
+    }
+    let cloned = perRigClones!.get(rawMat);
+    if (!cloned) {
+      const origMap =
+        (rawMat.userData?.__baseFaceOriginalMap as THREE.Texture | undefined) ??
+        (rawMat as THREE.MeshStandardMaterial).map ??
+        undefined;
+      cloned = rawMat.clone() as THREE.MeshStandardMaterial;
+      cloned.onBeforeCompile = rawMat.onBeforeCompile;
+      cloned.customProgramCacheKey = rawMat.customProgramCacheKey;
+      if (origMap) {
+        cloned.map = origMap;
+      }
+      cloned.userData = {
+        ...(rawMat.userData ?? {}),
+        __baseFaceOriginalMap: origMap,
+        __ownerGlbRoot: glbRoot,
+      };
+      perRigClones!.set(rawMat, cloned);
+    }
+    return cloned;
+  };
+
   glbRoot.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh || !mesh.material) return;
+    if (Array.isArray(mesh.material)) {
+      let replaced = false;
+      const nextMats = mesh.material.map((m) => {
+        const isolated = isolateOne(m);
+        if (isolated !== m) replaced = true;
+        return isolated;
+      });
+      if (replaced) {
+        mesh.material = nextMats;
+      }
+    } else {
+      const isolated = isolateOne(mesh.material);
+      if (isolated !== mesh.material) {
+        mesh.material = isolated;
+      }
+    }
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const rawMat of mats) {
       if (!rawMat || seen.has(rawMat)) continue;
@@ -873,6 +942,10 @@ function findBaseSkinMaterials(glbRoot: THREE.Object3D): THREE.MeshStandardMater
     }
   });
   return found;
+}
+
+function findBaseSkinMaterials(glbRoot: THREE.Object3D): THREE.MeshStandardMaterial[] {
+  return ensurePerRigUniqueSkinMaterials(glbRoot);
 }
 
 function detectGenderFromGlbRoot(glbRoot: THREE.Object3D, hint?: 'male' | 'female'): 'male' | 'female' {
@@ -1172,6 +1245,11 @@ export function applyBuddyRigFaceCustomization(
   }
 
   const skinMaterials = findBaseSkinMaterials(glbRoot);
+  if (rig.customGlbController?.meshes) {
+    for (const entry of rig.customGlbController.meshes) {
+      entry.defaultMat = entry.mesh.material;
+    }
+  }
   if (skinMaterials.length === 0) return false;
 
   const gender = detectGenderFromGlbRoot(glbRoot, genderHint);

@@ -12,12 +12,14 @@ import {
   Disc3,
   Eye,
   EyeOff,
+  Hammer,
   Home,
+  ImagePlus,
   Lock,
   Package,
+  Palette,
   RotateCcw,
   Search,
-  Settings,
   ShieldCheck,
   Shirt,
   ShoppingBag,
@@ -26,9 +28,9 @@ import {
   Store,
   Trash2,
   Unlock,
-  Wallet,
   X,
 } from 'lucide-react';
+import { GiftItemArtwork, resolveGiftVisualKindFromStoreItem } from './GiftItemArtwork';
 import {
   clearWalletPinUnlockSession,
   DEFAULT_WALLET_PIN_SESSION_DURATION,
@@ -43,15 +45,14 @@ import {
   type WalletPinSessionDurationId,
 } from '../lib/walletPinLock';
 import {
-  CITY_RENTAL_LOTS,
   SHOP_BUILDING_FORMS,
   type ShopBuildingFormId,
   type ShopBuildingFormSpec,
 } from '../game/cerriaCityRentalLotsRules';
 import {
   buildCentralPlazaDepartments,
-  buildOwnerWalletStockCandidates,
   buildWestPlazaDepartments,
+  canEditStorefrontConfig,
   computeAtomicSaleSettlement,
   createDefaultLotStorefrontConfig,
   SHOP_BUILDING_THEMES,
@@ -62,6 +63,15 @@ import {
   type StoreProductOptionTier,
   type WestPlazaDepartmentId,
 } from '../game/shopStorefrontCatalogEngine';
+import {
+  DEFAULT_BILLBOARD_IMAGE_PLACEMENT,
+  SHOP_BILLBOARD_BANNER_THEMES,
+  createShopBillboardBannerDataUrl,
+  readBillboardSourceImageDataUrl,
+  renderBillboardImageFromSource,
+  type BillboardFitMode,
+  type ShopBillboardBannerTheme,
+} from '../game/shopStorefrontBillboard';
 import {
   DEFAULT_WARDROBE_ANIM_SET_ID,
   EMPTY_WARDROBE_DRAFT,
@@ -187,6 +197,10 @@ const storeItemUnitPrice = (
 const storeItemPriceLabel = (item: StoreCatalogItem): string =>
   `${storeItemUnitPrice(item).toLocaleString()} ${storeItemCurrency(item) === 'CYON' ? 'CerCoins' : 'RESPITE'}`;
 
+/** Strips repetitive "Atelier / Atelier Drop / Atelier Edition" prefixes for compact edition strip cards. */
+const formatCompactAtelierTitle = (title: string): string =>
+  title.replace(/^Atelier\s+(?:Drop\s+|Edition\s+)?/i, '').trim() || title;
+
 type TabletTabId = 'home' | 'atelier_drop' | 'catalog' | 'shop' | 'bag' | 'manage';
 
 interface BagLineItem {
@@ -196,27 +210,6 @@ interface BagLineItem {
   tierId: string;
   quantity: number;
 }
-
-const ARCHETYPE_OPTIONS: Array<{ id: StoreProduct3DArchetype; label: string }> = [
-  { id: 'tailored_coat', label: 'Tailored Coat (Mannequin)' },
-  { id: 'classic_blazer', label: 'Classic Blazer (Mannequin)' },
-  { id: 'leather_satchel', label: 'Leather Bag' },
-  { id: 'pleated_dress', label: 'Pleated Dress (Mannequin)' },
-  { id: 'fedora_hat', label: 'Fedora Hat' },
-  { id: 'knit_cardigan', label: 'Knit Cardigan (Mannequin)' },
-  { id: 'pro_gamepad', label: 'Pro Wireless Gamepad' },
-  { id: 'anc_headset', label: 'Studio ANC Headset' },
-  { id: 'ultrabook_laptop', label: 'Ultrabook 15" Laptop' },
-  { id: 'flagship_phone', label: '5G Flagship Phone' },
-  { id: 'pulse_earbuds', label: 'Wireless Earbuds Case' },
-  { id: 'hifi_speaker', label: 'Hi-Fi Studio Speaker' },
-  { id: 'pourover_carafe', label: 'Pour-Over Glass Carafe' },
-  { id: 'espresso_tin', label: 'Artisan Roast Tin' },
-  { id: 'ceramic_mug_set', label: 'Stoneware Ceramic Vessel' },
-  { id: 'botanical_diffuser', label: 'Apothecary Reed Diffuser' },
-  { id: 'matcha_whisk_kit', label: 'Ceremonial Matcha Bowl' },
-  { id: 'linen_apron', label: 'Workshop Linen Apron' },
-];
 
 /**
  * Crisp editorial product illustration badge used in Bestsellers, Featured Goods,
@@ -612,6 +605,8 @@ const ArchitecturalBuildingDiorama: React.FC<{
   customDioramaMode?: 'lot_glb' | 'west_plaza_arcade' | 'central_plaza_trio';
   brandName: string;
   brandCategory: string;
+  footerTagline?: string;
+  bannerTheme?: ShopBillboardBannerTheme;
   accentHex: string;
   billboardLogoUrl: string | null;
   compact?: boolean;
@@ -624,6 +619,8 @@ const ArchitecturalBuildingDiorama: React.FC<{
   customDioramaMode = 'lot_glb',
   brandName,
   brandCategory,
+  footerTagline,
+  bannerTheme,
   accentHex,
   billboardLogoUrl,
   compact = false,
@@ -638,6 +635,8 @@ const ArchitecturalBuildingDiorama: React.FC<{
       customDioramaMode={customDioramaMode}
       brandName={brandName}
       brandCategory={brandCategory}
+      footerTagline={footerTagline}
+      bannerTheme={bannerTheme}
       accentHex={accentHex}
       billboardLogoUrl={billboardLogoUrl}
       compact={compact}
@@ -764,6 +763,22 @@ const CatalogItemThumbnail: React.FC<{
     );
   }
 
+  const giftVisualKind = resolveGiftVisualKindFromStoreItem(item);
+  if (giftVisualKind) {
+    return (
+      <div
+        ref={containerRef}
+        className={`${sizeClass} rounded-xl bg-[#F7F1E7] border border-black/10 flex items-center justify-center shrink-0 overflow-hidden`}
+      >
+        <GiftItemArtwork
+          kind={giftVisualKind}
+          uid={`store_${item.id}`}
+          className="w-[82%] h-[82%] drop-shadow-[0_2px_4px_rgba(35,24,18,0.18)]"
+        />
+      </div>
+    );
+  }
+
   const col = item.colorVariants[0];
   return (
     <div ref={containerRef} className="shrink-0 flex items-center justify-center">
@@ -846,11 +861,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   const filterPopoverRef = useRef<HTMLDivElement | null>(null);
   const [genderFilter, setGenderFilter] = useState<'all' | 'male' | 'female'>('all');
   const [ownershipFilter, setOwnershipFilter] = useState<'all' | 'owned' | 'unowned'>('all');
-  const [priceRangeFilter, setPriceRangeFilter] = useState<
-    'all' | 'free' | '1_15' | '16_25' | '26_35' | '36_plus'
-  >('all');
-  const [minPriceInput, setMinPriceInput] = useState<string>('');
-  const [maxPriceInput, setMaxPriceInput] = useState<string>('');
+  const [priceSort, setPriceSort] = useState<'default' | 'low_to_high' | 'high_to_low'>('default');
   const [visibleStripCount, setVisibleStripCount] = useState<number>(48);
 
   useEffect(() => {
@@ -916,6 +927,58 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       null,
     [atelierDropShowcaseItems, selectedAtelierDropSlotId],
   );
+  const [atelierDropStageMode, setAtelierDropStageMode] = useState<'avatar' | 'object'>('avatar');
+  const [atelierDropPreviewGender, setAtelierDropPreviewGender] = useState<'male' | 'female'>(
+    () => playerAvatarGender,
+  );
+  useEffect(() => {
+    setAtelierDropPreviewGender(playerAvatarGender);
+  }, [playerAvatarGender]);
+  useEffect(() => {
+    setAtelierDropStageMode('avatar');
+  }, [selectedAtelierDropSlotId]);
+
+  const atelierDropAvatarPreview = useMemo(() => {
+    void wardrobeCatalogRevision;
+    const invId = activeAtelierDropEntry?.catalogItem.linkedInventoryItemId;
+    if (!invId) return null;
+    const wItem = getWardrobeCatalogItemById(invId);
+    if (!wItem || wItem.slot === 'body_shape' || wItem.slot.startsWith('style_')) {
+      return null;
+    }
+    const targetGender: 'male' | 'female' =
+      wItem.gender === 'male'
+        ? 'male'
+        : wItem.gender === 'female'
+          ? 'female'
+          : atelierDropPreviewGender;
+    const equippedSource =
+      playerEquippedDraftByGender?.[playerAvatarGender] ??
+      playerEquippedDraftByGender?.[targetGender] ??
+      null;
+    const ownedEquipped = equippedSource
+      ? sanitizeDraftToOwnedOnly(equippedSource, ownedApparelIds, playerAvatarGender)
+      : null;
+    const baseDraft: WardrobeOutfitDraft = {
+      ...EMPTY_WARDROBE_DRAFT,
+      animSetId: ownedEquipped?.animSetId ?? DEFAULT_WARDROBE_ANIM_SET_ID,
+    };
+    const draft = applyItemSelectionToDraft(baseDraft, wItem);
+    return {
+      wardrobeItem: wItem,
+      gender: targetGender,
+      canToggleGender: wItem.gender === 'unisex',
+      cameraFocus: (wItem.slot.startsWith('face_') ? 'face' : 'full') as 'full' | 'face',
+      draft,
+    };
+  }, [
+    wardrobeCatalogRevision,
+    activeAtelierDropEntry,
+    atelierDropPreviewGender,
+    playerEquippedDraftByGender,
+    playerAvatarGender,
+    ownedApparelIds,
+  ]);
 
   // 3D Avatar Try-On state (Mix & Match across outfit slots + Auto-Rig Gender + Auto-Return to Building on non-outfit tabs)
   const [isAvatarTryOnOpen, setIsAvatarTryOnOpen] = useState<boolean>(false);
@@ -988,13 +1051,11 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   const dioramaViewPreset: ShopBuildingDioramaViewPreset =
     activeTab === 'home'
       ? 'home'
-      : (activeTab === 'shop' && !showAvatarTryOnStage) || activeTab === 'atelier_drop'
+      : activeTab === 'shop' && !showAvatarTryOnStage
         ? 'shop_corner'
         : 'hidden';
   const isDioramaInteractiveTab =
-    activeTab === 'home' ||
-    (activeTab === 'shop' && !showAvatarTryOnStage) ||
-    activeTab === 'atelier_drop';
+    activeTab === 'home' || (activeTab === 'shop' && !showAvatarTryOnStage);
   useEffect(() => {
     if (isWestPlazaHub && initialWestPlazaDepartment) {
       setActiveWestPlazaDept(initialWestPlazaDepartment);
@@ -1095,27 +1156,21 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     let count = 0;
     if (genderFilter !== 'all') count += 1;
     if (ownershipFilter !== 'all') count += 1;
-    if (priceRangeFilter !== 'all' || minPriceInput.trim() !== '' || maxPriceInput.trim() !== '') {
-      count += 1;
-    }
+    if (priceSort !== 'default') count += 1;
     return count;
-  }, [genderFilter, ownershipFilter, priceRangeFilter, minPriceInput, maxPriceInput]);
+  }, [genderFilter, ownershipFilter, priceSort]);
 
   const resetStoreFilters = useCallback(() => {
     setGenderFilter('all');
     setOwnershipFilter('all');
-    setPriceRangeFilter('all');
-    setMinPriceInput('');
-    setMaxPriceInput('');
+    setPriceSort('default');
     setSearchQuery('');
   }, []);
 
   const displayItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const parsedMin = minPriceInput.trim() !== '' ? Number(minPriceInput) : null;
-    const parsedMax = maxPriceInput.trim() !== '' ? Number(maxPriceInput) : null;
 
-    return rawDeptItems.filter((it) => {
+    const filtered = rawDeptItems.filter((it) => {
       if (isDistrictHub && activeSubGroupFilter !== 'All' && it.subGroupLabel !== activeSubGroupFilter) {
         return false;
       }
@@ -1128,14 +1183,6 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
         if (ownershipFilter === 'owned' && !owned) return false;
         if (ownershipFilter === 'unowned' && owned) return false;
       }
-      const p = storeItemUnitPrice(it);
-      if (priceRangeFilter === 'free' && p !== 0) return false;
-      if (priceRangeFilter === '1_15' && !(p >= 1 && p <= 15)) return false;
-      if (priceRangeFilter === '16_25' && !(p >= 16 && p <= 25)) return false;
-      if (priceRangeFilter === '26_35' && !(p >= 26 && p <= 35)) return false;
-      if (priceRangeFilter === '36_plus' && !(p >= 36)) return false;
-      if (parsedMin !== null && !Number.isNaN(parsedMin) && p < parsedMin) return false;
-      if (parsedMax !== null && !Number.isNaN(parsedMax) && p > parsedMax) return false;
 
       if (q) {
         const hay = `${it.title} ${it.categoryLabel} ${it.description} ${it.subGroupLabel ?? ''}`.toLowerCase();
@@ -1143,15 +1190,21 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       }
       return true;
     });
+
+    if (priceSort === 'low_to_high') {
+      return [...filtered].sort((a, b) => storeItemUnitPrice(a) - storeItemUnitPrice(b));
+    }
+    if (priceSort === 'high_to_low') {
+      return [...filtered].sort((a, b) => storeItemUnitPrice(b) - storeItemUnitPrice(a));
+    }
+    return filtered;
   }, [
     rawDeptItems,
     isDistrictHub,
     activeSubGroupFilter,
     genderFilter,
     ownershipFilter,
-    priceRangeFilter,
-    minPriceInput,
-    maxPriceInput,
+    priceSort,
     searchQuery,
     resolveItemGender,
     isStoreItemOwned,
@@ -1165,7 +1218,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     activeSubGroupFilter,
     genderFilter,
     ownershipFilter,
-    priceRangeFilter,
+    priceSort,
     searchQuery,
   ]);
 
@@ -1187,14 +1240,21 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
 
   const theme = SHOP_BUILDING_THEMES[buildingFormId] ?? SHOP_BUILDING_THEMES.brick_rooftop_deck;
   const formSpec = SHOP_BUILDING_FORMS[buildingFormId];
-  const lotSpec = useMemo(
-    () => CITY_RENTAL_LOTS.find((l) => l.slotId === lotId) ?? null,
-    [lotId],
-  );
 
-  // Allow owner (or QA testers) to toggle between Visitor View & Owner Studio smoothly
+  // Allow owner to toggle between Owner Studio and Visitor View-Only preview;
+  // other players are strictly View Only (`canAccessManage === false`).
   const [previewAsVisitor, setPreviewAsVisitor] = useState<boolean>(false);
-  const canAccessManage = isOwner && !previewAsVisitor;
+  const canAccessManage = canEditStorefrontConfig({
+    lotId,
+    isOwner,
+    previewAsVisitor,
+  });
+
+  useEffect(() => {
+    if (!canAccessManage && activeTab === 'manage') {
+      setActiveTab('home');
+    }
+  }, [canAccessManage, activeTab]);
 
   const [selectedItemId, setSelectedItemId] = useState<string>(
     () => displayItems[0]?.id ?? config.items[0]?.id ?? '',
@@ -1234,14 +1294,184 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   }, [pendingConfirmPurchase]);
 
   // Owner Manage Store Editing State
-  const [editingSlotIndex, setEditingSlotIndex] = useState<number>(0);
   const [logoInputUrl, setLogoInputUrl] = useState<string>(billboardLogoUrl ?? '');
+  const [isUploadingBannerImage, setIsUploadingBannerImage] = useState<boolean>(false);
+  const bannerFileInputRef = useRef<HTMLInputElement | null>(null);
+  const bannerRawSourceByLotRef = useRef<Record<string, string>>({});
+  const bannerRenderSeqRef = useRef<number>(0);
+  const bannerDebounceRef = useRef<number | null>(null);
+  const [bannerFitMode, setBannerFitMode] = useState<BillboardFitMode>(
+    DEFAULT_BILLBOARD_IMAGE_PLACEMENT.fitMode,
+  );
+  const [bannerZoom, setBannerZoom] = useState<number>(DEFAULT_BILLBOARD_IMAGE_PLACEMENT.zoom);
+  const [bannerOffsetX, setBannerOffsetX] = useState<number>(
+    DEFAULT_BILLBOARD_IMAGE_PLACEMENT.offsetX,
+  );
+  const [bannerOffsetY, setBannerOffsetY] = useState<number>(
+    DEFAULT_BILLBOARD_IMAGE_PLACEMENT.offsetY,
+  );
+  const [bannerBrightness, setBannerBrightness] = useState<number>(
+    DEFAULT_BILLBOARD_IMAGE_PLACEMENT.brightness,
+  );
+  const [hasEditableImageSource, setHasEditableImageSource] = useState<boolean>(
+    Boolean(billboardLogoUrl),
+  );
+
+  useEffect(() => {
+    setLogoInputUrl(billboardLogoUrl ?? '');
+    setHasEditableImageSource(Boolean(billboardLogoUrl));
+  }, [billboardLogoUrl, lotId]);
+
+  useEffect(() => {
+    return () => {
+      if (bannerDebounceRef.current !== null) {
+        window.clearTimeout(bannerDebounceRef.current);
+      }
+    };
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
     window.setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 3400);
+  };
+
+  const handleOwnerUpdateConfig = (patch: Partial<LotStorefrontConfig>) => {
+    if (!canAccessManage) return;
+    onUpdateConfig({
+      ...config,
+      ...patch,
+      userCustomized: true,
+    });
+  };
+
+  const applyPlacementRender = async (
+    nextOpts: {
+      fitMode: BillboardFitMode;
+      zoom: number;
+      offsetX: number;
+      offsetY: number;
+      brightness: number;
+    },
+    explicitSourceUrl?: string,
+  ) => {
+    if (!canAccessManage) return;
+    let source =
+      explicitSourceUrl ||
+      bannerRawSourceByLotRef.current[lotId] ||
+      billboardLogoUrl ||
+      logoInputUrl.trim();
+    if (!source) return;
+    if (!bannerRawSourceByLotRef.current[lotId] && source.startsWith('data:')) {
+      bannerRawSourceByLotRef.current[lotId] = source;
+    }
+
+    const seq = ++bannerRenderSeqRef.current;
+    try {
+      const rendered = await renderBillboardImageFromSource(source, {
+        ...nextOpts,
+        formId: buildingFormId,
+      });
+      if (seq !== bannerRenderSeqRef.current) return;
+      onUpdateBillboardLogo(rendered);
+      setLogoInputUrl(rendered);
+      setHasEditableImageSource(true);
+    } catch {
+      if (seq !== bannerRenderSeqRef.current) return;
+      showToast('External image URLs cannot be auto-cropped; upload a file directly to adjust positioning.');
+    }
+  };
+
+  const scheduleBillboardPlacementChange = (
+    patch: Partial<{
+      fitMode: BillboardFitMode;
+      zoom: number;
+      offsetX: number;
+      offsetY: number;
+      brightness: number;
+    }>,
+    immediate = false,
+  ) => {
+    const next = {
+      fitMode: patch.fitMode ?? bannerFitMode,
+      zoom: patch.zoom ?? bannerZoom,
+      offsetX: patch.offsetX ?? bannerOffsetX,
+      offsetY: patch.offsetY ?? bannerOffsetY,
+      brightness: patch.brightness ?? bannerBrightness,
+    };
+    setBannerFitMode(next.fitMode);
+    setBannerZoom(next.zoom);
+    setBannerOffsetX(next.offsetX);
+    setBannerOffsetY(next.offsetY);
+    setBannerBrightness(next.brightness);
+
+    if (bannerDebounceRef.current !== null) {
+      window.clearTimeout(bannerDebounceRef.current);
+      bannerDebounceRef.current = null;
+    }
+    if (immediate) {
+      void applyPlacementRender(next);
+    } else {
+      bannerDebounceRef.current = window.setTimeout(() => {
+        bannerDebounceRef.current = null;
+        void applyPlacementRender(next);
+      }, 55);
+    }
+  };
+
+  const handleApplyGeneratedTextBanner = (
+    overrideBannerTheme?: ShopBillboardBannerTheme,
+  ) => {
+    if (!canAccessManage) return;
+    const bannerTheme = overrideBannerTheme ?? config.bannerTheme ?? (buildingFormId === 'glass_corner_3story' ? 'dark' : 'cream');
+    const dataUrl = createShopBillboardBannerDataUrl({
+      brandName: config.brandName,
+      brandCategory: config.brandCategory,
+      footerTagline: config.footerTagline,
+      accentHex: theme.accentHex,
+      bannerTheme,
+      formId: buildingFormId,
+    });
+    if (overrideBannerTheme) {
+      handleOwnerUpdateConfig({ bannerTheme: overrideBannerTheme });
+    }
+    if (dataUrl) {
+      delete bannerRawSourceByLotRef.current[lotId];
+      onUpdateBillboardLogo(dataUrl);
+      setLogoInputUrl(dataUrl);
+      setHasEditableImageSource(true);
+      showToast('3D text banner successfully applied to building & store diorama!');
+    }
+  };
+
+  const handleUploadBannerImageFile = async (file: File | null | undefined) => {
+    if (!canAccessManage || !file) return;
+    setIsUploadingBannerImage(true);
+    try {
+      const sourceDataUrl = await readBillboardSourceImageDataUrl(file);
+      bannerRawSourceByLotRef.current[lotId] = sourceDataUrl;
+      const freshPlacement = { ...DEFAULT_BILLBOARD_IMAGE_PLACEMENT };
+      setBannerFitMode(freshPlacement.fitMode);
+      setBannerZoom(freshPlacement.zoom);
+      setBannerOffsetX(freshPlacement.offsetX);
+      setBannerOffsetY(freshPlacement.offsetY);
+      setBannerBrightness(freshPlacement.brightness);
+
+      const dataUrl = await renderBillboardImageFromSource(sourceDataUrl, {
+        ...freshPlacement,
+        formId: buildingFormId,
+      });
+      onUpdateBillboardLogo(dataUrl);
+      setLogoInputUrl(dataUrl);
+      setHasEditableImageSource(true);
+      handleOwnerUpdateConfig({ userCustomized: true });
+      showToast('3D image banner successfully applied! Use the controls below to adjust framing & brightness.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to read banner image file.');
+    } finally {
+      setIsUploadingBannerImage(false);
+    }
   };
 
   const activeItem = useMemo(
@@ -1665,11 +1895,6 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     [detailedBagLines],
   );
 
-  const walletStockCandidates = useMemo(
-    () => buildOwnerWalletStockCandidates(ownedMerchantItemIds),
-    [ownedMerchantItemIds],
-  );
-
   const handleOpenProductInShop = (itemId: string) => {
     soundEngine.playUiClick();
     if (isWestPlazaHub) {
@@ -1722,36 +1947,6 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       ];
     });
     showToast(`Added ${quantity}× ${activeItem.title} (${activeColor?.label ?? ''}) to My Bag.`);
-  };
-
-  const handleAddDropItemToBag = (item: StoreCatalogItem) => {
-    if (atelierDropCountdown.status === 'ended') {
-      showToast('This Atelier Drop window has ended.');
-      return;
-    }
-    if (item.escrowStockCount <= 0) {
-      showToast(`${item.title} is currently sold out.`);
-      return;
-    }
-    soundEngine.playUiClick();
-    const color = item.colorVariants[0];
-    const tier = item.optionTiers[0];
-    const colorId = color?.id ?? 'default';
-    const tierId = tier?.id ?? 'default';
-    const key = `${item.id}:${colorId}:${tierId}`;
-    setBagItems((prev) => {
-      const idx = prev.findIndex((p) => p.key === key);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = {
-          ...next[idx],
-          quantity: Math.min(item.escrowStockCount, next[idx].quantity + 1),
-        };
-        return next;
-      }
-      return [...prev, { key, itemId: item.id, colorId, tierId, quantity: 1 }];
-    });
-    showToast(`Added Atelier Drop piece "${item.title}" to My Bag.`);
   };
 
   const handleInstantBuyDropItem = (item: StoreCatalogItem) => {
@@ -1956,35 +2151,6 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     showToast(`Order complete! ${settledParts.join(' · ')} — added to your inventory.`);
   };
 
-  const editingItem = config.items[editingSlotIndex] ?? config.items[0];
-
-  const updateEditingItem = (patch: Partial<StoreCatalogItem>) => {
-    if (!editingItem) return;
-    const nextItems = config.items.map((it, idx) =>
-      idx === editingSlotIndex ? { ...it, ...patch } : it,
-    );
-    onUpdateConfig({
-      ...config,
-      items: nextItems,
-    });
-  };
-
-  const handleStockFromWalletCandidate = (candidateId: string) => {
-    const cand = walletStockCandidates.find((c) => c.catalogItemId === candidateId);
-    if (!cand || !editingItem) return;
-    soundEngine.playUiClick();
-    updateEditingItem({
-      title: cand.title,
-      categoryLabel: cand.categoryLabel,
-      description: cand.description,
-      basePriceRespite: cand.suggestedPriceRespite,
-      archetype3d: cand.archetype3d,
-      linkedInventoryItemId: cand.catalogItemId,
-      escrowStockCount: Math.max(1, editingItem.escrowStockCount || 1),
-    });
-    showToast(`Locked "${cand.title}" from your Wallet into Store Vault Slot #${editingSlotIndex + 1}.`);
-  };
-
   const bestsellerItems = useMemo(() => {
     if (isWestPlazaHub) {
       return [
@@ -2088,6 +2254,8 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                   ? 'GLOW · CERRIA BITES & SIPS · RED STUDIO'
                   : config.brandCategory
             }
+            footerTagline={isDistrictHub ? undefined : config.footerTagline}
+            bannerTheme={isDistrictHub ? undefined : config.bannerTheme}
             accentHex={theme.accentHex}
             billboardLogoUrl={billboardLogoUrl}
             fullBleed
@@ -2132,7 +2300,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
               </span>
             </button>
 
-            {isOwner && (
+            {isOwner ? (
               <button
                 type="button"
                 onClick={() => {
@@ -2149,10 +2317,27 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                   borderColor: theme.borderHex,
                   color: theme.mutedTextHex,
                 }}
-                title="Switch between Owner Studio and Visitor Storefront view"
+                title="Switch between Owner Studio and Visitor View-Only preview"
               >
-                <span>{previewAsVisitor ? 'Viewing as Visitor' : 'Owner Mode'}</span>
+                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{previewAsVisitor ? 'Preview: View Only' : 'Owner Mode'}</span>
               </button>
+            ) : (
+              !isDistrictHub && (
+                <span
+                  data-storefront-view-only-badge="true"
+                  className="hidden md:inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-[11px] font-bold border whitespace-nowrap"
+                  style={{
+                    backgroundColor: theme.cardBgHex,
+                    borderColor: theme.borderHex,
+                    color: theme.mutedTextHex,
+                  }}
+                  title="Only the building owner can customize this storefront and banner"
+                >
+                  <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>View Only</span>
+                </span>
+              )
             )}
           </div>
 
@@ -2246,13 +2431,8 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       { id: 'home' as const, label: 'Home', icon: Home },
                       { id: 'catalog' as const, label: 'Catalog', icon: Package },
                       { id: 'shop' as const, label: 'Shop', icon: ShoppingBag },
-                      {
-                        id: 'bag' as const,
-                        label: `My Bag (${totalBagCount})`,
-                        icon: ShoppingBag,
-                      },
                       ...(canAccessManage
-                        ? [{ id: 'manage' as const, label: 'Manage Store', icon: Settings }]
+                        ? [{ id: 'manage' as const, label: 'Edit Store & Banner', icon: Palette }]
                         : []),
                     ] as const
                   ).map((tab) => {
@@ -2885,11 +3065,10 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                         ] as const)
                       : ([
                           { id: 'home' as const, label: 'HOME', badge: null },
-                          { id: 'catalog' as const, label: 'CATALOG', badge: null },
-                          { id: 'shop' as const, label: 'SHOP', badge: null },
-                          { id: 'bag' as const, label: `MY BAG (${totalBagCount})`, badge: null },
+                          { id: 'catalog' as const, label: 'CATALOG', badge: 'IN DEV' },
+                          { id: 'shop' as const, label: 'SHOP', badge: 'IN DEV' },
                           ...(canAccessManage
-                            ? [{ id: 'manage' as const, label: 'MANAGE STORE', badge: null }]
+                            ? [{ id: 'manage' as const, label: 'EDIT STORE & BANNER', badge: 'OWNER' }]
                             : []),
                         ] as const)
                     ).map((navItem) => {
@@ -3008,9 +3187,11 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
               {/* Center Spacer: Open interactive window directly over the unbounded 3D diorama */}
               <div className="hidden lg:block lg:col-span-4 pointer-events-none" aria-hidden="true" />
 
-              {/* Right Column: Season Special + Our Bestsellers + Featured Goods */}
+              {/* Right Column */}
               <div className="lg:col-span-5 flex flex-col justify-between space-y-3 pointer-events-auto">
-                {/* 1. Storefront Hero Card */}
+                {isDistrictHub ? (
+                  <>
+                {/* 1. Storefront Hero Card (District Flagship) */}
                 <div
                   className="rounded-[22px] border p-4 flex items-center justify-between gap-4 shadow-[0_8px_24px_rgba(35,24,18,0.04)]"
                   style={{
@@ -3026,21 +3207,13 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                         color: theme.accentHex,
                       }}
                     >
-                      {isWestPlazaHub
-                        ? 'WEST PLAZA HUB'
-                        : isCentralPlazaHub
-                          ? 'CENTRAL PLAZA HUB'
-                          : config.seasonTag}
+                      {isWestPlazaHub ? 'WEST PLAZA HUB' : 'CENTRAL PLAZA HUB'}
                     </span>
                     <h2
                       className="text-2xl sm:text-[26px] font-bold leading-tight"
                       style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
                     >
-                      {isWestPlazaHub
-                        ? "Hana's Commercial Edit"
-                        : isCentralPlazaHub
-                          ? "Nadia's Plaza Edit"
-                          : config.seasonHeadline}{' '}
+                      {isWestPlazaHub ? "Hana's Commercial Edit" : "Nadia's Plaza Edit"}{' '}
                       <span style={{ color: theme.activeNavPillHex }}>♥</span>
                     </h2>
                     <p
@@ -3049,9 +3222,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     >
                       {isWestPlazaHub
                         ? 'FEATURED COLLECTION · CURATED FOR YOU'
-                        : isCentralPlazaHub
-                          ? 'GLOW & LIFESTYLE · SPECIAL DROP'
-                          : config.seasonSubtitle}
+                        : 'GLOW · LIFESTYLE · SPECIAL DROP'}
                     </p>
                     <div className="pt-1">
                       <button
@@ -3100,12 +3271,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     <button
                       type="button"
                       onClick={() => {
-                        if (isDistrictHub) {
-                          if (bestsellerItems[0]) handleOpenProductInShop(bestsellerItems[0].id);
-                        } else {
-                          soundEngine.playUiClick();
-                          setActiveTab('catalog');
-                        }
+                        if (bestsellerItems[0]) handleOpenProductInShop(bestsellerItems[0].id);
                       }}
                       className="text-[11px] font-bold tracking-wider uppercase hover:underline cursor-pointer"
                       style={{ color: theme.accentHex }}
@@ -3165,11 +3331,8 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     <button
                       type="button"
                       onClick={() => {
-                        if (isDistrictHub && featuredItems[0]) {
+                        if (featuredItems[0]) {
                           handleOpenProductInShop(featuredItems[0].id);
-                        } else {
-                          soundEngine.playUiClick();
-                          setActiveTab('shop');
                         }
                       }}
                       className="text-[11px] font-bold tracking-wider uppercase hover:underline cursor-pointer"
@@ -3211,6 +3374,202 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     })}
                   </div>
                 </div>
+                  </>
+                ) : (
+                  <>
+                {/* Player-Owned Shop Building: Clean "In Development" Cards (Zero Mockup Products) */}
+                <div
+                  className="rounded-[22px] border p-4 flex items-center justify-between gap-4 shadow-[0_8px_24px_rgba(35,24,18,0.04)]"
+                  style={{
+                    backgroundColor: theme.cardBgHex,
+                    borderColor: theme.borderHex,
+                  }}
+                >
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className="inline-block text-[10px] font-extrabold tracking-[0.18em] uppercase px-2.5 py-0.5 rounded-full"
+                        style={{
+                          backgroundColor: theme.accentSoftBgHex,
+                          color: theme.accentHex,
+                        }}
+                      >
+                        {config.seasonTag || 'IN DEVELOPMENT'}
+                      </span>
+                      {!canAccessManage && (
+                        <span
+                          className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border"
+                          style={{ borderColor: theme.borderHex, color: theme.mutedTextHex }}
+                        >
+                          <Eye className="w-3 h-3" aria-hidden="true" />
+                          <span>View Only</span>
+                        </span>
+                      )}
+                    </div>
+                    <h2
+                      className="text-2xl sm:text-[26px] font-bold leading-tight truncate"
+                      style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                    >
+                      {config.seasonHeadline || 'Storefront In Development'}
+                    </h2>
+                    <p
+                      className="text-[10.5px] font-bold tracking-[0.14em] uppercase"
+                      style={{ color: theme.mutedTextHex }}
+                    >
+                      {config.seasonSubtitle || 'ATELIER DROP RESALE & OPEN STALLS COMING SOON'}
+                    </p>
+                    <p className="text-[11px] leading-relaxed" style={{ color: theme.mutedTextHex }}>
+                      Owner: <span className="font-bold">{ownerAccountId || 'Lot Owner'}</span> · Trading &amp; consignment slots are currently in development.
+                    </p>
+                    {canAccessManage && (
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          data-open-owner-customize="true"
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            setActiveTab('manage');
+                          }}
+                          className="px-4 py-2 rounded-full text-xs font-bold text-white inline-flex items-center gap-1.5 shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
+                          style={{ backgroundColor: theme.accentHex }}
+                        >
+                          <Palette className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Edit Banner &amp; Modal Title</span>
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div
+                    className="w-16 h-16 rounded-2xl border flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: '#FFFFFF',
+                      borderColor: theme.borderHex,
+                      color: theme.accentHex,
+                    }}
+                  >
+                    <Hammer className="w-7 h-7" aria-hidden="true" />
+                  </div>
+                </div>
+
+                {/* Slot Grid 1: Marketplace Showcase Slots (In Development) */}
+                <div
+                  className="rounded-[24px] border p-4 space-y-3 shadow-[0_8px_24px_rgba(35,24,18,0.04)]"
+                  style={{
+                    backgroundColor: theme.cardBgHex,
+                    borderColor: theme.borderHex,
+                  }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className="text-[11px] font-extrabold tracking-[0.16em] uppercase"
+                      style={{ color: theme.mutedTextHex }}
+                    >
+                      SHOWCASE SLOTS · ATELIER RESALE
+                    </span>
+                    <span
+                      className="text-[10px] font-extrabold tracking-wider uppercase px-2 py-0.5 rounded-full"
+                      style={{
+                        backgroundColor: theme.accentSoftBgHex,
+                        color: theme.accentHex,
+                      }}
+                    >
+                      IN DEVELOPMENT
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {[1, 2, 3, 4].map((slotNum) => (
+                      <div
+                        key={`in-dev-showcase-${slotNum}`}
+                        data-in-dev-product-card="true"
+                        className="rounded-2xl border border-dashed p-3 flex flex-col items-center text-center"
+                        style={{
+                          backgroundColor: '#FFFFFF',
+                          borderColor: theme.borderHex,
+                        }}
+                      >
+                        <div
+                          className="w-11 h-11 rounded-full flex items-center justify-center"
+                          style={{
+                            backgroundColor: theme.stageBgHex,
+                            color: theme.accentHex,
+                          }}
+                        >
+                          <Package className="w-5 h-5" aria-hidden="true" />
+                        </div>
+                        <p className="mt-2 text-xs font-bold truncate w-full">In Development</p>
+                        <p
+                          className="mt-0.5 text-[10.5px] font-semibold"
+                          style={{ color: theme.mutedTextHex }}
+                        >
+                          Slot #{slotNum} · Soon
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Slot Grid 2: Buka Lapak / Consignment Stalls (In Development) */}
+                <div
+                  className="rounded-[24px] border p-4 space-y-3 shadow-[0_8px_24px_rgba(35,24,18,0.04)]"
+                  style={{
+                    backgroundColor: theme.cardBgHex,
+                    borderColor: theme.borderHex,
+                  }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className="text-[11px] font-extrabold tracking-[0.16em] uppercase"
+                      style={{ color: theme.mutedTextHex }}
+                    >
+                      OPEN STALLS · BUKA LAPAK
+                    </span>
+                    <span
+                      className="text-[10px] font-extrabold tracking-wider uppercase px-2 py-0.5 rounded-full"
+                      style={{
+                        backgroundColor: theme.accentSoftBgHex,
+                        color: theme.accentHex,
+                      }}
+                    >
+                      IN DEVELOPMENT
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {[1, 2, 3, 4].map((stallNum) => (
+                      <div
+                        key={`in-dev-lapak-${stallNum}`}
+                        data-in-dev-product-card="true"
+                        className="rounded-2xl border border-dashed p-3 flex flex-col items-center text-center"
+                        style={{
+                          backgroundColor: '#FFFFFF',
+                          borderColor: theme.borderHex,
+                        }}
+                      >
+                        <div
+                          className="w-11 h-11 rounded-full flex items-center justify-center"
+                          style={{
+                            backgroundColor: theme.stageBgHex,
+                            color: theme.mutedTextHex,
+                          }}
+                        >
+                          <Store className="w-5 h-5" aria-hidden="true" />
+                        </div>
+                        <p className="mt-2 text-xs font-bold truncate w-full">In Development</p>
+                        <p
+                          className="mt-0.5 text-[10.5px] font-semibold"
+                          style={{ color: theme.mutedTextHex }}
+                        >
+                          Lapak #{stallNum} · Soon
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -3239,7 +3598,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     className="mt-2 text-4xl sm:text-[44px] leading-tight italic font-normal"
                     style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
                   >
-                    Order Product
+                    {isDistrictHub ? 'Order Product' : config.brandName}
                   </h1>
 
                   <p
@@ -3250,7 +3609,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       ? isWestPlazaHub
                         ? activeWestDept.storeSubtitle
                         : activeCentralDept.storeSubtitle
-                      : 'CURATED DIGITAL ASSETS & MERCHANDISE'}
+                      : 'PLAYER STOREFRONT · IN DEVELOPMENT'}
                   </p>
                 </div>
 
@@ -3326,6 +3685,102 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                   borderColor: theme.borderHex,
                 }}
               >
+                {!isDistrictHub ? (
+                  <div className="h-full flex flex-col justify-between gap-4 py-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold tracking-[0.16em] uppercase"
+                        style={{
+                          backgroundColor: theme.accentSoftBgHex,
+                          color: theme.accentHex,
+                        }}
+                      >
+                        <Hammer className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>IN DEVELOPMENT</span>
+                      </span>
+                      {!canAccessManage && (
+                        <span
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold"
+                          style={{ borderColor: theme.borderHex, color: theme.mutedTextHex }}
+                        >
+                          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>View Only · Owner Customization Only</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex-1 flex flex-col items-center justify-center text-center max-w-lg mx-auto space-y-4">
+                      <div
+                        className="w-16 h-16 rounded-2xl border flex items-center justify-center"
+                        style={{
+                          backgroundColor: '#FFFFFF',
+                          borderColor: theme.borderHex,
+                          color: theme.accentHex,
+                        }}
+                      >
+                        <Store className="w-8 h-8" aria-hidden="true" />
+                      </div>
+                      <h2
+                        className="text-3xl font-bold"
+                        style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                      >
+                        Storefront Trading Is In Development
+                      </h2>
+                      <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: theme.mutedTextHex }}>
+                        Gedung toko ini sedang dipersiapkan untuk sistem jual-beli item hasil minting dari{' '}
+                        <strong style={{ color: theme.primaryTextHex }}>Atelier Drop</strong> serta fitur{' '}
+                        <strong style={{ color: theme.primaryTextHex }}>Buka Lapak / Titip Jual</strong> bagi pemain lain.
+                      </p>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full text-left pt-2">
+                        <div
+                          className="rounded-2xl border p-3.5"
+                          style={{ backgroundColor: '#FFFFFF', borderColor: theme.borderHex }}
+                        >
+                          <p className="text-[10.5px] font-extrabold tracking-wider uppercase" style={{ color: theme.accentHex }}>
+                            Atelier Drop Resale
+                          </p>
+                          <p className="mt-1 text-xs font-bold">In Development</p>
+                          <p className="mt-0.5 text-[11px]" style={{ color: theme.mutedTextHex }}>
+                            Pajang &amp; jual item minted langsung dari inventaris pemilik.
+                          </p>
+                        </div>
+                        <div
+                          className="rounded-2xl border p-3.5"
+                          style={{ backgroundColor: '#FFFFFF', borderColor: theme.borderHex }}
+                        >
+                          <p className="text-[10.5px] font-extrabold tracking-wider uppercase" style={{ color: theme.accentHex }}>
+                            Buka Lapak (Consignment)
+                          </p>
+                          <p className="mt-1 text-xs font-bold">In Development</p>
+                          <p className="mt-0.5 text-[11px]" style={{ color: theme.mutedTextHex }}>
+                            Pemain lain dapat menitip jual barang di slot lapak pemilik toko.
+                          </p>
+                        </div>
+                      </div>
+
+                      {canAccessManage && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            setActiveTab('manage');
+                          }}
+                          className="mt-2 px-5 py-2.5 rounded-full text-xs font-bold text-white inline-flex items-center gap-2 shadow-sm hover:opacity-95 cursor-pointer"
+                          style={{ backgroundColor: theme.accentHex }}
+                        >
+                          <Palette className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Edit Store Banner &amp; Modal Title →</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <p className="text-center text-[11px]" style={{ color: theme.mutedTextHex }}>
+                      Seret bangunan 3D di sebelah kiri untuk melihat banner atap toko dari segala sudut.
+                    </p>
+                  </div>
+                ) : (
+                <>
                 {/* Breadcrumb & Vault Stock Count */}
                 <div className="flex items-center justify-between gap-2 pb-2 min-h-[36px] shrink-0">
                   {isDistrictHub ? (
@@ -3403,7 +3858,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                         color:
                           filterOpen || activeFilterCount > 0 ? '#FFFFFF' : theme.primaryTextHex,
                       }}
-                      title="Filter items by Men/Women, Owned, and Price Range"
+                      title="Filter items by Men/Women, Owned, and Price"
                     >
                       <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Filter</span>
@@ -3427,29 +3882,6 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                           <span className="text-[11px] font-extrabold tracking-[0.14em] uppercase">
                             Filter Products
                           </span>
-                          <div className="flex items-center gap-2">
-                            {activeFilterCount > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  soundEngine.playUiClick();
-                                  resetStoreFilters();
-                                }}
-                                className="text-[10px] font-bold underline cursor-pointer"
-                                style={{ color: theme.accentHex }}
-                              >
-                                Reset
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setFilterOpen(false)}
-                              className="p-0.5 rounded-full hover:bg-black/5 cursor-pointer"
-                              aria-label="Close filter menu"
-                            >
-                              <X className="w-3.5 h-3.5" style={{ color: theme.mutedTextHex }} />
-                            </button>
-                          </div>
                         </div>
 
                         {/* Gender Filter: Men / Women */}
@@ -3545,39 +3977,31 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                           </div>
                         </div>
 
-                        {/* Price Range Filter */}
+                        {/* Price Sort */}
                         <div className="space-y-1.5">
                           <p
                             className="text-[10px] font-extrabold tracking-[0.14em] uppercase"
                             style={{ color: theme.mutedTextHex }}
                           >
-                            Price Range
+                            Price
                           </p>
-                          <div className="grid grid-cols-3 gap-1.5">
+                          <div className="grid grid-cols-2 gap-1.5">
                             {(
                               [
-                                { id: 'all', label: 'All' },
-                                { id: 'free', label: 'Free' },
-                                { id: '1_15', label: '1 – 15' },
-                                { id: '16_25', label: '16 – 25' },
-                                { id: '26_35', label: '26 – 35' },
-                                { id: '36_plus', label: '36+' },
+                                { id: 'low_to_high', label: 'Low to High' },
+                                { id: 'high_to_low', label: 'High to Low' },
                               ] as const
                             ).map((opt) => {
-                              const selected = priceRangeFilter === opt.id;
+                              const selected = priceSort === opt.id;
                               return (
                                 <button
                                   key={opt.id}
                                   type="button"
                                   onClick={() => {
                                     soundEngine.playUiClick();
-                                    setPriceRangeFilter(opt.id);
-                                    if (opt.id !== 'all') {
-                                      setMinPriceInput('');
-                                      setMaxPriceInput('');
-                                    }
+                                    setPriceSort((prev) => (prev === opt.id ? 'default' : opt.id));
                                   }}
-                                  className="py-1.5 px-2 rounded-xl border text-[11px] font-bold transition-all cursor-pointer tabular-nums"
+                                  className="py-1.5 px-2 rounded-xl border text-[11px] font-bold transition-all cursor-pointer"
                                   style={{
                                     backgroundColor: selected ? theme.activeNavPillHex : '#FFFFFF',
                                     borderColor: selected
@@ -3591,48 +4015,6 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                               );
                             })}
                           </div>
-
-                          <div className="flex items-center gap-1.5 pt-1">
-                            <input
-                              type="number"
-                              min={0}
-                              placeholder="Min"
-                              value={minPriceInput}
-                              onChange={(e) => {
-                                setPriceRangeFilter('all');
-                                setMinPriceInput(e.target.value);
-                              }}
-                              className="w-full px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold bg-white outline-none tabular-nums"
-                              style={{ borderColor: theme.borderHex }}
-                            />
-                            <span className="text-[11px] font-bold" style={{ color: theme.mutedTextHex }}>
-                              –
-                            </span>
-                            <input
-                              type="number"
-                              min={0}
-                              placeholder="Max"
-                              value={maxPriceInput}
-                              onChange={(e) => {
-                                setPriceRangeFilter('all');
-                                setMaxPriceInput(e.target.value);
-                              }}
-                              className="w-full px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold bg-white outline-none tabular-nums"
-                              style={{ borderColor: theme.borderHex }}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="pt-1 border-t flex items-center justify-between text-[10px] font-semibold" style={{ borderColor: theme.borderHex, color: theme.mutedTextHex }}>
-                          <span>{displayItems.length} matching items</span>
-                          <button
-                            type="button"
-                            onClick={() => setFilterOpen(false)}
-                            className="px-3 py-1 rounded-full text-[10px] font-extrabold text-white cursor-pointer"
-                            style={{ backgroundColor: theme.darkButtonHex }}
-                          >
-                            Apply
-                          </button>
                         </div>
                       </div>
                     )}
@@ -3648,7 +4030,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       No matching products found
                     </p>
                     <p className="text-xs max-w-xs" style={{ color: theme.mutedTextHex }}>
-                      Try adjusting your search query or clearing the Men/Women, Ownership, or Price Range filters.
+                      Try adjusting your search query or clearing the Men/Women or Ownership filters.
                     </p>
                     <button
                       type="button"
@@ -4003,220 +4385,134 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                 </div>
                   </>
                 )}
+                </>
+                )}
               </div>
             </div>
           )}
 
           {/* --------------------------------------------------------------- */}
-          {/* VIEW 2B: ATELIER DROP (2-COLUMN FOCUS + 3D TURNTABLE + DIORAMA) */}
+          {/* VIEW 2B: ATELIER DROP (EDITORIAL COLLECTOR SHOWCASE & MINT)     */}
           {/* --------------------------------------------------------------- */}
           {activeTab === 'atelier_drop' && isDistrictHub && activeAtelierDropEntry && (() => {
             const dropItem = activeAtelierDropEntry.catalogItem;
             const dropColor = dropItem.colorVariants[0];
-            const dropTier = dropItem.optionTiers[0];
-            const dropBagKey = `${dropItem.id}:${dropColor?.id ?? 'default'}:${dropTier?.id ?? 'default'}`;
-            const isDropInBag = bagItems.some((line) => line.key === dropBagKey);
             const dropOwned = isStoreItemOwned(dropItem);
             const isDropEnded = atelierDropCountdown.status === 'ended';
+            const isSoldOut = activeAtelierDropEntry.remainingMint <= 0;
+            const mintedCount = Math.max(
+              0,
+              activeAtelierDropEntry.editionCap - activeAtelierDropEntry.remainingMint,
+            );
+            const mintProgressPct = Math.min(
+              100,
+              Math.max(0, Math.round((mintedCount / Math.max(1, activeAtelierDropEntry.editionCap)) * 100)),
+            );
+            const slotIndex = Math.max(
+              0,
+              atelierDropShowcaseItems.findIndex((e) => e.slotId === activeAtelierDropEntry.slotId),
+            );
+            const canPreviewOnAvatar = Boolean(atelierDropAvatarPreview);
+            const showAvatarRunway = canPreviewOnAvatar && atelierDropStageMode === 'avatar';
+            const curatorName = isCentralPlazaHub ? 'Nadia' : 'Hana';
+            const hubBackLabel = isCentralPlazaHub
+              ? '← Back to Central Plaza'
+              : '← Back to West Plaza';
+            const isOwnedWearable = dropOwned && canPreviewOnAvatar;
 
             return (
-              <div className="h-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch pointer-events-none">
-                {/* Left 4-Col Anchor Column: Atelier Drop Heading + Compact Countdown + "you are here" 3D Diorama */}
-                <div className="lg:col-span-4 flex flex-col justify-between py-2 pointer-events-none">
-                  <div className="space-y-2.5">
+              <div className="h-full min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
+                {/* Left 5-Col Focal Stage: Full-Height 3D Avatar Runway or 3D Collector Turntable */}
+                <div className="lg:col-span-5 h-full min-h-0 flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between gap-2 shrink-0 pt-0.5">
                     <button
                       type="button"
                       onClick={() => {
                         soundEngine.playUiClick();
                         setActiveTab('home');
                       }}
-                      className="text-[11px] font-bold tracking-[0.16em] uppercase hover:underline cursor-pointer flex items-center gap-1.5 pointer-events-auto"
+                      className="text-xs font-semibold tracking-wide hover:underline cursor-pointer whitespace-nowrap shrink-0 transition-opacity hover:opacity-80"
                       style={{ color: theme.mutedTextHex }}
                     >
-                      <span>{activeAtelierDropSpec.backLinkLabel}</span>
+                      {hubBackLabel}
                     </button>
 
-                    <div>
-                      <span
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-extrabold tracking-[0.16em] uppercase"
+                    {canPreviewOnAvatar && (
+                      <div
+                        className="inline-flex items-center p-0.5 rounded-lg border shrink-0"
                         style={{
-                          backgroundColor: theme.accentSoftBgHex,
-                          color: theme.activeNavPillHex,
+                          backgroundColor: theme.cardBgHex,
+                          borderColor: theme.borderHex,
                         }}
+                        role="group"
+                        aria-label="Preview view mode"
                       >
-                        <span
-                          className="w-1.5 h-1.5 rounded-full animate-pulse"
-                          style={{ backgroundColor: theme.activeNavPillHex }}
-                        />
-                        {activeAtelierDropSpec.eventPillLabel}
-                      </span>
-
-                      <h1
-                        className="mt-2 text-4xl sm:text-[44px] leading-none font-normal tracking-tight"
-                        style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                      >
-                        {activeAtelierDropSpec.title}{' '}
-                        <span style={{ color: theme.activeNavPillHex }}>♥</span>
-                      </h1>
-
-                      <p
-                        className="mt-2 text-[10.5px] font-bold tracking-[0.16em] uppercase"
-                        style={{ color: theme.mutedTextHex }}
-                      >
-                        {activeAtelierDropSpec.curatorLine}
-                      </p>
-                    </div>
-
-                    {/* Compact Countdown Card */}
-                    <div
-                      className="max-w-[300px] rounded-[20px] border p-3.5 shadow-[0_8px_20px_rgba(35,24,18,0.05)] space-y-2.5 pointer-events-auto"
-                      style={{
-                        backgroundColor: theme.cardBgHex,
-                        borderColor: theme.borderHex,
-                      }}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className="text-[9.5px] font-extrabold tracking-[0.14em] uppercase"
-                          style={{ color: theme.mutedTextHex }}
-                        >
-                          DROP WINDOW CLOSES IN
-                        </span>
-                        <span
-                          className="px-2 py-0.5 rounded-full text-[9px] font-extrabold tracking-wider uppercase"
-                          style={{
-                            backgroundColor: theme.accentSoftBgHex,
-                            color: theme.activeNavPillHex,
-                          }}
-                        >
-                          {activeAtelierDropSpec.tokenStandardBadge}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-2">
                         {(
                           [
-                            {
-                              label: 'HRS',
-                              value: String(atelierDropCountdown.totalHours).padStart(2, '0'),
-                            },
-                            {
-                              label: 'MIN',
-                              value: String(atelierDropCountdown.minutes).padStart(2, '0'),
-                            },
-                            {
-                              label: 'SEC',
-                              value: String(atelierDropCountdown.seconds).padStart(2, '0'),
-                            },
+                            { id: 'avatar', label: 'On Avatar' },
+                            { id: 'object', label: 'Item View' },
                           ] as const
-                        ).map((unit) => (
-                          <div
-                            key={unit.label}
-                            className="rounded-xl border py-2 px-2 text-center"
-                            style={{
-                              backgroundColor: '#FFFFFF',
-                              borderColor: theme.borderHex,
-                            }}
-                          >
-                            <div
-                              className="text-xl font-extrabold tabular-nums leading-none"
-                              style={{ color: theme.primaryTextHex }}
+                        ).map((mode) => {
+                          const active = atelierDropStageMode === mode.id;
+                          return (
+                            <button
+                              key={mode.id}
+                              type="button"
+                              onClick={() => {
+                                soundEngine.playUiClick();
+                                setAtelierDropStageMode(mode.id);
+                              }}
+                              className="px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                              style={{
+                                backgroundColor: active ? theme.darkButtonHex : 'transparent',
+                                color: active ? '#FFFFFF' : theme.mutedTextHex,
+                              }}
                             >
-                              {unit.value}
-                            </div>
-                            <div
-                              className="mt-1 text-[9px] font-bold tracking-[0.14em] uppercase"
-                              style={{ color: theme.mutedTextHex }}
-                            >
-                              {unit.label}
-                            </div>
-                          </div>
-                        ))}
+                              {mode.label}
+                            </button>
+                          );
+                        })}
                       </div>
-                    </div>
+                    )}
                   </div>
 
-                  {/* Bottom-Left "you are here" pill & arrow above persistent 3D building diorama */}
-                  <div className="flex flex-col items-center pt-2 pointer-events-none">
-                    <div
-                      className="px-4 py-1.5 rounded-full border shadow-sm text-lg italic"
-                      style={{
-                        backgroundColor: '#FFFFFF',
-                        borderColor: theme.borderHex,
-                        color: theme.accentHex,
-                        fontFamily: "'Playfair Display', Georgia, serif",
-                      }}
-                    >
-                      you are here
-                    </div>
-                    <svg
-                      viewBox="0 0 36 32"
-                      className="w-7 h-6 my-1"
-                      style={{ color: theme.accentHex }}
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M14 2 C19 10, 21 18, 20 27 M14 22 L20 28 L26 21"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <div
-                      ref={shopDioramaAnchorRef}
-                      className="w-full h-[210px] pointer-events-none"
-                      aria-hidden="true"
-                    />
-                  </div>
-                </div>
-
-                {/* Right 8-Col Main Atelier Drop Showcase Card */}
-                <div
-                  className="lg:col-span-8 rounded-[28px] border p-5 sm:p-6 flex flex-col justify-between shadow-[0_12px_36px_rgba(35,24,18,0.05)] pointer-events-auto"
-                  style={{
-                    backgroundColor: theme.cardBgHex,
-                    borderColor: theme.borderHex,
-                  }}
-                >
-                  {/* Top Collection Header & Remaining Mint */}
-                  <div className="space-y-1 pb-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className="text-[11px] font-extrabold tracking-[0.16em] uppercase"
-                        style={{ color: theme.mutedTextHex }}
-                      >
-                        {activeAtelierDropSpec.collectionHeading}
-                      </span>
-                      <span
-                        className="px-2.5 py-0.5 rounded-full text-[9.5px] font-extrabold tracking-[0.14em] uppercase"
-                        style={{
-                          backgroundColor: theme.accentSoftBgHex,
-                          color: theme.activeNavPillHex,
-                        }}
-                      >
-                        {activeAtelierDropSpec.collectionBadge}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px]">
-                      <span
-                        className="font-extrabold tracking-[0.14em] uppercase"
-                        style={{ color: theme.accentHex }}
-                      >
-                        LIMITED MINT · {activeAtelierDropEntry.editionCap} EDITIONS
-                      </span>
-                      <span className="font-bold" style={{ color: theme.primaryTextHex }}>
-                        Remaining Mint: {activeAtelierDropEntry.remainingMint} /{' '}
-                        {activeAtelierDropEntry.editionCap}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Center Product Split: Left 3D Turntable | Right Edition Details & Mint Actions */}
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch my-auto">
-                    {/* Left: Interactive 3D Product Turntable Stage */}
-                    <div className="md:col-span-5 flex flex-col relative">
+                  <div
+                    className="relative flex-1 min-h-[340px] rounded-[24px] overflow-hidden border"
+                    style={{
+                      backgroundColor: theme.stageBgHex,
+                      borderColor: theme.borderHex,
+                    }}
+                  >
+                    {showAvatarRunway && atelierDropAvatarPreview ? (
+                      <div className="relative w-full h-full">
+                        <StorefrontAvatarTryOnStage
+                          gender={atelierDropAvatarPreview.gender}
+                          draft={atelierDropAvatarPreview.draft}
+                          cameraFocus={atelierDropAvatarPreview.cameraFocus}
+                          canToggleGender={atelierDropAvatarPreview.canToggleGender}
+                          onToggleGender={(nextGender) => {
+                            soundEngine.playUiClick();
+                            setAtelierDropPreviewGender(nextGender);
+                          }}
+                          stageBgHex={theme.stageBgHex}
+                          cardBgHex={theme.cardBgHex}
+                          borderHex="transparent"
+                          accentHex={theme.activeNavPillHex}
+                          primaryTextHex={theme.primaryTextHex}
+                          mutedTextHex={theme.mutedTextHex}
+                          triedOnItems={[]}
+                          onRemoveTriedOnItem={() => {}}
+                          onReturnToBuilding={() => {}}
+                          hideCloseButton
+                        />
+                        <p
+                          className="absolute bottom-3 left-1/2 -translate-x-1/2 text-[11px] font-medium tracking-wide pointer-events-none select-none whitespace-nowrap"
+                          style={{ color: theme.mutedTextHex }}
+                        >
+                          ‹ drag to rotate ›
+                        </p>
+                      </div>
+                    ) : (
                       <ShopProduct3DTurntable
                         archetype={dropItem.archetype3d}
                         primaryHex={dropColor?.primaryHex ?? theme.accentHex}
@@ -4236,170 +4532,252 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                         previewImageUrl={dropItem.previewImageUrl}
                         previewThumbFlipY={dropItem.previewThumbFlipY}
                         previewImageAlt={dropItem.title}
+                        previewBeautyWardrobeItem={atelierDropAvatarPreview?.wardrobeItem ?? null}
+                        heightClassName="h-full min-h-[340px]"
                       />
-                      {dropOwned && (
-                        <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#16A34A] text-white text-[10px] font-extrabold tracking-wide uppercase flex items-center gap-1 shadow-sm pointer-events-none">
-                          <Check className="w-3 h-3 stroke-[3]" aria-hidden="true" />
-                          <span>Owned</span>
-                        </div>
-                      )}
+                    )}
+                  </div>
+                </div>
+
+                {/* Right 7-Col Contiguous Collector Mint Module + 6-Edition Strip */}
+                <div
+                  className="lg:col-span-7 h-full min-h-0 rounded-[28px] border p-5 sm:p-6 flex flex-col justify-between shadow-[0_12px_36px_rgba(35,24,18,0.05)]"
+                  style={{
+                    backgroundColor: theme.cardBgHex,
+                    borderColor: theme.borderHex,
+                  }}
+                >
+                  {/* Top Editorial Bar: Unboxed Curator Metadata + Single Countdown */}
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b shrink-0"
+                    style={{ borderColor: theme.borderHex }}
+                  >
+                    <div
+                      className="flex items-center gap-2 text-xs font-medium"
+                      style={{ color: theme.mutedTextHex }}
+                    >
+                      <span
+                        className="font-semibold"
+                        style={{ color: theme.primaryTextHex }}
+                      >
+                        {activeAtelierDropSpec.title}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>Curated by {curatorName}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{activeAtelierDropSpec.tokenStandardBadge}</span>
                     </div>
 
-                    {/* Right: Edition Metadata, 2x2 Specs & Mint CTA */}
-                    <div className="md:col-span-7 flex flex-col justify-between space-y-3">
-                      <div className="space-y-1.5">
-                        <p
-                          className="text-[10.5px] font-extrabold tracking-[0.18em] uppercase"
-                          style={{ color: theme.accentHex }}
-                        >
-                          {activeAtelierDropEntry.editionHeaderLabel}
-                        </p>
-
-                        <h2
-                          className="text-2xl sm:text-[32px] font-bold leading-tight"
-                          style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                        >
-                          {dropItem.title}
-                        </h2>
-
-                        <div className="flex flex-wrap items-baseline gap-2.5">
-                          <span
-                            className="text-xl sm:text-2xl font-extrabold tabular-nums"
-                            style={{ color: theme.accentHex }}
-                          >
-                            {storeItemPriceLabel(dropItem)}
-                          </span>
-                          <span
-                            className="text-[11px] font-bold tracking-[0.12em] uppercase tabular-nums"
-                            style={{ color: theme.mutedTextHex }}
-                          >
-                            · CLOSES IN {atelierDropCountdown.compactHms}
-                          </span>
-                        </div>
-
-                        <p
-                          className="text-xs leading-relaxed pt-0.5"
-                          style={{ color: theme.mutedTextHex }}
-                        >
-                          {dropItem.description}
-                        </p>
-                      </div>
-
-                      {/* 2x2 Editorial Spec Grid */}
-                      <div className="grid grid-cols-2 gap-2.5">
-                        {(
-                          [
-                            { label: 'DROP EVENT', value: activeAtelierDropEntry.dropEventLabel },
-                            {
-                              label: 'TOKEN STANDARD',
-                              value: activeAtelierDropEntry.tokenStandardLabel,
-                            },
-                            {
-                              label: 'EDITION CAP',
-                              value: `${activeAtelierDropEntry.editionCap} Minted Units`,
-                            },
-                            {
-                              label: 'AVATAR DELIVERY',
-                              value: activeAtelierDropEntry.avatarDeliveryLabel,
-                            },
-                          ] as const
-                        ).map((spec) => (
-                          <div
-                            key={spec.label}
-                            className="rounded-2xl border px-3.5 py-2.5"
-                            style={{
-                              backgroundColor: '#FFFFFF',
-                              borderColor: theme.borderHex,
-                            }}
-                          >
-                            <p
-                              className="text-[9.5px] font-extrabold tracking-[0.16em] uppercase"
-                              style={{ color: theme.mutedTextHex }}
-                            >
-                              {spec.label}
-                            </p>
-                            <p className="mt-0.5 text-xs font-extrabold truncate">{spec.value}</p>
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Dual Pill CTA Row */}
-                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                        <button
-                          type="button"
-                          disabled={isDropEnded || activeAtelierDropEntry.remainingMint <= 0}
-                          onClick={() => handleAddDropItemToBag(dropItem)}
-                          className="flex-1 min-w-[175px] py-3 px-4 rounded-full text-xs font-extrabold tracking-wider uppercase text-white shadow-sm hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5"
-                          style={{
-                            backgroundColor: isDropInBag ? '#16A34A' : theme.activeNavPillHex,
-                          }}
-                        >
-                          {isDropInBag ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 stroke-[3]" aria-hidden="true" />
-                              <span>ADDED TO BAG</span>
-                            </>
-                          ) : (
-                            <span>+ ADD DROP TO BAG</span>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={isDropEnded || activeAtelierDropEntry.remainingMint <= 0}
-                          onClick={() => handleInstantBuyDropItem(dropItem)}
-                          className="py-3 px-5 rounded-full text-xs font-extrabold tracking-wider uppercase text-white shadow-sm hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-40"
-                          style={{ backgroundColor: theme.darkButtonHex }}
-                        >
-                          MINT NFT NOW
-                        </button>
-                      </div>
+                    <div className="flex items-center gap-2 text-xs tabular-nums whitespace-nowrap shrink-0">
+                      <span style={{ color: theme.mutedTextHex }}>
+                        {isDropEnded ? 'Drop status' : 'Closes in'}
+                      </span>
+                      <span
+                        className="font-bold tracking-wide"
+                        style={{ color: isDropEnded ? theme.mutedTextHex : theme.primaryTextHex }}
+                      >
+                        {isDropEnded
+                          ? 'Ended'
+                          : `${String(atelierDropCountdown.totalHours).padStart(2, '0')} : ${String(atelierDropCountdown.minutes).padStart(2, '0')} : ${String(atelierDropCountdown.seconds).padStart(2, '0')}`}
+                      </span>
                     </div>
                   </div>
 
-                  {/* Bottom Horizontal 6-Item Limited Edition Selector Strip */}
-                  <div
-                    className="pt-3 mt-3 border-t flex items-stretch gap-2.5 overflow-x-auto pb-1"
-                    style={{ borderColor: theme.borderHex }}
-                  >
-                    {atelierDropShowcaseItems.map((entry) => {
-                      const isSelected = entry.slotId === activeAtelierDropEntry.slotId;
-                      return (
+                  {/* Center Contiguous Edition Details & Mint Progress */}
+                  <div className="flex-1 min-h-0 flex flex-col justify-center py-4 space-y-4 overflow-y-auto no-scrollbar">
+                    <div className="space-y-2">
+                      <div
+                        className="flex items-center gap-2 text-xs font-semibold"
+                        style={{ color: theme.accentHex }}
+                      >
+                        <span className="tabular-nums">
+                          Edition {String(slotIndex + 1).padStart(2, '0')} of{' '}
+                          {activeAtelierDropEntry.editionCap}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{activeAtelierDropEntry.rarity}</span>
+                      </div>
+
+                      <h1
+                        className="text-2xl sm:text-[34px] font-bold leading-[1.12] text-balance"
+                        style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                      >
+                        {dropItem.title}
+                      </h1>
+
+                      <div className="flex flex-wrap items-baseline gap-3 pt-0.5">
+                        <span
+                          className="text-xl sm:text-2xl font-extrabold tabular-nums"
+                          style={{ color: theme.primaryTextHex }}
+                        >
+                          {storeItemPriceLabel(dropItem)}
+                        </span>
+
+                        {dropOwned && (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#15803D]">
+                            <Check className="w-3.5 h-3.5 stroke-[2.75]" aria-hidden="true" />
+                            <span>Owned · In your collection</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <p
+                        className="text-[13px] leading-relaxed max-w-[58ch] pt-0.5"
+                        style={{ color: theme.mutedTextHex }}
+                      >
+                        {dropItem.description}
+                      </p>
+                    </div>
+
+                    {/* Mint Allocation Progress Bar */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs tabular-nums">
+                        <span className="font-semibold" style={{ color: theme.primaryTextHex }}>
+                          {mintedCount} / {activeAtelierDropEntry.editionCap} minted
+                        </span>
+                        <span
+                          className="font-semibold"
+                          style={{ color: isSoldOut ? theme.mutedTextHex : theme.accentHex }}
+                        >
+                          {isSoldOut
+                            ? 'Sold out'
+                            : `${activeAtelierDropEntry.remainingMint} remaining`}
+                        </span>
+                      </div>
+                      <div
+                        className="w-full h-1.5 rounded-full overflow-hidden"
+                        style={{ backgroundColor: theme.stageBgHex }}
+                      >
+                        <div
+                          className="h-full rounded-full transition-transform duration-300 origin-left"
+                          style={{
+                            width: `${mintProgressPct}%`,
+                            backgroundColor: theme.activeNavPillHex,
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Clean 3-Column Hairline Spec Row (No Nested Cards) */}
+                    <div
+                      className="grid grid-cols-3 border-y py-3 divide-x"
+                      style={{
+                        borderColor: theme.borderHex,
+                      }}
+                    >
+                      {(
+                        [
+                          { label: 'Collection', value: activeAtelierDropEntry.dropEventLabel },
+                          { label: 'Standard', value: activeAtelierDropEntry.tokenStandardLabel },
+                          { label: 'Delivery', value: activeAtelierDropEntry.avatarDeliveryLabel },
+                        ] as const
+                      ).map((spec, idx) => (
+                        <div
+                          key={spec.label}
+                          className={idx === 0 ? 'pr-3 min-w-0' : idx === 1 ? 'px-3 min-w-0' : 'pl-3 min-w-0'}
+                          style={{ borderColor: theme.borderHex }}
+                        >
+                          <p className="text-[11px] font-medium" style={{ color: theme.mutedTextHex }}>
+                            {spec.label}
+                          </p>
+                          <p className="mt-0.5 text-xs font-semibold truncate">{spec.value}</p>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Single Focused Primary Action */}
+                    <div className="pt-1">
+                      {isOwnedWearable ? (
                         <button
-                          key={entry.slotId}
                           type="button"
                           onClick={() => {
                             soundEngine.playUiClick();
-                            setSelectedAtelierDropSlotId(entry.slotId);
+                            showToast(
+                              `${dropItem.title} is already owned — equip it anytime from your Wardrobe Studio.`,
+                            );
                           }}
-                          className="shrink-0 w-[124px] rounded-2xl border p-2.5 flex flex-col items-center text-center transition-all cursor-pointer"
+                          className="w-full py-3 px-6 rounded-xl border text-xs font-bold tracking-wide transition-opacity hover:opacity-90 cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
                           style={{
-                            backgroundColor: isSelected ? '#FFFFFF' : theme.cardBgHex,
-                            borderColor: isSelected ? theme.activeNavPillHex : theme.borderHex,
-                            boxShadow: isSelected
-                              ? `0 0 0 1px ${theme.activeNavPillHex}`
-                              : undefined,
+                            backgroundColor: '#ECFDF5',
+                            borderColor: '#A7F3D0',
+                            color: '#15803D',
                           }}
                         >
-                          <CatalogItemThumbnail
-                            item={entry.catalogItem}
-                            fallbackPrimaryHex={theme.accentHex}
-                            fallbackSecondaryHex={theme.darkButtonHex}
-                            fallbackAccentHex={theme.accentHex}
-                            sizeClass="w-10 h-10"
-                          />
-                          <span className="mt-1.5 text-[11px] font-bold truncate w-full">
-                            {entry.catalogItem.title}
-                          </span>
-                          <span
-                            className="mt-0.5 text-[10px] font-bold tabular-nums"
-                            style={{ color: theme.accentHex }}
-                          >
-                            {entry.catalogItem.basePriceRespite} R · {entry.remainingMint} left
-                          </span>
+                          <Check className="w-4 h-4 stroke-[2.75]" aria-hidden="true" />
+                          <span>Owned · Ready in Wardrobe</span>
                         </button>
-                      );
-                    })}
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isDropEnded || isSoldOut}
+                          onClick={() => handleInstantBuyDropItem(dropItem)}
+                          className="w-full py-3 px-6 rounded-xl text-xs font-bold tracking-wide text-white shadow-sm hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap tabular-nums"
+                          style={{ backgroundColor: theme.darkButtonHex }}
+                        >
+                          {isDropEnded
+                            ? 'Drop Window Ended'
+                            : isSoldOut
+                              ? 'Sold Out'
+                              : `Mint Edition · ${storeItemPriceLabel(dropItem)}`}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Bottom 6-Edition Selector Strip */}
+                  <div
+                    className="pt-3.5 border-t shrink-0"
+                    style={{ borderColor: theme.borderHex }}
+                  >
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                      {atelierDropShowcaseItems.map((entry) => {
+                        const isSelected = entry.slotId === activeAtelierDropEntry.slotId;
+                        const entryOwned = isStoreItemOwned(entry.catalogItem);
+                        const shortTitle = formatCompactAtelierTitle(entry.catalogItem.title);
+                        return (
+                          <button
+                            key={entry.slotId}
+                            type="button"
+                            onClick={() => {
+                              soundEngine.playUiClick();
+                              setSelectedAtelierDropSlotId(entry.slotId);
+                            }}
+                            title={entry.catalogItem.title}
+                            className="relative rounded-xl border p-2 flex flex-col items-center text-center transition-all cursor-pointer hover:-translate-y-0.5"
+                            style={{
+                              backgroundColor: isSelected ? '#FFFFFF' : theme.stageBgHex,
+                              borderColor: isSelected ? theme.darkButtonHex : theme.borderHex,
+                              borderWidth: isSelected ? '1.5px' : '1px',
+                            }}
+                          >
+                            {entryOwned && (
+                              <span
+                                className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[#16A34A] text-white flex items-center justify-center z-10"
+                                title="Owned"
+                              >
+                                <Check className="w-2.5 h-2.5 stroke-[3]" aria-hidden="true" />
+                              </span>
+                            )}
+                            <CatalogItemThumbnail
+                              item={entry.catalogItem}
+                              fallbackPrimaryHex={theme.accentHex}
+                              fallbackSecondaryHex={theme.darkButtonHex}
+                              fallbackAccentHex={theme.accentHex}
+                              sizeClass="w-11 h-11"
+                            />
+                            <span className="mt-1.5 text-[11px] font-semibold truncate w-full leading-tight">
+                              {shortTitle}
+                            </span>
+                            <span
+                              className="mt-0.5 text-[10px] font-medium tabular-nums whitespace-nowrap"
+                              style={{ color: isSelected ? theme.accentHex : theme.mutedTextHex }}
+                            >
+                              {entry.catalogItem.basePriceRespite} R · {entry.remainingMint} left
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -4407,9 +4785,113 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
           })()}
 
           {/* --------------------------------------------------------------- */}
-          {/* VIEW 3: CATALOG (FULL COLLECTION GRID)                          */}
+          {/* --------------------------------------------------------------- */}
+          {/* VIEW 3: CATALOG (FULL COLLECTION GRID OR IN DEVELOPMENT SLOTS)  */}
           {/* --------------------------------------------------------------- */}
           {activeTab === 'catalog' && (
+            !isDistrictHub ? (
+              <div className="space-y-5 py-2">
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                  <div>
+                    <p
+                      className="text-[11px] font-extrabold tracking-[0.18em] uppercase"
+                      style={{ color: theme.accentHex }}
+                    >
+                      {config.brandName} · IN DEVELOPMENT
+                    </p>
+                    <h1
+                      className="text-3xl sm:text-4xl font-bold"
+                      style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                    >
+                      Storefront Showcase Slots
+                    </h1>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {!canAccessManage ? (
+                      <span
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold"
+                        style={{ borderColor: theme.borderHex, color: theme.mutedTextHex }}
+                      >
+                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>View Only</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          setActiveTab('manage');
+                        }}
+                        className="px-4 py-2 rounded-full text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                        style={{ backgroundColor: theme.accentHex }}
+                      >
+                        <Palette className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Edit Store &amp; Banner →</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {[1, 2, 3, 4, 5, 6].map((slotIdx) => (
+                    <div
+                      key={`catalog-indev-slot-${slotIdx}`}
+                      data-in-dev-product-card="true"
+                      className="rounded-[24px] border border-dashed p-5 flex flex-col justify-between space-y-4 shadow-[0_8px_24px_rgba(35,24,18,0.03)]"
+                      style={{
+                        backgroundColor: theme.cardBgHex,
+                        borderColor: theme.borderHex,
+                      }}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <span
+                            className="text-[10px] font-extrabold tracking-[0.16em] uppercase"
+                            style={{ color: theme.accentHex }}
+                          >
+                            {slotIdx <= 3 ? `SHOWCASE SLOT #${slotIdx}` : `BUKA LAPAK #${slotIdx - 3}`}
+                          </span>
+                          <h3
+                            className="text-xl font-bold"
+                            style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                          >
+                            In Development
+                          </h3>
+                        </div>
+                        <div
+                          className="w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0"
+                          style={{
+                            backgroundColor: '#FFFFFF',
+                            borderColor: theme.borderHex,
+                            color: theme.accentHex,
+                          }}
+                        >
+                          {slotIdx <= 3 ? (
+                            <Package className="w-5 h-5" aria-hidden="true" />
+                          ) : (
+                            <Store className="w-5 h-5" aria-hidden="true" />
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="text-xs leading-relaxed" style={{ color: theme.mutedTextHex }}>
+                        {slotIdx <= 3
+                          ? 'Owner Atelier Drop minted display slot is currently in development.'
+                          : 'Consignment stall slot for other players is currently in development.'}
+                      </p>
+
+                      <div
+                        className="flex items-center justify-between pt-2 border-t text-[11px] font-bold"
+                        style={{ borderColor: theme.borderHex, color: theme.mutedTextHex }}
+                      >
+                        <span>Status: In Development</span>
+                        <span>Coming Soon</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
             <div className="space-y-4 py-2">
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
@@ -4417,13 +4899,13 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     className="text-[11px] font-extrabold tracking-[0.18em] uppercase"
                     style={{ color: theme.accentHex }}
                   >
-                    {isDistrictHub ? activeDistrictDept.storeTitle : config.brandName} · COMPLETE COLLECTION
+                    {activeDistrictDept.storeTitle} · COMPLETE COLLECTION
                   </p>
                   <h1
                     className="text-3xl sm:text-4xl font-bold"
                     style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
                   >
-                    {isDistrictHub ? `${activeDistrictDept.storeTitle} Catalog` : 'Curated Storefront Catalog'}
+                    {`${activeDistrictDept.storeTitle} Catalog`}
                   </h1>
                 </div>
                 <p className="text-xs" style={{ color: theme.mutedTextHex }}>
@@ -4523,6 +5005,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                 </div>
               )}
             </div>
+            )
           )}
 
           {/* --------------------------------------------------------------- */}
@@ -4750,152 +5233,564 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
           )}
 
           {/* --------------------------------------------------------------- */}
-          {/* VIEW 5: MANAGE STORE (OWNER STUDIO, WALLET VAULT & LEASE)       */}
+          {/* VIEW 5: OWNER CUSTOMIZE STORE & 3D BANNER STUDIO (OWNER ONLY)   */}
           {/* --------------------------------------------------------------- */}
           {activeTab === 'manage' && canAccessManage && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 py-1">
-              {/* Left 4-Col: Store Identity, Billboard, Lease & Atomic Revenue Ledger */}
-              <div className="lg:col-span-4 space-y-4">
-                {/* Atomic Settlement Revenue Ledger */}
-                <div
-                  className="rounded-[24px] border p-4 space-y-3"
-                  style={{
-                    backgroundColor: theme.cardBgHex,
-                    borderColor: theme.borderHex,
-                  }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span
+              {/* Left 6-Col: Modal Texts & Branding Editor */}
+              <div
+                className="lg:col-span-6 rounded-[26px] border p-5 space-y-4"
+                style={{
+                  backgroundColor: theme.cardBgHex,
+                  borderColor: theme.borderHex,
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p
                       className="text-[10.5px] font-extrabold tracking-[0.16em] uppercase"
                       style={{ color: theme.accentHex }}
                     >
-                      SALES & REVENUE
-                    </span>
-                    <Wallet className="w-4 h-4" style={{ color: theme.accentHex }} />
+                      OWNER ONLY · MODAL TITLE &amp; COPY
+                    </p>
+                    <h2
+                      className="text-2xl font-bold"
+                      style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                    >
+                      Customize Store Texts
+                    </h2>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 text-center">
-                    <div className="rounded-xl bg-white p-2.5 border" style={{ borderColor: theme.borderHex }}>
-                      <p className="text-[10px] uppercase" style={{ color: theme.mutedTextHex }}>
-                        Owner Settled
-                      </p>
-                      <p className="text-sm font-extrabold tabular-nums text-emerald-700">
-                        {config.totalSettledOwnerRespite} R
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-white p-2.5 border" style={{ borderColor: theme.borderHex }}>
-                      <p className="text-[10px] uppercase" style={{ color: theme.mutedTextHex }}>
-                        Units Sold
-                      </p>
-                      <p className="text-sm font-extrabold tabular-nums">
-                        {config.totalUnitsSold}
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-white p-2.5 border" style={{ borderColor: theme.borderHex }}>
-                      <p className="text-[10px] uppercase" style={{ color: theme.mutedTextHex }}>
-                        Vault Stock
-                      </p>
-                      <p className="text-sm font-extrabold tabular-nums">
-                        {config.items.reduce((s, i) => s + i.escrowStockCount, 0)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <p className="text-[11px] leading-relaxed" style={{ color: theme.mutedTextHex }}>
-                    97.5% of every visitor purchase settles directly to your connected wallet ({ownerAccountId || 'Owner'}) without requiring a separate claim transaction.
-                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      onUpdateConfig(
+                        createDefaultLotStorefrontConfig(lotId, buildingFormId),
+                      );
+                      showToast('Reset storefront texts to In Development defaults.');
+                    }}
+                    className="px-3 py-1.5 rounded-full border text-[11px] font-bold flex items-center gap-1.5 bg-white cursor-pointer"
+                    style={{ borderColor: theme.borderHex }}
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset Defaults</span>
+                  </button>
                 </div>
 
-                {/* Store Branding & Rooftop Billboard */}
+                <div className="space-y-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
+                        Store Brand Name (Banner &amp; Footer)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={28}
+                        value={config.brandName}
+                        onChange={(e) => handleOwnerUpdateConfig({ brandName: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border bg-white font-semibold"
+                        style={{ borderColor: theme.borderHex }}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
+                        Category / Banner Kicker
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={32}
+                        value={config.brandCategory}
+                        onChange={(e) =>
+                          handleOwnerUpdateConfig({ brandCategory: e.target.value.toUpperCase() })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border bg-white font-semibold"
+                        style={{ borderColor: theme.borderHex }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
+                      Modal Left Headline (3 Lines)
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[0, 1, 2].map((lineIdx) => (
+                        <input
+                          key={`headline-line-${lineIdx}`}
+                          type="text"
+                          maxLength={18}
+                          value={config.heroHeadlineLines[lineIdx] ?? ''}
+                          placeholder={`Line ${lineIdx + 1}`}
+                          onChange={(e) => {
+                            const next: [string, string, string] = [
+                              config.heroHeadlineLines[0] ?? '',
+                              config.heroHeadlineLines[1] ?? '',
+                              config.heroHeadlineLines[2] ?? '',
+                            ];
+                            next[lineIdx] = e.target.value;
+                            handleOwnerUpdateConfig({ heroHeadlineLines: next });
+                          }}
+                          className="w-full px-2.5 py-2 rounded-xl border bg-white font-semibold"
+                          style={{ borderColor: theme.borderHex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
+                        Sub-Tag Line (Below Headline)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={44}
+                        value={config.heroTagsLine}
+                        onChange={(e) =>
+                          handleOwnerUpdateConfig({ heroTagsLine: e.target.value.toUpperCase() })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border bg-white font-semibold"
+                        style={{ borderColor: theme.borderHex }}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
+                        Footer Tagline
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={44}
+                        value={config.footerTagline}
+                        onChange={(e) => handleOwnerUpdateConfig({ footerTagline: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border bg-white font-semibold"
+                        style={{ borderColor: theme.borderHex }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
+                        Status Badge
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={24}
+                        value={config.seasonTag}
+                        onChange={(e) =>
+                          handleOwnerUpdateConfig({ seasonTag: e.target.value.toUpperCase() })
+                        }
+                        className="w-full px-2.5 py-2 rounded-xl border bg-white font-semibold"
+                        style={{ borderColor: theme.borderHex }}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
+                        Right Card Title
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={34}
+                        value={config.seasonHeadline}
+                        onChange={(e) => handleOwnerUpdateConfig({ seasonHeadline: e.target.value })}
+                        className="w-full px-2.5 py-2 rounded-xl border bg-white font-semibold"
+                        style={{ borderColor: theme.borderHex }}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
+                        Right Card Subtitle
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={48}
+                        value={config.seasonSubtitle}
+                        onChange={(e) =>
+                          handleOwnerUpdateConfig({ seasonSubtitle: e.target.value.toUpperCase() })
+                        }
+                        className="w-full px-2.5 py-2 rounded-xl border bg-white font-semibold"
+                        style={{ borderColor: theme.borderHex }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
+                      Pinned Sticky Note (3 Lines)
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[0, 1, 2].map((noteIdx) => (
+                        <input
+                          key={`sticky-line-${noteIdx}`}
+                          type="text"
+                          maxLength={22}
+                          value={config.stickyNoteLines[noteIdx] ?? ''}
+                          placeholder={`Note ${noteIdx + 1}`}
+                          onChange={(e) => {
+                            const next: [string, string, string] = [
+                              config.stickyNoteLines[0] ?? '',
+                              config.stickyNoteLines[1] ?? '',
+                              config.stickyNoteLines[2] ?? '',
+                            ];
+                            next[noteIdx] = e.target.value;
+                            handleOwnerUpdateConfig({ stickyNoteLines: next });
+                          }}
+                          className="w-full px-2.5 py-2 rounded-xl border bg-white font-semibold"
+                          style={{ borderColor: theme.borderHex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right 6-Col: 3D Rooftop Banner Studio + Lease + In-Dev Status */}
+              <div className="lg:col-span-6 space-y-4">
+                {/* 3D Rooftop Banner Studio */}
                 <div
-                  className="rounded-[24px] border p-4 space-y-3"
+                  className="rounded-[26px] border p-5 space-y-3.5"
                   style={{
                     backgroundColor: theme.cardBgHex,
                     borderColor: theme.borderHex,
                   }}
                 >
-                  <h3 className="text-xs font-extrabold tracking-wider uppercase">
-                    Store Brand &amp; Rooftop Billboard
-                  </h3>
-
-                  <div className="space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
                     <div>
-                      <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
-                        Store Brand Name
-                      </label>
-                      <input
-                        type="text"
-                        value={config.brandName}
-                        onChange={(e) =>
-                          onUpdateConfig({ ...config, brandName: e.target.value })
-                        }
-                        className="w-full px-3 py-2 rounded-xl border bg-white text-xs font-semibold"
-                        style={{ borderColor: theme.borderHex }}
+                      <p
+                        className="text-[10.5px] font-extrabold tracking-[0.16em] uppercase"
+                        style={{ color: theme.accentHex }}
+                      >
+                        3D ROOFTOP BILLBOARD STUDIO
+                      </p>
+                      <h3
+                        className="text-xl font-bold"
+                        style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                      >
+                        Building Sign &amp; Image Banner
+                      </h3>
+                    </div>
+                    <ImagePlus className="w-5 h-5" style={{ color: theme.accentHex }} aria-hidden="true" />
+                  </div>
+
+                  {/* Live Preview matching exact 3D rooftop frame aspect ratio */}
+                  <div
+                    className="rounded-2xl border overflow-hidden w-full flex items-center justify-center bg-[#111827]"
+                    style={{
+                      borderColor: theme.borderHex,
+                      aspectRatio: `${formSpec.billboard.widthM} / ${formSpec.billboard.heightM}`,
+                    }}
+                  >
+                    {billboardLogoUrl ? (
+                      <img
+                        src={billboardLogoUrl}
+                        alt="3D Rooftop Billboard Preview"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-fill"
                       />
+                    ) : (
+                      <div className="text-center px-4 text-white/80 space-y-1">
+                        <p className="text-[10px] font-bold tracking-[0.16em] uppercase text-sky-300">
+                          {config.brandCategory}
+                        </p>
+                        <p className="text-lg font-bold" style={{ fontFamily: "'Playfair Display', Georgia, serif" }}>
+                          {config.brandName}
+                        </p>
+                        <p className="text-[10px] text-white/60">
+                          Klik &ldquo;Apply Text Banner&rdquo; atau upload gambar untuk memasang banner permanen di gedung 3D kota.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Theme Pickers + Apply Text Banner */}
+                  <div className="space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold" style={{ color: theme.mutedTextHex }}>
+                        Gaya Banner Teks Otomatis:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {SHOP_BILLBOARD_BANNER_THEMES.map((bTheme) => {
+                          const active =
+                            (config.bannerTheme ?? (buildingFormId === 'glass_corner_3story' ? 'dark' : 'cream')) ===
+                            bTheme.id;
+                          return (
+                            <button
+                              key={bTheme.id}
+                              type="button"
+                              onClick={() => {
+                                soundEngine.playUiClick();
+                                handleApplyGeneratedTextBanner(bTheme.id);
+                              }}
+                              className="px-2.5 py-1 rounded-full border text-[10.5px] font-bold flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap shrink-0"
+                              style={{
+                                backgroundColor: active ? bTheme.bgHex : '#FFFFFF',
+                                color: active ? bTheme.titleHex : theme.primaryTextHex,
+                                borderColor: active ? bTheme.borderHex : theme.borderHex,
+                              }}
+                            >
+                              <span
+                                className="w-2.5 h-2.5 rounded-full border border-black/20"
+                                style={{ backgroundColor: bTheme.bgHex }}
+                              />
+                              <span>{bTheme.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
-                          Category Tag
-                        </label>
-                        <input
-                          type="text"
-                          value={config.brandCategory}
-                          onChange={(e) =>
-                            onUpdateConfig({ ...config, brandCategory: e.target.value })
-                          }
-                          className="w-full px-3 py-2 rounded-xl border bg-white text-xs font-semibold"
-                          style={{ borderColor: theme.borderHex }}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
-                          Footer Tagline
-                        </label>
-                        <input
-                          type="text"
-                          value={config.footerTagline}
-                          onChange={(e) =>
-                            onUpdateConfig({ ...config, footerTagline: e.target.value })
-                          }
-                          className="w-full px-3 py-2 rounded-xl border bg-white text-xs font-semibold"
-                          style={{ borderColor: theme.borderHex }}
-                        />
-                      </div>
-                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          handleApplyGeneratedTextBanner();
+                        }}
+                        className="py-2.5 px-3 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-95 whitespace-nowrap shrink-0"
+                        style={{ backgroundColor: theme.accentHex }}
+                      >
+                        <Palette className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Apply Text Banner to 3D Building</span>
+                      </button>
 
-                    <div>
-                      <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
-                        Rooftop 3D Billboard Logo URL (https:// or /assets/)
-                      </label>
-                      <div className="flex gap-1.5">
-                        <input
-                          type="text"
-                          value={logoInputUrl}
-                          onChange={(e) => setLogoInputUrl(e.target.value)}
-                          placeholder="https://... or /assets/..."
-                          className="flex-1 px-3 py-2 rounded-xl border bg-white text-xs"
-                          style={{ borderColor: theme.borderHex }}
-                        />
+                      <input
+                        ref={bannerFileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          void handleUploadBannerImageFile(f);
+                          e.target.value = '';
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={isUploadingBannerImage}
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          bannerFileInputRef.current?.click();
+                        }}
+                        className="py-2.5 px-3 rounded-xl border bg-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-black/5 disabled:opacity-50 whitespace-nowrap shrink-0"
+                        style={{ borderColor: theme.borderHex }}
+                      >
+                        <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{isUploadingBannerImage ? 'Processing...' : 'Upload Image (PNG / JPG)'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Billboard Frame Placement Controls */}
+                  {hasEditableImageSource && (
+                    <div
+                      className="rounded-2xl border p-3.5 space-y-3 text-xs"
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderColor: theme.borderHex,
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold" style={{ color: theme.primaryTextHex }}>
+                          Billboard Frame Placement Controls
+                        </span>
                         <button
                           type="button"
                           onClick={() => {
                             soundEngine.playUiClick();
-                            const trimmed = logoInputUrl.trim();
-                            onUpdateBillboardLogo(trimmed || null);
-                            showToast(
-                              trimmed
-                                ? 'Updated 3D rooftop billboard logo.'
-                                : 'Cleared rooftop billboard logo.',
+                            scheduleBillboardPlacementChange(
+                              {
+                                fitMode: DEFAULT_BILLBOARD_IMAGE_PLACEMENT.fitMode,
+                                zoom: DEFAULT_BILLBOARD_IMAGE_PLACEMENT.zoom,
+                                offsetX: DEFAULT_BILLBOARD_IMAGE_PLACEMENT.offsetX,
+                                offsetY: DEFAULT_BILLBOARD_IMAGE_PLACEMENT.offsetY,
+                                brightness: DEFAULT_BILLBOARD_IMAGE_PLACEMENT.brightness,
+                              },
+                              true,
                             );
                           }}
-                          className="px-3 py-2 rounded-xl text-xs font-bold text-white cursor-pointer"
-                          style={{ backgroundColor: theme.darkButtonHex }}
+                          className="text-[11px] font-semibold underline cursor-pointer whitespace-nowrap shrink-0"
+                          style={{ color: theme.accentHex }}
                         >
-                          Apply
+                          Reset Position
                         </button>
                       </div>
+
+                      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/5">
+                        {(
+                          [
+                            { id: 'cover', label: 'Cover (Fill)' },
+                            { id: 'stretch', label: 'Stretch Full' },
+                            { id: 'contain', label: 'Contain (Fit)' },
+                          ] as const
+                        ).map((opt) => {
+                          const isSelected = bannerFitMode === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                soundEngine.playUiClick();
+                                scheduleBillboardPlacementChange({ fitMode: opt.id }, true);
+                              }}
+                              className="py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0"
+                              style={{
+                                backgroundColor: isSelected ? theme.darkButtonHex : 'transparent',
+                                color: isSelected ? '#FFFFFF' : theme.primaryTextHex,
+                              }}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
+                        <label className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span style={{ color: theme.mutedTextHex }}>Image Zoom</span>
+                            <span className="font-mono tabular-nums font-semibold">
+                              {Math.round(bannerZoom * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={100}
+                            max={220}
+                            step={5}
+                            value={Math.round(bannerZoom * 100)}
+                            onChange={(e) =>
+                              scheduleBillboardPlacementChange({
+                                zoom: Number(e.target.value) / 100,
+                              })
+                            }
+                            className="w-full accent-slate-900 cursor-pointer"
+                          />
+                        </label>
+
+                        <label className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span style={{ color: theme.mutedTextHex }}>Daylight Brightness</span>
+                            <span className="font-mono tabular-nums font-semibold">
+                              {Math.round(bannerBrightness * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={85}
+                            max={145}
+                            step={5}
+                            value={Math.round(bannerBrightness * 100)}
+                            onChange={(e) =>
+                              scheduleBillboardPlacementChange({
+                                brightness: Number(e.target.value) / 100,
+                              })
+                            }
+                            className="w-full accent-slate-900 cursor-pointer"
+                          />
+                        </label>
+
+                        <label className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span style={{ color: theme.mutedTextHex }}>Horizontal Pan</span>
+                            <span className="font-mono tabular-nums font-semibold">
+                              {Math.round(bannerOffsetX * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={-100}
+                            max={100}
+                            step={5}
+                            value={Math.round(bannerOffsetX * 100)}
+                            onChange={(e) =>
+                              scheduleBillboardPlacementChange({
+                                offsetX: Number(e.target.value) / 100,
+                              })
+                            }
+                            className="w-full accent-slate-900 cursor-pointer"
+                          />
+                        </label>
+
+                        <label className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span style={{ color: theme.mutedTextHex }}>Vertical Pan</span>
+                            <span className="font-mono tabular-nums font-semibold">
+                              {Math.round(bannerOffsetY * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={-100}
+                            max={100}
+                            step={5}
+                            value={Math.round(bannerOffsetY * 100)}
+                            onChange={(e) =>
+                              scheduleBillboardPlacementChange({
+                                offsetY: Number(e.target.value) / 100,
+                              })
+                            }
+                            className="w-full accent-slate-900 cursor-pointer"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Direct Image URL + Clear */}
+                  <div className="space-y-1 text-xs">
+                    <label className="block text-[11px] font-semibold" style={{ color: theme.mutedTextHex }}>
+                      Or Billboard Image URL (https:// or /assets/)
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={logoInputUrl.startsWith('data:') ? '' : logoInputUrl}
+                        onChange={(e) => setLogoInputUrl(e.target.value)}
+                        placeholder={
+                          logoInputUrl.startsWith('data:')
+                            ? 'Custom uploaded / generated 3D banner active'
+                            : 'https://... or /assets/...'
+                        }
+                        className="flex-1 px-3 py-2 rounded-xl border bg-white text-xs"
+                        style={{ borderColor: theme.borderHex }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          const trimmed = logoInputUrl.trim();
+                          delete bannerRawSourceByLotRef.current[lotId];
+                          onUpdateBillboardLogo(trimmed || null);
+                          setHasEditableImageSource(Boolean(trimmed));
+                          showToast(
+                            trimmed
+                              ? 'Updated 3D rooftop billboard banner.'
+                              : 'Cleared custom 3D rooftop billboard banner.',
+                          );
+                        }}
+                        className="px-3 py-2 rounded-xl text-xs font-bold text-white cursor-pointer whitespace-nowrap shrink-0"
+                        style={{ backgroundColor: theme.darkButtonHex }}
+                      >
+                        Apply
+                      </button>
+                      {billboardLogoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            delete bannerRawSourceByLotRef.current[lotId];
+                            setLogoInputUrl('');
+                            setHasEditableImageSource(false);
+                            onUpdateBillboardLogo(null);
+                            showToast('Reset 3D rooftop billboard banner to neutral.');
+                          }}
+                          className="px-3 py-2 rounded-xl border bg-white text-xs font-bold text-rose-700 cursor-pointer hover:bg-rose-50 whitespace-nowrap shrink-0"
+                          style={{ borderColor: theme.borderHex }}
+                        >
+                          Clear
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -4923,7 +5818,6 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       onClick={() => {
                         soundEngine.playUiClick();
                         onExtendLease();
-                        showToast(`Extended Lot ${lotSpec?.shortCode ?? lotId} lease by +${termDays}d.`);
                       }}
                       className="py-2 px-2 rounded-xl border bg-white text-[11px] font-bold cursor-pointer hover:bg-black/5"
                       style={{ borderColor: theme.borderHex }}
@@ -4954,324 +5848,25 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     </button>
                   </div>
                 </div>
-              </div>
 
-              {/* Right 8-Col: 6-Slot Store Vault & Hybrid Product / Ad Link Editor */}
-              <div
-                className="lg:col-span-8 rounded-[26px] border p-5 space-y-4"
-                style={{
-                  backgroundColor: theme.cardBgHex,
-                  borderColor: theme.borderHex,
-                }}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p
-                      className="text-[10.5px] font-extrabold tracking-[0.16em] uppercase"
-                      style={{ color: theme.accentHex }}
-                    >
-                      STORE ESCROW VAULT &amp; CATALOG SLOTS (6)
-                    </p>
-                    <h2
-                      className="text-2xl font-bold"
-                      style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
-                    >
-                      Stock Digital Assets from Wallet or Add Promotional Links
-                    </h2>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundEngine.playUiClick();
-                      onUpdateConfig(
-                        createDefaultLotStorefrontConfig(lotId, buildingFormId),
-                      );
-                      showToast('Reset storefront catalog to building theme defaults.');
-                    }}
-                    className="px-3 py-1.5 rounded-full border text-[11px] font-bold flex items-center gap-1.5 bg-white cursor-pointer"
-                    style={{ borderColor: theme.borderHex }}
+                {/* Storefront Commerce Status (In Development) */}
+                <div
+                  className="rounded-[24px] border border-dashed p-4 space-y-1.5"
+                  style={{
+                    backgroundColor: theme.cardBgHex,
+                    borderColor: theme.borderHex,
+                  }}
+                >
+                  <p
+                    className="text-[10.5px] font-extrabold tracking-[0.16em] uppercase"
+                    style={{ color: theme.accentHex }}
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset Theme Defaults</span>
-                  </button>
+                    ATELIER RESALE &amp; BUKA LAPAK · IN DEVELOPMENT
+                  </p>
+                  <p className="text-xs leading-relaxed" style={{ color: theme.mutedTextHex }}>
+                    Product slots for selling minted items from Atelier Drop and renting out consignment stalls for other players are still in development. Currently, only the building owner can update 3D banners and modal copy, while other players have view-only access.
+                  </p>
                 </div>
-
-                {/* 6-Slot Selector Tabs */}
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                  {config.items.map((item, idx) => {
-                    const isSelected = idx === editingSlotIndex;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playUiClick();
-                          setEditingSlotIndex(idx);
-                        }}
-                        className="p-2.5 rounded-2xl border text-left transition-all cursor-pointer"
-                        style={{
-                          backgroundColor: isSelected ? '#FFFFFF' : theme.stageBgHex,
-                          borderColor: isSelected
-                            ? theme.activeNavPillHex
-                            : theme.borderHex,
-                          boxShadow: isSelected
-                            ? `0 0 0 1.5px ${theme.activeNavPillHex}`
-                            : 'none',
-                        }}
-                      >
-                        <p className="text-[10px] font-extrabold uppercase" style={{ color: theme.mutedTextHex }}>
-                          Slot #{idx + 1}
-                        </p>
-                        <p className="text-xs font-bold truncate mt-0.5">{item.title}</p>
-                        <p className="text-[10.5px] font-semibold tabular-nums mt-0.5" style={{ color: theme.accentHex }}>
-                          {item.basePriceRespite} R · {item.escrowStockCount} stk
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Active Slot Editor + Wallet Inventory Quick-Stock */}
-                {editingItem && (
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 pt-1">
-                    {/* Left 7-col: Product / Ad Link Fields */}
-                    <div className="md:col-span-7 space-y-3 text-xs">
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
-                            Product / Showcase Title
-                          </label>
-                          <input
-                            type="text"
-                            value={editingItem.title}
-                            onChange={(e) => updateEditingItem({ title: e.target.value })}
-                            className="w-full px-3 py-2 rounded-xl border bg-white font-semibold"
-                            style={{ borderColor: theme.borderHex }}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
-                            Category Header
-                          </label>
-                          <input
-                            type="text"
-                            value={editingItem.categoryLabel}
-                            onChange={(e) =>
-                              updateEditingItem({ categoryLabel: e.target.value.toUpperCase() })
-                            }
-                            className="w-full px-3 py-2 rounded-xl border bg-white font-semibold"
-                            style={{ borderColor: theme.borderHex }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-2.5">
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
-                            Price (RESPITE)
-                          </label>
-                          <input
-                            type="number"
-                            min={1}
-                            value={editingItem.basePriceRespite}
-                            onChange={(e) =>
-                              updateEditingItem({
-                                basePriceRespite: Math.max(1, Number(e.target.value) || 1),
-                              })
-                            }
-                            className="w-full px-3 py-2 rounded-xl border bg-white font-bold tabular-nums"
-                            style={{ borderColor: theme.borderHex }}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
-                            Vault Escrow Stock
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            value={editingItem.escrowStockCount}
-                            onChange={(e) =>
-                              updateEditingItem({
-                                escrowStockCount: Math.max(0, Number(e.target.value) || 0),
-                              })
-                            }
-                            className="w-full px-3 py-2 rounded-xl border bg-white font-bold tabular-nums"
-                            style={{ borderColor: theme.borderHex }}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
-                            Display Model
-                          </label>
-                          <select
-                            value={editingItem.archetype3d}
-                            onChange={(e) =>
-                              updateEditingItem({
-                                archetype3d: e.target.value as StoreProduct3DArchetype,
-                              })
-                            }
-                            className="w-full px-2.5 py-2 rounded-xl border bg-white font-semibold"
-                            style={{ borderColor: theme.borderHex }}
-                          >
-                            {ARCHETYPE_OPTIONS.map((opt) => (
-                              <option key={opt.id} value={opt.id}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
-                          Editorial Description
-                        </label>
-                        <textarea
-                          rows={2}
-                          value={editingItem.description}
-                          onChange={(e) => updateEditingItem({ description: e.target.value })}
-                          className="w-full px-3 py-2 rounded-xl border bg-white text-xs"
-                          style={{ borderColor: theme.borderHex }}
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
-                            External Ad / Marketplace URL (Optional)
-                          </label>
-                          <input
-                            type="url"
-                            value={editingItem.externalUrl}
-                            onChange={(e) =>
-                              updateEditingItem({ externalUrl: e.target.value })
-                            }
-                            placeholder="https://tokopedia.com/... or website"
-                            className="w-full px-3 py-2 rounded-xl border bg-white text-xs"
-                            style={{ borderColor: theme.borderHex }}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.mutedTextHex }}>
-                            External Button Label
-                          </label>
-                          <input
-                            type="text"
-                            value={editingItem.externalCtaLabel}
-                            onChange={(e) =>
-                              updateEditingItem({ externalCtaLabel: e.target.value })
-                            }
-                            placeholder="Buy via Official Link"
-                            className="w-full px-3 py-2 rounded-xl border bg-white text-xs font-semibold"
-                            style={{ borderColor: theme.borderHex }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Right 5-col: Stock Digital Assets Directly from Connected Wallet (My Things) */}
-                    <div
-                      className="md:col-span-5 rounded-2xl border p-3.5 flex flex-col justify-between space-y-3"
-                      style={{
-                        backgroundColor: '#FFFFFF',
-                        borderColor: theme.borderHex,
-                      }}
-                    >
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-extrabold uppercase tracking-wider" style={{ color: theme.accentHex }}>
-                            Stock from Your Wallet (My Things)
-                          </span>
-                          <Sparkles className="w-3.5 h-3.5" style={{ color: theme.accentHex }} />
-                        </div>
-                        <p className="text-[11px] leading-relaxed" style={{ color: theme.mutedTextHex }}>
-                          Select an owned digital asset from your wallet to lock into Slot #{editingSlotIndex + 1} for instant visitor purchase:
-                        </p>
-
-                        <div className="max-h-[165px] overflow-y-auto space-y-1.5 pt-1">
-                          {walletStockCandidates.length > 0 ? (
-                            walletStockCandidates.map((cand) => {
-                              const isLinked =
-                                editingItem.linkedInventoryItemId === cand.catalogItemId;
-                              return (
-                                <button
-                                  key={cand.catalogItemId}
-                                  type="button"
-                                  onClick={() =>
-                                    handleStockFromWalletCandidate(cand.catalogItemId)
-                                  }
-                                  className="w-full p-2 rounded-xl border text-left flex items-center justify-between gap-2 hover:bg-black/[0.03] transition-colors cursor-pointer"
-                                  style={{
-                                    borderColor: isLinked
-                                      ? theme.accentHex
-                                      : theme.borderHex,
-                                  }}
-                                >
-                                  <div className="min-w-0">
-                                    <p className="text-xs font-bold truncate">{cand.title}</p>
-                                    <p className="text-[10px]" style={{ color: theme.mutedTextHex }}>
-                                      {cand.categoryLabel} · Suggested {cand.suggestedPriceRespite} R
-                                    </p>
-                                  </div>
-                                  <span
-                                    className="px-2.5 py-1 rounded-full text-[10px] font-bold text-white shrink-0"
-                                    style={{
-                                      backgroundColor: isLinked
-                                        ? '#15803D'
-                                        : theme.darkButtonHex,
-                                    }}
-                                  >
-                                    {isLinked ? 'Stocked' : 'Stock →'}
-                                  </span>
-                                </button>
-                              );
-                            })
-                          ) : (
-                            <p className="text-[11px] py-4 text-center" style={{ color: theme.mutedTextHex }}>
-                              No extra unplaced wallet items detected. You can customize any slot above or add external brand links.
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-2 border-t gap-2" style={{ borderColor: theme.borderHex }}>
-                        {editingItem.linkedInventoryItemId ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              soundEngine.playUiClick();
-                              updateEditingItem({
-                                linkedInventoryItemId: null,
-                                escrowStockCount: 0,
-                              });
-                              showToast(
-                                `Returned "${editingItem.title}" from Store Vault back to your personal Wallet.`,
-                              );
-                            }}
-                            className="text-[11px] font-bold text-rose-700 hover:underline cursor-pointer"
-                          >
-                            Return Asset to Wallet
-                          </button>
-                        ) : (
-                          <span className="text-[11px]" style={{ color: theme.mutedTextHex }}>
-                            Slot #{editingSlotIndex + 1} Ready
-                          </span>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => handleOpenProductInShop(editingItem.id)}
-                          className="px-3.5 py-1.5 rounded-full text-[11px] font-bold text-white cursor-pointer"
-                          style={{ backgroundColor: theme.accentHex }}
-                        >
-                          Preview in Shop →
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
           )}

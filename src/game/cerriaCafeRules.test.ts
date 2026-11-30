@@ -15,12 +15,19 @@ import {
   CAFE_TARI_COUNTER_SIDE_FLOOR,
   CAFE_TARI_EXTERIOR_DOOR_STOP,
   CAFE_TARI_INTERIOR_DOOR_EXIT,
+  DEFAULT_HOUSE_VISIT_CAMERA_OBSTRUCTION_BOXES,
+  GLASS_MODERN_BACK_SHELF_PLACEMENT,
+  GLASS_MODERN_STATIC_FURNITURE_PLACEMENTS,
+  GLASS_MODERN_TV_UNIT_PLACEMENT,
+  SPRING_VILLA_STATIC_FURNITURE_PLACEMENTS,
   advanceCafeConsumerState,
   applyPlayerXpGain,
+  buildHouseSeatSpotsForFurnitureItem,
   clampCafeInteriorPosition,
   computeCafeExteriorDistance,
   computeCafeExteriorMistFactor,
   computeCafeSeatStandUpPosition,
+  computeHouseSeatStandUpPosition,
   computeLevelProgress,
   createInitialCafeConsumerState,
   createInitialCafeWorkShiftState,
@@ -28,8 +35,10 @@ import {
   detectNearestCafeStation,
   exchangeCafeBucksToLul,
   getCafeConsumerRemainingSummary,
+  isHouseFurnitureCatalogIdSeatable,
   purchaseCafeMenuItem,
   purchaseCafeOrderBatch,
+  resolveHouseVisitSeatSpots,
   resolveNearestCafePromptOrSeat,
   serveActiveCafeOrder,
   shouldIndoorTariExitCafe,
@@ -39,6 +48,7 @@ import {
   stepTariCafeServeOrder,
   xpRequiredForLevelStep,
 } from './cerriaCafeRules';
+import { CERRIA_ZONE_COLLIDERS } from './cerriaInteriorAssets';
 import {
   DEFAULT_ARENA_MAP_LAYOUT,
   buildStaticWorldStructuresList,
@@ -1822,4 +1832,211 @@ test('Tari barista serve choreography routes cleanly around east counter end, pr
   assert.equal(createInitialTariCafeServeState().phase, 'idle');
   assert.ok(CAFE_TARI_COUNTER_SIDE_FLOOR.x > counterMaxX + 0.4);
 });
+
+function getObbCorners(box: { x: number; z: number; hw: number; hd: number; ry: number }): Array<[number, number]> {
+  const cos = Math.cos(box.ry);
+  const sin = Math.sin(box.ry);
+  const signs: Array<[number, number]> = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ];
+  return signs.map(([sx, sz]) => [
+    box.x + sx * box.hw * cos + sz * box.hd * sin,
+    box.z - sx * box.hw * sin + sz * box.hd * cos,
+  ]);
+}
+
+function obbOverlaps(
+  a: { x: number; z: number; hw: number; hd: number; ry: number },
+  b: { x: number; z: number; hw: number; hd: number; ry: number },
+): boolean {
+  const cornersA = getObbCorners(a);
+  const cornersB = getObbCorners(b);
+  const axes: Array<[number, number]> = [
+    [Math.cos(a.ry), -Math.sin(a.ry)],
+    [Math.sin(a.ry), Math.cos(a.ry)],
+    [Math.cos(b.ry), -Math.sin(b.ry)],
+    [Math.sin(b.ry), Math.cos(b.ry)],
+  ];
+  for (const [ax, az] of axes) {
+    let minA = Infinity;
+    let maxA = -Infinity;
+    for (const [cx, cz] of cornersA) {
+      const p = cx * ax + cz * az;
+      if (p < minA) minA = p;
+      if (p > maxA) maxA = p;
+    }
+    let minB = Infinity;
+    let maxB = -Infinity;
+    for (const [cx, cz] of cornersB) {
+      const p = cx * ax + cz * az;
+      if (p < minB) minB = p;
+      if (p > maxB) maxB = p;
+    }
+    if (maxA <= minB + 1e-4 || maxB <= minA + 1e-4) {
+      return false;
+    }
+  }
+  return true;
+}
+
+test('Glass Modern House layout keeps native bathroom, kitchen, walls, doorways, and furniture colliders free of overlaps', () => {
+  const nativeGlbRooms = [
+    { name: 'Bathroom', x: (0.96 + 5.14) / 2, z: (0.76 + 3.54) / 2, hw: (5.14 - 0.96) / 2, hd: (3.54 - 0.76) / 2, ry: 0 },
+    { name: 'Kitchen', x: (-5.14 + -2.32) / 2, z: (-3.54 + -1.32) / 2, hw: (-2.32 - -5.14) / 2, hd: (-1.32 - -3.54) / 2, ry: 0 },
+  ];
+  const doorways = [
+    { name: 'BedroomDoor', x: 0.9, z: -0.35, hw: 0.3, hd: 0.45, ry: 0 },
+    { name: 'BathroomDoor', x: 0.9, z: 1.75, hw: 0.3, hd: 0.45, ry: 0 },
+    { name: 'MainDoor', x: -1.1, z: 3.45, hw: 0.45, hd: 0.25, ry: 0 },
+  ];
+  const wallBoxes = DEFAULT_HOUSE_VISIT_CAMERA_OBSTRUCTION_BOXES.filter(
+    (b) => b.name && (b.name.startsWith('Col_Wall_') || b.name.startsWith('Col_Part_') || b.name.includes('Glass')),
+  ).map((b) => ({
+    name: b.name!,
+    x: (b.minX + b.maxX) / 2,
+    z: (b.minZ + b.maxZ) / 2,
+    hw: (b.maxX - b.minX) / 2,
+    hd: (b.maxZ - b.minZ) / 2,
+    ry: 0,
+  }));
+
+  // 1. Duplicate wardrobe removed since Bathroom/Dressing already includes GLB Wardrobe
+  assert.equal(
+    GLASS_MODERN_STATIC_FURNITURE_PLACEMENTS.some((p) => p.type === 'wardrobe'),
+    false,
+  );
+  // 2. Back shelf moved cleanly onto Part_Center_S wall & TV unit kept south of Kit_Cab_West
+  assert.ok(GLASS_MODERN_BACK_SHELF_PLACEMENT.x > 0.7 && GLASS_MODERN_BACK_SHELF_PLACEMENT.z > 2.2);
+  assert.ok(GLASS_MODERN_TV_UNIT_PLACEMENT.z > -0.2);
+
+  // 3. Every furniture collider clears native GLB Bathroom, Kitchen, Doors, Walls, and other furniture
+  for (let i = 0; i < CERRIA_ZONE_COLLIDERS.length; i++) {
+    const col = CERRIA_ZONE_COLLIDERS[i];
+    for (const room of nativeGlbRooms) {
+      assert.equal(
+        obbOverlaps(col, room),
+        false,
+        `Collider #${i} (${col.x}, ${col.z}) overlaps native ${room.name}`,
+      );
+    }
+    for (const door of doorways) {
+      assert.equal(
+        obbOverlaps(col, door),
+        false,
+        `Collider #${i} (${col.x}, ${col.z}) blocks ${door.name}`,
+      );
+    }
+    for (const wall of wallBoxes) {
+      assert.equal(
+        obbOverlaps(col, wall),
+        false,
+        `Collider #${i} (${col.x}, ${col.z}) clips wall ${wall.name}`,
+      );
+    }
+    for (let j = i + 1; j < CERRIA_ZONE_COLLIDERS.length; j++) {
+      const other = CERRIA_ZONE_COLLIDERS[j];
+      assert.equal(
+        obbOverlaps(col, other),
+        false,
+        `Collider #${i} (${col.x}, ${col.z}) overlaps collider #${j} (${other.x}, ${other.z})`,
+      );
+    }
+  }
+});
+
+test('House visit seat spots cover static Glass Modern, Spring Villa 1F/2F, and catalog furniture with collision-free stand-up coordinates', () => {
+  assert.equal(isHouseFurnitureCatalogIdSeatable('sofa'), true);
+  assert.equal(isHouseFurnitureCatalogIdSeatable('armchair'), true);
+  assert.equal(isHouseFurnitureCatalogIdSeatable('chair'), true);
+  assert.equal(isHouseFurnitureCatalogIdSeatable('taskchair'), true);
+  assert.equal(isHouseFurnitureCatalogIdSeatable('bench'), true);
+  assert.equal(isHouseFurnitureCatalogIdSeatable('tactical_sofa_lounge'), true);
+  assert.equal(isHouseFurnitureCatalogIdSeatable('arcade_blitz_cab'), true);
+  assert.equal(isHouseFurnitureCatalogIdSeatable('bed'), false);
+  assert.equal(isHouseFurnitureCatalogIdSeatable('desk'), false);
+
+  const glassSpots = resolveHouseVisitSeatSpots({
+    modelId: 'glass_modern',
+    isSampleHouse: true,
+    placedItems: [
+      { instanceId: 'custom_chair_1', catalogId: 'armchair', x: -1.2, z: 2.0, ry: 0 },
+      { instanceId: 'custom_lounge_1', catalogId: 'tactical_sofa_lounge', x: 0.0, z: -0.5, ry: Math.PI / 2 },
+      { instanceId: 'custom_arcade_1', catalogId: 'arcade_blitz_cab', x: -0.8, z: -2.6, ry: 0 },
+    ],
+  });
+  // 11 static Glass Modern seats (4 chairs + 2 bench spots + 1 taskchair + 1 armchair + 3 sofa spots) + 5 custom catalog seats
+  assert.equal(glassSpots.length, 16);
+
+  const staticGlassSpots = resolveHouseVisitSeatSpots({
+    modelId: 'glass_modern',
+    isSampleHouse: true,
+  });
+  assert.equal(staticGlassSpots.length, 11);
+
+  const wallObbs = DEFAULT_HOUSE_VISIT_CAMERA_OBSTRUCTION_BOXES.filter(
+    (b) => b.name && (b.name.startsWith('Col_Wall_') || b.name.startsWith('Col_Part_') || b.name.includes('Glass')),
+  ).map((b) => ({
+    x: (b.minX + b.maxX) / 2,
+    z: (b.minZ + b.maxZ) / 2,
+    hw: (b.maxX - b.minX) / 2,
+    hd: (b.maxZ - b.minZ) / 2,
+    ry: 0,
+  }));
+  const allHouseStandUpColliders = [...CERRIA_ZONE_COLLIDERS, ...wallObbs];
+
+  for (const spot of staticGlassSpots) {
+    const stand = computeHouseSeatStandUpPosition(spot, 0, 0, 'glass_modern', allHouseStandUpColliders);
+    assert.ok(stand.x >= -5.2 && stand.x <= 5.2, `Stand-up X out of apartment bounds for ${spot.id}: ${stand.x}`);
+    assert.ok(stand.z >= -3.6 && stand.z <= 3.6, `Stand-up Z out of apartment bounds for ${spot.id}: ${stand.z}`);
+    for (const box of allHouseStandUpColliders) {
+      const dx = stand.x - box.x;
+      const dz = stand.z - box.z;
+      const cos = Math.cos(box.ry);
+      const sin = Math.sin(box.ry);
+      const lx = dx * cos - dz * sin;
+      const lz = dx * sin + dz * cos;
+      const inside = Math.abs(lx) < box.hw + 0.2 && Math.abs(lz) < box.hd + 0.2;
+      assert.equal(
+        inside,
+        false,
+        `Stand-up for ${spot.id} at (${stand.x}, ${stand.z}) clips box (${box.x}, ${box.z})`,
+      );
+    }
+  }
+
+  // Spring Courtyard Villa 1F + 2F seats keep distinct floorY heights
+  const villaSpots = resolveHouseVisitSeatSpots({
+    modelId: 'spring_courtyard_villa',
+    isSampleHouse: true,
+  });
+  const villa1FCount = villaSpots.filter((s) => Math.abs(s.floorY - 0.2) < 0.01).length;
+  const villa2FCount = villaSpots.filter((s) => Math.abs(s.floorY - 4.0) < 0.01).length;
+  const expectedVillaSeatOwners = SPRING_VILLA_STATIC_FURNITURE_PLACEMENTS.filter((p) =>
+    isHouseFurnitureCatalogIdSeatable(p.type),
+  ).length;
+  assert.ok(expectedVillaSeatOwners >= 12);
+  assert.ok(villa1FCount >= 10);
+  assert.ok(villa2FCount >= 5);
+
+  const nonSampleEmptySpots = resolveHouseVisitSeatSpots({
+    modelId: 'glass_modern',
+    isSampleHouse: false,
+    placedItems: [{ instanceId: 'user_sofa', catalogId: 'sofa', x: -2.0, z: 0.5, ry: 0 }],
+  });
+  assert.equal(nonSampleEmptySpots.length, 3);
+  assert.deepEqual(
+    buildHouseSeatSpotsForFurnitureItem({
+      idPrefix: 'p',
+      catalogId: 'desk',
+      x: 0,
+      z: 0,
+      ry: 0,
+    }),
+    [],
+  );
+});
+
 

@@ -36,6 +36,8 @@ export interface RadialInteractPinDescriptor {
   accent?: RadialPinAccentKind;
   /** When true, both holding (480ms) and a clean tap/click or short [E] press trigger onTrigger. */
   allowClickTrigger?: boolean;
+  /** Optional callback fired immediately when pointerdown or [E] begins pressing this in-range pin. */
+  onHoldStart?: () => void;
   onTrigger: () => void;
 }
 
@@ -318,6 +320,7 @@ export class RadialInteractPinManager {
       completed: false,
     };
     soundEngine.playUiClick();
+    target.onHoldStart?.();
     return true;
   }
 
@@ -495,6 +498,7 @@ export class RadialInteractPinManager {
         completed: false,
       };
       soundEngine.playUiClick();
+      desc.onHoldStart?.();
     };
     root.onclick = (e) => {
       // Stop click propagation to canvas; pointerup triggers allowClickTrigger pins while hold completion triggers all pins.
@@ -577,6 +581,7 @@ export class RadialInteractPinManager {
         completed: false,
       };
       soundEngine.playUiClick();
+      bestPrimary.onHoldStart?.();
     }
 
     // Release unused nodes

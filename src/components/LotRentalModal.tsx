@@ -1,12 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Building2,
   CalendarDays,
   Check,
+  Eye,
+  EyeOff,
   Hammer,
+  Lock,
   MapPin,
   RefreshCw,
   ScanLine,
+  ShieldCheck,
   Sparkles,
   Store,
   Trash2,
@@ -16,6 +21,7 @@ import {
   CITY_RENTAL_LOTS,
   DEFAULT_COMMERCIAL_CONFIG,
   SHOP_BUILDING_FORMS,
+  type CommercialSystemConfig,
   type ShopBuildingFormId,
   type ShopBuildingFormSpec,
 } from '../game/cerriaCityRentalLotsRules';
@@ -24,6 +30,7 @@ import {
   resolveLotLifecycleStatus,
   type LotRentalStore,
 } from '../game/shopRentalEngine';
+import type { LotRentActionResult } from '../game/shopRentalClient';
 import {
   loadPersistedStorefrontCatalogMap,
   resolveLotStorefrontConfig,
@@ -34,6 +41,20 @@ import {
 } from '../game/shopStorefrontCatalogEngine';
 import { ShopStorefrontTabletModal } from './ShopStorefrontTabletModal';
 import { soundEngine } from '../game/audio';
+import { NEAR_CONFIG } from '../lib/nearClient';
+import {
+  clearWalletPinUnlockSession,
+  DEFAULT_WALLET_PIN_SESSION_DURATION,
+  formatWalletPinSessionRemaining,
+  hasWalletPinConfigured,
+  readActiveWalletPinUnlockSession,
+  saveWalletPinUnlockSession,
+  verifyWalletPin,
+  WALLET_PIN_MAX_LENGTH,
+  WALLET_PIN_MIN_LENGTH,
+  WALLET_PIN_SESSION_DURATION_OPTIONS,
+  type WalletPinSessionDurationId,
+} from '../lib/walletPinLock';
 
 export interface LotRentalModalProps {
   open: boolean;
@@ -51,9 +72,11 @@ export interface LotRentalModalProps {
   onPreviewBuildingForm: (formId: ShopBuildingFormId | null) => void;
   /** Opens the Real Estate Catalog directly on the Shops tab when player has no Shop NFTs. */
   onOpenShopCatalog?: () => void;
+  /** Opens the Wallet Selector when an unauthenticated player wants to rent in production mode. */
+  onConnectWallet?: () => void;
   onClose: () => void;
-  onRent: () => void;
-  onExtend: () => void;
+  onRent: () => Promise<LotRentActionResult> | LotRentActionResult | void;
+  onExtend: () => Promise<LotRentActionResult> | LotRentActionResult | void;
   onEnd: () => void;
   /** Starts constructing the chosen shop building on this lot. */
   onPlaceBuilding: (formId: string) => void;
@@ -74,6 +97,15 @@ export interface LotRentalModalProps {
    * (a real My Things building); false for a free simulation build.
    */
   placedBuildingOwned: boolean;
+  /**
+   * When local QA Director mode is active as an unsigned guest (accountId === ''),
+   * allow managing lots placed under the synthetic 'qa_tester' owner id.
+   */
+  qaAllowLocalTesterOwnership?: boolean;
+  /** True ONLY when QA Director + Free Buy & Lot Sim is active (0-cost QA simulation). */
+  qaFreeSimActive?: boolean;
+  /** Live commercial pricing/term configuration fetched from `/api/shop-rent-quote`. */
+  commercialConfig?: CommercialSystemConfig;
 }
 
 function formatDateTimeShort(ms: number): string {
@@ -98,10 +130,11 @@ export const LotRentalModal: React.FC<LotRentalModalProps> = ({
   store,
   accountId,
   ownedMerchantItemIds,
-  respiteBalance = 1250,
+  respiteBalance = 0,
   previewBuildingFormId,
   onPreviewBuildingForm,
   onOpenShopCatalog,
+  onConnectWallet,
   onClose,
   onRent,
   onExtend,
@@ -111,6 +144,9 @@ export const LotRentalModal: React.FC<LotRentalModalProps> = ({
   onUpdateBillboardLogo,
   onSettleAtomicPurchase,
   placedBuildingOwned,
+  qaAllowLocalTesterOwnership = false,
+  qaFreeSimActive = false,
+  commercialConfig = DEFAULT_COMMERCIAL_CONFIG,
 }) => {
   const [scanPhase, setScanPhase] = useState<'idle' | 'scanning' | 'done'>('idle');
   const [scanNonce, setScanNonce] = useState<number>(0);
@@ -119,6 +155,22 @@ export const LotRentalModal: React.FC<LotRentalModalProps> = ({
   const [storefrontMap, setStorefrontMap] = useState<StorefrontCatalogMap>(() =>
     loadPersistedStorefrontCatalogMap(),
   );
+
+  // Confirm Wallet Rental Modal + Timed Wallet PIN Guard state
+  const [pendingWalletConfirm, setPendingWalletConfirm] = useState<{
+    mode: 'rent' | 'extend';
+  } | null>(null);
+  const [walletConfirmSubmitting, setWalletConfirmSubmitting] = useState<boolean>(false);
+  const [walletConfirmError, setWalletConfirmError] = useState<string | null>(null);
+  const [confirmPinInput, setConfirmPinInput] = useState<string>('');
+  const [confirmPinVisible, setConfirmPinVisible] = useState<boolean>(false);
+  const [confirmPinError, setConfirmPinError] = useState<string | null>(null);
+  const [isVerifyingConfirmPin, setIsVerifyingConfirmPin] = useState<boolean>(false);
+  const [keepPinUnlocked, setKeepPinUnlocked] = useState<boolean>(true);
+  const [pinSessionDurationId, setPinSessionDurationId] = useState<WalletPinSessionDurationId>(
+    DEFAULT_WALLET_PIN_SESSION_DURATION,
+  );
+  const [pinSessionNonce, setPinSessionNonce] = useState<number>(0);
 
   const spec = useMemo(
     () => (lotId ? CITY_RENTAL_LOTS.find((lot) => lot.slotId === lotId) ?? null : null),
@@ -129,10 +181,13 @@ export const LotRentalModal: React.FC<LotRentalModalProps> = ({
   const nowMs = Date.now();
   const lifecycle = resolveLotLifecycleStatus(record, nowMs);
   const isAvailable = !record || lifecycle === 'freeing';
+  const normalizedOwnerId = record?.renterAccountId.trim().toLowerCase() ?? '';
+  const normalizedAccountId = accountId.trim().toLowerCase();
+  const allowQaOwnership = Boolean(qaAllowLocalTesterOwnership || qaFreeSimActive);
   const isMine =
     Boolean(record) &&
-    Boolean(accountId) &&
-    record!.renterAccountId.trim().toLowerCase() === accountId.trim().toLowerCase();
+    ((Boolean(normalizedAccountId) && normalizedOwnerId === normalizedAccountId) ||
+      (!normalizedAccountId && allowQaOwnership && normalizedOwnerId === 'qa_tester'));
   const isGrace = Boolean(record) && lifecycle === 'grace';
   const graceEndMs = record ? record.expiresAtMs + record.gracePeriodDays * MS_PER_DAY : 0;
   const placedForm =
@@ -164,14 +219,387 @@ export const LotRentalModal: React.FC<LotRentalModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canScanAndBuild, lotId, scanNonce]);
 
-  // Keep local selection synced if preview is cleared externally
+  // Keep local selection synced and reload persisted storefront map when modal opens
   useEffect(() => {
     if (!open) {
       setSelectedFormId(null);
+      setPendingWalletConfirm(null);
+      setWalletConfirmError(null);
+      setWalletConfirmSubmitting(false);
+      setConfirmPinInput('');
+      setConfirmPinError(null);
+      return;
     }
-  }, [open]);
+    setStorefrontMap(loadPersistedStorefrontCatalogMap());
+  }, [open, lotId]);
+
+  useEffect(() => {
+    if (pendingWalletConfirm) {
+      setWalletConfirmError(null);
+      setConfirmPinInput('');
+      setConfirmPinVisible(false);
+      setConfirmPinError(null);
+      setIsVerifyingConfirmPin(false);
+    }
+  }, [pendingWalletConfirm]);
 
   if (!open || !lotId || !spec) return null;
+
+  const renderWalletConfirmModal = () => {
+    if (!pendingWalletConfirm) return null;
+    void pinSessionNonce;
+    const isExtend = pendingWalletConfirm.mode === 'extend';
+    const rentFee = qaFreeSimActive ? 0 : commercialConfig.rentPriceRespite;
+    const cleanWallet = accountId.trim();
+    const walletHasPin = !qaFreeSimActive && hasWalletPinConfigured(cleanWallet);
+    const activePinSession = walletHasPin ? readActiveWalletPinUnlockSession(cleanWallet) : null;
+    const isPinSessionUnlocked = !walletHasPin || activePinSession !== null;
+    const hasSufficientBalance = qaFreeSimActive || respiteBalance >= rentFee;
+    const remainingBalance = respiteBalance - rentFee;
+
+    const handleConfirmWalletSubmit = async () => {
+      if (!hasSufficientBalance || walletConfirmSubmitting || isVerifyingConfirmPin) return;
+      setWalletConfirmError(null);
+
+      if (walletHasPin && !isPinSessionUnlocked) {
+        if (confirmPinInput.length < WALLET_PIN_MIN_LENGTH) {
+          setConfirmPinError(
+            `Enter your ${WALLET_PIN_MIN_LENGTH}–${WALLET_PIN_MAX_LENGTH} digit Wallet PIN.`,
+          );
+          return;
+        }
+        setIsVerifyingConfirmPin(true);
+        setConfirmPinError(null);
+        try {
+          const ok = await verifyWalletPin(confirmPinInput, cleanWallet);
+          if (!ok) {
+            soundEngine.playUiCancel();
+            setConfirmPinError('Incorrect Wallet PIN. Please try again.');
+            setConfirmPinInput('');
+            return;
+          }
+          if (keepPinUnlocked) {
+            saveWalletPinUnlockSession(cleanWallet, pinSessionDurationId);
+          } else {
+            clearWalletPinUnlockSession(cleanWallet);
+          }
+          setPinSessionNonce((n) => n + 1);
+        } finally {
+          setIsVerifyingConfirmPin(false);
+        }
+      }
+
+      setWalletConfirmSubmitting(true);
+      try {
+        const res = isExtend ? await onExtend() : await onRent();
+        if (res && 'ok' in res && !res.ok) {
+          soundEngine.playUiCancel();
+          setWalletConfirmError(res.error || 'Could not complete lot rental transaction.');
+          return;
+        }
+        soundEngine.playPickup();
+        setPendingWalletConfirm(null);
+      } catch (err) {
+        soundEngine.playUiCancel();
+        setWalletConfirmError(
+          err instanceof Error ? err.message : 'Unexpected wallet confirmation error.',
+        );
+      } finally {
+        setWalletConfirmSubmitting(false);
+      }
+    };
+
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Confirm wallet lot rental"
+        data-lot-rental-wallet-confirm="true"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!walletConfirmSubmitting) setPendingWalletConfirm(null);
+        }}
+        className="fixed inset-0 z-[240] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-[400px] rounded-[26px] bg-gradient-to-b from-[#171e2f] via-[#121726] to-[#0d111d] border border-white/20 shadow-[0_28px_80px_rgba(0,0,0,0.68)] p-5 space-y-4 text-white"
+        >
+          {/* Header */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-widest uppercase border ${
+                  qaFreeSimActive
+                    ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200'
+                    : 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                }`}
+              >
+                {qaFreeSimActive ? (
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>{qaFreeSimActive ? 'QA Free Simulation' : 'Confirm Wallet Rental'}</span>
+              </div>
+              <h3 className="mt-2 text-lg font-extrabold tracking-tight truncate">
+                {isExtend
+                  ? `Extend Lease · Lot ${spec.shortCode}`
+                  : `Rent Commercial Lot ${spec.shortCode}`}
+              </h3>
+              <p className="mt-0.5 text-xs text-white/55 truncate">
+                {commercialConfig.rentTermDays} days · {commercialConfig.gracePeriodDays}d grace ·{' '}
+                {spec.facingRoadLabel}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={walletConfirmSubmitting}
+              onClick={() => {
+                soundEngine.playUiClick();
+                setPendingWalletConfirm(null);
+              }}
+              aria-label="Close wallet confirmation"
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white/80 cursor-pointer disabled:opacity-40 shrink-0"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          {/* Settlement Summary Card */}
+          <div className="rounded-2xl bg-white/[0.05] border border-white/12 divide-y divide-white/10 text-xs overflow-hidden">
+            <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <span className="text-white/55">Paying Wallet</span>
+              <span className="font-mono font-bold text-[11px] text-white truncate max-w-[215px]">
+                {qaFreeSimActive ? cleanWallet || 'qa_tester (Local QA)' : cleanWallet}
+              </span>
+            </div>
+            <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <span className="text-white/55">Recipient</span>
+              <span className="font-mono font-semibold text-[11px] text-white/85 truncate max-w-[215px]">
+                {qaFreeSimActive
+                  ? 'Local QA Memory (No On-Chain Tx)'
+                  : NEAR_CONFIG.marketContractId}
+              </span>
+            </div>
+            <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <span className="text-white/55">Lease Action</span>
+              <span className="font-semibold text-white">
+                {isExtend
+                  ? `Extend +${commercialConfig.rentTermDays}d from expiry`
+                  : `New ${commercialConfig.rentTermDays}d commercial lease`}
+              </span>
+            </div>
+            <div className="px-3.5 py-3 flex items-center justify-between gap-2 bg-white/[0.03]">
+              <span className="font-bold text-white/90">Total Fee</span>
+              <span
+                className={`font-extrabold text-sm tabular-nums ${
+                  qaFreeSimActive ? 'text-cyan-300' : 'text-amber-300'
+                }`}
+              >
+                {qaFreeSimActive
+                  ? '0 RESPITE (QA Free)'
+                  : `${rentFee.toLocaleString()} RESPITE`}
+              </span>
+            </div>
+          </div>
+
+          {/* Live Balance Check (Production Mode) */}
+          {!qaFreeSimActive && (
+            <div
+              className={`rounded-2xl border px-3.5 py-2.5 text-xs space-y-1 ${
+                hasSufficientBalance
+                  ? 'bg-emerald-500/10 border-emerald-400/30'
+                  : 'bg-rose-500/12 border-rose-400/35'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-white/65">RESPITE Balance</span>
+                <span className="font-mono font-bold tabular-nums text-white">
+                  {respiteBalance.toLocaleString()} →{' '}
+                  <span className={remainingBalance >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                    {remainingBalance.toLocaleString()} RESPITE
+                  </span>
+                </span>
+              </div>
+              {!hasSufficientBalance && (
+                <p className="text-[11px] font-semibold text-rose-200 flex items-center gap-1.5 pt-0.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Insufficient RESPITE balance to rent this plot.</span>
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Wallet PIN Guard (when configured & Production Mode) */}
+          {walletHasPin &&
+            (isPinSessionUnlocked ? (
+              <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/30 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-emerald-200">
+                  PIN Session Active ·{' '}
+                  {formatWalletPinSessionRemaining(activePinSession!.expiresAtMs)} left
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playSoftTap();
+                    clearWalletPinUnlockSession(cleanWallet);
+                    setPinSessionNonce((n) => n + 1);
+                  }}
+                  className="text-[11px] font-bold text-emerald-300 hover:underline cursor-pointer shrink-0"
+                >
+                  Lock now
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-2xl p-3.5 bg-black/35 border border-white/12 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
+                    <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                    Wallet PIN Security
+                  </span>
+                  <span className="text-[10.5px] text-white/50 font-mono">
+                    {WALLET_PIN_MIN_LENGTH}–{WALLET_PIN_MAX_LENGTH} digits
+                  </span>
+                </div>
+                <div className="relative flex items-center">
+                  <input
+                    type={confirmPinVisible ? 'text' : 'password'}
+                    inputMode="numeric"
+                    autoFocus
+                    maxLength={WALLET_PIN_MAX_LENGTH}
+                    value={confirmPinInput}
+                    onChange={(e) => {
+                      const digits = e.target.value
+                        .replace(/\D/g, '')
+                        .slice(0, WALLET_PIN_MAX_LENGTH);
+                      setConfirmPinInput(digits);
+                      setConfirmPinError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === 'Enter' &&
+                        confirmPinInput.length >= WALLET_PIN_MIN_LENGTH
+                      ) {
+                        e.preventDefault();
+                        void handleConfirmWalletSubmit();
+                      }
+                    }}
+                    placeholder="Enter Wallet PIN"
+                    className="w-full rounded-xl bg-white/[0.08] border border-white/18 px-3.5 py-2 pr-10 text-xs font-mono tracking-widest text-white placeholder:text-white/40 placeholder:tracking-normal placeholder:font-sans outline-none focus:border-amber-300/70"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playSoftTap();
+                      setConfirmPinVisible((v) => !v);
+                    }}
+                    aria-label={confirmPinVisible ? 'Hide PIN' : 'Show PIN'}
+                    className="absolute right-2 w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/75 cursor-pointer"
+                  >
+                    {confirmPinVisible ? (
+                      <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[11px] text-white/80">
+                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={keepPinUnlocked}
+                      onChange={(e) => {
+                        soundEngine.playSoftTap();
+                        setKeepPinUnlocked(e.target.checked);
+                      }}
+                      className="w-3.5 h-3.5 rounded accent-emerald-400 cursor-pointer"
+                    />
+                    <span>Keep unlocked for</span>
+                  </label>
+                  <select
+                    value={pinSessionDurationId}
+                    disabled={!keepPinUnlocked}
+                    onChange={(e) => {
+                      soundEngine.playSoftTap();
+                      setPinSessionDurationId(e.target.value as WalletPinSessionDurationId);
+                    }}
+                    aria-label="Keep wallet PIN unlocked duration"
+                    className="px-2 py-1 rounded-lg bg-white/10 border border-white/15 text-[11px] font-bold text-white outline-none cursor-pointer disabled:opacity-40"
+                  >
+                    {WALLET_PIN_SESSION_DURATION_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id} className="bg-[#141622] text-white">
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {confirmPinError && (
+                  <p role="alert" className="text-[11px] font-semibold text-rose-300">
+                    {confirmPinError}
+                  </p>
+                )}
+              </div>
+            ))}
+
+          {walletConfirmError && (
+            <div
+              role="alert"
+              className="rounded-xl bg-rose-500/15 border border-rose-400/40 px-3 py-2 text-[11.5px] font-semibold text-rose-200 flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{walletConfirmError}</span>
+            </div>
+          )}
+
+          {/* Footer Actions */}
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <button
+              type="button"
+              disabled={walletConfirmSubmitting}
+              onClick={() => {
+                soundEngine.playUiClick();
+                setPendingWalletConfirm(null);
+              }}
+              className="py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/16 border border-white/15 text-xs font-bold text-white cursor-pointer disabled:opacity-40"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-lot-rental-wallet-confirm-submit="true"
+              disabled={
+                !hasSufficientBalance ||
+                walletConfirmSubmitting ||
+                isVerifyingConfirmPin ||
+                (walletHasPin &&
+                  !isPinSessionUnlocked &&
+                  confirmPinInput.length < WALLET_PIN_MIN_LENGTH)
+              }
+              onClick={() => {
+                void handleConfirmWalletSubmit();
+              }}
+              className="py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:brightness-110 text-slate-950 text-xs font-extrabold tracking-tight shadow-[0_8px_22px_rgba(16,185,129,0.28)] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {qaFreeSimActive
+                ? walletConfirmSubmitting
+                  ? 'Applying...'
+                  : 'Confirm (QA Free)'
+                : !hasSufficientBalance
+                  ? 'Insufficient Balance'
+                  : walletConfirmSubmitting
+                    ? 'Confirming Wallet...'
+                    : isVerifyingConfirmPin
+                      ? 'Verifying PIN...'
+                      : walletHasPin && !isPinSessionUnlocked
+                        ? `Unlock & Pay ${rentFee} R`
+                        : `Confirm & Pay ${rentFee} R`}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   // When a Shop Building is standing on this lot, open the Landscape Editorial Tablet Storefront!
   if (record && !isAvailable && placedForm) {
@@ -185,92 +613,100 @@ export const LotRentalModal: React.FC<LotRentalModalProps> = ({
       setStorefrontMap((prev) => {
         const next = { ...prev, [lotId]: nextCfg };
         savePersistedStorefrontCatalogMap(next);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('cerria-storefront-updated'));
+        }
         return next;
       });
     };
 
     return (
-      <ShopStorefrontTabletModal
-        lotId={lotId}
-        buildingFormId={placedForm.id}
-        config={activeStoreConfig}
-        isOwner={isMine}
-        ownerAccountId={record.renterAccountId}
-        visitorAccountId={accountId || 'guest'}
-        respiteBalance={respiteBalance > 0 ? respiteBalance : 1250}
-        ownedMerchantItemIds={ownedMerchantItemIds}
-        billboardLogoUrl={record.billboardLogoUrl}
-        leaseExpiresText={formatDateTimeShort(isGrace ? graceEndMs : record.expiresAtMs)}
-        isGracePeriod={isGrace}
-        termDays={record.termDays}
-        onClose={onClose}
-        onUpdateConfig={persistLotStoreConfig}
-        onUpdateBillboardLogo={(logoUrl) => {
-          onUpdateBillboardLogo?.(logoUrl);
-        }}
-        onAtomicPurchase={(purchase) => {
-          const qtyByItemId: Record<string, number> = {};
-          const purchasedInventoryItemIds: string[] = [];
-          const newReceipts: StoreSaleReceipt[] = [];
-          let unitsBought = 0;
+      <>
+        <ShopStorefrontTabletModal
+          lotId={lotId}
+          buildingFormId={placedForm.id}
+          config={activeStoreConfig}
+          isOwner={isMine}
+          ownerAccountId={record.renterAccountId}
+          visitorAccountId={accountId || 'guest'}
+          respiteBalance={respiteBalance > 0 ? respiteBalance : qaFreeSimActive ? 1250 : 0}
+          ownedMerchantItemIds={ownedMerchantItemIds}
+          billboardLogoUrl={record.billboardLogoUrl}
+          leaseExpiresText={formatDateTimeShort(isGrace ? graceEndMs : record.expiresAtMs)}
+          isGracePeriod={isGrace}
+          termDays={record.termDays}
+          onClose={onClose}
+          onUpdateConfig={persistLotStoreConfig}
+          onUpdateBillboardLogo={(logoUrl) => {
+            onUpdateBillboardLogo?.(logoUrl);
+          }}
+          onAtomicPurchase={(purchase) => {
+            const qtyByItemId: Record<string, number> = {};
+            const purchasedInventoryItemIds: string[] = [];
+            const newReceipts: StoreSaleReceipt[] = [];
+            let unitsBought = 0;
 
-          for (const line of purchase.items) {
-            qtyByItemId[line.item.id] = (qtyByItemId[line.item.id] || 0) + line.quantity;
-            unitsBought += line.quantity;
-            if (line.item.linkedInventoryItemId) {
-              purchasedInventoryItemIds.push(line.item.linkedInventoryItemId);
+            for (const line of purchase.items) {
+              qtyByItemId[line.item.id] = (qtyByItemId[line.item.id] || 0) + line.quantity;
+              unitsBought += line.quantity;
+              if (line.item.linkedInventoryItemId) {
+                purchasedInventoryItemIds.push(line.item.linkedInventoryItemId);
+              }
+              const lineGross = line.unitPriceRespite * line.quantity;
+              const lineCityFee = Math.max(1, Math.round(lineGross * 0.025));
+              newReceipts.push({
+                id: `sale_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                lotId,
+                itemId: line.item.id,
+                itemTitle: line.item.title,
+                colorLabel: line.colorLabel,
+                tierLabel: line.tierLabel,
+                quantity: line.quantity,
+                grossRespite: lineGross,
+                ownerSettledRespite: Math.max(0, lineGross - lineCityFee),
+                cityFeeRespite: lineCityFee,
+                buyerAccountId: accountId || 'guest',
+                sellerAccountId: record.renterAccountId,
+                timestampMs: Date.now(),
+              });
             }
-            const lineGross = line.unitPriceRespite * line.quantity;
-            const lineCityFee = Math.max(1, Math.round(lineGross * 0.025));
-            newReceipts.push({
-              id: `sale_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-              lotId,
-              itemId: line.item.id,
-              itemTitle: line.item.title,
-              colorLabel: line.colorLabel,
-              tierLabel: line.tierLabel,
-              quantity: line.quantity,
-              grossRespite: lineGross,
-              ownerSettledRespite: Math.max(0, lineGross - lineCityFee),
-              cityFeeRespite: lineCityFee,
-              buyerAccountId: accountId || 'guest',
-              sellerAccountId: record.renterAccountId,
-              timestampMs: Date.now(),
+
+            const updatedItems = activeStoreConfig.items.map((it) => {
+              const bought = qtyByItemId[it.id] || 0;
+              if (!bought) return it;
+              return {
+                ...it,
+                escrowStockCount: Math.max(0, it.escrowStockCount - bought),
+              };
             });
-          }
 
-          const updatedItems = activeStoreConfig.items.map((it) => {
-            const bought = qtyByItemId[it.id] || 0;
-            if (!bought) return it;
-            return {
-              ...it,
-              escrowStockCount: Math.max(0, it.escrowStockCount - bought),
-            };
-          });
+            persistLotStoreConfig({
+              ...activeStoreConfig,
+              items: updatedItems,
+              totalSettledOwnerRespite:
+                activeStoreConfig.totalSettledOwnerRespite + purchase.ownerSettledRespite,
+              totalCityFeeRespite:
+                activeStoreConfig.totalCityFeeRespite + purchase.cityFeeRespite,
+              totalUnitsSold: activeStoreConfig.totalUnitsSold + unitsBought,
+              recentSales: [...newReceipts, ...activeStoreConfig.recentSales].slice(0, 20),
+            });
 
-          persistLotStoreConfig({
-            ...activeStoreConfig,
-            items: updatedItems,
-            totalSettledOwnerRespite:
-              activeStoreConfig.totalSettledOwnerRespite + purchase.ownerSettledRespite,
-            totalCityFeeRespite:
-              activeStoreConfig.totalCityFeeRespite + purchase.cityFeeRespite,
-            totalUnitsSold: activeStoreConfig.totalUnitsSold + unitsBought,
-            recentSales: [...newReceipts, ...activeStoreConfig.recentSales].slice(0, 20),
-          });
-
-          onSettleAtomicPurchase?.({
-            grossRespite: purchase.grossRespite,
-            ownerSettledRespite: purchase.ownerSettledRespite,
-            cityFeeRespite: purchase.cityFeeRespite,
-            isSelfOwnerPurchase: isMine,
-            purchasedInventoryItemIds,
-          });
-        }}
-        onExtendLease={onExtend}
-        onEndLease={onEnd}
-        onRemoveBuilding={onRemoveBuilding}
-      />
+            onSettleAtomicPurchase?.({
+              grossRespite: purchase.grossRespite,
+              ownerSettledRespite: purchase.ownerSettledRespite,
+              cityFeeRespite: purchase.cityFeeRespite,
+              isSelfOwnerPurchase: isMine,
+              purchasedInventoryItemIds,
+            });
+          }}
+          onExtendLease={() => {
+            setPendingWalletConfirm({ mode: 'extend' });
+          }}
+          onEndLease={onEnd}
+          onRemoveBuilding={onRemoveBuilding}
+        />
+        {renderWalletConfirmModal()}
+      </>
     );
   }
 
@@ -362,6 +798,16 @@ export const LotRentalModal: React.FC<LotRentalModalProps> = ({
           {/* Available Lot Flow */}
           {isAvailable && (
             <>
+              {qaFreeSimActive && (
+                <div className="rounded-xl bg-cyan-500/12 border border-cyan-400/35 px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-cyan-200">
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    QA Mode · Free Simulation Active
+                  </span>
+                  <span className="font-mono text-[10px] text-cyan-200/80 uppercase">0 Cost</span>
+                </div>
+              )}
+
               <div className="rounded-2xl bg-white/[0.05] border border-white/12 p-4 space-y-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-white/55">Plot Footprint</span>
@@ -373,15 +819,37 @@ export const LotRentalModal: React.FC<LotRentalModalProps> = ({
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-white/55">Lease Term</span>
                   <span className="font-semibold text-white">
-                    {DEFAULT_COMMERCIAL_CONFIG.rentTermDays} days ·{' '}
-                    {DEFAULT_COMMERCIAL_CONFIG.gracePeriodDays}d grace
+                    {commercialConfig.rentTermDays} days · {commercialConfig.gracePeriodDays}d grace
                   </span>
                 </div>
                 <div className="h-px bg-white/10" />
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-white/55">Rental Fee</span>
-                  <span className="font-semibold text-emerald-300">Free (Simulation)</span>
+                  {qaFreeSimActive ? (
+                    <span className="font-semibold text-emerald-300">Free (QA Mode)</span>
+                  ) : (
+                    <span className="font-bold text-amber-300 tabular-nums">
+                      {commercialConfig.rentPriceRespite.toLocaleString()} RESPITE
+                    </span>
+                  )}
                 </div>
+                {!qaFreeSimActive && accountId && (
+                  <>
+                    <div className="h-px bg-white/10" />
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-white/55">Your Balance</span>
+                      <span
+                        className={`font-mono font-semibold tabular-nums ${
+                          respiteBalance >= commercialConfig.rentPriceRespite
+                            ? 'text-emerald-300'
+                            : 'text-rose-300'
+                        }`}
+                      >
+                        {respiteBalance.toLocaleString()} RESPITE
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
 
               <p className="text-xs leading-relaxed text-white/60">
@@ -389,28 +857,36 @@ export const LotRentalModal: React.FC<LotRentalModalProps> = ({
                 on the kiosk hologram, and construct your storefront.
               </p>
 
-              {accountId ? (
+              {accountId || qaFreeSimActive ? (
                 <button
                   type="button"
                   data-lot-rental-rent="true"
                   onClick={() => {
                     soundEngine.playUiClick();
-                    onRent();
+                    setPendingWalletConfirm({ mode: 'rent' });
                   }}
                   className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:brightness-110 active:scale-[0.99] text-slate-950 text-sm font-extrabold tracking-tight shadow-[0_10px_28px_rgba(16,185,129,0.28)] transition-all cursor-pointer"
                 >
-                  Rent Lot {spec.shortCode} — Free
+                  {qaFreeSimActive
+                    ? `Rent Lot ${spec.shortCode} — Free (QA)`
+                    : `Rent Lot ${spec.shortCode} — ${commercialConfig.rentPriceRespite.toLocaleString()} RESPITE`}
                 </button>
               ) : (
                 <div className="space-y-2">
                   <button
                     type="button"
-                    disabled
-                    className="w-full py-3 rounded-2xl bg-white/8 border border-white/10 text-white/35 text-sm font-bold cursor-not-allowed"
+                    data-lot-rental-connect-wallet="true"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      onConnectWallet?.();
+                    }}
+                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-sky-400 to-cyan-400 hover:brightness-110 active:scale-[0.99] text-slate-950 text-sm font-extrabold tracking-tight shadow-[0_10px_28px_rgba(56,189,248,0.28)] transition-all cursor-pointer"
                   >
-                    Rent Lot {spec.shortCode} — Free
+                    Connect Wallet to Rent ({commercialConfig.rentPriceRespite.toLocaleString()} RESPITE)
                   </button>
-                  <p className="text-center text-xs text-white/50">Sign in to rent this plot</p>
+                  <p className="text-center text-[11px] text-white/50">
+                    Connect a NEAR wallet or Citizen Subaccount to lease this plot
+                  </p>
                 </div>
               )}
             </>
@@ -681,11 +1157,13 @@ export const LotRentalModal: React.FC<LotRentalModalProps> = ({
                 data-lot-rental-extend="true"
                 onClick={() => {
                   soundEngine.playUiClick();
-                  onExtend();
+                  setPendingWalletConfirm({ mode: 'extend' });
                 }}
                 className="py-2 rounded-xl bg-white/10 hover:bg-white/18 border border-white/15 text-white text-xs font-bold transition-colors cursor-pointer"
               >
-                Extend +{record.termDays}d
+                {qaFreeSimActive
+                  ? `Extend +${record.termDays}d (QA Free)`
+                  : `Extend +${record.termDays}d · ${commercialConfig.rentPriceRespite} R`}
               </button>
               <button
                 type="button"
@@ -703,6 +1181,9 @@ export const LotRentalModal: React.FC<LotRentalModalProps> = ({
           </div>
         )}
       </div>
+
+      {/* Confirm Wallet Rental Modal (Production RESPITE + PIN Guard vs QA Free Simulation) */}
+      {renderWalletConfirmModal()}
     </div>
   );
 };

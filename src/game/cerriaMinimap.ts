@@ -304,10 +304,15 @@ export function applyGrassChunkSyncedFogOfWar3D(params: {
   }
 
   const isMapPreview = playMode === 'editor' || bypassFogOfWar;
+  const isWarzoneWorld = worldMode === 'warzone';
 
-  // 1. World Crates (Boxes) — smooth scale transition at edge of 26m radius
+  // 1. World Crates (Boxes) — strictly hidden outside warzone; smooth scale transition at edge of 26m radius
   for (let i = 0; i < worldCrates.length; i++) {
     const c = worldCrates[i];
+    if (!isWarzoneWorld) {
+      c.mesh.visible = false;
+      continue;
+    }
     if (c.state !== 'carried') {
       const targetScale = isMapPreview
         ? 1.0
@@ -325,10 +330,10 @@ export function applyGrassChunkSyncedFogOfWar3D(params: {
     }
   }
 
-  // 2. World Pickups (Drop items: medkit, weapon, coins) — smooth scale transition
+  // 2. World Pickups (Drop items: medkit, weapon, coins) — strictly hidden outside warzone
   for (let i = 0; i < worldPickups.length; i++) {
     const pk = worldPickups[i];
-    if (pk.collected) {
+    if (!isWarzoneWorld || pk.collected) {
       pk.mesh.visible = false;
       continue;
     }
@@ -352,11 +357,11 @@ export function applyGrassChunkSyncedFogOfWar3D(params: {
     }
   }
 
-  // 3. Explosive Barrels (dynamic field barrels) — smooth scale transition
+  // 3. Explosive Barrels (dynamic field barrels) — strictly hidden outside warzone
   for (let i = 0; i < activeMapProps.length; i++) {
     const prop = activeMapProps[i];
     if (prop.kind !== 'explosive_barrel') continue;
-    if (worldMode === 'safezone' || !prop.alive) {
+    if (!isWarzoneWorld || !prop.alive) {
       prop.wrapper.visible = false;
       continue;
     }
@@ -371,9 +376,13 @@ export function applyGrassChunkSyncedFogOfWar3D(params: {
     }
   }
 
-  // 4. Ordnance Devices (land mines, grenades, cluster bombs) — smooth scale transition
+  // 4. Ordnance Devices (land mines, grenades, cluster bombs) — strictly hidden outside warzone
   for (let i = 0; i < activeOrdnanceDevices.length; i++) {
     const ord = activeOrdnanceDevices[i];
+    if (!isWarzoneWorld) {
+      ord.mesh.visible = false;
+      continue;
+    }
     const targetScale = isMapPreview
       ? 1.0
       : evaluateChunkSynced3DFogOfWar(ord.pos.x, ord.pos.z, viewerX, viewerZ).scaleFactor;
@@ -394,7 +403,7 @@ export function applyGrassChunkSyncedFogOfWar3D(params: {
   // 5. Buddy Units (Characters) — friendly always visible in warzone; hidden outside warzone
   for (let i = 0; i < buddyUnits.length; i++) {
     const b = buddyUnits[i];
-    if (!b.alive || (!b.isPlayer && worldMode !== 'warzone')) {
+    if (!b.alive || (!b.isPlayer && !isWarzoneWorld)) {
       b.root.visible = false;
       continue;
     }
@@ -431,10 +440,10 @@ export function applyGrassChunkSyncedFogOfWar3D(params: {
     }
   }
 
-  // 6. Tanks / Vehicles — friendly always visible; enemy smoothly scales at 21.5m..26m
+  // 6. Tanks / Vehicles — strictly hidden outside warzone; friendly visible in warzone; enemy smoothly scales at 21.5m..26m
   for (let i = 0; i < tanks.length; i++) {
     const v = tanks[i];
-    if (v.hp <= 0) {
+    if (!isWarzoneWorld || v.hp <= 0) {
       v.root.visible = false;
       continue;
     }

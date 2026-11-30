@@ -181,6 +181,10 @@ export interface LotStorefrontConfig {
   defaultExternalUrl: string;
   defaultExternalLabel: string;
   items: StoreCatalogItem[];
+  /** Optional banner color theme used when generating the 3D rooftop text banner. */
+  bannerTheme?: 'dark' | 'cream' | 'sky' | 'rose' | 'emerald';
+  /** True once the building owner has customized branding/texts. */
+  userCustomized?: boolean;
   /** Cumulative RESPITE settled directly to the store owner's wallet via atomic checkout. */
   totalSettledOwnerRespite: number;
   /** Cumulative 2.5% city fee collected from sales at this storefront. */
@@ -255,823 +259,7 @@ export const SHOP_BUILDING_THEMES: Readonly<
   },
 };
 
-function buildDefaultBrickAtelierCatalog(): StoreCatalogItem[] {
-  return [
-    {
-      id: 'item_trench_coat',
-      slotIndex: 0,
-      title: 'Trench Coat',
-      categoryLabel: 'TAILORING',
-      description:
-        'Double-breasted heritage trench coat tailored from water-repellent cotton gabardine with storm flaps and horn buckle belt.',
-      basePriceRespite: 120,
-      escrowStockCount: 6,
-      linkedInventoryItemId: null,
-      archetype3d: 'tailored_coat',
-      colorVariants: [
-        {
-          id: 'sand_gabardine',
-          label: 'Sand Gabardine',
-          primaryHex: '#C9AD88',
-          secondaryHex: '#8C6C49',
-          accentHex: '#D4A857',
-        },
-        {
-          id: 'charcoal_slate',
-          label: 'Charcoal Slate',
-          primaryHex: '#32363B',
-          secondaryHex: '#1E2024',
-          accentHex: '#C79B4B',
-        },
-        {
-          id: 'olive_drab',
-          label: 'Olive Field',
-          primaryHex: '#555E4B',
-          secondaryHex: '#383F30',
-          accentHex: '#C79B4B',
-        },
-        {
-          id: 'espresso_wool',
-          label: 'Espresso Wool',
-          primaryHex: '#4A3429',
-          secondaryHex: '#2B1D16',
-          accentHex: '#D8A95B',
-        },
-      ],
-      optionTiers: [
-        { id: 'S', label: 'S', priceDeltaRespite: 0 },
-        { id: 'M', label: 'M', priceDeltaRespite: 0 },
-        { id: 'L', label: 'L', priceDeltaRespite: 10 },
-        { id: 'XL', label: 'XL', priceDeltaRespite: 15 },
-      ],
-      externalUrl: 'https://near.org',
-      externalCtaLabel: 'Official Lookbook',
-      isBestseller: true,
-      isFeatured: false,
-    },
-    {
-      id: 'item_classic_blazer',
-      slotIndex: 1,
-      title: 'Classic Blazer',
-      categoryLabel: 'TAILORING',
-      description:
-        'Structured single-breasted blazer with classic notch lapels, twin flap pockets, and soft satin interior lining for casual or formal wear.',
-      basePriceRespite: 78,
-      escrowStockCount: 8,
-      linkedInventoryItemId: null,
-      archetype3d: 'classic_blazer',
-      colorVariants: [
-        {
-          id: 'charcoal_slate',
-          label: 'Charcoal Slate',
-          primaryHex: '#2F3337',
-          secondaryHex: '#EAE5DC',
-          accentHex: '#C49645',
-        },
-        {
-          id: 'warm_taupe',
-          label: 'Warm Taupe',
-          primaryHex: '#8C7A6B',
-          secondaryHex: '#F3EFEA',
-          accentHex: '#C49645',
-        },
-        {
-          id: 'industrial_brick',
-          label: 'Industrial Brick',
-          primaryHex: '#8E4A39',
-          secondaryHex: '#F3EFEA',
-          accentHex: '#D1A153',
-        },
-        {
-          id: 'espresso_brown',
-          label: 'Espresso Brown',
-          primaryHex: '#422F25',
-          secondaryHex: '#EDE6DC',
-          accentHex: '#C49645',
-        },
-      ],
-      optionTiers: [
-        { id: 'S', label: 'S', priceDeltaRespite: 0 },
-        { id: 'M', label: 'M', priceDeltaRespite: 0 },
-        { id: 'L', label: 'L', priceDeltaRespite: 0 },
-        { id: 'XL', label: 'XL', priceDeltaRespite: 8 },
-      ],
-      externalUrl: 'https://near.org',
-      externalCtaLabel: 'Official Lookbook',
-      isBestseller: true,
-      isFeatured: false,
-    },
-    {
-      id: 'item_leather_bag',
-      slotIndex: 2,
-      title: 'Leather Bag',
-      categoryLabel: 'LEATHER GOODS',
-      description:
-        'Full-grain vegetable-tanned leather messenger satchel with brushed brass clasp hardware and padded interior compartment.',
-      basePriceRespite: 52,
-      escrowStockCount: 10,
-      linkedInventoryItemId: null,
-      archetype3d: 'leather_satchel',
-      colorVariants: [
-        {
-          id: 'cognac_tan',
-          label: 'Cognac Saddle',
-          primaryHex: '#9A5B32',
-          secondaryHex: '#63371B',
-          accentHex: '#D9AE5F',
-        },
-        {
-          id: 'obsidian_calf',
-          label: 'Obsidian Calf',
-          primaryHex: '#242629',
-          secondaryHex: '#141517',
-          accentHex: '#D5B263',
-        },
-        {
-          id: 'oxblood_hide',
-          label: 'Oxblood Hide',
-          primaryHex: '#632626',
-          secondaryHex: '#3B1515',
-          accentHex: '#D9AE5F',
-        },
-        {
-          id: 'sand_suede',
-          label: 'Sand Suede',
-          primaryHex: '#B89B78',
-          secondaryHex: '#7D6549',
-          accentHex: '#C89B4B',
-        },
-      ],
-      optionTiers: [
-        { id: 'Compact', label: 'Compact', priceDeltaRespite: 0 },
-        { id: 'Standard', label: 'Standard', priceDeltaRespite: 8 },
-        { id: 'Weekender', label: 'Weekender', priceDeltaRespite: 22 },
-      ],
-      externalUrl: '',
-      externalCtaLabel: '',
-      isBestseller: true,
-      isFeatured: true,
-    },
-    {
-      id: 'item_pleated_dress',
-      slotIndex: 3,
-      title: 'Pleated Dress',
-      categoryLabel: 'ATELIER SILK',
-      description:
-        'Flowing midi silhouette with knife-pleated skirt, cinched waist belt, and breathable mulberry silk-linen blend.',
-      basePriceRespite: 64,
-      escrowStockCount: 5,
-      linkedInventoryItemId: null,
-      archetype3d: 'pleated_dress',
-      colorVariants: [
-        {
-          id: 'sage_silk',
-          label: 'Sage Moss',
-          primaryHex: '#6E7F69',
-          secondaryHex: '#465442',
-          accentHex: '#D2A85D',
-        },
-        {
-          id: 'terracotta_rose',
-          label: 'Terracotta Rose',
-          primaryHex: '#B56352',
-          secondaryHex: '#7D3E31',
-          accentHex: '#DFB76C',
-        },
-        {
-          id: 'ivory_pearl',
-          label: 'Ivory Pearl',
-          primaryHex: '#EAE2D3',
-          secondaryHex: '#B8AA96',
-          accentHex: '#C99E4E',
-        },
-        {
-          id: 'midnight_ink',
-          label: 'Midnight Ink',
-          primaryHex: '#273042',
-          secondaryHex: '#181E2B',
-          accentHex: '#D6B065',
-        },
-      ],
-      optionTiers: [
-        { id: 'S', label: 'S', priceDeltaRespite: 0 },
-        { id: 'M', label: 'M', priceDeltaRespite: 0 },
-        { id: 'L', label: 'L', priceDeltaRespite: 0 },
-      ],
-      externalUrl: '',
-      externalCtaLabel: '',
-      isBestseller: true,
-      isFeatured: true,
-    },
-    {
-      id: 'item_fedora_hat',
-      slotIndex: 4,
-      title: 'Fedora Hat',
-      categoryLabel: 'MILLINERY',
-      description:
-        'Hand-blocked Australian merino wool felt fedora trimmed with a grosgrain ribbon band and satin sweatband.',
-      basePriceRespite: 34,
-      escrowStockCount: 12,
-      linkedInventoryItemId: null,
-      archetype3d: 'fedora_hat',
-      colorVariants: [
-        {
-          id: 'camel_felt',
-          label: 'Camel Felt',
-          primaryHex: '#C29B6B',
-          secondaryHex: '#4F3724',
-          accentHex: '#D5AC5C',
-        },
-        {
-          id: 'espresso_felt',
-          label: 'Espresso Felt',
-          primaryHex: '#4B3628',
-          secondaryHex: '#21160F',
-          accentHex: '#C89E51',
-        },
-        {
-          id: 'slate_grey',
-          label: 'Slate Grey',
-          primaryHex: '#596068',
-          secondaryHex: '#23262A',
-          accentHex: '#D1A95A',
-        },
-      ],
-      optionTiers: [
-        { id: '56cm', label: '56 cm', priceDeltaRespite: 0 },
-        { id: '58cm', label: '58 cm', priceDeltaRespite: 0 },
-        { id: '60cm', label: '60 cm', priceDeltaRespite: 4 },
-      ],
-      externalUrl: '',
-      externalCtaLabel: '',
-      isBestseller: false,
-      isFeatured: true,
-    },
-    {
-      id: 'item_knit_cardigan',
-      slotIndex: 5,
-      title: 'Knit Cardigan',
-      categoryLabel: 'KNITWEAR',
-      description:
-        'Relaxed-fit fisherman cable-knit cardigan spun from soft organic merino wool with tortoise-shell buttons.',
-      basePriceRespite: 59,
-      escrowStockCount: 7,
-      linkedInventoryItemId: null,
-      archetype3d: 'knit_cardigan',
-      colorVariants: [
-        {
-          id: 'oatmeal_marl',
-          label: 'Oatmeal Marl',
-          primaryHex: '#DDD3C2',
-          secondaryHex: '#94836D',
-          accentHex: '#634832',
-        },
-        {
-          id: 'forest_pine',
-          label: 'Forest Pine',
-          primaryHex: '#355443',
-          secondaryHex: '#21362B',
-          accentHex: '#8C6543',
-        },
-        {
-          id: 'rust_amber',
-          label: 'Rust Amber',
-          primaryHex: '#9E5339',
-          secondaryHex: '#6E3622',
-          accentHex: '#4B3222',
-        },
-      ],
-      optionTiers: [
-        { id: 'S', label: 'S', priceDeltaRespite: 0 },
-        { id: 'M', label: 'M', priceDeltaRespite: 0 },
-        { id: 'L', label: 'L', priceDeltaRespite: 0 },
-        { id: 'XL', label: 'XL', priceDeltaRespite: 6 },
-      ],
-      externalUrl: '',
-      externalCtaLabel: '',
-      isBestseller: false,
-      isFeatured: true,
-    },
-  ];
-}
 
-function buildDefaultGlassTechCatalog(): StoreCatalogItem[] {
-  return [
-    {
-      id: 'item_pro_gamepad',
-      slotIndex: 0,
-      title: 'Pro Gamepad',
-      categoryLabel: 'GAMING GEAR',
-      description:
-        'Tournament-grade ergonomic wireless controller featuring Hall-effect magnetic thumbsticks, hair-trigger locks, mechanical D-pad, and dual-color LED accent rings.',
-      basePriceRespite: 95,
-      escrowStockCount: 9,
-      linkedInventoryItemId: null,
-      archetype3d: 'pro_gamepad',
-      colorVariants: [
-        {
-          id: 'cyber_black_cyan',
-          label: 'Cyber Matte Black & Cyan LED',
-          primaryHex: '#22262E',
-          secondaryHex: '#14171C',
-          accentHex: '#00D2FF',
-        },
-        {
-          id: 'neon_magenta',
-          label: 'Neon Magenta & Obsidian',
-          primaryHex: '#26212C',
-          secondaryHex: '#15121A',
-          accentHex: '#FF3D9A',
-        },
-        {
-          id: 'arctic_white',
-          label: 'Arctic White & Electric Blue',
-          primaryHex: '#E8ECF2',
-          secondaryHex: '#2B3240',
-          accentHex: '#2563EB',
-        },
-        {
-          id: 'cobalt_lime',
-          label: 'Cobalt Pro & Neon Lime',
-          primaryHex: '#1E3A8A',
-          secondaryHex: '#131C31',
-          accentHex: '#84CC16',
-        },
-      ],
-      optionTiers: [
-        { id: 'standard', label: 'Standard Wireless', priceDeltaRespite: 0 },
-        { id: 'charging_dock', label: 'Pro + Charging Dock', priceDeltaRespite: 22 },
-        { id: 'coop_duo', label: 'Co-Op Duo Pack (2x)', priceDeltaRespite: 75 },
-      ],
-      externalUrl: 'https://near.org',
-      externalCtaLabel: 'Buy via Official Partner',
-      isBestseller: true,
-      isFeatured: false,
-    },
-    {
-      id: 'item_anc_headset',
-      slotIndex: 1,
-      title: 'ANC Headset',
-      categoryLabel: 'STUDIO AUDIO',
-      description:
-        'Flagship over-ear studio headphones wrapped in matte anodized aluminum and memory-foam lambskin cushions with adaptive hybrid ANC and machined desk stand.',
-      basePriceRespite: 140,
-      escrowStockCount: 7,
-      linkedInventoryItemId: null,
-      archetype3d: 'anc_headset',
-      colorVariants: [
-        {
-          id: 'matte_black_silver',
-          label: 'Matte Black & Brushed Silver',
-          primaryHex: '#232730',
-          secondaryHex: '#C4CCD8',
-          accentHex: '#38BDF8',
-        },
-        {
-          id: 'midnight_gold',
-          label: 'Midnight Navy & Champagne Gold',
-          primaryHex: '#1E293B',
-          secondaryHex: '#D4AF37',
-          accentHex: '#F59E0B',
-        },
-        {
-          id: 'titanium_blue',
-          label: 'Titanium Silver & Royal Blue',
-          primaryHex: '#D1D5DB',
-          secondaryHex: '#1D4ED8',
-          accentHex: '#2563EB',
-        },
-        {
-          id: 'graphite_cyan',
-          label: 'Cyber Graphite & Neon Cyan',
-          primaryHex: '#333842',
-          secondaryHex: '#181B20',
-          accentHex: '#06B6D4',
-        },
-      ],
-      optionTiers: [
-        { id: 'travel_case', label: 'Headphones + Travel Case', priceDeltaRespite: 0 },
-        { id: 'studio_stand', label: 'Studio + Aluminum Stand', priceDeltaRespite: 25 },
-        { id: 'audiophile_dac', label: 'Audiophile Balanced Kit', priceDeltaRespite: 55 },
-      ],
-      externalUrl: 'https://near.org',
-      externalCtaLabel: 'Buy via Official Partner',
-      isBestseller: true,
-      isFeatured: false,
-    },
-    {
-      id: 'item_ultrabook_15',
-      slotIndex: 2,
-      title: 'Ultrabook 15"',
-      categoryLabel: 'COMPUTING',
-      description:
-        'Precision CNC-milled unibody aluminum laptop featuring an edge-to-edge 120Hz OLED display, tactile backlit keyboard, and glass haptic trackpad.',
-      basePriceRespite: 260,
-      escrowStockCount: 4,
-      linkedInventoryItemId: null,
-      archetype3d: 'ultrabook_laptop',
-      colorVariants: [
-        {
-          id: 'space_silver',
-          label: 'Space Silver & Cyan Wallpaper',
-          primaryHex: '#C8D0DC',
-          secondaryHex: '#1F242D',
-          accentHex: '#0EA5E9',
-        },
-        {
-          id: 'stealth_charcoal',
-          label: 'Stealth Matte Charcoal',
-          primaryHex: '#2B303A',
-          secondaryHex: '#15181E',
-          accentHex: '#38BDF8',
-        },
-        {
-          id: 'midnight_sky',
-          label: 'Midnight Sky Blue',
-          primaryHex: '#273952',
-          secondaryHex: '#141E2B',
-          accentHex: '#60A5FA',
-        },
-        {
-          id: 'starlight_champagne',
-          label: 'Starlight Champagne Aluminum',
-          primaryHex: '#D8CEBE',
-          secondaryHex: '#28241E',
-          accentHex: '#F59E0B',
-        },
-      ],
-      optionTiers: [
-        { id: '16_512', label: '16GB RAM / 512GB SSD', priceDeltaRespite: 0 },
-        { id: '32_1tb', label: '32GB RAM / 1TB SSD', priceDeltaRespite: 45 },
-        { id: '64_2tb', label: '64GB RAM / 2TB SSD', priceDeltaRespite: 95 },
-      ],
-      externalUrl: 'https://near.org',
-      externalCtaLabel: 'Buy via Official Partner',
-      isBestseller: true,
-      isFeatured: true,
-    },
-    {
-      id: 'item_5g_phone',
-      slotIndex: 3,
-      title: '5G Phone',
-      categoryLabel: 'MOBILE',
-      description:
-        'Grade-5 titanium smartphone with triple pro-optic camera array, periscope telephoto zoom, and all-day fast-charge battery.',
-      basePriceRespite: 185,
-      escrowStockCount: 6,
-      linkedInventoryItemId: null,
-      archetype3d: 'flagship_phone',
-      colorVariants: [
-        {
-          id: 'natural_titanium',
-          label: 'Natural Titanium',
-          primaryHex: '#9CA3AF',
-          secondaryHex: '#1F2937',
-          accentHex: '#38BDF8',
-        },
-        {
-          id: 'obsidian_glass',
-          label: 'Obsidian Matte Glass',
-          primaryHex: '#1F242B',
-          secondaryHex: '#111317',
-          accentHex: '#60A5FA',
-        },
-        {
-          id: 'cobalt_titanium',
-          label: 'Cobalt Blue Titanium',
-          primaryHex: '#1E3A8A',
-          secondaryHex: '#111827',
-          accentHex: '#38BDF8',
-        },
-      ],
-      optionTiers: [
-        { id: '256gb', label: '256GB Storage', priceDeltaRespite: 0 },
-        { id: '512gb', label: '512GB Storage', priceDeltaRespite: 25 },
-        { id: '1tb', label: '1TB Creator Pro', priceDeltaRespite: 55 },
-      ],
-      externalUrl: '',
-      externalCtaLabel: '',
-      isBestseller: true,
-      isFeatured: true,
-    },
-    {
-      id: 'item_pulse_buds',
-      slotIndex: 4,
-      title: 'Pulse Buds',
-      categoryLabel: 'WIRELESS AUDIO',
-      description:
-        'Pocket-sized wireless spatial earbuds with translucent charging case, dual dynamic drivers, and low-latency gaming mode.',
-      basePriceRespite: 68,
-      escrowStockCount: 11,
-      linkedInventoryItemId: null,
-      archetype3d: 'pulse_earbuds',
-      colorVariants: [
-        {
-          id: 'glacier_white',
-          label: 'Glacier White & Cyan',
-          primaryHex: '#F1F5F9',
-          secondaryHex: '#334155',
-          accentHex: '#06B6D4',
-        },
-        {
-          id: 'carbon_black',
-          label: 'Carbon Black & Lime',
-          primaryHex: '#262B33',
-          secondaryHex: '#14171C',
-          accentHex: '#84CC16',
-        },
-      ],
-      optionTiers: [
-        { id: 'standard', label: 'Standard Case', priceDeltaRespite: 0 },
-        { id: 'magsafe_pro', label: 'MagSafe + Lossless Dongle', priceDeltaRespite: 18 },
-      ],
-      externalUrl: '',
-      externalCtaLabel: '',
-      isBestseller: false,
-      isFeatured: true,
-    },
-    {
-      id: 'item_hifi_speaker',
-      slotIndex: 5,
-      title: 'Hi-Fi Speaker',
-      categoryLabel: 'HOME SOUND',
-      description:
-        'Sculptural acoustic bookshelf speaker with woven wool grille, brushed aluminum bass woofer, and room-filling 360-degree dispersion.',
-      basePriceRespite: 155,
-      escrowStockCount: 5,
-      linkedInventoryItemId: null,
-      archetype3d: 'hifi_speaker',
-      colorVariants: [
-        {
-          id: 'walnut_brass',
-          label: 'Warm Walnut & Brass Cone',
-          primaryHex: '#6E472B',
-          secondaryHex: '#23262C',
-          accentHex: '#EAB308',
-        },
-        {
-          id: ' anodized_slate',
-          label: 'Anodized Slate & Cyan Woofer',
-          primaryHex: '#2E3440',
-          secondaryHex: '#181B22',
-          accentHex: '#38BDF8',
-        },
-      ],
-      optionTiers: [
-        { id: 'single_unit', label: 'Single Studio Unit', priceDeltaRespite: 0 },
-        { id: 'stereo_pair', label: 'Matched Stereo Pair (2x)', priceDeltaRespite: 135 },
-      ],
-      externalUrl: '',
-      externalCtaLabel: '',
-      isBestseller: false,
-      isFeatured: true,
-    },
-  ];
-}
-
-function buildDefaultCanopyBotanicalCatalog(): StoreCatalogItem[] {
-  return [
-    {
-      id: 'item_pourover_carafe',
-      slotIndex: 0,
-      title: 'Pour-Over Carafe',
-      categoryLabel: 'BREW GEAR',
-      description:
-        'Hand-blown borosilicate glass coffee decanter fitted with a turned American walnut collar and reusable stainless mesh dripper.',
-      basePriceRespite: 54,
-      escrowStockCount: 8,
-      linkedInventoryItemId: null,
-      archetype3d: 'pourover_carafe',
-      colorVariants: [
-        {
-          id: 'walnut_amber',
-          label: 'Walnut Collar & Amber Glass',
-          primaryHex: '#D8C3A5',
-          secondaryHex: '#6E492D',
-          accentHex: '#C87D55',
-        },
-        {
-          id: 'ash_smoke',
-          label: 'Smoked Glass & White Ash',
-          primaryHex: '#9CA3AF',
-          secondaryHex: '#C4B299',
-          accentHex: '#2E6F54',
-        },
-        {
-          id: 'copper_edition',
-          label: 'Hammered Copper Collar',
-          primaryHex: '#E5DDD0',
-          secondaryHex: '#B86B43',
-          accentHex: '#D97706',
-        },
-      ],
-      optionTiers: [
-        { id: '400ml', label: '400 ml (2 Cups)', priceDeltaRespite: 0 },
-        { id: '600ml', label: '600 ml (4 Cups)', priceDeltaRespite: 12 },
-        { id: 'barista_set', label: '600 ml + Kettle Set', priceDeltaRespite: 34 },
-      ],
-      externalUrl: 'https://near.org',
-      externalCtaLabel: 'Roastery Journal',
-      isBestseller: true,
-      isFeatured: false,
-    },
-    {
-      id: 'item_artisan_espresso',
-      slotIndex: 1,
-      title: 'Artisan Espresso',
-      categoryLabel: 'ROASTERY',
-      description:
-        'Small-batch highlands arabica roasted to a medium-dark chocolate and toasted hazelnut profile, sealed in an embossed keepsake tin.',
-      basePriceRespite: 32,
-      escrowStockCount: 14,
-      linkedInventoryItemId: null,
-      archetype3d: 'espresso_tin',
-      colorVariants: [
-        {
-          id: 'forest_tin',
-          label: 'Forest Reserve Tin',
-          primaryHex: '#2D5A43',
-          secondaryHex: '#D4AF37',
-          accentHex: '#E6D7C3',
-        },
-        {
-          id: 'terracotta_roast',
-          label: 'Terracotta Sunrise Blend',
-          primaryHex: '#A6543A',
-          secondaryHex: '#E8D8C3',
-          accentHex: '#2B1D16',
-        },
-        {
-          id: 'midnight_decaf',
-          label: 'Midnight Swiss-Water Tin',
-          primaryHex: '#24303C',
-          secondaryHex: '#C9A86A',
-          accentHex: '#F3EFEA',
-        },
-      ],
-      optionTiers: [
-        { id: '250g', label: '250g Whole Bean', priceDeltaRespite: 0 },
-        { id: '500g', label: '500g Collector Tin', priceDeltaRespite: 18 },
-        { id: 'trio_flight', label: '3-Origin Tasting Flight', priceDeltaRespite: 42 },
-      ],
-      externalUrl: '',
-      externalCtaLabel: '',
-      isBestseller: true,
-      isFeatured: false,
-    },
-    {
-      id: 'item_ceramic_mug',
-      slotIndex: 2,
-      title: 'Ceramic Mug Set',
-      categoryLabel: 'TABLEWARE',
-      description:
-        'Wheel-thrown speckled stoneware mugs glazed in satin botanical tones with an unglazed raw clay base that warms comfortably in hand.',
-      basePriceRespite: 44,
-      escrowStockCount: 9,
-      linkedInventoryItemId: null,
-      archetype3d: 'ceramic_mug_set',
-      colorVariants: [
-        {
-          id: 'oat_speckle',
-          label: 'Oatmeal Speckled Glaze',
-          primaryHex: '#E2D9C8',
-          secondaryHex: '#9C8265',
-          accentHex: '#2E6F54',
-        },
-        {
-          id: 'celadon_moss',
-          label: 'Celadon Moss Glaze',
-          primaryHex: '#7A9A82',
-          secondaryHex: '#8E7358',
-          accentHex: '#435E4A',
-        },
-        {
-          id: 'kiln_rust',
-          label: 'Kiln Ochre & Clay',
-          primaryHex: '#B56B45',
-          secondaryHex: '#6E4730',
-          accentHex: '#E5D8C5',
-        },
-      ],
-      optionTiers: [
-        { id: 'pair_2x', label: 'Pair (2 Mugs)', priceDeltaRespite: 0 },
-        { id: 'quartet_4x', label: 'Table Set (4 Mugs)', priceDeltaRespite: 32 },
-      ],
-      externalUrl: '',
-      externalCtaLabel: '',
-      isBestseller: true,
-      isFeatured: true,
-    },
-    {
-      id: 'item_botanical_diffuser',
-      slotIndex: 3,
-      title: 'Botanical Diffuser',
-      categoryLabel: 'HOME SCENT',
-      description:
-        'Apothecary amber glass reed diffuser infused with cold-pressed Hinoki cedarwood, wild fig leaf, and bergamot essential oils.',
-      basePriceRespite: 48,
-      escrowStockCount: 10,
-      linkedInventoryItemId: null,
-      archetype3d: 'botanical_diffuser',
-      colorVariants: [
-        {
-          id: 'amber_hinoki',
-          label: 'Amber Glass · Hinoki & Fig',
-          primaryHex: '#8C4A22',
-          secondaryHex: '#2B2118',
-          accentHex: '#D8C29D',
-        },
-        {
-          id: 'emerald_vetiver',
-          label: 'Emerald Glass · Rain Vetiver',
-          primaryHex: '#23533D',
-          secondaryHex: '#1A241E',
-          accentHex: '#D8C29D',
-        },
-      ],
-      optionTiers: [
-        { id: '200ml', label: '200 ml Diffuser', priceDeltaRespite: 0 },
-        { id: '500ml_refill', label: '200 ml + Refill Bottle', priceDeltaRespite: 24 },
-      ],
-      externalUrl: '',
-      externalCtaLabel: '',
-      isBestseller: true,
-      isFeatured: true,
-    },
-    {
-      id: 'item_matcha_kit',
-      slotIndex: 4,
-      title: 'Matcha Whisk Kit',
-      categoryLabel: 'TEA CEREMONY',
-      description:
-        'First-harvest Uji ceremonial matcha paired with a hand-carved 80-prong bamboo chasen whisk and spouted ceramic preparation bowl.',
-      basePriceRespite: 62,
-      escrowStockCount: 6,
-      linkedInventoryItemId: null,
-      archetype3d: 'matcha_whisk_kit',
-      colorVariants: [
-        {
-          id: 'jade_ceramic',
-          label: 'Jade Glaze & Natural Bamboo',
-          primaryHex: '#4E7D5B',
-          secondaryHex: '#C9A875',
-          accentHex: '#65A30D',
-        },
-        {
-          id: 'charcoal_raku',
-          label: 'Charcoal Raku & Dark Bamboo',
-          primaryHex: '#333633',
-          secondaryHex: '#8C6D46',
-          accentHex: '#65A30D',
-        },
-      ],
-      optionTiers: [
-        { id: 'ceremonial_set', label: 'Bowl + Whisk + 40g Matcha', priceDeltaRespite: 0 },
-        { id: 'master_set', label: 'Full Ceremony Box + 100g', priceDeltaRespite: 28 },
-      ],
-      externalUrl: '',
-      externalCtaLabel: '',
-      isBestseller: false,
-      isFeatured: true,
-    },
-    {
-      id: 'item_linen_apron',
-      slotIndex: 5,
-      title: 'Linen Apron',
-      categoryLabel: 'WORKSHOP',
-      description:
-        'Stonewashed Belgian flax linen cross-back apron with deep tool pockets and solid brass hardware for baristas and studio makers.',
-      basePriceRespite: 39,
-      escrowStockCount: 11,
-      linkedInventoryItemId: null,
-      archetype3d: 'linen_apron',
-      colorVariants: [
-        {
-          id: 'flax_natural',
-          label: 'Raw Flax Linen',
-          primaryHex: '#C8B9A0',
-          secondaryHex: '#7A634B',
-          accentHex: '#C89B4B',
-        },
-        {
-          id: 'sage_canvas',
-          label: 'Washed Sage Canvas',
-          primaryHex: '#5D7563',
-          secondaryHex: '#3A4A3E',
-          accentHex: '#C89B4B',
-        },
-      ],
-      optionTiers: [
-        { id: 'regular', label: 'Regular Fit', priceDeltaRespite: 0 },
-        { id: 'tall', label: 'Long Workshop Cut', priceDeltaRespite: 6 },
-      ],
-      externalUrl: '',
-      externalCtaLabel: '',
-      isBestseller: false,
-      isFeatured: true,
-    },
-  ];
-}
 
 export type WestPlazaDepartmentId =
   | 'outfits'
@@ -1669,7 +857,13 @@ export function buildCentralPlazaDepartments(): Record<
           ? 'CERRIA BITES & SIPS · FLOWERS'
           : 'CERRIA BITES & SIPS · GIFT BOX',
       description: gift.description,
-      basePriceRespite: gift.priceRespite,
+      // Gifts are emotional consumables (used up the moment they are
+      // given), so Nadia's gift shelf settles in CerCoins — the gift
+      // formulation locked 30 Nov 2026. A future special-edition gift can
+      // carry a RESPITE price via the spec instead.
+      basePriceRespite: 0,
+      priceCurrency: 'CYON' as const,
+      basePriceCyon: gift.priceCyon,
       escrowStockCount: 30,
       linkedInventoryItemId: gift.id,
       archetype3d: gift.subCategory === 'flower' ? 'flower_bouquet' : 'gift_box',
@@ -1964,6 +1158,43 @@ export function createDistrictPlazaStorefrontConfig(
   };
 }
 
+/**
+ * Detects untouched legacy mockup defaults (e.g. Circuit & Byte / Future Tech & Sound)
+ * so existing lots cleanly upgrade to the neutral "In Development" storefront state
+ * unless the owner explicitly customized their shop.
+ */
+export function isLegacyMockupStorefrontConfig(
+  cfg: Partial<LotStorefrontConfig> | null | undefined,
+): boolean {
+  if (!cfg || cfg.userCustomized) return false;
+  if (cfg.lotId === 'WEST-PLAZA' || cfg.lotId === 'CENTRAL-PLAZA') return false;
+  const brand = (cfg.brandName ?? '').trim();
+  const h0 = cfg.heroHeadlineLines?.[0] ?? '';
+  return (
+    brand.startsWith('Circuit & Byte') ||
+    brand.startsWith('Maison Botanica') ||
+    brand.startsWith('Atelier & Boutique') ||
+    (h0 === 'Future' && cfg.seasonHeadline === 'Next-Gen Tech') ||
+    (h0 === 'Crafted' && cfg.seasonHeadline === 'Morning Rituals') ||
+    (h0 === 'Tailored' && cfg.seasonHeadline === 'Tailored Style')
+  );
+}
+
+/**
+ * Only the building owner (not in visitor-preview mode) may edit storefront
+ * banners, modal titles, or settings on a player shop building.
+ */
+export function canEditStorefrontConfig(params: {
+  lotId: string;
+  isOwner: boolean;
+  previewAsVisitor?: boolean;
+}): boolean {
+  if (params.lotId === 'WEST-PLAZA' || params.lotId === 'CENTRAL-PLAZA') {
+    return false;
+  }
+  return Boolean(params.isOwner) && !Boolean(params.previewAsVisitor);
+}
+
 export function createDefaultLotStorefrontConfig(
   lotId: string,
   buildingFormId: ShopBuildingFormId,
@@ -1974,67 +1205,23 @@ export function createDefaultLotStorefrontConfig(
   const lotSpec = CITY_RENTAL_LOTS.find((l) => l.slotId === lotId);
   const shortCode = lotSpec?.shortCode ?? 'N-01';
 
-  if (buildingFormId === 'glass_corner_3story') {
-    return {
-      lotId,
-      buildingFormId,
-      brandName: `Circuit & Byte ${shortCode}`,
-      brandCategory: 'TECH & AUDIO',
-      heroHeadlineLines: ['Future', 'Tech &', 'Sound'],
-      heroTagsLine: 'GADGET · AUDIO · GAMING',
-      stickyNoteLines: ['OLED & 5G', 'Spatial Audio ♥', 'Pro Gaming'],
-      seasonTag: 'SEASON SPECIAL',
-      seasonHeadline: 'Next-Gen Tech',
-      seasonSubtitle: 'PRO STUDIO & GAMING',
-      footerTagline: 'Open Daily · 09:00 – 22:00',
-      defaultExternalUrl: 'https://near.org',
-      defaultExternalLabel: 'Official Partner Store',
-      items: buildDefaultGlassTechCatalog(),
-      totalSettledOwnerRespite: 0,
-      totalCityFeeRespite: 0,
-      totalUnitsSold: 0,
-      recentSales: [],
-    };
-  }
-
-  if (buildingFormId === 'canopy_storefront_2story') {
-    return {
-      lotId,
-      buildingFormId,
-      brandName: `Maison Botanica ${shortCode}`,
-      brandCategory: 'ROASTERY & LIVING',
-      heroHeadlineLines: ['Crafted', 'For Calm', 'Living'],
-      heroTagsLine: 'ROASTERY · CERAMICS · BOTANICALS',
-      stickyNoteLines: ['Small Batch', 'Slow Pour ♥', 'Artisan Clay'],
-      seasonTag: 'SEASON SPECIAL',
-      seasonHeadline: 'Morning Rituals',
-      seasonSubtitle: 'SMALL-BATCH CRAFT & BREW',
-      footerTagline: 'Handcrafted rituals for everyday calm.',
-      defaultExternalUrl: 'https://near.org',
-      defaultExternalLabel: 'Visit Brand Journal',
-      items: buildDefaultCanopyBotanicalCatalog(),
-      totalSettledOwnerRespite: 0,
-      totalCityFeeRespite: 0,
-      totalUnitsSold: 0,
-      recentSales: [],
-    };
-  }
-
   return {
     lotId,
     buildingFormId,
-    brandName: `Atelier & Boutique ${shortCode}`,
-    brandCategory: 'FASHION HOUSE',
-    heroHeadlineLines: ['Tailored', 'For Art', '& Style'],
-    heroTagsLine: 'TAILORED · CRAFT · SILHOUETTE',
-    stickyNoteLines: ['Tailored', 'Silhouette ♥', 'Modern Craft'],
-    seasonTag: 'SEASON SPECIAL',
-    seasonHeadline: 'Tailored Style',
-    seasonSubtitle: 'MODERN ARTISAN WEAR',
-    footerTagline: 'Tailored silhouettes for everyday art.',
-    defaultExternalUrl: 'https://near.org',
-    defaultExternalLabel: 'Visit Brand Lookbook',
-    items: buildDefaultBrickAtelierCatalog(),
+    brandName: `My Storefront ${shortCode}`,
+    brandCategory: 'STOREFRONT · IN DEVELOPMENT',
+    heroHeadlineLines: ['Storefront', 'Under', 'Development'],
+    heroTagsLine: 'OWNER CUSTOMIZABLE · TRADING IN DEV',
+    stickyNoteLines: ['Owner Editable:', 'Banner & Title ✓', 'Shop Slots In Dev'],
+    seasonTag: 'IN DEVELOPMENT',
+    seasonHeadline: 'Storefront In Development',
+    seasonSubtitle: 'ATELIER DROP RESALE & OPEN STALLS COMING SOON',
+    footerTagline: 'Player Storefront · In Development',
+    defaultExternalUrl: '',
+    defaultExternalLabel: '',
+    items: [],
+    bannerTheme: buildingFormId === 'glass_corner_3story' ? 'dark' : 'cream',
+    userCustomized: false,
     totalSettledOwnerRespite: 0,
     totalCityFeeRespite: 0,
     totalUnitsSold: 0,
@@ -2085,10 +1272,27 @@ export function resolveLotStorefrontConfig(
     }
     return fresh;
   }
-  if (existing && existing.buildingFormId === buildingFormId && existing.items?.length > 0) {
-    return existing;
+  if (
+    existing &&
+    existing.buildingFormId === buildingFormId &&
+    !isLegacyMockupStorefrontConfig(existing)
+  ) {
+    return {
+      ...existing,
+      items: Array.isArray(existing.items) ? existing.items : [],
+    };
   }
-  return createDefaultLotStorefrontConfig(lotId, buildingFormId);
+  const fresh = createDefaultLotStorefrontConfig(lotId, buildingFormId);
+  if (existing) {
+    return {
+      ...fresh,
+      totalSettledOwnerRespite: existing.totalSettledOwnerRespite || 0,
+      totalCityFeeRespite: existing.totalCityFeeRespite || 0,
+      totalUnitsSold: existing.totalUnitsSold || 0,
+      recentSales: existing.recentSales ?? [],
+    };
+  }
+  return fresh;
 }
 
 export function computeAtomicSaleSettlement(grossRespite: number): {

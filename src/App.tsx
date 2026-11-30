@@ -270,9 +270,10 @@ const MyThingsPanel = lazyNamedModal(
   'MyThingsPanel',
 );
 import type { MyThingsSectionId, PersonalWalletTabId } from './components/myThingsRules';
-import type { ShopBuildingFormId } from './game/cerriaCityRentalLotsRules';
+import type { CommercialSystemConfig, ShopBuildingFormId } from './game/cerriaCityRentalLotsRules';
 import {
   CITY_RENTAL_LOTS,
+  DEFAULT_COMMERCIAL_CONFIG,
   SHOP_BUILDING_FORMS,
   buildCityRentalLotMapCardInfo,
   getAdjacentCityRentalLotId,
@@ -282,6 +283,13 @@ import {
   sweepExpiredLotRentals,
   type LotRentalStore,
 } from './game/shopRentalEngine';
+import {
+  applyPaidLotRentalExtension,
+  applyPaidLotRentalRecord,
+  fetchLiveCommercialConfig,
+  requestLotRentQuote,
+  type LotRentActionResult,
+} from './game/shopRentalClient';
 import {
   SHOP_LOT_PLACEMENT_SYNC_EVENT,
   buildShopLotPlacementSyncPayload,
@@ -397,6 +405,7 @@ const DailyMissionsModal = lazyDeferredModal(
   (p) => Boolean(p.isOpen),
 );
 import {
+  claimAllReadyMissions,
   claimDailyAllClearBonus,
   claimDailyMissionReward,
   createInitialDailyMissionsState,
@@ -406,6 +415,7 @@ import {
   recordDailyMissionProgress,
   sanitizeDailyMissionsState,
   summarizeDailyMissions,
+  type DailyMissionCategory,
   type DailyMissionId,
   type DailyMissionsState,
 } from './game/cerriaDailyMissions';
@@ -422,8 +432,7 @@ import {
   type NpcId,
 } from './game/npcClosenessEngine';
 import {
-  EMPTY_GIFT_PICKER_HINT,
-  filterGiftPickerItems,
+  CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS,
   getGiftCatalogItem,
   isGiftPickerEligibleItem,
   loadNpcTreasuryStore,
@@ -432,6 +441,7 @@ import {
   type GiftItemInput,
   type NpcTreasuryStore,
 } from './game/npcGiftEngine';
+import { NpcDockGiftModal } from './components/NpcDockGiftModal';
 import {
   getNpcPersona,
   type NpcEmotionTag,
@@ -468,10 +478,14 @@ import {
   evaluatePairedPoseRequest,
   evaluateTogethernessInvitation,
 } from './game/npcTogethernessSession';
-const QaDirectorDrawer = lazyNamedModal(
-  () => import('./components/QaDirectorDrawer'),
-  'QaDirectorDrawer',
-);
+const QaDirectorDrawer: ComponentType<
+  ComponentProps<typeof import('./components/QaDirectorDrawer').QaDirectorDrawer>
+> = import.meta.env.DEV
+  ? lazyNamedModal(
+      () => import('./components/QaDirectorDrawer'),
+      'QaDirectorDrawer',
+    )
+  : () => null;
 import {
   NPC_PROACTIVE_TOPIC_EVENT,
   QA_DIRECTOR_TELEMETRY_EVENT,
@@ -511,6 +525,7 @@ import {
   fetchNftSubAccountLedgerFromChain,
   fetchOwnedFishNftsFromChain,
   fetchOwnedNep245CatalogCounts,
+  getLastNearTransactionError,
   getNearBlocksTxUrl,
   isActiveWalletReadOnlyObserver,
   onNearSigningWalletConnected,
@@ -824,7 +839,10 @@ const QA_ALL_UNLOCKED_SCOOTER_IDS: readonly string[] = URBAN_SCOOTER_CATALOG_ITE
 const QA_ALL_UNLOCKED_MERCHANT_IDS: readonly string[] = MERCHANT_CATALOG_ITEMS.map(
   (item) => item.id,
 );
-const QA_ALL_UNLOCKED_CAFE_FOOD_IDS: readonly string[] = CAFE_MENU_ITEMS.map((item) => item.id);
+const QA_ALL_UNLOCKED_CAFE_FOOD_IDS: readonly string[] = [
+  ...CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS.map((item) => item.id),
+  ...CAFE_MENU_ITEMS.map((item) => item.id),
+];
 
 /** localStorage key for the simulated shop-lot rental store (QC build). */
 const LOT_RENTALS_STORAGE_KEY = 'bb_lot_rentals_v1';
@@ -1376,6 +1394,8 @@ export default function App() {
   );
   const qaDirectorStateRef = useRef<QaDirectorState>(qaDirectorState);
   qaDirectorStateRef.current = qaDirectorState;
+  const qaFreeBuyActive =
+    qaDirectorAvailable && qaDirectorState.enabled && qaDirectorState.freeBuyAndLotSim;
   const [qaTelemetry, setQaTelemetry] = useState<QaArenaTelemetrySnapshot | null>(null);
 
   const [npcClosenessStore, setNpcClosenessStore] = useState<NpcClosenessStore>(() => {
@@ -1775,6 +1795,18 @@ export default function App() {
   );
   const realLotRentalSnapshotRef = useRef<LotRentalStore>(cloneLotRentalStore(lotRentalStore));
   const qaShopDirtyRef = useRef<boolean>(false);
+  const [liveCommercialConfig, setLiveCommercialConfig] = useState<CommercialSystemConfig>(
+    DEFAULT_COMMERCIAL_CONFIG,
+  );
+  useEffect(() => {
+    let active = true;
+    void fetchLiveCommercialConfig().then((cfg) => {
+      if (active) setLiveCommercialConfig(cfg);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [selectedRentalLotId, setSelectedRentalLotId] = useState<string | null>(null);
   const [isLotRentalModalOpen, setIsLotRentalModalOpen] = useState<boolean>(false);
   const [activeDistrictPlazaCatalog, setActiveDistrictPlazaCatalog] =
@@ -1784,6 +1816,14 @@ export default function App() {
   const [districtStorefrontMap, setDistrictStorefrontMap] = useState<StorefrontCatalogMap>(() =>
     loadPersistedStorefrontCatalogMap(),
   );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onStorefrontUpdated = () => {
+      setDistrictStorefrontMap(loadPersistedStorefrontCatalogMap());
+    };
+    window.addEventListener('cerria-storefront-updated', onStorefrontUpdated);
+    return () => window.removeEventListener('cerria-storefront-updated', onStorefrontUpdated);
+  }, []);
   const [previewBuildingFormByLotId, setPreviewBuildingFormByLotId] = useState<
     Record<string, ShopBuildingFormId | null>
   >({});
@@ -1819,69 +1859,6 @@ export default function App() {
     window.addEventListener('open-lot-rental', onOpenLotRental);
     return () => window.removeEventListener('open-lot-rental', onOpenLotRental);
   }, []);
-  const handleRentLotSimulated = useCallback(() => {
-    if (!selectedRentalLotId) return;
-    const acct = (hud.nearWalletId || playerUid || '').trim();
-    const res = startSimulatedLotRental({
-      store: lotRentalStore,
-      lotId: selectedRentalLotId,
-      accountId: acct,
-    });
-    if (res.ok) setLotRentalStore(res.store);
-  }, [hud.nearWalletId, playerUid, lotRentalStore, selectedRentalLotId]);
-  const handleExtendLotSimulated = useCallback(() => {
-    if (!selectedRentalLotId) return;
-    const acct = (hud.nearWalletId || playerUid || '').trim();
-    const res = extendSimulatedLotRental({
-      store: lotRentalStore,
-      lotId: selectedRentalLotId,
-      accountId: acct,
-    });
-    if (res.ok) setLotRentalStore(res.store);
-  }, [hud.nearWalletId, playerUid, lotRentalStore, selectedRentalLotId]);
-  const handleEndLotSimulated = useCallback(() => {
-    if (!selectedRentalLotId) return;
-    const acct = (hud.nearWalletId || playerUid || '').trim();
-    const res = endSimulatedLotRental({
-      store: lotRentalStore,
-      lotId: selectedRentalLotId,
-      accountId: acct,
-    });
-    if (res.ok) {
-      setLotRentalStore(res.store);
-      setPreviewBuildingFormByLotId((prev) => ({ ...prev, [selectedRentalLotId]: null }));
-    }
-  }, [hud.nearWalletId, playerUid, lotRentalStore, selectedRentalLotId]);
-  const handlePlaceLotBuildingSimulated = useCallback(
-    (formId: string) => {
-      if (!selectedRentalLotId) return;
-      const acct = (hud.nearWalletId || playerUid || '').trim();
-      const res = placeSimulatedBuildingOnLot({
-        store: lotRentalStore,
-        lotId: selectedRentalLotId,
-        accountId: acct,
-        buildingFormId: formId as ShopBuildingFormId,
-      });
-      if (res.ok) {
-        setLotRentalStore(res.store);
-        setPreviewBuildingFormByLotId((prev) => ({ ...prev, [selectedRentalLotId]: null }));
-      }
-    },
-    [hud.nearWalletId, playerUid, lotRentalStore, selectedRentalLotId],
-  );
-  const handleRemoveLotBuildingSimulated = useCallback(() => {
-    if (!selectedRentalLotId) return;
-    const acct = (hud.nearWalletId || playerUid || '').trim();
-    const res = removeSimulatedBuildingFromLot({
-      store: lotRentalStore,
-      lotId: selectedRentalLotId,
-      accountId: acct,
-    });
-    if (res.ok) {
-      setLotRentalStore(res.store);
-      setPreviewBuildingFormByLotId((prev) => ({ ...prev, [selectedRentalLotId]: null }));
-    }
-  }, [hud.nearWalletId, playerUid, lotRentalStore, selectedRentalLotId]);
   const [isDexModalOpen, setIsDexModalOpen] = useState<boolean>(false);
   const loadOwnedScootersFromStorage = useCallback((acctKey: string): string[] => {
     let stored: string[] = [];
@@ -2366,12 +2343,14 @@ export default function App() {
   );
   const [hasHouseOwnership, setHasHouseOwnership] = useState<boolean>(false);
   hasHouseOwnershipRef.current = hasHouseOwnership;
+  const [qaHasHouseOwnership, setQaHasHouseOwnership] = useState<boolean>(false);
   const [houseEntryScanState, setHouseEntryScanState] = useState<'idle' | 'scanning' | 'verified'>(
     'idle',
   );
   const [ownedMerchantItemIds, setOwnedMerchantItemIds] = useState<string[]>(() =>
     QA_UNLOCK_ALL_PURCHASABLE_ITEMS ? [...QA_ALL_UNLOCKED_MERCHANT_IDS] : [],
   );
+  const [qaPurchasedMerchantIds, setQaPurchasedMerchantIds] = useState<string[]>([]);
 
   // Non-destructive QA Director effective ownership & virtual wallet overrides.
   const effectiveOwnedApparelIds = useMemo(
@@ -2402,20 +2381,24 @@ export default function App() {
       qaDirectorState.previewVehicles,
     ],
   );
-  const effectiveOwnedMerchantItemIds = useMemo(
-    () =>
-      resolveQaEffectiveIds(
-        ownedMerchantItemIds,
-        QA_ALL_UNLOCKED_MERCHANT_IDS,
-        qaDirectorAvailable && qaDirectorState.enabled && qaDirectorState.previewMerchantAndShops,
-      ),
-    [
+  const effectiveOwnedMerchantItemIds = useMemo(() => {
+    const qaMerged = resolveQaEffectiveIds(
       ownedMerchantItemIds,
-      qaDirectorAvailable,
-      qaDirectorState.enabled,
-      qaDirectorState.previewMerchantAndShops,
-    ],
-  );
+      QA_ALL_UNLOCKED_MERCHANT_IDS,
+      qaDirectorAvailable && qaDirectorState.enabled && qaDirectorState.previewMerchantAndShops,
+    );
+    if (!qaFreeBuyActive || qaPurchasedMerchantIds.length === 0) {
+      return qaMerged;
+    }
+    return Array.from(new Set([...qaMerged, ...qaPurchasedMerchantIds]));
+  }, [
+    ownedMerchantItemIds,
+    qaDirectorAvailable,
+    qaDirectorState.enabled,
+    qaDirectorState.previewMerchantAndShops,
+    qaFreeBuyActive,
+    qaPurchasedMerchantIds,
+  ]);
   const effectiveOwnedCafeFoodIds = useMemo(
     () =>
       resolveQaEffectiveIds(
@@ -2432,6 +2415,267 @@ export default function App() {
   );
   const effectiveGold =
     hud.gold + (qaDirectorAvailable && qaDirectorState.enabled ? qaDirectorState.qaBonusLul : 0);
+  const effectiveHasHouseOwnership = Boolean(
+    hasHouseOwnership ||
+      hud.nearHasGamepassNft ||
+      (qaDirectorAvailable && qaDirectorState.enabled && qaHasHouseOwnership),
+  );
+
+  // Commercial Lot Rental Actions: Production (Server Quote + On-Chain RESPITE) vs QA Free Simulation
+  const handleRentLotAction = useCallback(async (): Promise<LotRentActionResult> => {
+    if (!selectedRentalLotId) {
+      return { ok: false, error: 'No commercial lot selected.' };
+    }
+    if (qaFreeBuyActive) {
+      qaShopDirtyRef.current = true;
+      const acct = (hud.nearWalletId || playerUid || 'qa_tester').trim();
+      const res = startSimulatedLotRental({
+        store: lotRentalStore,
+        lotId: selectedRentalLotId,
+        accountId: acct,
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      setLotRentalStore(res.store);
+      return { ok: true };
+    }
+
+    const acct = (hud.nearWalletId || playerUid || '').trim();
+    if (!acct) {
+      return { ok: false, error: 'Wallet sign-in is required to rent this commercial lot.' };
+    }
+    const quoteRes = await requestLotRentQuote({
+      lotId: selectedRentalLotId,
+      playerAccount: acct,
+    });
+    if (!quoteRes.ok) {
+      return { ok: false, error: quoteRes.error };
+    }
+    const { quote, config } = quoteRes;
+    if (respiteBalance < quote.amountRespite) {
+      return {
+        ok: false,
+        error: `Insufficient RESPITE balance (${respiteBalance.toLocaleString()} / ${quote.amountRespite} RESPITE).`,
+      };
+    }
+
+    const txRes = await executeMarketContractCallOnChain({
+      signerAccountId: acct,
+      methodName: 'rent_lot_with_quote',
+      args: {
+        lot_id: quote.lotId,
+        amount_respite: String(Math.floor(quote.amountRespite)),
+        term_days: Math.floor(quote.termDays),
+        grace_period_days: Math.floor(config.gracePeriodDays),
+        expires_at_ms: Math.floor(quote.expiresAtMs),
+        signature_hex: quote.signatureHex,
+      },
+    });
+    if (!txRes.ok || !txRes.txHash) {
+      return {
+        ok: false,
+        error: getLastNearTransactionError() || 'Wallet transaction was cancelled or failed.',
+      };
+    }
+
+    qaShopDirtyRef.current = false;
+    const resolvedActor = txRes.signerAccountId || hudRef.current.nearWalletId || acct;
+    let nextRespite = Math.max(0, respiteBalance - quote.amountRespite);
+    const liveRespiteStr = await fetchNep141Balance(
+      NEAR_CONFIG.nep141RespiteContractId,
+      resolvedActor,
+      'optimistic',
+    ).catch(() => null);
+    if (liveRespiteStr !== null) {
+      nextRespite = Math.max(0, Number(liveRespiteStr) || 0);
+    }
+    setRespiteBalance(nextRespite);
+
+    setLotRentalStore((prev) => {
+      const applied = applyPaidLotRentalRecord({
+        store: prev,
+        lotId: selectedRentalLotId,
+        accountId: resolvedActor,
+        amountRespite: quote.amountRespite,
+        termDays: quote.termDays,
+        gracePeriodDays: config.gracePeriodDays,
+      });
+      return applied.ok ? applied.store : prev;
+    });
+    return { ok: true, txHash: txRes.txHash, explorerUrl: txRes.explorerUrl };
+  }, [
+    hud.nearWalletId,
+    lotRentalStore,
+    playerUid,
+    qaFreeBuyActive,
+    respiteBalance,
+    selectedRentalLotId,
+  ]);
+
+  const handleExtendLotAction = useCallback(async (): Promise<LotRentActionResult> => {
+    if (!selectedRentalLotId) {
+      return { ok: false, error: 'No commercial lot selected.' };
+    }
+    if (qaFreeBuyActive) {
+      qaShopDirtyRef.current = true;
+      const acct = (hud.nearWalletId || playerUid || 'qa_tester').trim();
+      const res = extendSimulatedLotRental({
+        store: lotRentalStore,
+        lotId: selectedRentalLotId,
+        accountId: acct,
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      setLotRentalStore(res.store);
+      return { ok: true };
+    }
+
+    const acct = (hud.nearWalletId || playerUid || '').trim();
+    if (!acct) {
+      return { ok: false, error: 'Wallet sign-in is required to extend this commercial lot.' };
+    }
+    const quoteRes = await requestLotRentQuote({
+      lotId: selectedRentalLotId,
+      playerAccount: acct,
+    });
+    if (!quoteRes.ok) {
+      return { ok: false, error: quoteRes.error };
+    }
+    const { quote } = quoteRes;
+    if (respiteBalance < quote.amountRespite) {
+      return {
+        ok: false,
+        error: `Insufficient RESPITE balance (${respiteBalance.toLocaleString()} / ${quote.amountRespite} RESPITE).`,
+      };
+    }
+
+    const txRes = await executeMarketContractCallOnChain({
+      signerAccountId: acct,
+      methodName: 'extend_lot_rent_with_quote',
+      args: {
+        lot_id: quote.lotId,
+        amount_respite: String(Math.floor(quote.amountRespite)),
+        term_days: Math.floor(quote.termDays),
+        expires_at_ms: Math.floor(quote.expiresAtMs),
+        signature_hex: quote.signatureHex,
+      },
+    });
+    if (!txRes.ok || !txRes.txHash) {
+      return {
+        ok: false,
+        error: getLastNearTransactionError() || 'Wallet transaction was cancelled or failed.',
+      };
+    }
+
+    qaShopDirtyRef.current = false;
+    const resolvedActor = txRes.signerAccountId || hudRef.current.nearWalletId || acct;
+    let nextRespite = Math.max(0, respiteBalance - quote.amountRespite);
+    const liveRespiteStr = await fetchNep141Balance(
+      NEAR_CONFIG.nep141RespiteContractId,
+      resolvedActor,
+      'optimistic',
+    ).catch(() => null);
+    if (liveRespiteStr !== null) {
+      nextRespite = Math.max(0, Number(liveRespiteStr) || 0);
+    }
+    setRespiteBalance(nextRespite);
+
+    setLotRentalStore((prev) => {
+      const applied = applyPaidLotRentalExtension({
+        store: prev,
+        lotId: selectedRentalLotId,
+        accountId: resolvedActor,
+        termDays: quote.termDays,
+      });
+      return applied.ok ? applied.store : prev;
+    });
+    return { ok: true, txHash: txRes.txHash, explorerUrl: txRes.explorerUrl };
+  }, [
+    hud.nearWalletId,
+    lotRentalStore,
+    playerUid,
+    qaFreeBuyActive,
+    respiteBalance,
+    selectedRentalLotId,
+  ]);
+
+  const handleEndLotAction = useCallback(() => {
+    if (!selectedRentalLotId) return;
+    if (qaFreeBuyActive) qaShopDirtyRef.current = true;
+    const acct = (
+      hud.nearWalletId ||
+      playerUid ||
+      (qaFreeBuyActive ? 'qa_tester' : '')
+    ).trim();
+    const res = endSimulatedLotRental({
+      store: lotRentalStore,
+      lotId: selectedRentalLotId,
+      accountId: acct,
+    });
+    if (res.ok) {
+      setLotRentalStore(res.store);
+      setPreviewBuildingFormByLotId((prev) => ({ ...prev, [selectedRentalLotId]: null }));
+    }
+  }, [hud.nearWalletId, lotRentalStore, playerUid, qaFreeBuyActive, selectedRentalLotId]);
+
+  const handlePlaceLotBuildingAction = useCallback(
+    (formId: string) => {
+      if (!selectedRentalLotId) return;
+      if (qaFreeBuyActive) {
+        qaShopDirtyRef.current = true;
+        const acct = (hud.nearWalletId || playerUid || 'qa_tester').trim();
+        const res = placeSimulatedBuildingOnLot({
+          store: lotRentalStore,
+          lotId: selectedRentalLotId,
+          accountId: acct,
+          buildingFormId: formId as ShopBuildingFormId,
+        });
+        if (res.ok) {
+          setLotRentalStore(res.store);
+          setPreviewBuildingFormByLotId((prev) => ({ ...prev, [selectedRentalLotId]: null }));
+        }
+        return;
+      }
+
+      const acct = (hud.nearWalletId || playerUid || '').trim();
+      const res = placeBuildingFromMyThingsOnLot({
+        store: lotRentalStore,
+        lotId: selectedRentalLotId,
+        accountId: acct,
+        buildingFormId: formId as ShopBuildingFormId,
+        ownedCatalogItemIds: effectiveOwnedMerchantItemIds,
+      });
+      if (res.ok) {
+        setLotRentalStore(res.store);
+        setPreviewBuildingFormByLotId((prev) => ({ ...prev, [selectedRentalLotId]: null }));
+      }
+    },
+    [
+      effectiveOwnedMerchantItemIds,
+      hud.nearWalletId,
+      lotRentalStore,
+      playerUid,
+      qaFreeBuyActive,
+      selectedRentalLotId,
+    ],
+  );
+
+  const handleRemoveLotBuildingAction = useCallback(() => {
+    if (!selectedRentalLotId) return;
+    if (qaFreeBuyActive) qaShopDirtyRef.current = true;
+    const acct = (
+      hud.nearWalletId ||
+      playerUid ||
+      (qaFreeBuyActive ? 'qa_tester' : '')
+    ).trim();
+    const res = removeSimulatedBuildingFromLot({
+      store: lotRentalStore,
+      lotId: selectedRentalLotId,
+      accountId: acct,
+    });
+    if (res.ok) {
+      setLotRentalStore(res.store);
+      setPreviewBuildingFormByLotId((prev) => ({ ...prev, [selectedRentalLotId]: null }));
+    }
+  }, [hud.nearWalletId, lotRentalStore, playerUid, qaFreeBuyActive, selectedRentalLotId]);
 
   // Dev-only QA Director keyboard shortcut (Ctrl+Shift+Q) & live arena telemetry listener
   useEffect(() => {
@@ -2506,6 +2750,8 @@ export default function App() {
           qaShopDirtyRef.current = false;
           setLotRentalStore(cloneLotRentalStore(realLotRentalSnapshotRef.current));
         }
+        setQaPurchasedMerchantIds([]);
+        setQaHasHouseOwnership(false);
       }
       return next;
     });
@@ -2520,6 +2766,8 @@ export default function App() {
       qaShopDirtyRef.current = false;
       setLotRentalStore(cloneLotRentalStore(realLotRentalSnapshotRef.current));
     }
+    setQaPurchasedMerchantIds([]);
+    setQaHasHouseOwnership(false);
     setQaDirectorState((prev) => ({
       ...prev,
       enabled: false,
@@ -2528,6 +2776,7 @@ export default function App() {
       previewMerchantAndShops: false,
       previewCafeGifts: false,
       qaBonusLul: 0,
+      freeBuyAndLotSim: false,
       debugPathfinder3D: false,
       previewAllShopBuildings: false,
       debugShopBounds3D: false,
@@ -5797,9 +6046,9 @@ export default function App() {
       soundEngine.playPowerCore();
       saveDailyMissions(res.nextState);
       dispatchBuddyAction(`adjustPlayerLul:${res.rewardLul}`);
-      grantPlayerXp(res.rewardXp, `${res.definition.title} (+${res.rewardLul} CerBucks)`);
+      grantPlayerXp(res.rewardXp, `${res.definition.title} (+${res.rewardLul} CerCoins)`);
       dispatchBuddyAction(
-        `socialTalk:Claimed ${res.definition.title}! +${res.rewardLul} CerBucks & +${res.rewardXp} XP`,
+        `socialTalk:Claimed ${res.definition.title}! +${res.rewardLul} CerCoins & +${res.rewardXp} XP`,
       );
     },
     [dispatchBuddyAction, grantPlayerXp, saveDailyMissions],
@@ -5812,11 +6061,29 @@ export default function App() {
     soundEngine.playPowerCore();
     saveDailyMissions(res.nextState);
     dispatchBuddyAction(`adjustPlayerLul:${res.rewardLul}`);
-    grantPlayerXp(res.rewardXp, `ALL-CLEAR DAILY BONUS (+${res.rewardLul} CerBucks)`);
+    grantPlayerXp(res.rewardXp, `ALL-CLEAR DAILY BONUS (+${res.rewardLul} CerCoins)`);
     dispatchBuddyAction(
-      `socialTalk:Claimed Daily All-Clear Bonus! +${res.rewardLul} CerBucks & +${res.rewardXp} XP`,
+      `socialTalk:Claimed Daily All-Clear Bonus! +${res.rewardLul} CerCoins & +${res.rewardXp} XP`,
     );
   }, [dispatchBuddyAction, grantPlayerXp, saveDailyMissions]);
+
+  const handleClaimAllDailyMissions = useCallback(
+    (scope: DailyMissionCategory) => {
+      const todayKey = getLocalDailyDateKey();
+      const res = claimAllReadyMissions(dailyMissionsStateRef.current, scope, todayKey);
+      if (res.claimedCount <= 0) return;
+      soundEngine.playPowerCore();
+      saveDailyMissions(res.nextState);
+      dispatchBuddyAction(`adjustPlayerLul:${res.totalRewardLul}`);
+      const label =
+        scope === 'daily' ? 'Daily Missions' : 'City Milestones';
+      grantPlayerXp(res.totalRewardXp, `${label} (+${res.totalRewardLul} CerCoins)`);
+      dispatchBuddyAction(
+        `socialTalk:Claimed ${res.claimedCount} rewards! +${res.totalRewardLul} CerCoins & +${res.totalRewardXp} XP`,
+      );
+    },
+    [dispatchBuddyAction, grantPlayerXp, saveDailyMissions],
+  );
 
   const prevCafeOrdersServedRef = useRef<number>(cafeShiftState.totalOrdersServedEver);
   useEffect(() => {
@@ -9436,10 +9703,15 @@ export default function App() {
     _priceRespite: number,
     requestedStyle?: HouseArchitectureStyle,
   ): Promise<boolean> => {
-    const priceRespite = HOUSE_OWNERSHIP_PRICE_RESPITE;
-    if (respiteBalance < priceRespite) return false;
     const chosenStyle: HouseArchitectureStyle =
       requestedStyle ?? houseArchitectureStyleRef.current;
+    if (qaFreeBuyActive) {
+      setQaHasHouseOwnership(true);
+      setHouseArchitectureStyle(chosenStyle);
+      return true;
+    }
+    const priceRespite = HOUSE_OWNERSHIP_PRICE_RESPITE;
+    if (respiteBalance < priceRespite) return false;
     const actorAccount = hud.nearWalletId || playerUid;
     const res = await executeMarketContractCallOnChain({
       signerAccountId: actorAccount || undefined,
@@ -9668,6 +9940,27 @@ export default function App() {
     finalPrice: number,
   ): Promise<{ ok: boolean; txHash?: string; explorerUrl?: string }> => {
     soundEngine.playUiClick();
+    if (qaFreeBuyActive) {
+      if (!item.interiorSlot && effectiveOwnedMerchantItemIds.includes(item.id)) {
+        return { ok: false };
+      }
+      setQaPurchasedMerchantIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
+      if (item.category === 'nft_house_theme') {
+        setActiveHouseThemeId(item.id);
+        dispatchBuddyAction(
+          `applyHouseTheme:${item.skinThemeId ?? 'military_standard'}:${item.gardenPresetId ?? 'sakura_grove'}`,
+        );
+      } else if (item.interiorSlot) {
+        const slotId = item.interiorSlot;
+        setInteriorPlacement((prev) => {
+          if (prev[slotId] !== null) return prev;
+          const next = { ...prev, [slotId]: item.id };
+          housePersistRef.current.slot = next;
+          return next;
+        });
+      }
+      return { ok: true };
+    }
     if (
       item.category === 'nft_collector_furniture' &&
       !hasHouseOwnership &&
@@ -12625,6 +12918,164 @@ export default function App() {
           )}
 
           {/* =================================================================
+              3C-1A2. WARZONE TPS OVER-THE-SHOULDER CROSSHAIR & CONTROLS
+             ================================================================= */}
+          {playMode !== 'editor' &&
+            hud.worldMode === 'warzone' &&
+            hud.warzoneTps?.active &&
+            activeSpecialModal === 'none' &&
+            !tramRideCutsceneUi?.active &&
+            (() => {
+              const tps = hud.warzoneTps!;
+              const tickGap = Math.round(4 + tps.spread01 * 9.5);
+              const tickLen = tps.adsActive ? 7 : 6;
+              const strokeColor = tps.targetLocked
+                ? '#fb7185'
+                : tps.adsActive
+                  ? '#f8fafc'
+                  : 'rgba(255,255,255,0.92)';
+              const isVehicle = tps.vehicleKind !== 'none';
+              return (
+                <>
+                  {/* Center Tactical TPS Reticle */}
+                  <div
+                    data-warzone-tps-crosshair="true"
+                    className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20 select-none"
+                  >
+                    <svg
+                      width="56"
+                      height="56"
+                      viewBox="-28 -28 56 56"
+                      className="overflow-visible drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+                      aria-hidden="true"
+                    >
+                      {isVehicle && (
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r={tps.adsActive ? 14 : 18}
+                          fill="none"
+                          stroke={tps.targetLocked ? '#fb7185' : 'rgba(255,255,255,0.45)'}
+                          strokeWidth="1.25"
+                          strokeDasharray="6 4"
+                        />
+                      )}
+                      {tps.targetLocked && (
+                        <g stroke="#fb7185" strokeWidth="1.4" fill="none" opacity="0.92">
+                          <path d="M -14 -9 L -14 -14 L -9 -14" />
+                          <path d="M 9 -14 L 14 -14 L 14 -9" />
+                          <path d="M -14 9 L -14 14 L -9 14" />
+                          <path d="M 9 14 L 14 14 L 14 9" />
+                        </g>
+                      )}
+                      <line
+                        x1="0"
+                        y1={-(tickGap + tickLen)}
+                        x2="0"
+                        y2={-tickGap}
+                        stroke={strokeColor}
+                        strokeWidth="1.75"
+                        strokeLinecap="round"
+                      />
+                      <line
+                        x1="0"
+                        y1={tickGap}
+                        x2="0"
+                        y2={tickGap + tickLen}
+                        stroke={strokeColor}
+                        strokeWidth="1.75"
+                        strokeLinecap="round"
+                      />
+                      <line
+                        x1={-(tickGap + tickLen)}
+                        y1="0"
+                        x2={-tickGap}
+                        y2="0"
+                        stroke={strokeColor}
+                        strokeWidth="1.75"
+                        strokeLinecap="round"
+                      />
+                      <line
+                        x1={tickGap}
+                        y1="0"
+                        x2={tickGap + tickLen}
+                        y2="0"
+                        stroke={strokeColor}
+                        strokeWidth="1.75"
+                        strokeLinecap="round"
+                      />
+                      <circle
+                        cx="0"
+                        cy="0"
+                        r={tps.adsActive ? 1.6 : 1.4}
+                        fill={tps.targetLocked ? '#fb7185' : '#ffffff'}
+                      />
+                    </svg>
+                  </div>
+
+                  {/* Compact Warzone TPS Controls (Desktop & Touch) */}
+                  <div
+                    data-warzone-tps-controls="true"
+                    className="fixed bottom-14 right-3.5 z-30 flex items-center gap-1 p-1 rounded-lg bg-[#0f1522]/88 border border-white/15 shadow-[0_8px_22px_rgba(0,0,0,0.42)] select-none"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        window.dispatchEvent(
+                          new CustomEvent('warzone-tps-control', {
+                            detail: { action: 'toggle_ads' },
+                          }),
+                        )
+                      }
+                      title="Toggle ADS Zoom (Right-Click Hold or Z)"
+                      className={`h-8 px-2.5 rounded-md text-[11px] font-semibold tracking-tight whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        tps.adsActive
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'bg-white/5 text-white/90 hover:bg-white/12'
+                      }`}
+                    >
+                      ADS · Z
+                    </button>
+                    {!isVehicle && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          window.dispatchEvent(
+                            new CustomEvent('warzone-tps-control', {
+                              detail: { action: 'swap_shoulder' },
+                            }),
+                          )
+                        }
+                        title="Swap Shoulder View (G)"
+                        className="h-8 px-2.5 rounded-md bg-white/5 hover:bg-white/12 text-white/90 text-[11px] font-semibold tracking-tight whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                      >
+                        {tps.shoulderSide === 'right' ? 'Shoulder R · G' : 'Shoulder L · G'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        window.dispatchEvent(
+                          new CustomEvent('warzone-tps-control', {
+                            detail: { action: 'toggle_pointer_lock' },
+                          }),
+                        )
+                      }
+                      title="Lock Mouse for Free TPS Aiming (H · Esc to unlock)"
+                      className={`h-8 px-2.5 rounded-md text-[11px] font-semibold tracking-tight whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                        tps.pointerLocked
+                          ? 'bg-sky-400 text-slate-950'
+                          : 'bg-white/5 text-white/90 hover:bg-white/12'
+                      }`}
+                    >
+                      {tps.pointerLocked ? 'Aim Locked · Esc' : 'Aim Lock · H'}
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
+
+          {/* =================================================================
               3C-1B. TOP-CENTER: LIVE AUTO-WALK / MOVING INDICATOR PILL
              ================================================================= */}
           {playMode !== 'editor' &&
@@ -14806,6 +15257,7 @@ export default function App() {
                 isOpen={hud.worldMode !== 'warzone'}
                 onClose={closeSmartphone}
                 missionsState={dailyMissionsState}
+                activeMissionId={missionGuide?.missionId ?? null}
                 claimedPlotSummary={{
                   hasClaimedPlot: Boolean(hud.nearClaimedTeam && hud.nearClaimedPlotIndex != null),
                   team: hud.nearClaimedTeam ?? null,
@@ -14813,6 +15265,7 @@ export default function App() {
                 }}
                 onClaimMission={handleClaimDailyMission}
                 onClaimAllClearBonus={handleClaimDailyAllClearBonus}
+                onClaimAllMissions={handleClaimAllDailyMissions}
                 onShortcutTravel={handleDailyMissionShortcutTravel}
               />
             );
@@ -15713,6 +16166,11 @@ export default function App() {
               setIsCafeRotaMenuExpanded((prev) => !prev);
             }}
             onToggleEntityMenu={() => {
+              if (!isTargetMenuExpanded && dockEntity?.isNpc) {
+                window.dispatchEvent(
+                  new CustomEvent('npc-attention-pause', { detail: { id: dockEntity.id } }),
+                );
+              }
               setIsTargetMenuExpanded((prev) => !prev);
             }}
             onTriggerSitOrStand={() => {
@@ -15720,6 +16178,11 @@ export default function App() {
             }}
             onOpenEntityProfile={(entity) => {
               soundEngine.playUiClick();
+              if (entity.isNpc) {
+                window.dispatchEvent(
+                  new CustomEvent('npc-attention-pause', { detail: { id: entity.id } }),
+                );
+              }
               setIsTargetMenuExpanded(false);
               setPairedInteractTarget(null);
               setIsKioskModalOpen(false);
@@ -15734,6 +16197,11 @@ export default function App() {
             hasOwnedPairedAnimations={ownedPairedItems.length > 0}
             onInteractEntity={(entity) => {
               soundEngine.playUiClick();
+              if (entity.isNpc) {
+                window.dispatchEvent(
+                  new CustomEvent('npc-attention-pause', { detail: { id: entity.id } }),
+                );
+              }
               setSelectedTargetUser(entity);
               setIsTargetMenuExpanded(true);
               setIsKioskModalOpen(false);
@@ -15792,6 +16260,11 @@ export default function App() {
               if (nextUser) {
                 setSelectedTargetUser(nextUser);
                 setIsTargetMenuExpanded(false);
+                if (nextUser.isNpc) {
+                  window.dispatchEvent(
+                    new CustomEvent('npc-attention-pause', { detail: { id: nextUser.id } }),
+                  );
+                }
                 window.dispatchEvent(
                   new CustomEvent('select-character-by-id', {
                     detail: { id: nextUser.id },
@@ -15939,6 +16412,7 @@ export default function App() {
           setIsDailyMissionsModalOpen(false);
         }}
         missionsState={dailyMissionsState}
+        activeMissionId={missionGuide?.missionId ?? null}
         claimedPlotSummary={{
           hasClaimedPlot: Boolean(hud.nearClaimedTeam && hud.nearClaimedPlotIndex != null),
           team: hud.nearClaimedTeam ?? null,
@@ -15946,6 +16420,7 @@ export default function App() {
         }}
         onClaimMission={handleClaimDailyMission}
         onClaimAllClearBonus={handleClaimDailyAllClearBonus}
+        onClaimAllMissions={handleClaimAllDailyMissions}
         onShortcutTravel={handleDailyMissionShortcutTravel}
       />
       <UrbanScooterShowroomModal
@@ -16107,13 +16582,14 @@ export default function App() {
         nearTestnetBalance={nearTestnetBalance}
         walletConnected={Boolean(hud.nearWalletConnected)}
         playerNearAccount={hud.nearWalletId || playerUid || ''}
-        hasHouseOwnership={hasHouseOwnership || Boolean(hud.nearHasGamepassNft)}
+        hasHouseOwnership={effectiveHasHouseOwnership}
         ownedItemIds={effectiveOwnedMerchantItemIds}
         houseArchitectureStyle={houseArchitectureStyle}
         ownedHouseStyle={ownedHouseStyle}
         onChainHouseStyleLocked={isOnChainHouseStyleLocked}
         propertyListings={propertyListings}
         busyPropertyListingId={busyPropertyListingId}
+        qaFreeBuyActive={qaFreeBuyActive}
         onConnectWallet={() => {
           setIsRealEstateCatalogModalOpen(false);
           setIsNearWalletSelectorOpen(true);
@@ -16160,17 +16636,21 @@ export default function App() {
           setRealEstateCatalogTab('shops');
           setIsRealEstateCatalogModalOpen(true);
         }}
+        onConnectWallet={() => {
+          setIsLotRentalModalOpen(false);
+          setIsNearWalletSelectorOpen(true);
+        }}
         onClose={() => {
           if (selectedRentalLotId) {
             setPreviewBuildingFormByLotId((prev) => ({ ...prev, [selectedRentalLotId]: null }));
           }
           setIsLotRentalModalOpen(false);
         }}
-        onRent={handleRentLotSimulated}
-        onExtend={handleExtendLotSimulated}
-        onEnd={handleEndLotSimulated}
-        onPlaceBuilding={handlePlaceLotBuildingSimulated}
-        onRemoveBuilding={handleRemoveLotBuildingSimulated}
+        onRent={handleRentLotAction}
+        onExtend={handleExtendLotAction}
+        onEnd={handleEndLotAction}
+        onPlaceBuilding={handlePlaceLotBuildingAction}
+        onRemoveBuilding={handleRemoveLotBuildingAction}
         onUpdateBillboardLogo={(logoUrl) => {
           if (!selectedRentalLotId) return;
           setLotRentalStore((prev) => {
@@ -16214,6 +16694,9 @@ export default function App() {
           const spec = SHOP_BUILDING_FORMS[formId];
           return spec ? effectiveOwnedMerchantItemIds.includes(spec.catalogItemId) : false;
         })()}
+        qaAllowLocalTesterOwnership={qaDirectorAvailable && qaDirectorState.enabled}
+        qaFreeSimActive={qaFreeBuyActive}
+        commercialConfig={liveCommercialConfig}
       />
       {activeDistrictPlazaCatalog && hud.worldMode !== 'warzone' && (() => {
         const plazaId = activeDistrictPlazaCatalog;
@@ -16519,83 +17002,31 @@ export default function App() {
           void refreshFishMarketplaceFromChainAndDb();
         }}
       />
-      {dockGiftPickerTarget &&
-        hud.worldMode !== 'warzone' && (() => {
-          const target = dockGiftPickerTarget;
-          // Giftable item list amendment: show ONLY gift catalog items & cooked dishes from the single player bag.
-          // Raw fish, wardrobe/fashion, furniture, and gear never appear in the gift picker.
-          const giftableItems = filterGiftPickerItems(effectiveOwnedCafeFoodIds);
-          const hasAnyItem = giftableItems.length > 0;
-
-          const sendGiftFromDock = (
-            itemInput: GiftItemInput,
-            label: string,
-          ) => {
+      {dockGiftPickerTarget && hud.worldMode !== 'warzone' && (
+        <NpcDockGiftModal
+          npcId={dockGiftPickerTarget.npcId}
+          displayName={dockGiftPickerTarget.displayName}
+          ownedBagItemIds={effectiveOwnedCafeFoodIds}
+          npcClosenessStore={npcClosenessStore}
+          onClose={() => setDockGiftPickerTarget(null)}
+          onSendGift={(itemInput: GiftItemInput, label: string) => {
             soundEngine.playUiClick();
-            const outcome = handleGiveNpcOwnedGift(target.npcId, itemInput);
+            const targetNpcId = dockGiftPickerTarget.npcId;
+            const outcome = handleGiveNpcOwnedGift(targetNpcId, itemInput);
             setDockGiftPickerTarget(null);
             window.dispatchEvent(
               new CustomEvent('npc-chat-gift-sent', {
                 detail: {
-                  npcId: target.npcId,
+                  npcId: targetNpcId,
                   itemName: outcome.itemName || label,
                   accepted: outcome.accepted,
                   reactionLine: outcome.reactionLine,
                 },
               }),
             );
-          };
-
-          return (
-            <div
-              data-npc-dock-gift-picker="true"
-              className="fixed bottom-[106px] left-1/2 -translate-x-1/2 z-[55] w-[320px] max-w-[92vw] max-h-[46vh] rounded-2xl bg-[#131926]/92 border border-white/20 text-white shadow-2xl backdrop-blur-xl flex flex-col overflow-hidden pointer-events-auto"
-            >
-              <div className="px-3.5 py-2.5 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Gift className="w-4 h-4 text-rose-300 shrink-0" aria-hidden="true" />
-                  <span className="text-xs font-bold truncate">
-                    Send Gift to {target.displayName}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDockGiftPickerTarget(null)}
-                  className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
-                  aria-label="Close gift picker"
-                >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0">
-                {!hasAnyItem ? (
-                  <p className="text-[11px] text-white/70 text-center py-4 leading-relaxed">
-                    {EMPTY_GIFT_PICKER_HINT}
-                  </p>
-                ) : (
-                  <div className="space-y-1.5">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-amber-200/80">
-                      Gifts ({giftableItems.length})
-                    </div>
-                    {giftableItems.map((it, idx) => (
-                      <button
-                        key={`${it.itemId}_${idx}`}
-                        type="button"
-                        onClick={() => sendGiftFromDock(it.itemId, it.name)}
-                        className="w-full px-3 py-1.5 rounded-xl bg-white/[0.07] hover:bg-emerald-500/25 border border-white/10 flex items-center justify-between text-left cursor-pointer transition-colors"
-                      >
-                        <span className="text-xs font-medium truncate">{it.name}</span>
-                        <span className="text-[10px] font-bold text-emerald-300 shrink-0 ml-2">
-                          Give
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })()}
+          }}
+        />
+      )}
       {(npcTogethernessState.walkingNpcId || npcTogethernessState.ridingNpcId) &&
         hud.worldMode !== 'warzone' && (
           <div

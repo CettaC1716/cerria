@@ -53,9 +53,50 @@ export const SHOP_BILLBOARD_MESH_SPEC: ShopBillboardMeshSpec = {
   meshName: 'rooftop_billboard_face',
   materialName: 'rooftop_billboard_mat',
   defaultColorHex: '#e5e7eb',
-  aspectRatio: 3.2,
+  aspectRatio: 4.0,
   textureWidthPx: 1024,
-  textureHeightPx: 320,
+  textureHeightPx: 256,
+} as const;
+
+/**
+ * Exact raw GLB local coordinates of each building's front rooftop screen backing
+ * (`Blank_Screen_Panel`, `Sign_Rooftop_Blank_Canvas`, `Billboard_Blank`), with a safe
+ * front Z clearance (+0.014..+0.015 raw units) so custom billboards fill 100% of the
+ * rooftop frame edge-to-edge with zero side gaps, zero top truss overlap, and zero Z-fighting.
+ */
+export const SHOP_BILLBOARD_RAW_QUAD_BY_FORM: Readonly<
+  Record<
+    ShopBuildingFormId,
+    {
+      width: number;
+      height: number;
+      centerX: number;
+      centerY: number;
+      frontZ: number;
+    }
+  >
+> = {
+  glass_corner_3story: {
+    width: 7.9,
+    height: 1.76,
+    centerX: 0,
+    centerY: 8.81,
+    frontZ: 4.676,
+  },
+  canopy_storefront_2story: {
+    width: 6.48,
+    height: 1.54,
+    centerX: 0,
+    centerY: 9.42,
+    frontZ: 3.785,
+  },
+  brick_rooftop_deck: {
+    width: 6.44,
+    height: 1.76,
+    centerX: -0.05,
+    centerY: 8.26,
+    frontZ: 3.705,
+  },
 } as const;
 
 export interface ShopWallColliderLocalSpec {
@@ -314,10 +355,10 @@ export const SHOP_BUILDING_FORMS: Readonly<Record<ShopBuildingFormId, ShopBuildi
     materialNotes:
       'Light architectural concrete frame and core, full-height corner display glazing with bronze mullions, dark steel rooftop frame with solar panels and satellite dish, and a blank front sign band holding the neutral default billboard.',
     billboard: {
-      widthM: 9.22,
-      heightM: 2.88,
-      centerYM: 13.43,
-      offsetFrontZM: 7.03,
+      widthM: 11.38,
+      heightM: 2.53,
+      centerYM: 12.58,
+      offsetFrontZM: 6.73,
     },
     palette: {
       wallHex: '#e8e4dc',
@@ -345,8 +386,8 @@ export const SHOP_BUILDING_FORMS: Readonly<Record<ShopBuildingFormId, ShopBuildi
     materialNotes:
       'Cream limestone stucco upper story with framed rectangular windows, dark charcoal steel & frosted-glass cantilevered storefront canopy, double glass entrance doors, and horizontal rooftop banner billboard.',
     billboard: {
-      widthM: 9.2,
-      heightM: 2.13,
+      widthM: 9.46,
+      heightM: 2.25,
       centerYM: 13.86,
       offsetFrontZM: 5.53,
     },
@@ -376,10 +417,10 @@ export const SHOP_BUILDING_FORMS: Readonly<Record<ShopBuildingFormId, ShopBuildi
     materialNotes:
       'Ground-floor concrete frame with clear glass storefront, terracotta brick upper story with multi-pane industrial windows, timber-planked rooftop terrace, blank fascia signboard, and panoramic rooftop billboard with spotlights.',
     billboard: {
-      widthM: 9.73,
-      heightM: 2.43,
+      widthM: 9.79,
+      heightM: 2.68,
       centerYM: 12.44,
-      offsetFrontZM: 5.64,
+      offsetFrontZM: 5.63,
     },
     palette: {
       wallHex: '#a85742',
@@ -1108,6 +1149,38 @@ export function buildCityRentalLotMapCardInfo(params: {
     const itemCount = rawItems.length;
     const category = storefrontConfig.brandCategory || 'RETAIL';
     const shopName = storefrontConfig.brandName || buildingForm.name;
+
+    if (itemCount === 0) {
+      const description =
+        storefrontConfig.seasonSubtitle ||
+        'Atelier Drop resale & player open stalls (Buka Lapak) coming soon.';
+      return {
+        lotId: lot.slotId,
+        shortCode: lot.shortCode,
+        side: lot.side,
+        facingRoadLabel: lot.facingRoadLabel,
+        hasShop: true,
+        shopName,
+        categoryLabel: category,
+        badgeText: `Lot ${lot.shortCode}`,
+        metricHeadline: 'IN DEV',
+        metricSubline: `In Development · ${description}`,
+        itemCount: 0,
+        itemCountLine: `${category} · In Development`,
+        description,
+        features: ['Custom Banner', 'Atelier Resale (Soon)', 'Open Stalls (Soon)'],
+        specTiles: [
+          { title: 'Storefront Status', subtitle: 'In Development' },
+          { title: '3D Banner & Title', subtitle: 'Owner Editable' },
+          { title: 'Atelier Resale', subtitle: 'Coming Soon' },
+          { title: 'Buka Lapak', subtitle: 'Consignment Soon' },
+        ],
+        buildingFormId: placedFormId,
+        buildingFormName: buildingForm.name,
+        isAvailableForRent: false,
+        accentHex: buildingForm.palette.accentHex || '#38bdf8',
+      };
+    }
 
     // Count items per real category to populate up to 4 feature tiles without invented numbers
     const categoryCounts = new Map<string, number>();

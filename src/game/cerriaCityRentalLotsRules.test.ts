@@ -255,7 +255,30 @@ test('buildCityRentalLotMapCardInfo builds real shop and empty lot card contents
   assert.equal(shopInfo.metricHeadline, '3');
   assert.equal(shopInfo.isAvailableForRent, false);
 
-  // 3. Deterministic lot-order stepping never skips empty lots
+  // 3. Placed shop building still in development (0 live items)
+  const inDevInfo = buildCityRentalLotMapCardInfo({
+    lot,
+    rentalRecord: {
+      renterAccountId: 'player.near',
+      placedBuildingFormId: 'glass_corner_3story',
+      expiresAtMs: Date.now() + 10000000,
+      termDays: 30,
+    },
+    storefrontConfig: {
+      brandName: 'Custom Atelier Hub',
+      brandCategory: 'STOREFRONT · IN DEVELOPMENT',
+      seasonSubtitle: 'ATELIER DROP RESALE & OPEN STALLS COMING SOON',
+      items: [],
+    },
+  });
+  assert.equal(inDevInfo.hasShop, true);
+  assert.equal(inDevInfo.shopName, 'Custom Atelier Hub');
+  assert.equal(inDevInfo.itemCount, 0);
+  assert.equal(inDevInfo.metricHeadline, 'IN DEV');
+  assert.equal(inDevInfo.itemCountLine, 'STOREFRONT · IN DEVELOPMENT · In Development');
+  assert.equal(inDevInfo.isAvailableForRent, false);
+
+  // 4. Deterministic lot-order stepping never skips empty lots
   assert.equal(getAdjacentCityRentalLotId('north', 'lot-n-01', 1), 'lot-n-02');
   assert.equal(getAdjacentCityRentalLotId('north', 'lot-n-08', 1), 'lot-n-01');
   assert.equal(getAdjacentCityRentalLotId('north', 'lot-n-01', -1), 'lot-n-08');

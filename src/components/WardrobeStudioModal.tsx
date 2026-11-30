@@ -68,7 +68,6 @@ import {
   getVisibleBuiltInWardrobePresets,
   getWardrobeCatalogItemById,
   getWardrobeCatalogItemPriceCyon,
-  isWardrobeItemCompatibleWithGender,
   isWardrobeItemOwned,
   loadExternalWardrobeCatalogs,
   loadSavedWardrobePresets,
@@ -642,27 +641,7 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
     }
   }, [isOpen, initialDraft, initialDraftByGender, characterGender, accountKey]);
 
-  // Keep owned animation set synchronized live between Wardrobe and in-game avatar
-  useEffect(() => {
-    if (!isOpen || !onSyncAnimSet) return;
-    const candidateId = draft.animSetId ?? DEFAULT_WARDROBE_ANIM_SET_ID;
-    const item = getWardrobeCatalogItemById(candidateId);
-    if (
-      item &&
-      item.slot === 'style_anim' &&
-      isWardrobeItemCompatibleWithGender(item, characterGender) &&
-      isWardrobeItemOwned(item, ownedApparelIds)
-    ) {
-      onSyncAnimSet(item.id);
-    }
-  }, [
-    isOpen,
-    draft.animSetId,
-    characterGender,
-    ownedApparelIds,
-    externalCatalogRevision,
-    onSyncAnimSet,
-  ]);
+  void onSyncAnimSet;
 
   // Pause main city world WebGL loop while full-screen Wardrobe Studio is open (0% background GPU cost)
   useEffect(() => {

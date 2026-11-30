@@ -478,6 +478,37 @@ export function optimizeCentralPlazaBuildingGlb(
       }
     }
 
+    const coerceFloat32 = (attrKey: string, targetSize: number) => {
+      const attr = g!.getAttribute(attrKey);
+      if (!attr) return;
+      const isInterleaved = Boolean(
+        (attr as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute,
+      );
+      if (
+        !isInterleaved &&
+        attr.array instanceof Float32Array &&
+        !attr.normalized &&
+        attr.itemSize === targetSize
+      ) {
+        return;
+      }
+      const f32 = new Float32Array(attr.count * targetSize);
+      const srcSize = attr.itemSize;
+      for (let i = 0; i < attr.count; i++) {
+        const base = i * targetSize;
+        f32[base] = attr.getX(i);
+        if (targetSize >= 2 && srcSize >= 2) f32[base + 1] = attr.getY(i);
+        if (targetSize >= 3 && srcSize >= 3) f32[base + 2] = attr.getZ(i);
+      }
+      g!.setAttribute(attrKey, new THREE.BufferAttribute(f32, targetSize));
+    };
+    coerceFloat32('position', 3);
+    coerceFloat32('normal', 3);
+    coerceFloat32('uv', 2);
+    if (keepVertexColor) {
+      coerceFloat32('color', 3);
+    }
+
     relMatrix.multiplyMatrices(rootInv, obj.matrixWorld);
     if (relMatrix.determinant() < 0) {
       flipNonIndexedWinding(g);

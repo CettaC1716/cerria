@@ -11,6 +11,7 @@ import {
   CITY_RENTAL_LOTS,
   CITY_RENTAL_LOT_SIZE_M,
   SHOP_BILLBOARD_MESH_SPEC,
+  SHOP_BILLBOARD_RAW_QUAD_BY_FORM,
   SHOP_BUILDING_FORMS,
   STANDARD_SHOP_FOOTPRINT_SPEC,
   resolveCityRentalLotsState,
@@ -294,17 +295,40 @@ function normalizeGeometryForMerge(
     raw.computeVertexNormals();
   }
 
+  const copyAttrAsFloat32 = (attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, itemSize: number) => {
+    const isInterleaved = Boolean(
+      (attr as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute,
+    );
+    if (
+      !isInterleaved &&
+      attr.array instanceof Float32Array &&
+      !attr.normalized &&
+      attr.itemSize === itemSize
+    ) {
+      return (attr as THREE.BufferAttribute).clone();
+    }
+    const f32 = new Float32Array(attr.count * itemSize);
+    const srcSize = attr.itemSize;
+    for (let i = 0; i < attr.count; i++) {
+      const base = i * itemSize;
+      f32[base] = attr.getX(i);
+      if (itemSize >= 2 && srcSize >= 2) f32[base + 1] = attr.getY(i);
+      if (itemSize >= 3 && srcSize >= 3) f32[base + 2] = attr.getZ(i);
+    }
+    return new THREE.BufferAttribute(f32, itemSize);
+  };
+
   const out = new THREE.BufferGeometry();
   const bakedPos = raw.getAttribute('position');
   const bakedNorm = raw.getAttribute('normal');
-  out.setAttribute('position', bakedPos.clone());
-  out.setAttribute('normal', bakedNorm.clone());
+  out.setAttribute('position', copyAttrAsFloat32(bakedPos, 3));
+  out.setAttribute('normal', copyAttrAsFloat32(bakedNorm, 3));
 
   const vCount = bakedPos.count;
   if (options.includeUv) {
     const srcUv = raw.getAttribute('uv');
     if (srcUv && srcUv.count === vCount) {
-      out.setAttribute('uv', srcUv.clone());
+      out.setAttribute('uv', copyAttrAsFloat32(srcUv, 2));
     } else {
       out.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vCount * 2), 2));
     }
@@ -410,25 +434,25 @@ function buildBillboardOverheadSpotlightRig(
       const normHood = normalizeGeometryForMerge(hoodBox, mat4, { includeUv: false });
       hoodBox.dispose();
       if (normHood) armGeos.push(normHood);
+
+      // Glowing overhead spotlight lens/bulb
+      const bulbGeo = new THREE.BoxGeometry(0.24, 0.08, 0.18);
+      p.set(lx, lampY - 0.11, lampZ - 0.03);
+      q.setFromEuler(new THREE.Euler(0.42, 0, 0));
+      mat4.compose(p, q, s);
+      const normBulb = normalizeGeometryForMerge(bulbGeo, mat4, { includeUv: false });
+      bulbGeo.dispose();
+      if (normBulb) bulbGeos.push(normBulb);
+
+      // Soft additive lamp-head glow halo (merged into 1 draw call, hidden during daytime)
+      const haloQuad = new THREE.PlaneGeometry(0.62, 0.62);
+      p.set(lx, lampY - 0.14, lampZ - 0.01);
+      q.setFromEuler(new THREE.Euler(0.22, 0, 0));
+      mat4.compose(p, q, s);
+      const normHalo = normalizeGeometryForMerge(haloQuad, mat4, { includeUv: true });
+      haloQuad.dispose();
+      if (normHalo) haloGeos.push(normHalo);
     }
-
-    // Glowing overhead spotlight lens/bulb
-    const bulbGeo = new THREE.BoxGeometry(0.24, 0.08, 0.18);
-    p.set(lx, lampY - 0.11, lampZ - 0.03);
-    q.setFromEuler(new THREE.Euler(0.42, 0, 0));
-    mat4.compose(p, q, s);
-    const normBulb = normalizeGeometryForMerge(bulbGeo, mat4, { includeUv: false });
-    bulbGeo.dispose();
-    if (normBulb) bulbGeos.push(normBulb);
-
-    // Soft additive lamp-head glow halo (merged into 1 draw call, hidden during daytime)
-    const haloQuad = new THREE.PlaneGeometry(0.62, 0.62);
-    p.set(lx, lampY - 0.14, lampZ - 0.01);
-    q.setFromEuler(new THREE.Euler(0.22, 0, 0));
-    mat4.compose(p, q, s);
-    const normHalo = normalizeGeometryForMerge(haloQuad, mat4, { includeUv: true });
-    haloQuad.dispose();
-    if (normHalo) haloGeos.push(normHalo);
   }
 
   const mergedArms = mergeBucketOrNull(armGeos, disposables);
@@ -761,7 +785,10 @@ function optimizeShopGlbTemplate(
 
     // 2. Overhead Billboard Spotlights, Soffit LEDs & Facade Lanterns
     if (/spot_warm_bulb|billboard_spotlight|lamp_amber|light_lens|soffit_warm_light/i.test(combinedName)) {
-      if (/billboard_spotlight|spot_warm_bulb/i.test(combinedName)) {
+      if (
+        /billboard_spotlight|spot_warm_bulb/i.test(combinedName) ||
+        (formId === 'glass_corner_3story' && /light_lens/i.test(combinedName))
+      ) {
         hasBuiltInBillboardSpotlights = true;
       }
       const norm = normalizeGeometryForMerge(mesh.geometry, bakedMatrix, { includeUv: false });
@@ -887,7 +914,22 @@ function optimizeShopGlbTemplate(
   }
 
   // 7) Standalone Rooftop Billboard Face + Overhead Billboard Spotlight Rig
-  const mergedBillboard = mergeBucketOrNull(billboardGeos, disposables);
+  // Rebuild rooftop billboard quad cleanly against exact GLB blank screen aperture so
+  // custom images fill 100% of the frame edge-to-edge with crisp [0..1] UVs.
+  for (let bi = 0; bi < billboardGeos.length; bi++) {
+    billboardGeos[bi].dispose();
+  }
+  const rawQuad = SHOP_BILLBOARD_RAW_QUAD_BY_FORM[formId];
+  const rawPlane = new THREE.PlaneGeometry(rawQuad.width, rawQuad.height);
+  const rawBillboardMatrix = new THREE.Matrix4().multiplyMatrices(
+    scaleAndGround,
+    new THREE.Matrix4().makeTranslation(rawQuad.centerX, rawQuad.centerY, rawQuad.frontZ),
+  );
+  const fittedBillboard = normalizeGeometryForMerge(rawPlane, rawBillboardMatrix, {
+    includeUv: true,
+  });
+  rawPlane.dispose();
+
   let bbCenterX = 0;
   let bbCenterY = spec.billboard.centerYM;
   let bbTopY = spec.billboard.centerYM + spec.billboard.heightM * 0.5;
@@ -895,25 +937,29 @@ function optimizeShopGlbTemplate(
   let bbWidth = spec.billboard.widthM;
   let bbHeight = spec.billboard.heightM;
 
-  if (mergedBillboard) {
+  if (fittedBillboard) {
+    fittedBillboard.computeBoundingBox();
+    fittedBillboard.computeBoundingSphere();
+    disposables.push(fittedBillboard);
+
     const bbMat = new THREE.MeshStandardMaterial({
       map: neutralBillboardTex,
       emissiveMap: neutralBillboardTex,
       color: '#ffffff',
-      emissive: new THREE.Color('#fff1d6'),
-      emissiveIntensity: 0.0,
-      roughness: 0.55,
+      emissive: new THREE.Color('#ffffff'),
+      emissiveIntensity: 0.78,
+      roughness: 0.42,
       metalness: 0.0,
     });
     bbMat.name = SHOP_BILLBOARD_MESH_SPEC.materialName;
     disposables.push(bbMat);
 
-    const bbMesh = new THREE.Mesh(mergedBillboard, bbMat);
+    const bbMesh = new THREE.Mesh(fittedBillboard, bbMat);
     bbMesh.name = SHOP_BILLBOARD_MESH_SPEC.meshName;
     optimized.add(bbMesh);
 
-    if (mergedBillboard.boundingBox) {
-      const b = mergedBillboard.boundingBox;
+    if (fittedBillboard.boundingBox) {
+      const b = fittedBillboard.boundingBox;
       bbCenterX = (b.min.x + b.max.x) * 0.5;
       bbCenterY = (b.min.y + b.max.y) * 0.5;
       bbTopY = b.max.y;
@@ -1632,6 +1678,7 @@ export function buildCityRentalLotsVisuals(options?: {
 
   const gltfLoader = wireGltfDecoders(new GLTFLoader());
   const textureLoader = new THREE.TextureLoader();
+  textureLoader.setCrossOrigin('anonymous');
   const glbTemplateCache = new Map<ShopBuildingFormId, Promise<THREE.Group | null>>();
   const resolvedGlbTemplates = new Map<ShopBuildingFormId, THREE.Group>();
   const neutralBillboardTex = createNeutralBillboardTexture(disposables);
@@ -1831,7 +1878,7 @@ export function buildCityRentalLotsVisuals(options?: {
           mat.name === SHOP_BILLBOARD_MESH_SPEC.materialName)
       ) {
         if ('emissiveIntensity' in mat) {
-          mat.emissiveIntensity = lastNightFactor01 * 1.25;
+          mat.emissiveIntensity = 0.78 + lastNightFactor01 * 0.52;
           node.activeBillboardMats.push(mat);
         }
       }
@@ -1948,6 +1995,7 @@ export function buildCityRentalLotsVisuals(options?: {
           return;
         }
         loadedTex.colorSpace = THREE.SRGBColorSpace;
+        loadedTex.anisotropy = 4;
         loadedTex.needsUpdate = true;
         disposables.push(loadedTex);
         applyTex(loadedTex);
@@ -1991,8 +2039,8 @@ export function buildCityRentalLotsVisuals(options?: {
     sharedShopMats.lowerBounceMat.opacity = n * 0.24;
     sharedShopMats.lowerBounceMat.visible = fxVisible;
 
-    // 5. Active Rooftop Billboard Faces (spotlight-lit vibrancy at night)
-    const bbEmissive = n * 1.25;
+    // 5. Active Rooftop Billboard Faces (crisp backlit legibility by day + spotlight vibrancy at night)
+    const bbEmissive = 0.78 + n * 0.52;
     for (let i = 0; i < lotNodes.length; i++) {
       const mats = lotNodes[i].activeBillboardMats;
       for (let m = 0; m < mats.length; m++) {

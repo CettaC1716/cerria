@@ -2030,6 +2030,8 @@ export type CerriaMarketMethodName =
   | 'claim_deed_payout'
   | 'mint_merchant_item'
   | 'mt_transfer'
+  | 'rent_lot_with_quote'
+  | 'extend_lot_rent_with_quote'
   | 'claim_hana_welcome_near'
   | 'claim_hana_welcome_near_attested';
 

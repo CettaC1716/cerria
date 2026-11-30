@@ -364,3 +364,65 @@ test('resolveCharacterSelectedDockState opens both floating pin popup and bottom
     isTargetMenuExpanded: false,
   });
 });
+
+test('RadialInteractPinManager fires onHoldStart immediately on pointerdown and [E] hold before 480ms completion', () => {
+  withMockDom((dispatchWindowEvent, host) => {
+    const manager = new RadialInteractPinManager(host as unknown as HTMLElement);
+    let holdStarts = 0;
+    let triggers = 0;
+
+    const syncAt = (nowMs: number) => {
+      manager.syncPins(
+        [
+          {
+            id: 'npc_merchant_nadia',
+            screenX: 400,
+            screenY: 260,
+            inRange: true,
+            distance: 1.9,
+            priority: 50,
+            icon: 'npc',
+            label: 'Nadia',
+            accent: 'amber',
+            allowClickTrigger: true,
+            onHoldStart: () => {
+              holdStarts += 1;
+            },
+            onTrigger: () => {
+              triggers += 1;
+            },
+          },
+        ],
+        nowMs,
+      );
+    };
+
+    syncAt(100);
+    const npcPinBtn = host.children[0].children[0];
+
+    // 1. Pointerdown fires onHoldStart IMMEDIATELY so moving NPC stops before user even releases/completes hold
+    npcPinBtn.onpointerdown?.({
+      button: 0,
+      pointerType: 'mouse',
+      pointerId: 5,
+      clientX: 400,
+      clientY: 260,
+      stopPropagation() {},
+    });
+    assert.equal(holdStarts, 1);
+    assert.equal(triggers, 0);
+
+    // Quick click release triggers immediately because allowClickTrigger is enabled
+    dispatchWindowEvent('pointerup', { pointerId: 5, clientX: 401, clientY: 260 });
+    assert.equal(triggers, 1);
+
+    // 2. [E] press fires onHoldStart immediately on setKeyEHeld(true) before hold completes
+    assert.equal(manager.setKeyEHeld(true, 300), true);
+    assert.equal(holdStarts, 2);
+    assert.equal(triggers, 1);
+    manager.setKeyEHeld(false, 350);
+    assert.equal(triggers, 2);
+
+    manager.dispose();
+  });
+});

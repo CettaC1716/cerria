@@ -103,6 +103,10 @@ const HOUSE_CAMERA_COLLIDER_PREFIXES = [
   'Col_Courtyard_',
   'Col_MainSlide_',
   'Col_BedSlide_',
+  'Col_Int_',
+  'Col_Perim_',
+  'Col_Portico_Col_',
+  'Col_Floor_F2_',
 ] as const;
 
 const HOUSE_CAMERA_ROOF_NODE_NAMES = new Set([
@@ -110,6 +114,8 @@ const HOUSE_CAMERA_ROOF_NODE_NAMES = new Set([
   'Roof_East_Ceiling',
   'Roof_East_Cap',
   'Ceiling_Main_OakSoffit',
+  'Villa_Roof',
+  'Col_Fireplace',
 ]);
 
 /** Returns true if a GLB node contributes a solid wall/roof obstruction box for the 3rd-person camera. */
@@ -121,6 +127,18 @@ export function isHouseCameraObstructionNodeName(name: string): boolean {
   }
   return false;
 }
+
+const SPRING_VILLA_ALPHA_TEST_FOLIAGE_MATS = new Set([
+  'Lavender_Foliage_Mat',
+  'Spring_Forest_Cutout_Mat',
+  'Spring_Oak_Foliage_Mat',
+  'Sakura_Foliage_Mat',
+]);
+
+const SPRING_VILLA_TRANSPARENT_NO_DEPTHWRITE_MATS = new Set([
+  'Villa_Glass_Mat',
+  'Pool_Water_Mat',
+]);
 
 /** Room-local axis-aligned footprint of one hidden `Col_*` collider mesh. */
 export interface HouseSceneColliderAabb {
@@ -159,6 +177,10 @@ export interface GlassModernHouseSceneHandle {
    * so frame loops can read it every frame without re-querying.
    */
   colliders: HouseSceneColliderAabb[];
+  /**
+   * Live list of room-local walkable `Col_Floor_*` slabs collected from the GLB.
+   */
+  floorColliders: HouseSceneColliderAabb[];
   /**
    * Live list of room-local 3D wall/partition/courtyard/roof boxes used by the
    * `house_visit` camera obstruction solver. Populated in place on GLB load.
@@ -205,6 +227,7 @@ export function buildGlassModernHouseScene(
   );
 
   const colliders: HouseSceneColliderAabb[] = [];
+  const floorColliders: HouseSceneColliderAabb[] = [];
   const cameraColliders: HouseCameraObstructionBox[] = [];
   const roofCeilingNodes: THREE.Object3D[] = [];
   let roofCeilingVisible = false;
@@ -241,6 +264,7 @@ export function buildGlassModernHouseScene(
       root.remove(child);
     }
     colliders.length = 0;
+    floorColliders.length = 0;
     cameraColliders.length = 0;
     roofCeilingNodes.length = 0;
   };
@@ -299,13 +323,28 @@ export function buildGlassModernHouseScene(
             // The shell is decorative: pointer picking in the room works on
             // mathematical planes and the furniture container, never on it.
             mesh.raycast = () => {};
+            if (modelId === 'spring_courtyard_villa' && mesh.material) {
+              const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              for (const mat of mats) {
+                if (SPRING_VILLA_ALPHA_TEST_FOLIAGE_MATS.has(mat.name)) {
+                  mat.alphaTest = 0.42;
+                  mat.transparent = false;
+                  mat.depthWrite = true;
+                  mat.needsUpdate = true;
+                } else if (SPRING_VILLA_TRANSPARENT_NO_DEPTHWRITE_MATS.has(mat.name)) {
+                  mat.transparent = true;
+                  mat.depthWrite = false;
+                  mat.needsUpdate = true;
+                }
+              }
+            }
             if (obj.name.startsWith('Col_')) {
               obj.visible = false;
               box.setFromObject(obj);
               if (!box.isEmpty()) {
                 const minY = box.min.y - parentOffsetY;
                 const maxY = box.max.y - parentOffsetY;
-                colliders.push({
+                const entry: HouseSceneColliderAabb = {
                   name: obj.name,
                   x: (box.min.x + box.max.x) / 2,
                   z: (box.min.z + box.max.z) / 2,
@@ -313,7 +352,11 @@ export function buildGlassModernHouseScene(
                   hd: Math.max(0.01, (box.max.z - box.min.z) / 2),
                   minY,
                   maxY,
-                });
+                };
+                colliders.push(entry);
+                if (obj.name.startsWith('Col_Floor_')) {
+                  floorColliders.push(entry);
+                }
                 if (isHouseCameraObstructionNodeName(obj.name)) {
                   cameraColliders.push({
                     name: obj.name,
@@ -370,6 +413,7 @@ export function buildGlassModernHouseScene(
   return {
     root,
     colliders,
+    floorColliders,
     cameraColliders,
     setRoofCeilingVisible,
     isRoofCeilingVisible: () => roofCeilingVisible,

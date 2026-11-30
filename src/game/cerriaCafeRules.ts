@@ -1427,6 +1427,8 @@ export interface HouseCameraObstructionBox {
  * garden gate (`pintu kayu`) facing inward toward the yard & apartment, and the
  * glowing exit portal sits at that wooden gate threshold.
  */
+export type HouseVisitModelId = 'glass_modern' | 'spring_courtyard_villa';
+
 export const HOUSE_VISIT_INDOOR_BOUNDS = {
   minX: -8.67,
   maxX: 8.67,
@@ -1444,6 +1446,39 @@ export const HOUSE_VISIT_INDOOR_BOUNDS = {
   exitY: -0.125,
   exitTriggerRadius: 1.75,
 } as const;
+
+/**
+ * Playable estate envelope for the 2-story Spring Courtyard Villa
+ * (`spring_courtyard_villa.glb`). Covers the walled cobblestone/garden estate
+ * (`Col_Perim_West/East/North/South`), main 2-story villa, L-wing sunroom,
+ * pool deck, gazebo, front portico, and 2nd-floor balcony/roof terrace.
+ */
+export const SPRING_COURTYARD_VILLA_BOUNDS = {
+  minX: -17.45,
+  maxX: 17.45,
+  minZ: -29.45,
+  maxZ: 27.45,
+  houseMinX: -12.8,
+  houseMaxX: 12.8,
+  houseMinZ: -9.8,
+  houseMaxZ: 9.8,
+  spawnX: 0.0,
+  spawnZ: 13.8,
+  spawnYaw: Math.PI,
+  exitX: 0.0,
+  exitZ: 15.65,
+  exitY: 0.03,
+  exitTriggerRadius: 1.9,
+  defaultCamYaw: 0.65,
+  defaultCamPitch: 0.36,
+  defaultCamDist: 4.0,
+} as const;
+
+export function getHouseVisitBounds(modelId: HouseVisitModelId = 'glass_modern') {
+  return modelId === 'spring_courtyard_villa'
+    ? SPRING_COURTYARD_VILLA_BOUNDS
+    : HOUSE_VISIT_INDOOR_BOUNDS;
+}
 
 /**
  * Vertical scale factor applied to the apartment's walls/ceilings/roof in
@@ -1483,8 +1518,67 @@ export const DEFAULT_HOUSE_VISIT_CAMERA_OBSTRUCTION_BOXES: readonly HouseCameraO
   { name: 'Roof_East_Ceiling', minX: 0.9, maxX: 5.54, minY: 2.85 * HOUSE_CAMERA_SHELL_HEIGHT_SCALE, maxY: 3.25 * HOUSE_CAMERA_SHELL_HEIGHT_SCALE, minZ: -3.92, maxZ: 3.92 },
 ];
 
-/** Returns true when `(x, z)` lies inside the apartment building footprint. */
-export function isPointInsideHouseFootprint(x: number, z: number, pad = 0): boolean {
+/**
+ * Fallback 3D camera obstruction AABBs for the 2-story Spring Courtyard Villa
+ * (`spring_courtyard_villa.glb`), used from frame 1 before async GLB load
+ * completes and in deterministic unit tests.
+ */
+export const DEFAULT_SPRING_VILLA_CAMERA_OBSTRUCTION_BOXES: readonly HouseCameraObstructionBox[] = [
+  // Estate perimeter walls
+  { name: 'Col_Perim_West', minX: -18.55, maxX: -17.45, minY: 0.0, maxY: 2.6, minZ: -30.4, maxZ: 28.4 },
+  { name: 'Col_Perim_East', minX: 17.45, maxX: 18.55, minY: 0.0, maxY: 2.6, minZ: -30.4, maxZ: 28.4 },
+  { name: 'Col_Perim_North', minX: -18.4, maxX: 18.4, minY: 0.0, maxY: 2.6, minZ: -30.55, maxZ: -29.45 },
+  { name: 'Col_Perim_South', minX: -18.4, maxX: 18.4, minY: 0.0, maxY: 2.6, minZ: 27.45, maxZ: 28.55 },
+  // Exterior villa walls (ground & 2nd floor)
+  { name: 'Col_Wall_South_W', minX: -13.0, maxX: -1.45, minY: 0.2, maxY: 7.5, minZ: 9.6, maxZ: 10.05 },
+  { name: 'Col_Wall_South_E', minX: 1.45, maxX: 13.0, minY: 0.2, maxY: 7.5, minZ: 9.6, maxZ: 10.05 },
+  { name: 'Col_Wall_South_F2_Mid', minX: -1.45, maxX: 1.45, minY: 4.0, maxY: 7.5, minZ: 9.6, maxZ: 10.05 },
+  { name: 'Col_Wall_East', minX: 12.6, maxX: 13.05, minY: 0.2, maxY: 7.5, minZ: 0.0, maxZ: 10.0 },
+  { name: 'Col_Wall_West_Main', minX: -13.05, maxX: -12.6, minY: 0.2, maxY: 7.5, minZ: 0.0, maxZ: 10.0 },
+  { name: 'Col_Wall_West_LWing', minX: -13.05, maxX: -12.6, minY: 0.2, maxY: 4.0, minZ: -10.0, maxZ: 0.0 },
+  { name: 'Col_Wall_LWing_North', minX: -13.0, maxX: -4.0, minY: 0.2, maxY: 4.0, minZ: -10.05, maxZ: -9.6 },
+  { name: 'Col_Wall_LWing_East_N', minX: -4.4, maxX: -3.95, minY: 0.2, maxY: 4.0, minZ: -10.0, maxZ: -6.45 },
+  { name: 'Col_Wall_LWing_East_S', minX: -4.4, maxX: -3.95, minY: 0.2, maxY: 4.0, minZ: -3.55, maxZ: 0.0 },
+  { name: 'Col_Wall_North_G_W1', minX: -12.7, maxX: -10.0, minY: 0.2, maxY: 4.0, minZ: -0.05, maxZ: 0.4 },
+  { name: 'Col_Wall_North_G_W2', minX: -6.6, maxX: -1.45, minY: 0.2, maxY: 4.0, minZ: -0.05, maxZ: 0.4 },
+  { name: 'Col_Wall_North_G_E', minX: 1.45, maxX: 13.0, minY: 0.2, maxY: 4.0, minZ: -0.05, maxZ: 0.4 },
+  { name: 'Col_Wall_North_F2_1', minX: -13.0, maxX: -9.4, minY: 4.0, maxY: 7.5, minZ: -0.05, maxZ: 0.4 },
+  { name: 'Col_Wall_North_F2_2', minX: -6.6, maxX: 6.8, minY: 4.0, maxY: 7.5, minZ: -0.05, maxZ: 0.4 },
+  { name: 'Col_Wall_North_F2_3', minX: 9.6, maxX: 13.0, minY: 4.0, maxY: 7.5, minZ: -0.05, maxZ: 0.4 },
+  // Interior partitions (1F & 2F)
+  { name: 'Col_Int_G_E1', minX: 3.54, maxX: 3.86, minY: 0.2, maxY: 3.68, minZ: 6.0, maxZ: 9.64 },
+  { name: 'Col_Int_G_E2', minX: 3.54, maxX: 3.86, minY: 0.2, maxY: 3.68, minZ: 0.36, maxZ: 3.6 },
+  { name: 'Col_Int_G_W_NorthPier', minX: -3.86, maxX: -3.54, minY: 0.2, maxY: 3.68, minZ: 0.36, maxZ: 0.55 },
+  { name: 'Col_Int_G_W_StairWall', minX: -3.86, maxX: -3.54, minY: 0.2, maxY: 3.68, minZ: 2.45, maxZ: 9.64 },
+  { name: 'Col_Int_F2_E1', minX: 3.54, maxX: 3.86, minY: 4.0, maxY: 7.4, minZ: 2.35, maxZ: 9.64 },
+  { name: 'Col_Int_F2_E2', minX: 3.54, maxX: 3.86, minY: 4.0, maxY: 7.4, minZ: 0.36, maxZ: 0.55 },
+  { name: 'Col_Int_F2_W1', minX: -3.86, maxX: -3.54, minY: 4.0, maxY: 7.4, minZ: 2.35, maxZ: 9.64 },
+  { name: 'Col_Int_F2_W2', minX: -3.86, maxX: -3.54, minY: 4.0, maxY: 7.4, minZ: 0.36, maxZ: 0.55 },
+  // 2F floor slabs (acting as 1F ceilings) + main roof
+  { name: 'Col_Floor_F2_West', minX: -12.8, maxX: -3.55, minY: 3.8, maxY: 4.0, minZ: -0.05, maxZ: 9.8 },
+  { name: 'Col_Floor_F2_Gallery', minX: -3.6, maxX: 3.6, minY: 3.8, maxY: 4.0, minZ: -0.05, maxZ: 2.54 },
+  { name: 'Col_Floor_F2_East', minX: 3.55, maxX: 12.8, minY: 3.8, maxY: 4.0, minZ: -0.05, maxZ: 9.8 },
+  { name: 'Villa_Roof', minX: -13.72, maxX: 13.72, minY: 7.26, maxY: 11.54, minZ: -0.72, maxZ: 10.72 },
+];
+
+/** Returns true when `(x, z)` lies inside the covered apartment building footprint. */
+export function isPointInsideHouseFootprint(
+  x: number,
+  z: number,
+  pad = 0,
+  modelId: HouseVisitModelId = 'glass_modern',
+  floorY?: number,
+): boolean {
+  if (modelId === 'spring_courtyard_villa') {
+    const inMainBlock =
+      x >= -12.8 - pad && x <= 12.8 + pad && z >= -0.05 - pad && z <= 9.8 + pad;
+    if (inMainBlock) return true;
+    // The North L-Wing is covered on 1F (`floorY < 2.1`); its roof at `y = 4.0` is an open terrace.
+    if ((floorY ?? 0.2) < 2.1) {
+      return x >= -12.8 - pad && x <= -3.95 + pad && z >= -9.8 - pad && z <= 0.05 + pad;
+    }
+    return false;
+  }
   return (
     x >= HOUSE_VISIT_INDOOR_BOUNDS.houseMinX - pad &&
     x <= HOUSE_VISIT_INDOOR_BOUNDS.houseMaxX + pad &&
@@ -1495,11 +1589,63 @@ export function isPointInsideHouseFootprint(x: number, z: number, pad = 0): bool
 
 /**
  * Room-local ground surface Y in `house_visit` so the character's feet sit
- * flush on the apartment interior floor (`0.00`), front entry porch (`-0.05`),
- * north wooden deck (`-0.02`), stepping stones (`-0.13`), and courtyard lawn
- * (`-0.18`).
+ * flush on every architectural slab:
+ * - `glass_modern`: interior (`0.00`), front porch (`-0.05`), north deck
+ *   (`-0.02`), stepping stones (`-0.13`), and courtyard lawn (`-0.18`).
+ * - `spring_courtyard_villa`: estate ground (`0.02`), portico steps (`0.08` /
+ *   `0.16`), pool deck (`0.10`), gazebo (`0.14`), 1F main + L-wing interior
+ *   (`0.20`), 19-step foyer staircase (`0.20 -> 4.00`), and 2F suites +
+ *   balcony + roof terrace (`4.00`).
  */
-export function getHouseVisitFloorY(x: number, z: number): number {
+export function getHouseVisitFloorY(
+  x: number,
+  z: number,
+  modelId: HouseVisitModelId = 'glass_modern',
+  currentFloorY?: number,
+): number {
+  if (modelId === 'spring_courtyard_villa') {
+    // Foyer staircase (`Col_Floor_Stair_01..19`, x in [-3.55..-1.82], z 8.62 -> 2.50, y 0.20 -> 4.00)
+    if (x >= -3.65 && x <= -1.72 && z >= 2.38 && z <= 8.75) {
+      const stairT = clampNum((8.62 - z) / (8.62 - 2.5), 0, 1);
+      return Number((0.2 + stairT * 3.8).toFixed(4));
+    }
+    // 2nd floor suites, gallery, east balcony, and west roof terrace (when on 2F)
+    if ((currentFloorY ?? 0.02) >= 2.1) {
+      const onF2West = x >= -12.85 && x <= -3.52 && z >= -0.08 && z <= 9.85;
+      const onF2East = x >= 3.52 && x <= 12.85 && z >= -0.08 && z <= 9.85;
+      const onF2Gallery = x >= -3.62 && x <= 3.62 && z >= -0.08 && z <= 2.58;
+      const onEastBalcony = x >= 4.5 && x <= 12.5 && z >= -2.8 && z <= 0.08;
+      const onWestRoofTerrace = x >= -13.0 && x <= -4.0 && z >= -10.0 && z <= 0.08;
+      if (onF2West || onF2East || onF2Gallery || onEastBalcony || onWestRoofTerrace) {
+        return 4.0;
+      }
+    }
+    // 1st floor interior (Main G0 + North L-Wing G0)
+    if (
+      (x >= -12.85 && x <= 12.85 && z >= -0.08 && z <= 9.85) ||
+      (x >= -12.85 && x <= -3.92 && z >= -9.85 && z <= 0.08)
+    ) {
+      return 0.2;
+    }
+    // Front portico landing & lower step
+    if (x >= -3.52 && x <= 3.52 && z >= 9.85 && z <= 12.62) {
+      return 0.16;
+    }
+    if (x >= -2.62 && x <= 2.62 && z >= 12.62 && z <= 13.22) {
+      return 0.08;
+    }
+    // Back garden gazebo slab
+    if (x >= 6.48 && x <= 13.52 && z >= -25.52 && z <= -19.48) {
+      return 0.14;
+    }
+    // North travertine pool deck surrounding the pool basin
+    if (x >= -4.02 && x <= 13.82 && z >= -14.82 && z <= 0.02) {
+      return 0.1;
+    }
+    // Estate cobblestone drive & spring courtyard lawn (`Col_Floor_Estate_Ground` top = 0.02)
+    return 0.02;
+  }
+
   if (isPointInsideHouseFootprint(x, z)) {
     return 0;
   }
@@ -1601,6 +1747,10 @@ export interface IndoorRoomOrbitCameraPoseInput {
   dist: number;
   /** Optional live 3D wall/partition/roof AABBs (room-local) for `house_visit`. */
   obstructionBoxes?: readonly HouseCameraObstructionBox[];
+  /** Active apartment model for `house_visit` bounds & multi-story camera containment. */
+  houseModelId?: HouseVisitModelId;
+  /** Optional current smooth floor elevation (room-local Y) for multi-story continuity. */
+  anchorFloorY?: number;
 }
 
 export interface IndoorRoomOrbitCameraPose {
@@ -1728,6 +1878,8 @@ export function resolveHouseVisitCameraObstruction(
   desiredCamZ: number,
   obstructionBoxes: readonly HouseCameraObstructionBox[],
   padding = INDOOR_ORBIT_CAMERA_CONFIG.house_visit.cameraCollisionPadding,
+  houseModelId: HouseVisitModelId = 'glass_modern',
+  anchorFloorY?: number,
 ): {
   lookX: number;
   lookLocalY: number;
@@ -1737,6 +1889,7 @@ export function resolveHouseVisitCameraObstruction(
   camZ: number;
   obstructionRatio: number;
 } {
+  const bounds = getHouseVisitBounds(houseModelId);
   // 1. Ensure the look target itself never shifts behind a wall from the avatar.
   let safeLookX = lookX;
   let safeLookZ = lookZ;
@@ -1795,19 +1948,30 @@ export function resolveHouseVisitCameraObstruction(
   const wallMargin = INDOOR_ORBIT_CAMERA_CONFIG.house_visit.wallMargin;
   const camX = clampNum(
     safeLookX + rayDx * clampedT,
-    HOUSE_VISIT_INDOOR_BOUNDS.minX + wallMargin,
-    HOUSE_VISIT_INDOOR_BOUNDS.maxX - wallMargin,
+    bounds.minX + wallMargin,
+    bounds.maxX - wallMargin,
   );
   const camZ = clampNum(
     safeLookZ + rayDz * clampedT,
-    HOUSE_VISIT_INDOOR_BOUNDS.minZ + wallMargin,
-    HOUSE_VISIT_INDOOR_BOUNDS.maxZ - wallMargin,
+    bounds.minZ + wallMargin,
+    bounds.maxZ - wallMargin,
   );
-  const camFloorY = getHouseVisitFloorY(camX, camZ);
+  const refFloorY =
+    anchorFloorY ?? getHouseVisitFloorY(anchorX, anchorZ, houseModelId);
+  const camFloorY = getHouseVisitFloorY(camX, camZ, houseModelId, refFloorY);
+  const isIndoors =
+    isPointInsideHouseFootprint(anchorX, anchorZ, 0, houseModelId, refFloorY) ||
+    isPointInsideHouseFootprint(camX, camZ, 0.25, houseModelId, refFloorY);
   const camMaxY =
-    isPointInsideHouseFootprint(anchorX, anchorZ) || isPointInsideHouseFootprint(camX, camZ, 0.25)
-      ? INDOOR_ORBIT_CAMERA_CONFIG.house_visit.indoorMaxCamHeightOffset
-      : INDOOR_ORBIT_CAMERA_CONFIG.house_visit.maxCamHeightOffset;
+    houseModelId === 'spring_courtyard_villa'
+      ? isIndoors
+        ? refFloorY >= 2.1
+          ? Math.min(7.05, refFloorY + 3.05)
+          : Math.min(3.55, refFloorY + 3.25)
+        : refFloorY + 4.8
+      : isIndoors
+        ? INDOOR_ORBIT_CAMERA_CONFIG.house_visit.indoorMaxCamHeightOffset
+        : INDOOR_ORBIT_CAMERA_CONFIG.house_visit.maxCamHeightOffset;
   const camLocalY = clampNum(
     lookLocalY + rayDy * clampedT,
     camFloorY + INDOOR_ORBIT_CAMERA_CONFIG.house_visit.minCamHeightOffset,
@@ -1885,6 +2049,9 @@ export function computeIndoorRoomOrbitCameraPose(
   const rawCamX = input.anchorX + Math.sin(input.yaw) * desiredHoriz;
   const rawCamZ = input.anchorZ + Math.cos(input.yaw) * desiredHoriz;
 
+  const houseModelId: HouseVisitModelId = input.houseModelId ?? 'glass_modern';
+  const houseBounds = getHouseVisitBounds(houseModelId);
+
   const clampedCamXZ =
     input.roomKind === 'cafe_interior'
       ? clampCafeCameraLineOfSightXZ(
@@ -1910,13 +2077,13 @@ export function computeIndoorRoomOrbitCameraPose(
         : {
             x: clampNum(
               rawCamX,
-              HOUSE_VISIT_INDOOR_BOUNDS.minX + cfg.wallMargin,
-              HOUSE_VISIT_INDOOR_BOUNDS.maxX - cfg.wallMargin,
+              houseBounds.minX + cfg.wallMargin,
+              houseBounds.maxX - cfg.wallMargin,
             ),
             z: clampNum(
               rawCamZ,
-              HOUSE_VISIT_INDOOR_BOUNDS.minZ + cfg.wallMargin,
-              HOUSE_VISIT_INDOOR_BOUNDS.maxZ - cfg.wallMargin,
+              houseBounds.minZ + cfg.wallMargin,
+              houseBounds.maxZ - cfg.wallMargin,
             ),
           };
 
@@ -1953,13 +2120,13 @@ export function computeIndoorRoomOrbitCameraPose(
         : {
             x: clampNum(
               rawLookX,
-              HOUSE_VISIT_INDOOR_BOUNDS.minX + cfg.wallMargin,
-              HOUSE_VISIT_INDOOR_BOUNDS.maxX - cfg.wallMargin,
+              houseBounds.minX + cfg.wallMargin,
+              houseBounds.maxX - cfg.wallMargin,
             ),
             z: clampNum(
               rawLookZ,
-              HOUSE_VISIT_INDOOR_BOUNDS.minZ + cfg.wallMargin,
-              HOUSE_VISIT_INDOOR_BOUNDS.maxZ - cfg.wallMargin,
+              houseBounds.minZ + cfg.wallMargin,
+              houseBounds.maxZ - cfg.wallMargin,
             ),
           };
 
@@ -1971,20 +2138,39 @@ export function computeIndoorRoomOrbitCameraPose(
   const adjustedVert = desiredVert * (0.80 + 0.20 * horizRatio);
 
   if (input.roomKind === 'house_visit') {
-    const anchorFloorY = getHouseVisitFloorY(input.anchorX, input.anchorZ);
+    const anchorFloorY =
+      input.anchorFloorY ?? getHouseVisitFloorY(input.anchorX, input.anchorZ, houseModelId);
     const lookLocalY = anchorFloorY + cfg.lookHeightOffset;
-    const camMaxLocalY = isPointInsideHouseFootprint(input.anchorX, input.anchorZ)
-      ? INDOOR_ORBIT_CAMERA_CONFIG.house_visit.indoorMaxCamHeightOffset
-      : cfg.maxCamHeightOffset;
+    const isIndoors = isPointInsideHouseFootprint(
+      input.anchorX,
+      input.anchorZ,
+      0,
+      houseModelId,
+      anchorFloorY,
+    );
+    const camMaxLocalY =
+      houseModelId === 'spring_courtyard_villa'
+        ? isIndoors
+          ? anchorFloorY >= 2.1
+            ? Math.min(7.05, anchorFloorY + 3.05)
+            : Math.min(3.55, anchorFloorY + 3.25)
+          : anchorFloorY + 4.8
+        : isIndoors
+          ? INDOOR_ORBIT_CAMERA_CONFIG.house_visit.indoorMaxCamHeightOffset
+          : cfg.maxCamHeightOffset;
     const desiredCamLocalY = clampNum(
       lookLocalY + adjustedVert,
       anchorFloorY + cfg.minCamHeightOffset,
       camMaxLocalY,
     );
+    const defaultBoxes =
+      houseModelId === 'spring_courtyard_villa'
+        ? DEFAULT_SPRING_VILLA_CAMERA_OBSTRUCTION_BOXES
+        : DEFAULT_HOUSE_VISIT_CAMERA_OBSTRUCTION_BOXES;
     const boxes =
       input.obstructionBoxes && input.obstructionBoxes.length > 0
         ? input.obstructionBoxes
-        : DEFAULT_HOUSE_VISIT_CAMERA_OBSTRUCTION_BOXES;
+        : defaultBoxes;
     const resolved = resolveHouseVisitCameraObstruction(
       input.anchorX,
       input.anchorZ,
@@ -1995,6 +2181,9 @@ export function computeIndoorRoomOrbitCameraPose(
       desiredCamLocalY,
       clampedCamXZ.z,
       boxes,
+      INDOOR_ORBIT_CAMERA_CONFIG.house_visit.cameraCollisionPadding,
+      houseModelId,
+      anchorFloorY,
     );
     return {
       fovDeg: cfg.fovDeg,
@@ -2377,6 +2566,369 @@ export function stepTariCafeServeOrder(params: {
     completedThisFrame: completed,
   };
 }
+
+export interface HouseStaticFurniturePlacement {
+  type: string;
+  x: number;
+  z: number;
+  y: number;
+  ry: number;
+}
+
+/**
+ * Validated non-overlapping interior furniture layout for Glass Modern House
+ * (`glass_modern_house.glb`):
+ * - Keeps the native GLB Bathroom (SE `x [0.96..5.14], z [0.76..3.54]`) and
+ *   native GLB Kitchen (`x [-5.14..-2.32], z [-3.54..-1.32]`) 100% clear.
+ * - Places Dining (`dining` + 4 `chair` + `snake`), Living (`sofa`, `coffee`,
+ *   `rug`, `side`, `lamp`, `pouf`), Study Nook (`desk`, `taskchair`, `bookcase`
+ *   along `Part_Center_N`), SE Reading (`armchair`), and Bedroom (`bed`,
+ *   flanking `nightstand`s, `bench`, `rug`, `plant2`) inside their dedicated rooms.
+ */
+export const GLASS_MODERN_STATIC_FURNITURE_PLACEMENTS: ReadonlyArray<HouseStaticFurniturePlacement> = [
+  // Dining Zone (SW open bay, clear of Kit_Cab_West, Sofa Chaise, Pouf, and MainDoor)
+  { type: 'dining', x: -3.15, z: 2.55, y: 0, ry: 0 },
+  { type: 'chair', x: -3.6, z: 1.84, y: 0, ry: 0 },
+  { type: 'chair', x: -2.7, z: 1.84, y: 0, ry: 0 },
+  { type: 'chair', x: -3.6, z: 3.28, y: 0, ry: Math.PI },
+  { type: 'chair', x: -2.7, z: 3.28, y: 0, ry: Math.PI },
+  { type: 'snake', x: -4.88, z: 3.25, y: 0, ry: 0 },
+  // Bedroom Zone (NE room `x [0.96..5.14], z [-3.54..0.64]`, uses GLB Wardrobe)
+  { type: 'bed', x: 3.35, z: -2.38, y: 0, ry: 0 },
+  { type: 'nightstand', x: 1.78, z: -3.26, y: 0, ry: 0 },
+  { type: 'nightstand', x: 4.84, z: -3.26, y: 0, ry: 0 },
+  { type: 'bench', x: 3.35, z: -0.84, y: 0, ry: 0 },
+  { type: 'rug', x: 3.35, z: -1.62, y: 0, ry: 0 },
+  { type: 'plant2', x: 4.8, z: 0.3, y: 0, ry: 0 },
+  // Study Nook (along Part_Center_N `x = 0.84`, North of Bedroom Door `z = -0.80`)
+  { type: 'desk', x: 0.44, z: -1.78, y: 0, ry: -Math.PI / 2 },
+  { type: 'taskchair', x: -0.24, z: -1.78, y: 0, ry: Math.PI / 2 },
+  { type: 'bookcase', x: 0.64, z: -3.02, y: 0, ry: -Math.PI / 2 },
+  // SE Foyer Reading Corner (clear of MainDoor & Bathroom Door)
+  { type: 'armchair', x: 0.2, z: 2.92, y: 0, ry: (-3 * Math.PI) / 4 },
+  // Living Room Set (facing TV Unit at `(-4.79, 0.22)` on West Wall)
+  { type: 'sofa', x: -2.22, z: 0.1, y: 0, ry: -Math.PI / 2 },
+  { type: 'coffee', x: -3.32, z: -0.16, y: 0, ry: 0 },
+  { type: 'rug', x: -3.2, z: 0.28, y: 0, ry: Math.PI / 2 },
+  { type: 'lamp', x: -1.45, z: -1.05, y: 0, ry: -Math.PI / 3 },
+  { type: 'side', x: -1.98, z: -1.72, y: 0, ry: 0 },
+  { type: 'pouf', x: -4.08, z: -0.88, y: 0, ry: 0 },
+];
+
+export const GLASS_MODERN_BACK_SHELF_PLACEMENT = {
+  x: 0.84,
+  y: 1.58,
+  z: 2.88,
+  ry: -Math.PI / 2,
+} as const;
+
+export const GLASS_MODERN_TV_UNIT_PLACEMENT = {
+  x: -4.79,
+  y: 0,
+  z: 0.22,
+  ry: Math.PI / 2,
+} as const;
+
+/**
+ * Validated 1F + 2F interior furniture placements for Spring Courtyard Villa
+ * (`spring_courtyard_villa.glb`). Shared between mesh builder and seat resolution.
+ */
+export const SPRING_VILLA_STATIC_FURNITURE_PLACEMENTS: ReadonlyArray<HouseStaticFurniturePlacement> = [
+  // 1F East Grand Living Salon (Y = 0.20)
+  { type: 'rug', x: 8.6, z: 5.0, y: 0.2, ry: Math.PI / 2 },
+  { type: 'sofa', x: 7.5, z: 5.0, y: 0.2, ry: Math.PI / 2 },
+  { type: 'coffee', x: 9.15, z: 5.25, y: 0.2, ry: 0 },
+  { type: 'armchair', x: 9.75, z: 2.75, y: 0.2, ry: -Math.PI / 6 },
+  { type: 'armchair', x: 9.75, z: 7.35, y: 0.2, ry: (-5 * Math.PI) / 6 },
+  { type: 'side', x: 7.5, z: 2.95, y: 0.2, ry: 0 },
+  { type: 'lamp', x: 7.45, z: 7.05, y: 0.2, ry: Math.PI / 4 },
+  { type: 'pouf', x: 10.65, z: 6.45, y: 0.2, ry: 0 },
+  { type: 'bookcase', x: 6.2, z: 9.28, y: 0.2, ry: Math.PI },
+  { type: 'plant2', x: 11.75, z: 1.35, y: 0.2, ry: 0 },
+  { type: 'snake', x: 11.75, z: 8.75, y: 0.2, ry: 0 },
+  // 1F North-West L-Wing Garden Dining & Sunroom (Y = 0.20)
+  { type: 'rug', x: -8.4, z: -5.2, y: 0.2, ry: 0 },
+  { type: 'dining', x: -8.4, z: -5.2, y: 0.2, ry: 0 },
+  { type: 'chair', x: -8.85, z: -6.02, y: 0.2, ry: 0 },
+  { type: 'chair', x: -7.95, z: -6.02, y: 0.2, ry: 0 },
+  { type: 'chair', x: -8.85, z: -4.38, y: 0.2, ry: Math.PI },
+  { type: 'chair', x: -7.95, z: -4.38, y: 0.2, ry: Math.PI },
+  { type: 'bookcase', x: -12.28, z: -5.2, y: 0.2, ry: Math.PI / 2 },
+  { type: 'armchair', x: -11.0, z: -8.25, y: 0.2, ry: Math.PI / 4 },
+  { type: 'side', x: -10.05, z: -8.75, y: 0.2, ry: 0 },
+  { type: 'lamp', x: -11.8, z: -8.85, y: 0.2, ry: Math.PI / 4 },
+  { type: 'plant2', x: -5.2, z: -8.75, y: 0.2, ry: 0 },
+  { type: 'snake', x: -11.8, z: -1.15, y: 0.2, ry: 0 },
+  // 1F West Kitchen Corner Accent (Y = 0.20)
+  { type: 'bench', x: -5.7, z: 8.95, y: 0.2, ry: Math.PI },
+  { type: 'snake', x: -4.45, z: 9.0, y: 0.2, ry: 0 },
+  // 2F West Master Bedroom Suite (Y = 4.00)
+  { type: 'rug', x: -8.2, z: 7.35, y: 4.0, ry: 0 },
+  { type: 'bed', x: -8.2, z: 8.15, y: 4.0, ry: Math.PI },
+  { type: 'nightstand', x: -9.85, z: 9.1, y: 4.0, ry: Math.PI },
+  { type: 'nightstand', x: -6.55, z: 9.1, y: 4.0, ry: Math.PI },
+  { type: 'bench', x: -8.2, z: 6.55, y: 4.0, ry: Math.PI },
+  { type: 'wardrobe', x: -12.15, z: 5.0, y: 4.0, ry: Math.PI / 2 },
+  { type: 'armchair', x: -5.1, z: 7.75, y: 4.0, ry: (-3 * Math.PI) / 4 },
+  { type: 'lamp', x: -4.45, z: 8.75, y: 4.0, ry: 0 },
+  { type: 'plant2', x: -11.8, z: 1.35, y: 4.0, ry: 0 },
+  // 2F East Study & Private Lounge (Y = 4.00)
+  { type: 'rug', x: 8.2, z: 6.5, y: 4.0, ry: 0 },
+  { type: 'desk', x: 8.2, z: 6.8, y: 4.0, ry: 0 },
+  { type: 'taskchair', x: 8.2, z: 7.52, y: 4.0, ry: Math.PI },
+  { type: 'bookcase', x: 12.25, z: 5.2, y: 4.0, ry: -Math.PI / 2 },
+  { type: 'armchair', x: 5.35, z: 7.9, y: 4.0, ry: Math.PI / 4 },
+  { type: 'side', x: 4.5, z: 8.55, y: 4.0, ry: 0 },
+  { type: 'lamp', x: 11.8, z: 8.75, y: 4.0, ry: 0 },
+  { type: 'snake', x: 11.8, z: 1.35, y: 4.0, ry: 0 },
+];
+
+export type HouseInteriorSeatKind =
+  | 'sofa'
+  | 'armchair'
+  | 'chair'
+  | 'taskchair'
+  | 'bench';
+
+export interface HouseInteriorSeatSpot {
+  id: string;
+  furnitureType: HouseInteriorSeatKind;
+  x: number;
+  z: number;
+  floorY: number;
+  yaw: number;
+  seatLiftY: number;
+  indicatorHeightY: number;
+  standUpDist: number;
+}
+
+interface HouseSeatLocalSpec {
+  suffix: string;
+  kind: HouseInteriorSeatKind;
+  lx: number;
+  lz: number;
+  extraRy?: number;
+  seatLiftY: number;
+  indicatorHeightY: number;
+  standUpDist: number;
+}
+
+const HOUSE_SEAT_LOCAL_SPECS: Record<string, ReadonlyArray<HouseSeatLocalSpec>> = {
+  sofa: [
+    { suffix: 'left', kind: 'sofa', lx: -0.76, lz: 0.14, seatLiftY: 0.14, indicatorHeightY: 0.92, standUpDist: 0.85 },
+    { suffix: 'mid', kind: 'sofa', lx: 0.01, lz: 0.14, seatLiftY: 0.14, indicatorHeightY: 0.92, standUpDist: 0.85 },
+    { suffix: 'chaise', kind: 'sofa', lx: 0.875, lz: 0.48, seatLiftY: 0.14, indicatorHeightY: 0.92, standUpDist: 0.88 },
+  ],
+  tactical_sofa_lounge: [
+    { suffix: 'left', kind: 'sofa', lx: -0.76, lz: 0.14, seatLiftY: 0.14, indicatorHeightY: 0.92, standUpDist: 0.85 },
+    { suffix: 'mid', kind: 'sofa', lx: 0.01, lz: 0.14, seatLiftY: 0.14, indicatorHeightY: 0.92, standUpDist: 0.85 },
+    { suffix: 'chaise', kind: 'sofa', lx: 0.875, lz: 0.48, seatLiftY: 0.14, indicatorHeightY: 0.92, standUpDist: 0.88 },
+  ],
+  armchair: [
+    { suffix: 'seat', kind: 'armchair', lx: 0, lz: 0.08, seatLiftY: 0.14, indicatorHeightY: 0.88, standUpDist: 0.8 },
+  ],
+  chair: [
+    { suffix: 'seat', kind: 'chair', lx: 0, lz: 0.02, seatLiftY: 0.18, indicatorHeightY: 0.92, standUpDist: 0.68 },
+  ],
+  bench: [
+    { suffix: 'left', kind: 'bench', lx: -0.38, lz: 0.02, seatLiftY: 0.16, indicatorHeightY: 0.78, standUpDist: 0.68 },
+    { suffix: 'right', kind: 'bench', lx: 0.38, lz: 0.02, seatLiftY: 0.16, indicatorHeightY: 0.78, standUpDist: 0.68 },
+  ],
+  taskchair: [
+    { suffix: 'seat', kind: 'taskchair', lx: 0, lz: 0.04, seatLiftY: 0.2, indicatorHeightY: 0.95, standUpDist: 0.72 },
+  ],
+  arcade_blitz_cab: [
+    { suffix: 'chair', kind: 'taskchair', lx: 0, lz: 0.51, extraRy: Math.PI, seatLiftY: 0.2, indicatorHeightY: 0.95, standUpDist: 0.72 },
+  ],
+};
+
+export function isHouseFurnitureCatalogIdSeatable(catalogId: string): boolean {
+  return Boolean(HOUSE_SEAT_LOCAL_SPECS[catalogId]);
+}
+
+export function buildHouseSeatSpotsForFurnitureItem(params: {
+  idPrefix: string;
+  catalogId: string;
+  x: number;
+  z: number;
+  y?: number;
+  ry: number;
+}): HouseInteriorSeatSpot[] {
+  const specs = HOUSE_SEAT_LOCAL_SPECS[params.catalogId];
+  if (!specs) return [];
+  const cos = Math.cos(params.ry);
+  const sin = Math.sin(params.ry);
+  const floorY = params.y ?? 0;
+  return specs.map((sp) => {
+    const worldX = params.x + sp.lx * cos + sp.lz * sin;
+    const worldZ = params.z - sp.lx * sin + sp.lz * cos;
+    const worldRy = params.ry + (sp.extraRy ?? 0);
+    return {
+      id: `${params.idPrefix}_${sp.suffix}`,
+      furnitureType: sp.kind,
+      x: Number(worldX.toFixed(4)),
+      z: Number(worldZ.toFixed(4)),
+      floorY,
+      // Character forward is (cos yaw, -sin yaw); furniture opens toward local +Z (yaw = ry - PI/2)
+      yaw: worldRy - Math.PI / 2,
+      seatLiftY: sp.seatLiftY,
+      indicatorHeightY: sp.indicatorHeightY,
+      standUpDist: sp.standUpDist,
+    };
+  });
+}
+
+export function resolveHouseVisitSeatSpots(params: {
+  modelId: HouseVisitModelId;
+  isSampleHouse: boolean;
+  placedItems?: ReadonlyArray<{
+    instanceId: string;
+    catalogId: string;
+    sx?: number;
+    sz?: number;
+    sry?: number;
+    x: number;
+    z: number;
+    ry: number;
+  }>;
+}): HouseInteriorSeatSpot[] {
+  const spots: HouseInteriorSeatSpot[] = [];
+  if (params.isSampleHouse) {
+    const statics =
+      params.modelId === 'spring_courtyard_villa'
+        ? SPRING_VILLA_STATIC_FURNITURE_PLACEMENTS
+        : GLASS_MODERN_STATIC_FURNITURE_PLACEMENTS;
+    statics.forEach((item, idx) => {
+      if (!HOUSE_SEAT_LOCAL_SPECS[item.type]) return;
+      spots.push(
+        ...buildHouseSeatSpotsForFurnitureItem({
+          idPrefix: `static_${params.modelId}_${idx}_${item.type}`,
+          catalogId: item.type,
+          x: item.x,
+          z: item.z,
+          y: item.y,
+          ry: item.ry,
+        }),
+      );
+    });
+  }
+  const baseFloorY = params.modelId === 'spring_courtyard_villa' ? 0.2 : 0;
+  for (const item of params.placedItems ?? []) {
+    if (!HOUSE_SEAT_LOCAL_SPECS[item.catalogId]) continue;
+    spots.push(
+      ...buildHouseSeatSpotsForFurnitureItem({
+        idPrefix: `placed_${item.instanceId}`,
+        catalogId: item.catalogId,
+        x: item.sx ?? item.x,
+        z: item.sz ?? item.z,
+        y: baseFloorY,
+        ry: item.sry ?? item.ry,
+      }),
+    );
+  }
+  return spots;
+}
+
+export interface HouseSeatColliderBox {
+  x: number;
+  z: number;
+  hw: number;
+  hd: number;
+  ry: number;
+}
+
+function isPointClearOfHouseObb(
+  px: number,
+  pz: number,
+  box: HouseSeatColliderBox,
+  radius: number,
+): boolean {
+  const dx = px - box.x;
+  const dz = pz - box.z;
+  const cos = Math.cos(box.ry);
+  const sin = Math.sin(box.ry);
+  const lx = dx * cos - dz * sin;
+  const lz = dx * sin + dz * cos;
+  return Math.abs(lx) > box.hw + radius || Math.abs(lz) > box.hd + radius;
+}
+
+/**
+ * Computes a collision-free stand-up destination next to a seated house spot
+ * (avoiding dining tables, desks, coffee tables, sofas, and walls).
+ */
+export function computeHouseSeatStandUpPosition(
+  spot: HouseInteriorSeatSpot,
+  moveDirX = 0,
+  moveDirZ = 0,
+  modelId: HouseVisitModelId = 'glass_modern',
+  colliders: ReadonlyArray<HouseSeatColliderBox> = [],
+): { x: number; z: number } {
+  const fwdX = Math.cos(spot.yaw);
+  const fwdZ = -Math.sin(spot.yaw);
+  const rightX = -fwdZ;
+  const rightZ = fwdX;
+
+  const candidateDirs: Array<[number, number]> = [];
+  const inputLen = Math.hypot(moveDirX, moveDirZ);
+  if (inputLen > 0.01) {
+    candidateDirs.push([moveDirX / inputLen, moveDirZ / inputLen]);
+  }
+  if (spot.furnitureType === 'chair' || spot.furnitureType === 'taskchair') {
+    // Desk/dining table sits ahead (+fwd); back and sides open cleanly into aisles
+    candidateDirs.push(
+      [-fwdX, -fwdZ],
+      [rightX, rightZ],
+      [-rightX, -rightZ],
+      [(-fwdX + rightX) * 0.7071, (-fwdZ + rightZ) * 0.7071],
+      [(-fwdX - rightX) * 0.7071, (-fwdZ - rightZ) * 0.7071],
+      [fwdX, fwdZ],
+    );
+  } else {
+    candidateDirs.push(
+      [fwdX, fwdZ],
+      [(fwdX + rightX) * 0.7071, (fwdZ + rightZ) * 0.7071],
+      [(fwdX - rightX) * 0.7071, (fwdZ - rightZ) * 0.7071],
+      [rightX, rightZ],
+      [-rightX, -rightZ],
+      [-fwdX, -fwdZ],
+    );
+  }
+
+  const bounds = getHouseVisitBounds(modelId);
+  const startedIndoors = isPointInsideHouseFootprint(spot.x, spot.z, 0, modelId, spot.floorY);
+  const playerClearRadius = 0.28;
+  const stepDists = [spot.standUpDist, spot.standUpDist + 0.25];
+
+  for (const dist of stepDists) {
+    for (const [dx, dz] of candidateDirs) {
+      const cx = clampNum(spot.x + dx * dist, bounds.minX + 0.3, bounds.maxX - 0.3);
+      const cz = clampNum(spot.z + dz * dist, bounds.minZ + 0.3, bounds.maxZ - 0.3);
+      if (startedIndoors && !isPointInsideHouseFootprint(cx, cz, -0.2, modelId, spot.floorY)) {
+        continue;
+      }
+      let blocked = false;
+      for (let i = 0; i < colliders.length; i++) {
+        if (!isPointClearOfHouseObb(cx, cz, colliders[i], playerClearRadius)) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) {
+        return { x: Number(cx.toFixed(4)), z: Number(cz.toFixed(4)) };
+      }
+    }
+  }
+
+  for (const [dx, dz] of candidateDirs) {
+    const cx = clampNum(spot.x + dx * spot.standUpDist, bounds.minX + 0.3, bounds.maxX - 0.3);
+    const cz = clampNum(spot.z + dz * spot.standUpDist, bounds.minZ + 0.3, bounds.maxZ - 0.3);
+    if (!startedIndoors || isPointInsideHouseFootprint(cx, cz, -0.2, modelId, spot.floorY)) {
+      return { x: Number(cx.toFixed(4)), z: Number(cz.toFixed(4)) };
+    }
+  }
+  return { x: Number(spot.x.toFixed(4)), z: Number(spot.z.toFixed(4)) };
+}
+
 
 
 

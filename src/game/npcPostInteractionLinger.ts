@@ -3,8 +3,14 @@ import { resolveNpcId } from './npcClosenessEngine';
 /** Single tunable duration (seconds) an NPC lingers after a conversation closes. */
 export const NPC_POST_INTERACTION_LINGER_DURATION_SEC = 25;
 
+/** Pre-interaction attention window (seconds) when the player triggers an NPC pin/button. */
+export const NPC_ATTENTION_PAUSE_DURATION_SEC = 5.5;
+
 /** Player distance (meters) beyond which post-interaction linger ends early. */
 export const NPC_POST_INTERACTION_LINGER_MAX_DIST_M = 15;
+
+/** Player distance (meters) beyond which pre-interaction attention pause ends early. */
+export const NPC_ATTENTION_PAUSE_MAX_DIST_M = 8;
 
 /** Smooth yaw tracking turn rate (rad/s) while facing the player during linger. */
 export const NPC_POST_INTERACTION_LINGER_TURN_RATE_RAD_S = 6.5;
@@ -12,6 +18,7 @@ export const NPC_POST_INTERACTION_LINGER_TURN_RATE_RAD_S = 6.5;
 export interface NpcPostInteractionLingerState {
   active: boolean;
   remainingSec: number;
+  mode?: 'post_chat' | 'attention';
 }
 
 export interface NpcWaypointCoord {
@@ -60,7 +67,37 @@ export function startNpcLingerState(
   return {
     active: true,
     remainingSec: Math.max(0.1, durationSec),
+    mode: 'post_chat',
   };
+}
+
+export function startNpcAttentionState(
+  durationSec = NPC_ATTENTION_PAUSE_DURATION_SEC,
+): NpcPostInteractionLingerState {
+  return {
+    active: true,
+    remainingSec: Math.max(0.1, durationSec),
+    mode: 'attention',
+  };
+}
+
+/**
+ * Starts or refreshes a brief attention pause when the player triggers an NPC
+ * (radial pin hold/click, dock interact, [E] key, or direct click), preserving
+ * any longer active post-chat linger window.
+ */
+export function triggerNpcAttentionPauseState(
+  state: NpcPostInteractionLingerState,
+  durationSec = NPC_ATTENTION_PAUSE_DURATION_SEC,
+): NpcPostInteractionLingerState {
+  if (
+    state.active &&
+    (state.mode ?? 'post_chat') === 'post_chat' &&
+    state.remainingSec > durationSec
+  ) {
+    return state;
+  }
+  return startNpcAttentionState(durationSec);
 }
 
 /**
@@ -121,11 +158,12 @@ function stepYawTowardPlayer(
 }
 
 /**
- * Advances per-client post-interaction linger state for an ambient NPC.
- * - Starts a 25s linger when a dialogue with a named NPC closes.
+ * Advances per-client attention-pause & post-interaction linger state for an NPC.
+ * - `attention` mode: pauses any triggered NPC facing the player (~5.5s) until an action begins or timer/distance expires.
+ * - `post_chat` mode: holds a 25s linger when a dialogue with a named NPC closes.
  * - Resets/pauses cleanly while a dialogue is open.
- * - Ends early if the player moves more than 15m away or an exclusive activity starts.
- * - Returns `resumeWaypointIdx` (nearest waypoint) on the exact frame linger ends.
+ * - Ends early if the player moves away or an exclusive activity starts.
+ * - Returns `resumeWaypointIdx` (nearest waypoint) on the exact frame pause/linger ends.
  */
 export function stepNpcPostInteractionLinger(
   params: StepNpcPostInteractionLingerParams,
@@ -144,9 +182,10 @@ export function stepNpcPostInteractionLinger(
   } = params;
   const dt = Math.max(0, Math.min(0.25, params.dt));
   const durationSec = params.lingerDurationSec ?? NPC_POST_INTERACTION_LINGER_DURATION_SEC;
-  const maxDistM = params.maxDistanceM ?? NPC_POST_INTERACTION_LINGER_MAX_DIST_M;
+  const isAttentionMode = Boolean(params.state.active && params.state.mode === 'attention');
+  const isNamedEligible = isNamedNpcEligibleForLinger(npcId);
 
-  if (!isNamedNpcEligibleForLinger(npcId)) {
+  if (!isNamedEligible && !isAttentionMode) {
     return {
       state: createIdleNpcLingerState(),
       isLingering: false,
@@ -184,9 +223,11 @@ export function stepNpcPostInteractionLinger(
 
   let current = params.state;
 
-  // Dialogue just closed -> start fresh post-interaction linger window
+  // Dialogue just closed -> start fresh post-interaction linger window (named NPCs only)
   if (wasTalking && !isTalking) {
-    current = startNpcLingerState(durationSec);
+    current = isNamedEligible
+      ? startNpcLingerState(durationSec)
+      : createIdleNpcLingerState();
   }
 
   if (!current.active) {
@@ -200,6 +241,11 @@ export function stepNpcPostInteractionLinger(
     };
   }
 
+  const maxDistM =
+    params.maxDistanceM ??
+    (current.mode === 'attention'
+      ? NPC_ATTENTION_PAUSE_MAX_DIST_M
+      : NPC_POST_INTERACTION_LINGER_MAX_DIST_M);
   const distToPlayer = Math.hypot(playerX - npcX, playerZ - npcZ);
   if (distToPlayer > maxDistM) {
     return {
@@ -226,7 +272,11 @@ export function stepNpcPostInteractionLinger(
 
   const nextYaw = stepYawTowardPlayer(npcYaw, npcX, npcZ, playerX, playerZ, dt);
   return {
-    state: { active: true, remainingSec: nextRemaining },
+    state: {
+      active: true,
+      remainingSec: nextRemaining,
+      mode: current.mode ?? 'post_chat',
+    },
     isLingering: true,
     endedThisFrame: false,
     endReason: 'none',

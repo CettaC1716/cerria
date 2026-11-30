@@ -109,6 +109,35 @@ function normalizeGeoForMerge(geo: THREE.BufferGeometry, ensureColor = false): T
     white.fill(1.0);
     nonIndexed.setAttribute('color', new THREE.BufferAttribute(white, 3));
   }
+  for (const [attrKey, itemSize] of [
+    ['position', 3],
+    ['normal', 3],
+    ['uv', 2],
+    ...(ensureColor ? ([['color', 3]] as const) : []),
+  ] as const) {
+    const attr = nonIndexed.getAttribute(attrKey);
+    if (!attr) continue;
+    const isInterleaved = Boolean(
+      (attr as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute,
+    );
+    if (
+      !isInterleaved &&
+      attr.array instanceof Float32Array &&
+      !attr.normalized &&
+      attr.itemSize === itemSize
+    ) {
+      continue;
+    }
+    const f32 = new Float32Array(attr.count * itemSize);
+    const srcSize = attr.itemSize;
+    for (let i = 0; i < attr.count; i++) {
+      const base = i * itemSize;
+      f32[base] = attr.getX(i);
+      if (itemSize >= 2 && srcSize >= 2) f32[base + 1] = attr.getY(i);
+      if (itemSize >= 3 && srcSize >= 3) f32[base + 2] = attr.getZ(i);
+    }
+    nonIndexed.setAttribute(attrKey, new THREE.BufferAttribute(f32, itemSize));
+  }
   return nonIndexed;
 }
 

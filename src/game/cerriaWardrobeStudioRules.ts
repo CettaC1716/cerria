@@ -1725,12 +1725,12 @@ interface RawBeautyCatalogJson {
     thumbUrl?: string | null;
     f?: BeautyUvLayerSpec;
     m?: BeautyUvLayerSpec;
-    /** Explicit owner-set price; defaults to free when absent. */
-    priceLul?: number;
-    /** Nadia-store (SBT) tier marker + explicit RESPITE price. */
+      /** Nadia-store (SBT) tier marker + explicit RESPITE price. */
     tier?: string;
     priceRespite?: number;
-  }>;
+    /** Explicit owner-set price; defaults to free when absent. */
+    priceLul?: number;
+}>;
 }
 
 interface RawAnimCatalogJson {
@@ -1748,12 +1748,12 @@ interface RawAnimCatalogJson {
     sitGlbPath?: string;
     initiateGlbPath?: string;
     receiveGlbPath?: string;
-    /** Explicit owner-set price; defaults to free when absent. */
-    priceLul?: number;
-    /** Nadia-store (SBT) tier marker + explicit RESPITE price. */
+      /** Nadia-store (SBT) tier marker + explicit RESPITE price. */
     tier?: string;
     priceRespite?: number;
-  }>;
+    /** Explicit owner-set price; defaults to free when absent. */
+    priceLul?: number;
+}>;
 }
 
 interface RawFittedOutfitCatalogJson {
@@ -1766,12 +1766,12 @@ interface RawFittedOutfitCatalogJson {
     glbPath: string;
     swatchGradient?: [string, string];
     accentHex?: string;
-    /** Explicit owner-set price; wins over the hash-tier fallback when present. */
-    priceLul?: number;
-    /** Nadia-store (SBT) tier marker + explicit RESPITE price. */
+      /** Nadia-store (SBT) tier marker + explicit RESPITE price. */
     tier?: string;
     priceRespite?: number;
-  }>;
+    /** Explicit owner-set price; defaults to free when absent. */
+    priceLul?: number;
+}>;
 }
 
 interface RawUnderwearCatalogJson {
@@ -1784,12 +1784,12 @@ interface RawUnderwearCatalogJson {
     tag?: string;
     thumbUrl?: string | null;
     uv: BeautyUvLayerSpec;
-    /** Explicit owner-set price; defaults to free when absent. */
-    priceLul?: number;
-    /** Nadia-store (SBT) tier marker + explicit RESPITE price. */
+      /** Nadia-store (SBT) tier marker + explicit RESPITE price. */
     tier?: string;
     priceRespite?: number;
-  }>;
+    /** Explicit owner-set price; defaults to free when absent. */
+    priceLul?: number;
+}>;
 }
 
 const BEAUTY_CAT_TO_SLOT: Record<string, Exclude<WardrobeStudioCategoryId, 'presets'>> = {
@@ -2441,10 +2441,173 @@ export function redoWardrobeDraft(history: WardrobeHistoryState): WardrobeHistor
   };
 }
 
+const KNOWN_ONE_PIECE_FITTED_TOP_IDS = new Set<string>([
+  // Female one-piece dresses, rompers, playsuits, jumpsuits, and full outfits (minY < 0.78)
+  'fit_f_top_110f495',
+  'fit_f_top_130d28e4',
+  'fit_f_top_13b855fc',
+  'fit_f_top_179ae530',
+  'fit_f_top_1c092dd9',
+  'fit_f_top_2790539',
+  'fit_f_top_2bf67587',
+  'fit_f_top_33b20666',
+  'fit_f_top_3565e9aa',
+  'fit_f_top_3dd67b58',
+  'fit_f_top_4a1b2d8b',
+  'fit_f_top_5182ec30',
+  'fit_f_top_56ef3ab1',
+  'fit_f_top_5e7c17ea',
+  'fit_f_top_668f313e',
+  'fit_f_top_68420bc8',
+  'fit_f_top_6d26ad23',
+  'fit_f_top_6fd28436',
+  'fit_f_top_71f1e295',
+  'fit_f_top_71f37461',
+  'fit_f_top_776392b3',
+  'fit_f_top_7790e0f',
+  'fit_f_top_7e66bd3a',
+  'fit_f_top_80258ddc',
+  'fit_f_top_8b50ca3c',
+  'fit_f_top_90015a2f',
+  'fit_f_top_91c5ed9b',
+  'fit_f_top_9697d4a5',
+  'fit_f_top_9749af31',
+  'fit_f_top_9c4dc8e5',
+  'fit_f_top_a1a0327c',
+  'fit_f_top_a390ff07',
+  'fit_f_top_a4059555',
+  'fit_f_top_a831b7df',
+  'fit_f_top_a8bbfa94',
+  'fit_f_top_aca7b1b6',
+  'fit_f_top_b38a11d0',
+  'fit_f_top_b3a964f3',
+  'fit_f_top_b7a01ad1',
+  'fit_f_top_beac640b',
+  'fit_f_top_bf6629f9',
+  'fit_f_top_c3ae9d7f',
+  'fit_f_top_c59242c6',
+  'fit_f_top_c6657fcf',
+  'fit_f_top_c78b4de6',
+  'fit_f_top_d08c9acc',
+  'fit_f_top_d0fb4ad6',
+  'fit_f_top_d26b6eec',
+  'fit_f_top_d41f1a61',
+  'fit_f_top_d45ba1ca',
+  'fit_f_top_d89e4754',
+  'fit_f_top_d8be98cf',
+  'fit_f_top_dee02124',
+  'fit_f_top_df975ecd',
+  'fit_f_top_e148ca6c',
+  'fit_f_top_e1dcd8ef',
+  'fit_f_top_e6a9d390',
+  'fit_f_top_e8a15ae3',
+  'fit_f_top_ea468860',
+  'fit_f_top_ef01ea83',
+  'fit_f_top_efb45faf',
+  'fit_f_top_f4bb71ca',
+  'fit_f_top_f5788a4c',
+  'fit_f_top_f6768238',
+  'fit_f_top_fc03c6fa',
+  // Male full-body one-piece suits, jumpsuits, pyjamas, and full outfits (minY < 0.56)
+  'fit_m_top_104b1525',
+  'fit_m_top_12362cb2',
+  'fit_m_top_1940b8d8',
+  'fit_m_top_1aec175d',
+  'fit_m_top_1c90e3e4',
+  'fit_m_top_2b633406',
+  'fit_m_top_3d7a6ba7',
+  'fit_m_top_4a510d61',
+  'fit_m_top_4c878d0d',
+  'fit_m_top_4ed8d4a',
+  'fit_m_top_522d306d',
+  'fit_m_top_552e5d82',
+  'fit_m_top_5f99f869',
+  'fit_m_top_6691a9d1',
+  'fit_m_top_68c2494',
+  'fit_m_top_6d26ad23',
+  'fit_m_top_73847f2e',
+  'fit_m_top_7aa91ba0',
+  'fit_m_top_80a9637f',
+  'fit_m_top_8a1b7c26',
+  'fit_m_top_8f869cad',
+  'fit_m_top_930b7491',
+  'fit_m_top_94c38673',
+  'fit_m_top_985b333d',
+  'fit_m_top_bdc72d84',
+  'fit_m_top_c63983f',
+  'fit_m_top_ca465985',
+  'fit_m_top_cd8777c2',
+  'fit_m_top_d5fb3fcf',
+  'fit_m_top_ddb7ca16',
+  'fit_m_top_e2fc1567',
+  'fit_m_top_e771db6e',
+  'fit_m_top_ea8cbe65',
+  'fit_m_top_ee37b12a',
+  'fit_m_top_f0789df9',
+  'fit_m_top_f23b5718',
+  'fit_m_top_fc0a6a17',
+  'fit_m_top_fd9ad40d',
+]);
+
+const KNOWN_ONE_PIECE_FITTED_BOTTOMS_IDS = new Set<string>(['fit_m_bottoms_e3fc43da']);
+
+const ONE_PIECE_TOP_NAME_REGEX =
+  /\b(?:dress|gown|romper|playsuit|jumpsuit|bodysuit|one[- ]?piece|overall|overalls|pyjamas?|pajamas?|catsuit|swimsuit|monokini|unitard|dungarees?|kimono|hanbok|robe)\b|(?:playsuit|romper|jumpsuit|dress|costume|uniform)(?:\s*\d+)?$/i;
+
+const ONE_PIECE_BOTTOMS_NAME_REGEX =
+  /\b(?:jumpsuit|overall|overalls|romper|playsuit|bodysuit|dungarees?|one[- ]?piece)\b/i;
+
+const runtimeOnePieceGlbPaths = new Set<string>();
+
+function normalizeGarmentGlbPathKey(glbPath: string | null | undefined): string | null {
+  if (!glbPath) return null;
+  const trimmed = glbPath.trim().split('#')[0].trim().toLowerCase();
+  return trimmed || null;
+}
+
+/**
+ * Registers a dynamically loaded modular garment `.glb` URL whose 3D mesh geometry spans
+ * both upper torso and lower body (one-piece dress / romper / jumpsuit / overall).
+ */
+export function registerOnePieceGarmentGlbPath(glbPath: string | null | undefined): void {
+  const key = normalizeGarmentGlbPathKey(glbPath);
+  if (key) {
+    runtimeOnePieceGlbPaths.add(key);
+  }
+}
+
+/**
+ * Returns true when a catalog item is a connected one-piece garment (full Set, dress,
+ * romper, playsuit, jumpsuit, or chest-covering overall) that occupies both upper and
+ * lower body regions and must hide when the user selects a conflicting top or bottoms piece.
+ */
+export function isOnePieceGarmentItem(
+  item: Pick<WardrobeCatalogItem, 'id' | 'slot' | 'name' | 'subtitle' | 'glbPath' | 'isStarterDefault'> | null | undefined,
+): boolean {
+  if (!item || item.isStarterDefault) return false;
+  if (item.slot === 'set') return true;
+  const glbKey = normalizeGarmentGlbPathKey(item.glbPath);
+  if (glbKey && runtimeOnePieceGlbPaths.has(glbKey)) {
+    return true;
+  }
+  const combinedLabel = `${item.name ?? ''} ${item.subtitle ?? ''}`.trim();
+  if (item.slot === 'top') {
+    if (KNOWN_ONE_PIECE_FITTED_TOP_IDS.has(item.id)) return true;
+    return ONE_PIECE_TOP_NAME_REGEX.test(combinedLabel);
+  }
+  if (item.slot === 'bottoms') {
+    if (KNOWN_ONE_PIECE_FITTED_BOTTOMS_IDS.has(item.id)) return true;
+    return ONE_PIECE_BOTTOMS_NAME_REGEX.test(combinedLabel);
+  }
+  return false;
+}
+
 /**
  * Applies an item click onto a draft: selecting a full Set clears individual
- * conflicting garment slots cleanly, while Body Shape, Face Makeup, Style, and Hair
- * remain orthogonal so players can combine any silhouette with any outfit or full set.
+ * conflicting garment slots cleanly, and switching between connected one-piece
+ * dresses/rompers/jumpsuits and separate tops or bottoms hides the one-piece dress
+ * so the remaining uncovered half shows base underwear (bra or panties/briefs),
+ * while Body Shape, Face Makeup, Style, and Hair remain orthogonal.
  */
 export function applyItemSelectionToDraft(
   current: WardrobeOutfitDraft,
@@ -2563,9 +2726,35 @@ export function applyItemSelectionToDraft(
   if (item.slot === 'top') {
     next.topId = next.topId === resolvedId ? null : resolvedId;
     next.hideOuterForUnderwear = false;
+    if (next.topId) {
+      const selectedIsOnePiece = isOnePieceGarmentItem(item);
+      const currentBottomsItem = getWardrobeCatalogItemById(next.bottomsId);
+      const currentBottomsIsOnePiece =
+        Boolean(next.bottomsId && KNOWN_ONE_PIECE_FITTED_BOTTOMS_IDS.has(next.bottomsId)) ||
+        isOnePieceGarmentItem(currentBottomsItem);
+      if (selectedIsOnePiece || currentBottomsIsOnePiece) {
+        next.bottomsId = null;
+      }
+      if (!selectedIsOnePiece && !next.bottomsId && !next.underwearId) {
+        next.hideBaseUnderwear = false;
+      }
+    }
   } else if (item.slot === 'bottoms') {
     next.bottomsId = next.bottomsId === resolvedId ? null : resolvedId;
     next.hideOuterForUnderwear = false;
+    if (next.bottomsId) {
+      const selectedIsOnePiece = isOnePieceGarmentItem(item);
+      const currentTopItem = getWardrobeCatalogItemById(next.topId);
+      const currentTopIsOnePiece =
+        Boolean(next.topId && KNOWN_ONE_PIECE_FITTED_TOP_IDS.has(next.topId)) ||
+        isOnePieceGarmentItem(currentTopItem);
+      if (selectedIsOnePiece || currentTopIsOnePiece) {
+        next.topId = null;
+      }
+      if (!selectedIsOnePiece && !next.topId && !next.corewearId) {
+        next.hideBaseBra = false;
+      }
+    }
   } else if (item.slot === 'shoes') {
     next.shoesId = next.shoesId === resolvedId ? null : resolvedId;
   } else if (item.slot === 'hair') {

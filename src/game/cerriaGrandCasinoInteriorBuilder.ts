@@ -360,6 +360,34 @@ function bakeCasinoGroup(
               g.deleteAttribute(attrName);
             }
           }
+          for (const [attrKey, itemSize] of [
+            ['position', 3],
+            ['normal', 3],
+            ['uv', 2],
+          ] as const) {
+            const attr = g.getAttribute(attrKey);
+            if (!attr) continue;
+            const isInterleaved = Boolean(
+              (attr as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute,
+            );
+            if (
+              !isInterleaved &&
+              attr.array instanceof Float32Array &&
+              !attr.normalized &&
+              attr.itemSize === itemSize
+            ) {
+              continue;
+            }
+            const f32 = new Float32Array(attr.count * itemSize);
+            const srcSize = attr.itemSize;
+            for (let i = 0; i < attr.count; i++) {
+              const base = i * itemSize;
+              f32[base] = attr.getX(i);
+              if (itemSize >= 2 && srcSize >= 2) f32[base + 1] = attr.getY(i);
+              if (itemSize >= 3 && srcSize >= 3) f32[base + 2] = attr.getZ(i);
+            }
+            g.setAttribute(attrKey, new THREE.BufferAttribute(f32, itemSize));
+          }
 
           const spec: CasinoBakeSpec = node.userData?.__casinoBakeSpec ?? defaultSpec;
           const vCount = pos.count;

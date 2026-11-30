@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  CITY_MILESTONE_MISSIONS,
   DAILY_ALL_CLEAR_BONUS,
   DAILY_MISSIONS_CATALOG,
+  REPEATABLE_DAILY_MISSIONS,
+  claimAllReadyMissions,
   claimDailyAllClearBonus,
   claimDailyMissionReward,
   createInitialDailyMissionsState,
@@ -25,13 +28,17 @@ test('getDailyMissionsStorageKey scopes state cleanly by account or guest', () =
   assert.equal(getDailyMissionsStorageKey(''), 'bb_daily_missions_v1:guest');
 });
 
-test('initial daily missions state starts at 0/4 with zero claimable items', () => {
+test('initial daily missions state separates 4 repeatable daily goals and 3 permanent milestones', () => {
   const state = createInitialDailyMissionsState('2026-11-14');
   assert.equal(state.dateKey, '2026-11-14');
   assert.equal(DAILY_MISSIONS_CATALOG.length, 7);
+  assert.equal(REPEATABLE_DAILY_MISSIONS.length, 4);
+  assert.equal(CITY_MILESTONE_MISSIONS.length, 3);
   const summary = summarizeDailyMissions(state);
   assert.equal(summary.completedCount, 0);
-  assert.equal(summary.totalCount, 7);
+  assert.equal(summary.totalCount, 4);
+  assert.equal(summary.dailyTotalCount, 4);
+  assert.equal(summary.milestoneTotalCount, 3);
   assert.equal(summary.claimableMissionCount, 0);
   assert.equal(summary.bonusReady, false);
   assert.equal(summary.actionableCount, 0);
@@ -54,7 +61,7 @@ test('recordDailyMissionProgress caps progress at targetCount and flags newlyCom
   assert.equal(repeat.nextState.missions.meet_kai.progress, 1);
 });
 
-test('claimDailyMissionReward awards LUL/XP once and blocks double claim or incomplete claim', () => {
+test('claimDailyMissionReward awards CerCoins/XP once and blocks double claim or incomplete claim', () => {
   const day = '2026-11-14';
   let state = createInitialDailyMissionsState(day);
 
@@ -75,25 +82,23 @@ test('claimDailyMissionReward awards LUL/XP once and blocks double claim or inco
   assert.equal(doubleClaim.rewardLul, 0);
 });
 
-test('claimDailyAllClearBonus unlocks after completing all 7 missions and resists double claim', () => {
+test('claimDailyAllClearBonus unlocks after completing all 4 daily missions without requiring milestones', () => {
   const day = '2026-11-14';
   let state = createInitialDailyMissionsState(day);
   state = recordDailyMissionProgress(state, 'meet_kai', 1, day).nextState;
   state = recordDailyMissionProgress(state, 'work_cafe', 1, day).nextState;
   state = recordDailyMissionProgress(state, 'go_fishing', 1, day).nextState;
-  state = recordDailyMissionProgress(state, 'buy_house', 1, day).nextState;
-  state = recordDailyMissionProgress(state, 'claim_plot_house', 1, day).nextState;
-  state = recordDailyMissionProgress(state, 'buy_scooter', 1, day).nextState;
 
   const beforeLast = claimDailyAllClearBonus(state, day);
   assert.equal(beforeLast.claimed, false);
 
   state = recordDailyMissionProgress(state, 'visit_claimed_house', 1, day).nextState;
   const summary = summarizeDailyMissions(state);
-  assert.equal(summary.completedCount, 7);
+  assert.equal(summary.completedCount, 4);
+  assert.equal(summary.dailyCompletedCount, 4);
   assert.equal(summary.bonusReady, true);
-  assert.equal(summary.claimableMissionCount, 7);
-  assert.equal(summary.actionableCount, 8);
+  assert.equal(summary.claimableMissionCount, 4);
+  assert.equal(summary.actionableCount, 5);
 
   const bonusClaim = claimDailyAllClearBonus(state, day, '2026-11-14T12:00:00Z');
   assert.equal(bonusClaim.claimed, true);
@@ -105,12 +110,33 @@ test('claimDailyAllClearBonus unlocks after completing all 7 missions and resist
   assert.equal(secondBonusClaim.claimed, false);
 });
 
-test('daily rollover and sanitizeDailyMissionsState reset cleanly on new dateKey or invalid payload', () => {
+test('claimAllReadyMissions claims scoped rewards and daily bonus cleanly in one batch', () => {
+  const day = '2026-11-14';
+  let state = createInitialDailyMissionsState(day);
+  state = recordDailyMissionProgress(state, 'meet_kai', 1, day).nextState;
+  state = recordDailyMissionProgress(state, 'work_cafe', 1, day).nextState;
+  state = recordDailyMissionProgress(state, 'buy_scooter', 1, day).nextState;
+
+  const dailyBatch = claimAllReadyMissions(state, 'daily', day);
+  assert.equal(dailyBatch.claimedCount, 2);
+  assert.equal(dailyBatch.totalRewardLul, 60);
+  assert.equal(dailyBatch.totalRewardXp, 70);
+  assert.equal(dailyBatch.nextState.missions.buy_scooter.claimed, false);
+
+  const milestoneBatch = claimAllReadyMissions(dailyBatch.nextState, 'milestone', day);
+  assert.equal(milestoneBatch.claimedCount, 1);
+  assert.equal(milestoneBatch.totalRewardLul, 30);
+  assert.equal(milestoneBatch.nextState.missions.buy_scooter.claimed, true);
+});
+
+test('daily rollover resets repeatable daily missions while preserving permanent one-time milestones', () => {
   const yesterday = '2026-11-14';
   const today = '2026-11-15';
   let state = createInitialDailyMissionsState(yesterday);
   state = recordDailyMissionProgress(state, 'go_fishing', 1, yesterday).nextState;
   state = claimDailyMissionReward(state, 'go_fishing', yesterday).nextState;
+  state = recordDailyMissionProgress(state, 'buy_house', 1, yesterday).nextState;
+  state = claimDailyMissionReward(state, 'buy_house', yesterday).nextState;
 
   const sameDay = ensureDailyMissionsCurrentDay(state, yesterday);
   assert.equal(sameDay, state);
@@ -119,10 +145,14 @@ test('daily rollover and sanitizeDailyMissionsState reset cleanly on new dateKey
   assert.equal(rolled.dateKey, today);
   assert.equal(rolled.missions.go_fishing.progress, 0);
   assert.equal(rolled.missions.go_fishing.claimed, false);
+  assert.equal(rolled.missions.buy_house.progress, 1);
+  assert.equal(rolled.missions.buy_house.claimed, true);
 
   const parsedYesterday = sanitizeDailyMissionsState(state, today);
   assert.equal(parsedYesterday.dateKey, today);
   assert.equal(parsedYesterday.missions.go_fishing.progress, 0);
+  assert.equal(parsedYesterday.missions.buy_house.progress, 1);
+  assert.equal(parsedYesterday.missions.buy_house.claimed, true);
 
   const parsedCorrupt = sanitizeDailyMissionsState('bad-json', today);
   assert.equal(parsedCorrupt.dateKey, today);

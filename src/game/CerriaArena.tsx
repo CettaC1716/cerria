@@ -1,10 +1,33 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { registerGltfDecoderRenderer } from './cerriaGltfDecoders';
 import {
   applyBuddyRigFaceCustomization,
   type BuddyFaceCustomizationProfile,
 } from './cerriaFaceCompositor';
 import { computeAdaptiveWorldCameraFov } from './cerriaAdaptiveViewportRules';
+import {
+  WARZONE_TPS_CAMERA_CONFIG,
+  clampWarzoneTpsPitch,
+  clampWarzoneTpsZoomOffset,
+  computeWarzoneTpsAimPoint,
+  computeWarzoneTpsCameraPose,
+  playerFacingYawToWarzoneCamYaw,
+  type WarzoneTpsVehicleKind,
+} from './cerriaWarzoneTpsCamera';
+import {
+  WARZONE_LOCOMOTION_CONFIG,
+  resolveWarzoneCrosshairAimAssist,
+  stepWarzoneTpsLocomotion,
+  type WarzoneAimAssistCandidate,
+} from './cerriaWarzoneLocomotion';
+import {
+  isWarzoneRealmActive,
+  resolveMapPropRealm,
+  resolveWorldRealmVisibility,
+  shouldAllowCombatVehicleSpawnOrMount,
+  shouldSpawnWarzoneEntity,
+} from './cerriaWorldRealmSeparation';
 import {
   NPC_PORTRAIT_REQUEST_EVENT,
   PLAYER_PORTRAIT_REQUEST_EVENT,
@@ -63,9 +86,11 @@ import {
 } from './shopPlacementController';
 import type { PlayerSocialGraph } from './cerriaSocialGraph';
 import {
+  NPC_ATTENTION_PAUSE_DURATION_SEC,
   createIdleNpcLingerState,
   resetNpcLingerTimer,
   stepNpcPostInteractionLinger,
+  triggerNpcAttentionPauseState,
   type NpcPostInteractionLingerState,
 } from './npcPostInteractionLinger';
 import {
@@ -439,8 +464,10 @@ import {
 import {
   buildOriginalCerriaCatalogFurnitureMesh,
   buildCerriaInteriorBackgroundZones,
+  buildSpringVillaInteriorZones,
   CERRIA_SLOT_MATERIALS,
   CERRIA_ZONE_COLLIDERS,
+  SPRING_VILLA_ZONE_COLLIDERS,
 } from './cerriaInteriorAssets';
 import {
   CUTAWAY_ROOM_BOUNDS,
@@ -463,12 +490,17 @@ import {
   CAFE_TARI_EXTERIOR_DOOR_STOP,
   CAFE_TARI_INTERIOR_DOOR_ENTRY,
   HOUSE_VISIT_INDOOR_BOUNDS,
+  SPRING_COURTYARD_VILLA_BOUNDS,
   INDOOR_ORBIT_CAMERA_CONFIG,
   clampCafeBaristaWorkShiftPosition,
   clampCafeInteriorPosition,
   computeCafeSeatStandUpPosition,
+  computeHouseSeatStandUpPosition,
   computeIndoorRoomOrbitCameraPose,
   createInitialTariCafeServeState,
+  getHouseVisitBounds,
+  getHouseVisitFloorY,
+  resolveHouseVisitSeatSpots,
   resolveNearestCafePromptOrSeat,
   shouldIndoorTariExitCafe,
   shouldOutdoorTariEnterCafe,
@@ -476,11 +508,14 @@ import {
   stepTariCafeServeOrder,
   type CafeInteriorSeatSpot,
   type CafeMenuItemId,
+  type HouseInteriorSeatSpot,
+  type HouseSeatColliderBox,
   type TariCafeServeState,
 } from './cerriaCafeRules';
 import {
   HOUSE_VISIT_PLAYER_RADIUS,
   createHouseVisitSystem,
+  doesHouseColliderBlockPlayerAtY,
   gameEventBus,
   isHouseVisitSolidCollider,
   lazyModuleRegistry,
@@ -547,7 +582,10 @@ import {
   type CasinoStationInteractionKind,
 } from './cerriaGrandCasinoRules';
 import type { CasinoInteriorSceneHandle } from './cerriaGrandCasinoInteriorBuilder';
-import { buildGlassModernHouseScene } from './cerriaHouseSceneBuilder';
+import {
+  buildGlassModernHouseScene,
+  type ApartmentBuildingModelId,
+} from './cerriaHouseSceneBuilder';
 import {
   RadialInteractPinManager,
   type RadialInteractPinDescriptor,
@@ -847,6 +885,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
+    registerGltfDecoderRenderer(renderer);
 
     let activeGraphicsQuality: GraphicsQualityPreset = readStoredGraphicsQuality();
     const initialGraphicsProfile = resolveGraphicsQualityProfile(
@@ -1922,8 +1961,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       wakeZ: number;
     };
     const HOUSE_BED_SLEEP_SPOTS: BedSleepSpot[] = [
-      { id: 'bed_left', x: 2.83, z: -2.30, yaw: -Math.PI / 2, sleepLiftY: 1.02, indicatorX: 2.83, indicatorZ: -2.32, indicatorHeightY: 1.06, wakeX: 2.83, wakeZ: -0.25 },
-      { id: 'bed_right', x: 3.87, z: -2.30, yaw: -Math.PI / 2, sleepLiftY: 1.02, indicatorX: 3.87, indicatorZ: -2.32, indicatorHeightY: 1.06, wakeX: 3.87, wakeZ: -0.25 },
+      { id: 'bed_left', x: 2.83, z: -2.22, yaw: -Math.PI / 2, sleepLiftY: 1.02, indicatorX: 2.83, indicatorZ: -2.24, indicatorHeightY: 1.06, wakeX: 2.83, wakeZ: -0.2 },
+      { id: 'bed_right', x: 3.87, z: -2.22, yaw: -Math.PI / 2, sleepLiftY: 1.02, indicatorX: 3.87, indicatorZ: -2.24, indicatorHeightY: 1.06, wakeX: 3.87, wakeZ: -0.2 },
     ];
     let activeSleepSpot: BedSleepSpot | null = null;
     let currentNearestSleepSpot: BedSleepSpot | null = null;
@@ -2135,6 +2174,94 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       return false;
     };
 
+    const isHouseSeatOccupied = (spot: { id?: string; x: number; z: number }): boolean => {
+      if (playerUnit?.isSitting && activeHouseSeatedSpot) {
+        if (
+          (spot.id && activeHouseSeatedSpot.id === spot.id) ||
+          Math.hypot(playerUnit.x - spot.x, playerUnit.z - spot.z) <= 0.72
+        ) {
+          return true;
+        }
+      }
+      for (const av of remotePlayerAvatars.values()) {
+        if (!av.root.visible || !av.peer.isSitting) continue;
+        if (Math.hypot(av.renderX - spot.x, av.renderZ - spot.z) <= 0.72) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const buildActiveHouseSeatStandUpColliders = (floorY: number): HouseSeatColliderBox[] => {
+      const boxes: HouseSeatColliderBox[] = [];
+      for (const c of glassModernHouseScene.colliders) {
+        if (isHouseGlbWallCollider(c) && doesHouseColliderBlockPlayerAtY(c, floorY)) {
+          boxes.push({ x: c.x, z: c.z, hw: c.hw, hd: c.hd, ry: 0 });
+        }
+      }
+      if (sampleHouseZonesGrp && sampleHouseZonesGrp.visible) {
+        for (const c of CERRIA_ZONE_COLLIDERS) {
+          boxes.push({ x: c.x, z: c.z, hw: c.hw, hd: c.hd, ry: c.ry });
+        }
+      }
+      if (springVillaZonesGrp && springVillaZonesGrp.visible) {
+        for (const c of SPRING_VILLA_ZONE_COLLIDERS) {
+          if (doesHouseColliderBlockPlayerAtY(c, floorY)) {
+            boxes.push({ x: c.x, z: c.z, hw: c.hw, hd: c.hd, ry: c.ry });
+          }
+        }
+      }
+      if (floorY < 2.1) {
+        for (const item of housePlacedItems) {
+          for (const obb of buildFurnitureFootprintObbs(item.catalogId, item.sx, item.sz, item.sry)) {
+            boxes.push({ x: obb.x, z: obb.z, hw: obb.hw, hd: obb.hd, ry: obb.a });
+          }
+        }
+      }
+      return boxes;
+    };
+
+    const sitOnHouseSeat = (spot: HouseInteriorSeatSpot) => {
+      if (!playerUnit || !playerUnit.alive) return;
+      if (isHouseSeatOccupied(spot)) return;
+      soundEngine.playUiClick();
+      resetAllPlayerMovementInputs();
+      activeHouseSeatedSpot = spot;
+      activeSleepSpot = null;
+      playerUnit.isSleeping = false;
+      playerUnit.x = spot.x;
+      playerUnit.z = spot.z;
+      playerUnit.vx = 0;
+      playerUnit.vz = 0;
+      playerUnit.yaw = spot.yaw;
+      playerUnit.visualYaw = spot.yaw;
+      playerUnit.isSitting = true;
+      playerUnit.isDriving = false;
+      emitHudImmediately();
+    };
+
+    const standUpFromHouseSeat = (moveDirX = 0, moveDirZ = 0) => {
+      if (!playerUnit) return;
+      if (activeHouseSeatedSpot) {
+        const floorY = houseVisitSystem.getCurrentFloorY();
+        const standPos = computeHouseSeatStandUpPosition(
+          activeHouseSeatedSpot,
+          moveDirX,
+          moveDirZ,
+          glassModernHouseScene.getActiveModelId(),
+          buildActiveHouseSeatStandUpColliders(floorY),
+        );
+        playerUnit.x = standPos.x;
+        playerUnit.z = standPos.z;
+      }
+      playerUnit.vx = 0;
+      playerUnit.vz = 0;
+      activeHouseSeatedSpot = null;
+      playerUnit.isSitting = false;
+      soundEngine.playUiClick();
+      emitHudImmediately();
+    };
+
     const sitOnLobbySeat = (spot: LobbySeatSpot) => {
       if (!playerUnit || !playerUnit.alive) return;
       if (isOutdoorSeatOccupied(spot)) return;
@@ -2337,6 +2464,18 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         }
         return;
       }
+      if (npcCameraMode === 'house_visit' && playerUnit) {
+        if (playerUnit.isSitting && activeHouseSeatedSpot) {
+          standUpFromHouseSeat(0, 0);
+        } else if (
+          currentNearestHouseSeat &&
+          !playerUnit.isSleeping &&
+          !isHouseSeatOccupied(currentNearestHouseSeat)
+        ) {
+          sitOnHouseSeat(currentNearestHouseSeat);
+        }
+        return;
+      }
       if (playerUnit?.isSitting && activeSeatedSpot) {
         standUpFromLobbySeat();
       } else if (currentNearestLobbySeat) {
@@ -2492,11 +2631,23 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     };
     let playerRoleBadge: PlayerRoleBadgeId = readStoredRoleBadge();
 
+    let requestNpcAttentionPauseImpl: ((
+      rawTargetId: string | number | null | undefined,
+      durationSec?: number,
+    ) => void) | null = null;
+    const requestNpcAttentionPause = (
+      rawTargetId: string | number | null | undefined,
+      durationSec = NPC_ATTENTION_PAUSE_DURATION_SEC,
+    ) => {
+      requestNpcAttentionPauseImpl?.(rawTargetId, durationSec);
+    };
+
     // Listen for select-character-by-id event to synchronize 3D selection ring and nameplate from React HUD
     const onSelectCharacterById = (e: Event) => {
       const customEv = e as CustomEvent<{ id: string | number }>;
       const targetId = customEv.detail?.id;
       if (targetId === undefined || targetId === null) return;
+      requestNpcAttentionPause(targetId);
       let found: typeof selectedCharacterTarget = null;
       if (targetId === playerUnit.id || String(targetId) === '0') {
         found = {
@@ -2641,6 +2792,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       pinId?: string,
     ) => {
       resetAllPlayerMovementInputs();
+      if (entity.isNpc) {
+        requestNpcAttentionPause(entity.id);
+      }
       window.dispatchEvent(new CustomEvent('select-character-by-id', { detail: { id: entity.id } }));
       window.dispatchEvent(
         new CustomEvent('character-selected', {
@@ -3646,11 +3800,35 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       side: THREE.DoubleSide,
       depthWrite: false,
     });
+    const warzoneWorldGroup = new THREE.Group();
+    warzoneWorldGroup.name = 'WarzoneWorldGroup';
+    warzoneWorldGroup.visible = worldModeRef.current === 'warzone';
+    scene.add(warzoneWorldGroup);
+
+    const warzonePropsGroup = new THREE.Group();
+    warzonePropsGroup.name = 'WarzoneOnlyPropsGroup';
+    warzoneWorldGroup.add(warzonePropsGroup);
+
+    const mainCityWorldGroup = new THREE.Group();
+    mainCityWorldGroup.name = 'MainCityWorldGroup';
+    mainCityWorldGroup.visible = worldModeRef.current !== 'warzone';
+    scene.add(mainCityWorldGroup);
+
+    const removeObjectFromParent = (obj: THREE.Object3D | null | undefined) => {
+      if (obj && obj.parent) {
+        obj.parent.remove(obj);
+      }
+    };
+
+    let cityArenaMode: CityArenaMode =
+      worldModeRef.current === 'warzone' ? 'warzone' : 'safezone';
+    let playerUnit = undefined as unknown as BuddyUnit;
+
     const supplyBeaconBeam = new THREE.Mesh(supplyBeaconBeamGeo, supplyBeaconBeamMat);
     supplyBeaconBeam.position.y = 8.0;
     supplyDropBeaconGroup.add(supplyBeaconBeam);
     supplyDropBeaconGroup.visible = false;
-    scene.add(supplyDropBeaconGroup);
+    warzoneWorldGroup.add(supplyDropBeaconGroup);
 
     // =========================================================================
     // 4B. CURVED PLANET INFINITE GRASS + FLOATING DANDELION SEEDS SHADER
@@ -3816,8 +3994,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       const padGroup = new THREE.Group();
       padGroup.position.set(padX, 0.04, padZ);
       padGroup.rotation.y = baseYaw;
-      padGroup.visible = true;
-      scene.add(padGroup);
+      padGroup.visible = worldModeRef.current === 'warzone';
+      warzoneWorldGroup.add(padGroup);
 
       // Composite 4-Column (2x2) Industrial Stacking Pad — visible when plot is Model Estate or Claimed via NEAR Gamepass
       const padStaticGroup = new THREE.Group();
@@ -3948,7 +4126,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       const baseGroup = new THREE.Group();
       baseGroup.position.set(hqX, 0, hqZ);
       baseGroup.rotation.y = baseYaw;
-      scene.add(baseGroup);
+      baseGroup.visible = worldModeRef.current === 'warzone';
+      warzoneWorldGroup.add(baseGroup);
 
       buildMilitaryBaseMasterplan(baseGroup, team, windUniforms, isSoftwareGl);
 
@@ -3991,7 +4170,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       const shieldRadius = spec.shieldRadius ?? PUBLIC_PAD_SHIELD_RADIUS;
       const padGroup = new THREE.Group();
       padGroup.position.set(spec.x, 0.04, spec.z);
-      scene.add(padGroup);
+      padGroup.visible = worldModeRef.current === 'warzone';
+      warzoneWorldGroup.add(padGroup);
 
       const padStaticGroup = new THREE.Group();
       padGroup.add(padStaticGroup);
@@ -4357,8 +4537,16 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         return;
       }
 
-      // In Sandbox / Match mode, any 'dump_truck' placed on the map becomes a real drivable Dump Truck vehicle!
+      const propRealm = resolveMapPropRealm(prop.kind);
+      const canShowWarzoneProp =
+        playModeRef.current === 'editor' ||
+        isWarzoneRealmActive(worldModeRef.current, cityArenaMode);
+
+      // In Warzone Sandbox / Match mode ONLY, any 'dump_truck' placed on the map becomes a real drivable Dump Truck vehicle!
       if (prop.kind === 'dump_truck' && playModeRef.current !== 'editor') {
+        if (!shouldSpawnWarzoneEntity(worldModeRef.current, cityArenaMode, playModeRef.current)) {
+          return;
+        }
         const existingTruck = tanks.find(
           (v) => v.vehicleKind === 'truck' && (v.mapPropId === prop.id || Math.hypot(v.x - prop.x, v.z - prop.z) < 2.2),
         );
@@ -4371,15 +4559,19 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         return;
       }
 
+      const targetPropParent = propRealm === 'warzone' ? warzonePropsGroup : realPropsGroup;
+
       if (!loadedBlitzAssets) {
         const placeholderWrapper = new THREE.Group();
         placeholderWrapper.position.set(prop.x, 0, prop.z);
         placeholderWrapper.rotation.y = prop.rotY;
+        placeholderWrapper.visible = propRealm === 'warzone' ? canShowWarzoneProp : true;
         placeholderWrapper.userData.propId = prop.id;
         placeholderWrapper.userData.worldX = prop.x;
         placeholderWrapper.userData.worldZ = prop.z;
         placeholderWrapper.userData.baseRotY = prop.rotY;
-        realPropsGroup.add(placeholderWrapper);
+        placeholderWrapper.userData.worldRealm = propRealm;
+        targetPropParent.add(placeholderWrapper);
         registerMapPropPhysics(prop, placeholderWrapper);
         return;
       }
@@ -4423,7 +4615,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       const wrapper =
         prop.kind === 'bench'
           ? spawnVintageParkBenchOnlyProp(
-              realPropsGroup,
+              targetPropParent,
               prop.x,
               prop.z,
               prop.rotY,
@@ -4431,7 +4623,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               isSoftwareGl,
             )
           : spawnRealBlitzPropFromGlb(
-              realPropsGroup,
+              targetPropParent,
               targetGltf,
               prop.x,
               prop.z,
@@ -4446,13 +4638,19 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             ? 0.09
             : 0;
         wrapper.position.y = sidewalkLiftY;
+        wrapper.visible = propRealm === 'warzone' ? canShowWarzoneProp : true;
         wrapper.userData.propId = prop.id;
         wrapper.userData.worldX = prop.x;
         wrapper.userData.worldZ = prop.z;
         wrapper.userData.baseRotY = prop.rotY;
         wrapper.userData.extraLiftY = sidewalkLiftY;
+        wrapper.userData.worldRealm = propRealm;
         const propColSpec = getPropCollisionSpec(prop.kind, prop.scale);
-        if (propColSpec.category === 'pushable' || prop.kind === 'explosive_barrel') {
+        if (
+          propColSpec.category === 'pushable' ||
+          prop.kind === 'explosive_barrel' ||
+          propRealm === 'warzone'
+        ) {
           wrapper.userData.skipStaticInstancing = true;
         }
         registerMapPropPhysics(prop, wrapper);
@@ -4497,16 +4695,19 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       centerDropZoneGroup.position.set(layout.centerDropZone.x, 0.06, layout.centerDropZone.z);
 
       // 2. Clear existing trees & props (and any unmounted map-prop dump trucks if in editor mode)
-      trees.forEach((t) => scene.remove(t.mesh));
+      trees.forEach((t) => removeObjectFromParent(t.mesh));
       trees.length = 0;
       activeMapProps.length = 0;
       for (let i = realPropsGroup.children.length - 1; i >= 0; i--) {
         realPropsGroup.remove(realPropsGroup.children[i]);
       }
+      for (let i = warzonePropsGroup.children.length - 1; i >= 0; i--) {
+        warzonePropsGroup.remove(warzonePropsGroup.children[i]);
+      }
       if (playModeRef.current === 'editor') {
         for (let i = tanks.length - 1; i >= 0; i--) {
           if (tanks[i].mapPropId !== undefined && tanks[i] !== mountedTank) {
-            scene.remove(tanks[i].root);
+            removeObjectFromParent(tanks[i].root);
             tanks.splice(i, 1);
           }
         }
@@ -5169,8 +5370,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     };
 
     // WS10: Per-client post-interaction linger state (25s after dialogue closes, 15m early-end)
+    // + Pre-interaction 5.5s attention pause when the player presses/holds an NPC trigger
     const npcLingerStates = new Map<string, NpcPostInteractionLingerState>();
     const npcWasTalkingMap = new Map<string, boolean>();
+    let hanaLingerState: NpcPostInteractionLingerState = createIdleNpcLingerState();
+    let hanaWasTalking = false;
+    let cafeMiraAttentionRemainingSec = 0;
     // Unified single-Tari location state: strictly one Tari exists at a time (either inside Glasshouse Cafe or outdoors on West Plaza)
     let tariInsideCafe = false;
     let latestCafeClockHour = 12;
@@ -5294,6 +5499,62 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         };
       },
     );
+
+    requestNpcAttentionPauseImpl = (
+      rawTargetId,
+      durationSec = NPC_ATTENTION_PAUSE_DURATION_SEC,
+    ) => {
+      if (rawTargetId === undefined || rawTargetId === null) return;
+      const key = String(rawTargetId).trim().toLowerCase();
+      if (!key) return;
+      if (key === 'npc_hana' || key === 'npc_cafe' || key === 'hana') {
+        hanaLingerState = triggerNpcAttentionPauseState(hanaLingerState, durationSec);
+        return;
+      }
+      if (key === 'citizen_tari' && tariInsideCafe) {
+        cafeMiraAttentionRemainingSec = Math.max(cafeMiraAttentionRemainingSec, durationSec);
+        return;
+      }
+      const matched = cityAmbientNpcs.find((n) => n.preset.id.toLowerCase() === key);
+      if (matched) {
+        if (matched.isSitting) {
+          matched.pauseTimer = Math.max(matched.pauseTimer, durationSec);
+        } else {
+          const prev = npcLingerStates.get(matched.preset.id) ?? createIdleNpcLingerState();
+          npcLingerStates.set(
+            matched.preset.id,
+            triggerNpcAttentionPauseState(prev, durationSec),
+          );
+        }
+        return;
+      }
+      const resolvedNamed = resolveNpcId(key);
+      if (resolvedNamed === 'hana') {
+        hanaLingerState = triggerNpcAttentionPauseState(hanaLingerState, durationSec);
+      } else if (resolvedNamed) {
+        const cid = npcIdToCitizenId(resolvedNamed);
+        if (cid === 'citizen_tari' && tariInsideCafe) {
+          cafeMiraAttentionRemainingSec = Math.max(cafeMiraAttentionRemainingSec, durationSec);
+          return;
+        }
+        const matchedByResolved = cityAmbientNpcs.find((n) => n.preset.id === cid);
+        if (matchedByResolved) {
+          if (matchedByResolved.isSitting) {
+            matchedByResolved.pauseTimer = Math.max(matchedByResolved.pauseTimer, durationSec);
+          } else {
+            const prev = npcLingerStates.get(cid) ?? createIdleNpcLingerState();
+            npcLingerStates.set(cid, triggerNpcAttentionPauseState(prev, durationSec));
+          }
+        }
+      }
+    };
+    const onNpcAttentionPauseEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ id?: string | number; durationSec?: number }>).detail;
+      if (detail?.id !== undefined) {
+        requestNpcAttentionPause(detail.id, detail.durationSec);
+      }
+    };
+    window.addEventListener('npc-attention-pause', onNpcAttentionPauseEvent);
 
     // Dev QA Director Arena runtime state (zero overhead when drawer closed / production)
     let qaWorldHourOverride: number | null = null;
@@ -5897,7 +6158,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           !mp.alive ||
           !mp.wrapper.visible ||
           mp.category !== 'solid' ||
-          (mp.kind === 'explosive_barrel' && cityArenaMode === 'safezone')
+          (resolveMapPropRealm(mp.kind) === 'warzone' &&
+            !isWarzoneRealmActive(worldModeRef.current, cityArenaMode) &&
+            playModeRef.current !== 'editor')
         ) {
           continue;
         }
@@ -6403,7 +6666,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             avoidSide: 0,
             avoidTimer: 0,
           };
-        } else if (lingerStep.isLingering) {
+        } else if (lingerStep.isLingering && !npc.isSitting) {
           stepped = {
             x: npc.x,
             z: npc.z,
@@ -7548,211 +7811,288 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           ) {
             const prevHanaX = hanaPatrolState.x;
             const prevHanaZ = hanaPatrolState.z;
-            npcBenchAvoidObbsScratch.length = sharedDynamicObbs.length;
-            for (let oi = 0; oi < sharedDynamicObbs.length; oi++) {
-              npcBenchAvoidObbsScratch[oi] = sharedDynamicObbs[oi];
-            }
-            for (let bi = 0; bi < solidBenchProps.length; bi++) {
-              const bp = solidBenchProps[bi];
-              if (bp.halfX !== undefined && bp.halfZ !== undefined) {
-                npcBenchAvoidObbsScratch.push({
-                  x: bp.x,
-                  z: bp.z,
-                  halfX: bp.halfX,
-                  halfZ: bp.halfZ,
-                  rotY: bp.rotY,
-                });
-              }
-            }
-            npcBenchAvoidCirclesScratch.length = 0;
-            for (let ci = 0; ci < sharedDynamicCircles.length; ci++) {
-              const c = sharedDynamicCircles[ci];
-              if (
-                Math.hypot(
-                  c.x - lobbyCafeNpc.npcGrp.position.x,
-                  c.z - lobbyCafeNpc.npcGrp.position.z,
-                ) < 0.05
-              ) {
-                continue;
-              }
-              npcBenchAvoidCirclesScratch.push(c);
-            }
-            for (let bi = 0; bi < solidBenchProps.length; bi++) {
-              const bp = solidBenchProps[bi];
-              if (bp.halfX === undefined || bp.halfZ === undefined) {
-                npcBenchAvoidCirclesScratch.push({ x: bp.x, z: bp.z, radius: bp.radius });
-              }
-            }
-            const hanaGroundY = getTerrainElevation(prevHanaX, prevHanaZ);
-            const steppedHana = stepCityAmbientNpcSchedule({
-              preset: hanaShopFrontPreset,
-              x: prevHanaX,
-              z: prevHanaZ,
-              yaw: hanaPatrolState.yaw,
-              waypointIdx: hanaPatrolState.waypointIdx,
-              pauseTimer: hanaPatrolState.pauseTimer,
-              elapsedSec: timeSec + 1.37,
+            const hanaSuppressed =
+              isHanaPairedNow ||
+              Boolean(
+                activeWalkTogether &&
+                  activeWalkTogether.npcId === 'hana' &&
+                  playerUnit &&
+                  playerUnit.alive,
+              ) ||
+              Boolean(
+                activeRideTogether &&
+                  activeRideTogether.npcId === 'hana' &&
+                  playerUnit &&
+                  playerUnit.alive,
+              );
+            const hanaLingerStep = stepNpcPostInteractionLinger({
+              state: hanaLingerState,
+              npcId: 'npc_hana',
+              wasTalking: hanaWasTalking,
+              isTalking: isHanaDialogueNow,
+              npcX: prevHanaX,
+              npcZ: prevHanaZ,
+              npcYaw: hanaPatrolState.yaw,
+              playerX,
+              playerZ,
+              waypoints: hanaShopFrontPreset.waypoints,
               dt,
-              navGrid: pedestrianNavGrid,
-              navPath: hanaPatrolState.navPath,
-              navWaypointIndex: hanaPatrolState.navWaypointIndex,
-              navPathGoalKey: hanaPatrolState.navPathGoalKey,
-              stuckTimer: hanaPatrolState.stuckTimer,
-              consecutiveStuckReplans: hanaPatrolState.consecutiveStuckReplans,
-              lastProgressX: hanaPatrolState.lastProgressX,
-              lastProgressZ: hanaPatrolState.lastProgressZ,
-              avoidSide: hanaPatrolState.avoidSide,
-              avoidTimer: hanaPatrolState.avoidTimer,
-              isDirectTargetClear: (fromX, fromZ, toX, toZ) =>
-                isSegmentClearOfAuditedStaticObstacles2D({
-                  fromX,
-                  fromZ,
-                  toX,
-                  toZ,
-                  radius: AMBIENT_NPC_CAPSULE_RADIUS,
-                  audited: auditedWorld,
-                  dynamicObbs: npcBenchAvoidObbsScratch,
-                  dynamicCircles: npcBenchAvoidCirclesScratch,
-                }),
-              localAvoidance: (sample) =>
-                computeLocalPedestrianAvoidance2D(
-                  {
-                    selfId: 'npc_hana',
-                    x: sample.x,
-                    z: sample.z,
-                    dirX: sample.dirX,
-                    dirZ: sample.dirZ,
+              suppressedByActivity: hanaSuppressed,
+            });
+            hanaWasTalking = isHanaDialogueNow;
+            hanaLingerState = hanaLingerStep.state;
+            if (hanaLingerStep.endedThisFrame && hanaLingerStep.resumeWaypointIdx !== null) {
+              hanaPatrolState.waypointIdx = hanaLingerStep.resumeWaypointIdx;
+              hanaPatrolState.pauseTimer = 0;
+              hanaPatrolState.navPath = [];
+              hanaPatrolState.navWaypointIndex = 0;
+              hanaPatrolState.navPathGoalKey = '';
+            }
+
+            if (hanaLingerStep.isLingering) {
+              hanaPatrolState.yaw = hanaLingerStep.yaw;
+              hanaPatrolState.isMoving = false;
+              hanaPatrolState.speedMps = 0;
+              hanaPatrolState.activeStatusLabel = 'Listening · Tap or Wait';
+              lobbyCafeNpc.npcRig.forceLocomotionGait = null;
+              lobbyCafeNpc.npcGrp.position.set(
+                prevHanaX,
+                getTerrainElevation(prevHanaX, prevHanaZ),
+                prevHanaZ,
+              );
+              lobbyCafeNpc.npcGrp.rotation.set(0, hanaPatrolState.yaw + Math.PI / 2, 0);
+              if (Math.hypot(prevHanaX - focusX, prevHanaZ - focusZ) <= 56) {
+                lobbyCafeNpc.npcRig.rightArmPivot.rotation.x = Math.sin(timeSec * 1.8) * 0.08;
+                updateCharacterWeaponStance(
+                  lobbyCafeNpc.npcRig,
+                  'unarmed',
+                  hanaPatrolState.walkCycle,
+                  false,
+                  false,
+                  0,
+                  0,
+                  0,
+                  'right',
+                  0,
+                  0,
+                  0.76,
+                  0,
+                  true,
+                  'front',
+                  1.0,
+                  hanaPatrolState.yaw,
+                  0,
+                );
+              } else if (lobbyCafeNpc.npcRig.customGlbController) {
+                lobbyCafeNpc.npcRig.customGlbController.lastStepTimeMs = nowMs;
+              }
+            } else {
+              npcBenchAvoidObbsScratch.length = sharedDynamicObbs.length;
+              for (let oi = 0; oi < sharedDynamicObbs.length; oi++) {
+                npcBenchAvoidObbsScratch[oi] = sharedDynamicObbs[oi];
+              }
+              for (let bi = 0; bi < solidBenchProps.length; bi++) {
+                const bp = solidBenchProps[bi];
+                if (bp.halfX !== undefined && bp.halfZ !== undefined) {
+                  npcBenchAvoidObbsScratch.push({
+                    x: bp.x,
+                    z: bp.z,
+                    halfX: bp.halfX,
+                    halfZ: bp.halfZ,
+                    rotY: bp.rotY,
+                  });
+                }
+              }
+              npcBenchAvoidCirclesScratch.length = 0;
+              for (let ci = 0; ci < sharedDynamicCircles.length; ci++) {
+                const c = sharedDynamicCircles[ci];
+                if (
+                  Math.hypot(
+                    c.x - lobbyCafeNpc.npcGrp.position.x,
+                    c.z - lobbyCafeNpc.npcGrp.position.z,
+                  ) < 0.05
+                ) {
+                  continue;
+                }
+                npcBenchAvoidCirclesScratch.push(c);
+              }
+              for (let bi = 0; bi < solidBenchProps.length; bi++) {
+                const bp = solidBenchProps[bi];
+                if (bp.halfX === undefined || bp.halfZ === undefined) {
+                  npcBenchAvoidCirclesScratch.push({ x: bp.x, z: bp.z, radius: bp.radius });
+                }
+              }
+              const hanaGroundY = getTerrainElevation(prevHanaX, prevHanaZ);
+              const steppedHana = stepCityAmbientNpcSchedule({
+                preset: hanaShopFrontPreset,
+                x: prevHanaX,
+                z: prevHanaZ,
+                yaw: hanaPatrolState.yaw,
+                waypointIdx: hanaPatrolState.waypointIdx,
+                pauseTimer: hanaPatrolState.pauseTimer,
+                elapsedSec: timeSec + 1.37,
+                dt,
+                navGrid: pedestrianNavGrid,
+                navPath: hanaPatrolState.navPath,
+                navWaypointIndex: hanaPatrolState.navWaypointIndex,
+                navPathGoalKey: hanaPatrolState.navPathGoalKey,
+                stuckTimer: hanaPatrolState.stuckTimer,
+                consecutiveStuckReplans: hanaPatrolState.consecutiveStuckReplans,
+                lastProgressX: hanaPatrolState.lastProgressX,
+                lastProgressZ: hanaPatrolState.lastProgressZ,
+                avoidSide: hanaPatrolState.avoidSide,
+                avoidTimer: hanaPatrolState.avoidTimer,
+                isDirectTargetClear: (fromX, fromZ, toX, toZ) =>
+                  isSegmentClearOfAuditedStaticObstacles2D({
+                    fromX,
+                    fromZ,
+                    toX,
+                    toZ,
                     radius: AMBIENT_NPC_CAPSULE_RADIUS,
-                    selfGroundY: hanaGroundY,
-                    distToSteerTarget: sample.distToSteer,
-                    distToFinal: sample.distToFinal,
-                    isFinalGoal: sample.isFinalTarget,
-                    dt,
                     audited: auditedWorld,
                     dynamicObbs: npcBenchAvoidObbsScratch,
                     dynamicCircles: npcBenchAvoidCirclesScratch,
-                    characterCapsules: npcAvoidanceCapsulesScratch,
-                    stayOffNonCrosswalkRoads: true,
-                    avoidSide: sample.avoidSide,
-                    avoidTimer: sample.avoidTimer,
-                  },
-                  npcAvoidanceResultScratch,
-                ),
-              canReplan: aStarCitizenPlansThisFrame < 2,
-              onReplan: () => {
-                aStarCitizenPlansThisFrame++;
-                hanaPatrolState.replanCount += 1;
-              },
-            });
-            const invDtHana = dt > 1e-4 ? 1 / dt : 0;
-            let curHanaX = steppedHana.x;
-            let curHanaZ = steppedHana.z;
-            let hanaVx = steppedHana.isMoving ? (steppedHana.x - prevHanaX) * invDtHana : 0;
-            let hanaVz = steppedHana.isMoving ? (steppedHana.z - prevHanaZ) * invDtHana : 0;
-            const hanaStaticRes = resolveGroundMoverAuditedCollisions2D({
-              x: curHanaX,
-              z: curHanaZ,
-              vx: hanaVx,
-              vz: hanaVz,
-              radius: AMBIENT_NPC_CAPSULE_RADIUS,
-              audited: auditedWorld,
-              prevX: prevHanaX,
-              prevZ: prevHanaZ,
-              waterMarginM: 0.22,
-              restitution: 0.0,
-              iterations: 2,
-              stayOffNonCrosswalkRoads: true,
-            });
-            curHanaX = hanaStaticRes.x;
-            curHanaZ = hanaStaticRes.z;
-            hanaVx = hanaStaticRes.vx;
-            hanaVz = hanaStaticRes.vz;
-            const hanaDynRes = resolveCharacterAgainstDynamicObstacles2D({
-              x: curHanaX,
-              z: curHanaZ,
-              vx: hanaVx,
-              vz: hanaVz,
-              radius: AMBIENT_NPC_CAPSULE_RADIUS,
-              obbs: npcBenchAvoidObbsScratch,
-              circles: npcBenchAvoidCirclesScratch,
-              restitution: 0.0,
-            });
-            curHanaX = hanaDynRes.x;
-            curHanaZ = hanaDynRes.z;
-            const actualHanaDisp = getPlanetShortestDistance(
-              prevHanaX,
-              prevHanaZ,
-              curHanaX,
-              curHanaZ,
-            );
-            const actualHanaSpeed = dt > 1e-4 ? actualHanaDisp / dt : 0;
-            const expectedHanaDist = steppedHana.speedMps * dt;
-            const hanaMoveRatio =
-              steppedHana.isMoving && expectedHanaDist > 1e-4
-                ? Math.min(1.15, actualHanaDisp / expectedHanaDist)
-                : 0;
-            const hanaEffectiveMoving =
-              steppedHana.isMoving && actualHanaSpeed >= 0.22 && hanaMoveRatio >= 0.18;
-            const hanaEffectiveSpeed = hanaEffectiveMoving ? actualHanaSpeed : 0;
-
-            hanaPatrolState.x = curHanaX;
-            hanaPatrolState.z = curHanaZ;
-            hanaPatrolState.yaw = steppedHana.yaw;
-            hanaPatrolState.waypointIdx = steppedHana.waypointIdx;
-            hanaPatrolState.pauseTimer = steppedHana.pauseTimer;
-            hanaPatrolState.isMoving = hanaEffectiveMoving;
-            hanaPatrolState.speedMps = hanaEffectiveSpeed;
-            hanaPatrolState.activeStatusLabel = steppedHana.activeStatusLabel;
-            hanaPatrolState.navPath = steppedHana.navPath;
-            hanaPatrolState.navWaypointIndex = steppedHana.navWaypointIndex;
-            hanaPatrolState.navPathGoalKey = steppedHana.navPathGoalKey;
-            hanaPatrolState.stuckTimer =
-              steppedHana.isMoving && !hanaEffectiveMoving
-                ? steppedHana.stuckTimer + dt * 1.4
-                : steppedHana.stuckTimer;
-            hanaPatrolState.consecutiveStuckReplans =
-              steppedHana.consecutiveStuckReplans ?? 0;
-            hanaPatrolState.lastProgressX = steppedHana.lastProgressX;
-            hanaPatrolState.lastProgressZ = steppedHana.lastProgressZ;
-            hanaPatrolState.avoidSide = steppedHana.avoidSide;
-            hanaPatrolState.avoidTimer = steppedHana.avoidTimer;
-            if (hanaEffectiveMoving) {
-              const cadenceScale = Math.max(0.32, Math.min(1.05, hanaMoveRatio));
-              hanaPatrolState.walkCycle += dt * 6.4 * cadenceScale;
-            }
-            lobbyCafeNpc.npcRig.forceLocomotionGait = null;
-            lobbyCafeNpc.npcGrp.position.set(
-              curHanaX,
-              getTerrainElevation(curHanaX, curHanaZ),
-              curHanaZ,
-            );
-            lobbyCafeNpc.npcGrp.rotation.set(0, hanaPatrolState.yaw + Math.PI / 2, 0);
-            if (Math.hypot(curHanaX - focusX, curHanaZ - focusZ) <= 56) {
-              lobbyCafeNpc.npcRig.rightArmPivot.rotation.x = hanaEffectiveMoving
-                ? 0
-                : Math.sin(timeSec * 1.8) * 0.08;
-              updateCharacterWeaponStance(
-                lobbyCafeNpc.npcRig,
-                'unarmed',
-                hanaPatrolState.walkCycle,
-                hanaEffectiveMoving,
-                false,
-                0,
-                0,
-                0,
-                'right',
-                0,
-                0,
-                0.76,
-                0,
-                true,
-                'front',
-                1.0,
-                hanaPatrolState.yaw,
-                hanaEffectiveSpeed,
+                  }),
+                localAvoidance: (sample) =>
+                  computeLocalPedestrianAvoidance2D(
+                    {
+                      selfId: 'npc_hana',
+                      x: sample.x,
+                      z: sample.z,
+                      dirX: sample.dirX,
+                      dirZ: sample.dirZ,
+                      radius: AMBIENT_NPC_CAPSULE_RADIUS,
+                      selfGroundY: hanaGroundY,
+                      distToSteerTarget: sample.distToSteer,
+                      distToFinal: sample.distToFinal,
+                      isFinalGoal: sample.isFinalTarget,
+                      dt,
+                      audited: auditedWorld,
+                      dynamicObbs: npcBenchAvoidObbsScratch,
+                      dynamicCircles: npcBenchAvoidCirclesScratch,
+                      characterCapsules: npcAvoidanceCapsulesScratch,
+                      stayOffNonCrosswalkRoads: true,
+                      avoidSide: sample.avoidSide,
+                      avoidTimer: sample.avoidTimer,
+                    },
+                    npcAvoidanceResultScratch,
+                  ),
+                canReplan: aStarCitizenPlansThisFrame < 2,
+                onReplan: () => {
+                  aStarCitizenPlansThisFrame++;
+                  hanaPatrolState.replanCount += 1;
+                },
+              });
+              const invDtHana = dt > 1e-4 ? 1 / dt : 0;
+              let curHanaX = steppedHana.x;
+              let curHanaZ = steppedHana.z;
+              let hanaVx = steppedHana.isMoving ? (steppedHana.x - prevHanaX) * invDtHana : 0;
+              let hanaVz = steppedHana.isMoving ? (steppedHana.z - prevHanaZ) * invDtHana : 0;
+              const hanaStaticRes = resolveGroundMoverAuditedCollisions2D({
+                x: curHanaX,
+                z: curHanaZ,
+                vx: hanaVx,
+                vz: hanaVz,
+                radius: AMBIENT_NPC_CAPSULE_RADIUS,
+                audited: auditedWorld,
+                prevX: prevHanaX,
+                prevZ: prevHanaZ,
+                waterMarginM: 0.22,
+                restitution: 0.0,
+                iterations: 2,
+                stayOffNonCrosswalkRoads: true,
+              });
+              curHanaX = hanaStaticRes.x;
+              curHanaZ = hanaStaticRes.z;
+              hanaVx = hanaStaticRes.vx;
+              hanaVz = hanaStaticRes.vz;
+              const hanaDynRes = resolveCharacterAgainstDynamicObstacles2D({
+                x: curHanaX,
+                z: curHanaZ,
+                vx: hanaVx,
+                vz: hanaVz,
+                radius: AMBIENT_NPC_CAPSULE_RADIUS,
+                obbs: npcBenchAvoidObbsScratch,
+                circles: npcBenchAvoidCirclesScratch,
+                restitution: 0.0,
+              });
+              curHanaX = hanaDynRes.x;
+              curHanaZ = hanaDynRes.z;
+              const actualHanaDisp = getPlanetShortestDistance(
+                prevHanaX,
+                prevHanaZ,
+                curHanaX,
+                curHanaZ,
               );
-            } else if (lobbyCafeNpc.npcRig.customGlbController) {
-              lobbyCafeNpc.npcRig.customGlbController.lastStepTimeMs = nowMs;
+              const actualHanaSpeed = dt > 1e-4 ? actualHanaDisp / dt : 0;
+              const expectedHanaDist = steppedHana.speedMps * dt;
+              const hanaMoveRatio =
+                steppedHana.isMoving && expectedHanaDist > 1e-4
+                  ? Math.min(1.15, actualHanaDisp / expectedHanaDist)
+                  : 0;
+              const hanaEffectiveMoving =
+                steppedHana.isMoving && actualHanaSpeed >= 0.22 && hanaMoveRatio >= 0.18;
+              const hanaEffectiveSpeed = hanaEffectiveMoving ? actualHanaSpeed : 0;
+
+              hanaPatrolState.x = curHanaX;
+              hanaPatrolState.z = curHanaZ;
+              hanaPatrolState.yaw = steppedHana.yaw;
+              hanaPatrolState.waypointIdx = steppedHana.waypointIdx;
+              hanaPatrolState.pauseTimer = steppedHana.pauseTimer;
+              hanaPatrolState.isMoving = hanaEffectiveMoving;
+              hanaPatrolState.speedMps = hanaEffectiveSpeed;
+              hanaPatrolState.activeStatusLabel = steppedHana.activeStatusLabel;
+              hanaPatrolState.navPath = steppedHana.navPath;
+              hanaPatrolState.navWaypointIndex = steppedHana.navWaypointIndex;
+              hanaPatrolState.navPathGoalKey = steppedHana.navPathGoalKey;
+              hanaPatrolState.stuckTimer =
+                steppedHana.isMoving && !hanaEffectiveMoving
+                  ? steppedHana.stuckTimer + dt * 1.4
+                  : steppedHana.stuckTimer;
+              hanaPatrolState.consecutiveStuckReplans =
+                steppedHana.consecutiveStuckReplans ?? 0;
+              hanaPatrolState.lastProgressX = steppedHana.lastProgressX;
+              hanaPatrolState.lastProgressZ = steppedHana.lastProgressZ;
+              hanaPatrolState.avoidSide = steppedHana.avoidSide;
+              hanaPatrolState.avoidTimer = steppedHana.avoidTimer;
+              if (hanaEffectiveMoving) {
+                const cadenceScale = Math.max(0.32, Math.min(1.05, hanaMoveRatio));
+                hanaPatrolState.walkCycle += dt * 6.4 * cadenceScale;
+              }
+              lobbyCafeNpc.npcRig.forceLocomotionGait = null;
+              lobbyCafeNpc.npcGrp.position.set(
+                curHanaX,
+                getTerrainElevation(curHanaX, curHanaZ),
+                curHanaZ,
+              );
+              lobbyCafeNpc.npcGrp.rotation.set(0, hanaPatrolState.yaw + Math.PI / 2, 0);
+              if (Math.hypot(curHanaX - focusX, curHanaZ - focusZ) <= 56) {
+                lobbyCafeNpc.npcRig.rightArmPivot.rotation.x = hanaEffectiveMoving
+                  ? 0
+                  : Math.sin(timeSec * 1.8) * 0.08;
+                updateCharacterWeaponStance(
+                  lobbyCafeNpc.npcRig,
+                  'unarmed',
+                  hanaPatrolState.walkCycle,
+                  hanaEffectiveMoving,
+                  false,
+                  0,
+                  0,
+                  0,
+                  'right',
+                  0,
+                  0,
+                  0.76,
+                  0,
+                  true,
+                  'front',
+                  1.0,
+                  hanaPatrolState.yaw,
+                  hanaEffectiveSpeed,
+                );
+              } else if (lobbyCafeNpc.npcRig.customGlbController) {
+                lobbyCafeNpc.npcRig.customGlbController.lastStepTimeMs = nowMs;
+              }
             }
           }
         }
@@ -8537,10 +8877,16 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     // Walk-in visits see the full house + courtyard garden (hiding the cutaway
     // studio plinth so it never pokes through the yard or entry porch); the
     // top-down decor studio hides the roof/ceiling for the cutaway view.
+    let isCurrentHouseVisitMode = false;
+    let isCurrentHouseSampleEntry = false;
     const syncHouseSceneModeVisibility = (isVisitMode: boolean) => {
+      isCurrentHouseVisitMode = isVisitMode;
+      const isSpringVilla =
+        glassModernHouseScene.getActiveModelId() === 'spring_courtyard_villa';
       houseVisitWallGrp.visible = isVisitMode;
-      houseStudioPlinthGrp.visible = !isVisitMode;
+      houseStudioPlinthGrp.visible = !isVisitMode && !isSpringVilla;
       glassModernHouseScene.setRoofCeilingVisible(isVisitMode);
+      sunArcGroup.visible = !isVisitMode && !isSpringVilla;
     };
 
 
@@ -8597,8 +8943,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     );
     pictureLight.position.set(0, 0.42, 0.05);
     wallArtFrame.add(frameBox, artPlane, pictureLight);
-    // Positioned at y = 1.94 above the bed headboard (`y = 1.34`) on the 4.0m wall so zero z-fighting!
-    wallArtFrame.position.set(3.35, 1.94, T + 0.065);
+    // Mounted on the solid Bedroom East interior wall cleanly clear of BedSlide_Glass
+    wallArtFrame.position.set(5.11, 1.82, -1.45);
+    wallArtFrame.rotation.y = -Math.PI / 2;
     wallArtFrame.traverse((c) => {
       c.raycast = () => {};
     });
@@ -8810,6 +9157,102 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       pitch: 0,
     };
 
+    // Warzone Arena Dedicated Third-Person Over-the-Shoulder (TPS) Camera State
+    let warzoneTpsPitch = WARZONE_TPS_CAMERA_CONFIG.defaultPitchRad;
+    let warzoneTpsAdsHeld = false;
+    let warzoneTpsAdsToggled = false;
+    let warzoneTpsAdsBlend = 0;
+    let warzoneTpsVehicleBlend = 0;
+    let warzoneTpsAirborneBlend = 0;
+    let warzoneTpsSprintBlend = 0;
+    let warzoneTpsShoulderTarget: 1 | -1 = 1;
+    let warzoneTpsShoulderSmooth = 1;
+    let warzoneTpsZoomOffsetM = 0;
+    let warzoneTpsRecoilKick = 0;
+    let warzoneTpsPointerLocked = false;
+    let warzoneTpsPointerLockBlocked = false;
+    let warzoneTpsManualUnlock = false;
+    let warzoneTpsLocoIsSprinting = false;
+    let warzoneTpsTargetLocked = false;
+    let warzoneTpsCamInitialized = false;
+    const warzoneTpsCamPosSmooth = new THREE.Vector3();
+    const warzoneTpsLookSmooth = new THREE.Vector3();
+    const warzoneAimAssistCandidates: WarzoneAimAssistCandidate[] = [];
+    const warzoneRightClickMeta = {
+      active: false,
+      downAtMs: 0,
+      startX: 0,
+      startY: 0,
+      movedPx: 0,
+    };
+
+    const isWarzoneTpsInputMode = () =>
+      worldModeRef.current === 'warzone' &&
+      npcCameraMode === 'none' &&
+      playModeRef.current !== 'editor' &&
+      !isFullMapOverview &&
+      !citizenPortraitState &&
+      !posePortraitState;
+
+    const resetWarzoneTpsCameraState = (alignToYawRad?: number) => {
+      warzoneTpsAdsHeld = false;
+      warzoneTpsAdsToggled = false;
+      warzoneTpsAdsBlend = 0;
+      warzoneTpsRecoilKick = 0;
+      warzoneTpsPitch = WARZONE_TPS_CAMERA_CONFIG.defaultPitchRad;
+      warzoneTpsZoomOffsetM = 0;
+      warzoneTpsLocoIsSprinting = false;
+      warzoneTpsTargetLocked = false;
+      warzoneTpsManualUnlock = false;
+      warzoneTpsCamInitialized = false;
+      warzoneRightClickMeta.active = false;
+      outdoorWorldCamPitchOffset = 0;
+      if (typeof alignToYawRad === 'number' && Number.isFinite(alignToYawRad)) {
+        outdoorWorldCamYaw = alignToYawRad;
+      }
+      if (document.pointerLockElement === renderer.domElement) {
+        try {
+          document.exitPointerLock?.();
+        } catch {
+          // Ignore pointer lock exit errors in restricted iframes.
+        }
+      }
+    };
+
+    const requestWarzoneTpsPointerLock = () => {
+      if (!isWarzoneTpsInputMode() || warzoneTpsPointerLockBlocked) return;
+      if (document.pointerLockElement === renderer.domElement) return;
+      try {
+        if (typeof renderer.domElement.requestPointerLock === 'function') {
+          const maybePromise = renderer.domElement.requestPointerLock() as unknown as Promise<void> | undefined;
+          if (maybePromise && typeof maybePromise.catch === 'function') {
+            maybePromise.catch(() => {
+              // Browser or sandbox iframe declined pointer lock; drag-look remains active.
+              warzoneTpsPointerLockBlocked = true;
+            });
+          }
+        }
+      } catch {
+        warzoneTpsPointerLockBlocked = true;
+      }
+    };
+
+    const toggleWarzoneTpsPointerLock = () => {
+      if (!isWarzoneTpsInputMode()) return;
+      try {
+        if (document.pointerLockElement === renderer.domElement) {
+          warzoneTpsManualUnlock = true;
+          document.exitPointerLock?.();
+        } else {
+          warzoneTpsManualUnlock = false;
+          warzoneTpsPointerLockBlocked = false;
+          requestWarzoneTpsPointerLock();
+        }
+      } catch {
+        // Fallback silently to drag-look when pointer lock is disallowed.
+      }
+    };
+
     // Furniture moves are staged: a drag/rotate updates the live mesh, but
     // the state emitted to the UI keeps carrying the pre-move transform
     // until the player confirms the move in the studio dock — so nothing
@@ -8873,6 +9316,25 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     };
 
     let sampleHouseZonesGrp: THREE.Group | null = null;
+    let springVillaZonesGrp: THREE.Group | null = null;
+    const syncHouseZoneGroupVisibility = () => {
+      const modelId = glassModernHouseScene.getActiveModelId();
+      if (sampleHouseZonesGrp) {
+        sampleHouseZonesGrp.visible =
+          isCurrentHouseSampleEntry && modelId === 'glass_modern';
+      }
+      if (springVillaZonesGrp) {
+        springVillaZonesGrp.visible =
+          isCurrentHouseSampleEntry && modelId === 'spring_courtyard_villa';
+      }
+      wallArtFrame.visible = modelId === 'glass_modern';
+      houseSkyBackdropDome.scale.setScalar(
+        modelId === 'spring_courtyard_villa' ? 3.2 : 1.0,
+      );
+      placedFurnitureContainer.position.y =
+        modelId === 'spring_courtyard_villa' ? 0.2 : 0;
+    };
+
     const syncHousePlacedFurnitureMeshes = () => {
       if (!cerriaBackgroundZonesPopulated) {
         cerriaBackgroundZonesPopulated = true;
@@ -8880,7 +9342,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         bakeStaticGroupMeshes(sampleHouseZonesGrp, { minShadowCasterSpan: 0.45 });
         sampleHouseZonesGrp.visible = false;
         houseInteriorRoomGrp.add(sampleHouseZonesGrp);
+
+        springVillaZonesGrp = buildSpringVillaInteriorZones();
+        bakeStaticGroupMeshes(springVillaZonesGrp, { minShadowCasterSpan: 0.45 });
+        springVillaZonesGrp.visible = false;
+        houseInteriorRoomGrp.add(springVillaZonesGrp);
       }
+      syncHouseZoneGroupVisibility();
       const activeIds = new Set(housePlacedItems.map((it) => it.instanceId));
       for (const [id, meshGrp] of houseFurnitureMeshMap.entries()) {
         if (!activeIds.has(id)) {
@@ -8902,8 +9370,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
     };
 
-    // Walk-in collision for `house_visit`: delegates radius & solid collider
-    // classification cleanly to the modular `HouseVisitSystem` in `src/engine/`.
+    // Walk-in collision for `house_visit`: delegates radius, solid collider
+    // classification, and vertical floor-band filtering cleanly to `HouseVisitSystem`.
     const HOUSE_PLAYER_RADIUS = HOUSE_VISIT_PLAYER_RADIUS;
     const isHouseGlbWallCollider = isHouseVisitSolidCollider;
     const pushPlayerOutOfHouseObb = (
@@ -8944,9 +9412,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       playerUnit.z = cz - px * sin + pz * cos;
     };
     const resolveHouseVisitCollisions = () => {
-      if (!playerUnit) return;
+      if (!playerUnit || playerUnit.isSitting || playerUnit.isSleeping) return;
+      const curFloorY = houseVisitSystem.getCurrentFloorY();
       for (const c of glassModernHouseScene.colliders) {
-        if (isHouseGlbWallCollider(c)) {
+        if (isHouseGlbWallCollider(c) && doesHouseColliderBlockPlayerAtY(c, curFloorY)) {
           pushPlayerOutOfHouseObb(c.x, c.z, c.hw, c.hd, 0);
         }
       }
@@ -8955,9 +9424,18 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           pushPlayerOutOfHouseObb(c.x, c.z, c.hw, c.hd, c.ry);
         }
       }
-      for (const item of housePlacedItems) {
-        for (const obb of buildFurnitureFootprintObbs(item.catalogId, item.sx, item.sz, item.sry)) {
-          pushPlayerOutOfHouseObb(obb.x, obb.z, obb.hw, obb.hd, obb.a);
+      if (springVillaZonesGrp && springVillaZonesGrp.visible) {
+        for (const c of SPRING_VILLA_ZONE_COLLIDERS) {
+          if (doesHouseColliderBlockPlayerAtY(c, curFloorY)) {
+            pushPlayerOutOfHouseObb(c.x, c.z, c.hw, c.hd, c.ry);
+          }
+        }
+      }
+      if (curFloorY < 2.1) {
+        for (const item of housePlacedItems) {
+          for (const obb of buildFurnitureFootprintObbs(item.catalogId, item.sx, item.sz, item.sry)) {
+            pushPlayerOutOfHouseObb(obb.x, obb.z, obb.hw, obb.hd, obb.a);
+          }
         }
       }
     };
@@ -9065,7 +9543,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
     };
 
-    // Glowing Floor Ring + 3D Triangle at the Wooden Garden Gate Exit (`house_visit` mode only)
+    // Glowing Floor Ring + 3D Triangle at the active House Exit Portal (`house_visit` mode only)
     const houseInteriorExitDoorPad = buildGlowingDoorFloorArrowPad();
     houseInteriorExitDoorPad.group.position.set(
       HOUSE_VISIT_INDOOR_BOUNDS.exitX,
@@ -9073,6 +9551,53 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       HOUSE_VISIT_INDOOR_BOUNDS.exitZ,
     );
     houseVisitWallGrp.add(houseInteriorExitDoorPad.group);
+
+    const syncActiveHouseModelRuntime = (
+      modelId: ApartmentBuildingModelId,
+      options?: { resetPlayerPose?: boolean; isVisitMode?: boolean },
+    ) => {
+      houseVisitSystem.setActiveModelId(modelId);
+      const bounds = getHouseVisitBounds(modelId);
+      houseInteriorExitDoorPad.group.position.set(
+        bounds.exitX,
+        bounds.exitY,
+        bounds.exitZ,
+      );
+      syncHouseZoneGroupVisibility();
+      syncHouseSceneModeVisibility(options?.isVisitMode ?? isCurrentHouseVisitMode);
+      if (options?.resetPlayerPose && playerUnit) {
+        playerUnit.x = bounds.spawnX;
+        playerUnit.z = bounds.spawnZ;
+        playerUnit.vx = 0;
+        playerUnit.vz = 0;
+        playerUnit.yaw = bounds.spawnYaw;
+        playerUnit.visualYaw = bounds.spawnYaw;
+        houseVisitSystem.resetOnEnter(bounds.spawnX, bounds.spawnZ);
+        playerUnit.root.position.set(
+          playerUnit.x,
+          HOUSE_ORIGIN_Y + houseVisitSystem.getCurrentFloorY(),
+          playerUnit.z,
+        );
+        if (modelId === 'spring_courtyard_villa') {
+          houseVisitCamYaw = SPRING_COURTYARD_VILLA_BOUNDS.defaultCamYaw;
+          houseVisitCamPitch = SPRING_COURTYARD_VILLA_BOUNDS.defaultCamPitch;
+          houseVisitCamDist = SPRING_COURTYARD_VILLA_BOUNDS.defaultCamDist;
+          houseCamYaw = 0.42;
+          houseCamPitch = 0.52;
+          houseCamDist = 24.0;
+          houseCamTarget.set(0, 2.2, 2.0);
+        } else {
+          houseVisitCamYaw = INDOOR_ORBIT_CAMERA_CONFIG.house_visit.defaultYaw;
+          houseVisitCamPitch = INDOOR_ORBIT_CAMERA_CONFIG.house_visit.defaultPitch;
+          houseVisitCamDist = INDOOR_ORBIT_CAMERA_CONFIG.house_visit.defaultDist;
+          houseCamYaw = -0.56;
+          houseCamPitch = 0.48;
+          houseCamDist = 12.6;
+          houseCamTarget.set(-0.3, 1.05, -0.2);
+        }
+        clickToWalkState.active = false;
+      }
+    };
     let cafeVisitCamYaw: number = INDOOR_ORBIT_CAMERA_CONFIG.cafe_interior.defaultYaw;
     let cafeVisitCamPitch: number = INDOOR_ORBIT_CAMERA_CONFIG.cafe_interior.defaultPitch;
     let cafeVisitCamDist: number = INDOOR_ORBIT_CAMERA_CONFIG.cafe_interior.defaultDist;
@@ -9097,6 +9622,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     };
     let activeCasinoSeatedSpot: CasinoInteriorSeatSpot | null = null;
     let currentNearestCasinoSeat: CasinoInteriorSeatSpot | null = null;
+    let activeHouseSeatedSpot: HouseInteriorSeatSpot | null = null;
+    let currentNearestHouseSeat: HouseInteriorSeatSpot | null = null;
     let mpOnboardingCompleted = initialMpAppSync?.onboardingCompleted ?? false;
     let mpLocalGender: CharacterGender =
       initialMpAppSync?.characterGender ?? getDefaultCharacterGender();
@@ -9667,29 +10194,29 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         }
         houseInteriorRoomGrp.visible = isHouseMode;
         if (isHouseMode) {
-          syncHousePlacedFurnitureMeshes();
-          if (sampleHouseZonesGrp && typeof detail.isSampleHouse === 'boolean') {
-            sampleHouseZonesGrp.visible = detail.isSampleHouse;
+          if (typeof detail.isSampleHouse === 'boolean') {
+            isCurrentHouseSampleEntry = detail.isSampleHouse;
           }
-          syncHouseSceneModeVisibility(detail.mode === 'house_visit');
+          syncHousePlacedFurnitureMeshes();
+          const activeModelId = glassModernHouseScene.getActiveModelId();
+          syncActiveHouseModelRuntime(activeModelId, {
+            isVisitMode: detail.mode === 'house_visit',
+          });
           if (!wasHouseMode && playerUnit) {
+            activeHouseSeatedSpot = null;
+            currentNearestHouseSeat = null;
+            activeSleepSpot = null;
+            playerUnit.isSitting = false;
+            playerUnit.isSleeping = false;
             savedOutdoorHousePos = {
               x: playerUnit.x,
               z: playerUnit.z,
               yaw: playerUnit.yaw,
             };
-            playerUnit.x = HOUSE_VISIT_INDOOR_BOUNDS.spawnX;
-            playerUnit.z = HOUSE_VISIT_INDOOR_BOUNDS.spawnZ;
-            playerUnit.vx = 0;
-            playerUnit.vz = 0;
-            playerUnit.yaw = HOUSE_VISIT_INDOOR_BOUNDS.spawnYaw;
-            playerUnit.visualYaw = HOUSE_VISIT_INDOOR_BOUNDS.spawnYaw;
-            houseVisitSystem.resetOnEnter(playerUnit.x, playerUnit.z);
-            playerUnit.root.position.set(
-              playerUnit.x,
-              HOUSE_ORIGIN_Y + houseVisitSystem.getCurrentFloorY(),
-              playerUnit.z,
-            );
+            syncActiveHouseModelRuntime(activeModelId, {
+              resetPlayerPose: true,
+              isVisitMode: detail.mode === 'house_visit',
+            });
             gameEventBus.emit('scene:mode-changed', {
               previousMode: prevMode,
               nextMode: detail.mode,
@@ -9698,11 +10225,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             playerUnit.root.rotation.set(0, 0, 0);
             playerUnit.root.scale.setScalar(0.55);
             if (windUniforms.uCurvatureStrength) windUniforms.uCurvatureStrength.value = 0;
-            houseVisitCamYaw = INDOOR_ORBIT_CAMERA_CONFIG.house_visit.defaultYaw;
-            houseVisitCamPitch = INDOOR_ORBIT_CAMERA_CONFIG.house_visit.defaultPitch;
-            houseVisitCamDist = INDOOR_ORBIT_CAMERA_CONFIG.house_visit.defaultDist;
           }
         } else if (wasHouseMode && playerUnit) {
+          activeHouseSeatedSpot = null;
+          currentNearestHouseSeat = null;
+          activeSleepSpot = null;
+          playerUnit.isSitting = false;
+          playerUnit.isSleeping = false;
           playerUnit.root.scale.setScalar(1.0);
           if (savedOutdoorHousePos) {
             playerUnit.x = savedOutdoorHousePos.x;
@@ -9727,10 +10256,17 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         houseTargetDaylightHour = clamp(detail.daylightHour, 5.5, 23.5);
       }
       if (detail.resetCamera) {
-        houseCamYaw = -0.56;
-        houseCamPitch = 0.48;
-        houseCamDist = 12.6;
-        houseCamTarget.set(-0.3, 1.05, -0.2);
+        if (glassModernHouseScene.getActiveModelId() === 'spring_courtyard_villa') {
+          houseCamYaw = 0.42;
+          houseCamPitch = 0.52;
+          houseCamDist = 24.0;
+          houseCamTarget.set(0, 2.2, 2.0);
+        } else {
+          houseCamYaw = -0.56;
+          houseCamPitch = 0.48;
+          houseCamDist = 12.6;
+          houseCamTarget.set(-0.3, 1.05, -0.2);
+        }
       }
       if (detail.floorSwatchId) {
         const sw = HOUSE_SURFACE_SWATCHES.find((s) => s.id === detail.floorSwatchId);
@@ -10217,7 +10753,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     const createBlitzTankVehicle = (spawnX: number, spawnZ: number, isSuper: boolean, team: 'blue' | 'red'): TankVehicle => {
       const root = new THREE.Group();
       root.position.set(spawnX, getTerrainElevation(spawnX, spawnZ), spawnZ);
-      scene.add(root);
+      warzoneWorldGroup.add(root);
 
       const tankScale = isSuper ? 2.75 : 2.45;
       const shadow = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
@@ -10318,7 +10854,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     const createBlitzPlaneVehicle = (spawnX: number, spawnZ: number, team: 'blue' | 'red'): TankVehicle => {
       const root = new THREE.Group();
       root.position.set(spawnX, 0, spawnZ);
-      scene.add(root);
+      warzoneWorldGroup.add(root);
 
       const FIGHTER_JET_BODY_SCALE = 1.70;
       const shadow = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
@@ -10425,7 +10961,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     ): TankVehicle => {
       const root = new THREE.Group();
       root.position.set(spawnX, getTerrainElevation(spawnX, spawnZ), spawnZ);
-      scene.add(root);
+      warzoneWorldGroup.add(root);
 
       const DUMP_TRUCK_BODY_SCALE = 1.45;
       const shadow = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
@@ -10809,7 +11345,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     let playerWarzoneLives = PLAYER_WARZONE_MAX_LIVES;
     let hasActiveBuildContract = false;
     let lobbyGoldExchangeOwnedItems: LobbyGoldExchangeItemId[] = [];
-    let cityArenaMode: CityArenaMode = worldModeRef.current === 'safezone' ? 'safezone' : 'warzone';
     let qcForceWeaponVisible = false;
     let socialTalkMessage: string | null = null;
     let socialTalkTimer = 0;
@@ -11208,7 +11743,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       const g = new THREE.Group();
       const startY = startGrounded ? groundY : groundY + 16 + Math.random() * 4;
       g.position.set(wx, startY, wz);
-      scene.add(g);
+      warzoneWorldGroup.add(g);
 
       const boxVisualGroup = new THREE.Group();
       g.add(boxVisualGroup);
@@ -11294,7 +11829,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       const startY = (options?.vy ?? 0) > 0 ? baseY + 0.35 : baseY;
       const g = new THREE.Group();
       g.position.set(wx, startY, wz);
-      scene.add(g);
+      warzoneWorldGroup.add(g);
 
       if (
         kind === 'coin_gold' ||
@@ -11402,7 +11937,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       let wrapper: THREE.Group | null = null;
       if (loadedBlitzAssets?.explosiveBarrelGltf) {
         wrapper = spawnRealBlitzPropFromGlb(
-          realPropsGroup,
+          warzonePropsGroup,
           loadedBlitzAssets.explosiveBarrelGltf,
           wx,
           wz,
@@ -11428,7 +11963,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         );
         wrapper.position.set(wx, getTerrainElevation(wx, wz), wz);
         wrapper.rotation.y = rotY;
-        realPropsGroup.add(wrapper);
+        warzonePropsGroup.add(wrapper);
       }
 
       const startAlt = startGrounded ? 0 : 18.5;
@@ -11633,7 +12168,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     };
 
     // Player Buddy (Commander 0 / P1) + Dynamic Mode Switching (SANDBOX = NO NPCs, EDITOR = NO NPCs, MATCH = 4v4 WITH AI)
-    let playerUnit = createBuddyCharacterUnit('blue', true, 'Infuntry', -16.5, 71.0, 0, true);
+    playerUnit = createBuddyCharacterUnit('blue', true, 'Infuntry', -16.5, 71.0, 0, true);
     buddyUnits.push(playerUnit);
 
     const clearAllNonPlayerNpcs = () => {
@@ -12116,19 +12651,91 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       },
     });
 
+    const ensureCafeMiraRigUpgraded = (): void => {
+      if (!cafeMiraRig || cafeMiraGlbUpgraded) return;
+      const miraCharGltf =
+        loadedBlitzAssets?.tariCustomGlb ?? getCachedLoadedCitizenGlbs().tariCustomGlb ?? null;
+      if (!miraCharGltf) return;
+      upgradeBuddyRigWithCharCerriaGlb(
+        cafeMiraRig,
+        miraCharGltf,
+        loadedBlitzAssets?.ar99AssaultGltf,
+      );
+      applyAmbientNpcClipOverrides(cafeMiraRig, cafeMiraPreset, 'tari_idle.001');
+      cafeMiraGlbUpgraded = true;
+    };
+
+    const resolveSafeCafePairPoseAnchor = (
+      rawX: number,
+      rawZ: number,
+    ): { x: number; z: number } => {
+      let x = rawX;
+      let z = rawZ;
+      // Never trap paired avatars inside the narrow behind-barista-counter workspace corridor.
+      if (z < -2.35 && x > -2.45 && x < 2.35) {
+        x = CAFE_INTERIOR_BOUNDS.baristaCounterFrontX;
+        z = CAFE_INTERIOR_BOUNDS.baristaCounterFrontZ + 0.55;
+      }
+      const initialClamped = clampCafeInteriorPosition(x, z, 0.72);
+      x = initialClamped.x;
+      z = initialClamped.z;
+      const pairRadius = 0.52;
+      for (let pass = 0; pass < 2; pass++) {
+        for (let ci = 0; ci < CAFE_INTERIOR_COLLIDERS.length; ci++) {
+          const c = CAFE_INTERIOR_COLLIDERS[ci];
+          const dx = x - c.x;
+          const dz = z - c.z;
+          const cos = Math.cos(c.ry);
+          const sin = Math.sin(c.ry);
+          const lx = dx * cos - dz * sin;
+          const lz = dx * sin + dz * cos;
+          const qx = clamp(lx, -c.hw, c.hw);
+          const qz = clamp(lz, -c.hd, c.hd);
+          let px = lx;
+          let pz = lz;
+          if (qx === lx && qz === lz) {
+            const pushX = c.hw - Math.abs(lx);
+            const pushZ = c.hd - Math.abs(lz);
+            if (pushX < pushZ) {
+              px = lx >= 0 ? c.hw + pairRadius : -c.hw - pairRadius;
+            } else {
+              pz = lz >= 0 ? c.hd + pairRadius : -c.hd - pairRadius;
+            }
+          } else {
+            const ex = lx - qx;
+            const ez = lz - qz;
+            const dist = Math.hypot(ex, ez);
+            if (dist >= pairRadius || dist === 0) continue;
+            px = qx + (ex / dist) * pairRadius;
+            pz = qz + (ez / dist) * pairRadius;
+          }
+          x = c.x + px * cos + pz * sin;
+          z = c.z - px * sin + pz * cos;
+        }
+        const reClamped = clampCafeInteriorPosition(x, z, 0.68);
+        x = reClamped.x;
+        z = reClamped.z;
+      }
+      return { x, z };
+    };
+
     const resolvePartnerRigForPairedSession = (
       session: ActivePairedInteractionSession,
     ): BuddyCharacterRig | null => {
       if (session.partnerKind === 'ambient_npc') {
         const resolvedNpc = resolveNpcId(session.targetId);
         const canonicalId = resolvedNpc ? npcIdToCitizenId(resolvedNpc) : session.targetId;
-        if (
-          (session.targetId === 'citizen_tari' || canonicalId === 'citizen_tari') &&
-          tariInsideCafe &&
-          npcCameraMode === 'cafe_interior' &&
-          cafeMiraRig
-        ) {
-          return cafeMiraRig;
+        if (npcCameraMode === 'cafe_interior') {
+          if (
+            (session.targetId === 'citizen_tari' || canonicalId === 'citizen_tari') &&
+            tariInsideCafe &&
+            !cafeWorkShiftActive &&
+            cafeMiraRig
+          ) {
+            ensureCafeMiraRigUpgraded();
+            return cafeMiraRig;
+          }
+          return null;
         }
         const npc = cityAmbientNpcs.find(
           (c) => c.preset.id === session.targetId || c.preset.id === canonicalId,
@@ -12177,6 +12784,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         const partnerRig = resolvePartnerRigForPairedSession(prev);
         if (partnerRig) {
           partnerRig.activeSocialClipName = undefined;
+        }
+        if (
+          prev.partnerKind === 'ambient_npc' &&
+          (prev.targetId === 'citizen_tari' || resolveNpcId(prev.targetId) === 'tari') &&
+          cafeMiraRig
+        ) {
+          cafeMiraRig.activeSocialClipName = undefined;
         }
         if (prev.partnerKind === 'merchant_npc' && prev.savedMerchantPos) {
           const mNpc =
@@ -12252,8 +12866,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         }
       }
 
+      const safeAnchor =
+        npcCameraMode === 'cafe_interior'
+          ? resolveSafeCafePairPoseAnchor(params.anchorX, params.anchorZ)
+          : { x: params.anchorX, z: params.anchorZ };
+
       const nextSession: ActivePairedInteractionSession = {
         ...params,
+        anchorX: safeAnchor.x,
+        anchorZ: safeAnchor.z,
         savedMerchantPos,
         startedAtMs: Date.now(),
       };
@@ -12285,6 +12906,40 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       playerUnit.isSitting = false;
       playerUnit.isSleeping = false;
       activeSeatedSpot = null;
+      activeCafeSeatedSpot = null;
+      activeCasinoSeatedSpot = null;
+      activeSleepSpot = null;
+
+      if (npcCameraMode === 'cafe_interior') {
+        cafeMiraPortraitBlend01 = 0;
+        playerUnit.root.visible = true;
+        playerUnit.bodyGroup.position.y = 0;
+        playerUnit.bodyGroup.rotation.set(0, nextSession.anchorYaw + Math.PI / 2, 0);
+        playerUnit.root.position.set(nextSession.anchorX, CAFE_ORIGIN_Y, nextSession.anchorZ);
+        playerUnit.root.rotation.set(0, 0, 0);
+        playerUnit.root.scale.setScalar(0.55);
+        playerUnit.root.updateMatrixWorld(true);
+        if (
+          nextSession.partnerKind === 'ambient_npc' &&
+          (nextSession.targetId === 'citizen_tari' ||
+            resolveNpcId(nextSession.targetId) === 'tari') &&
+          tariInsideCafe &&
+          cafeMiraNpcRoot &&
+          cafeMiraBodyGroup
+        ) {
+          cafeMiraX = nextSession.anchorX;
+          cafeMiraZ = nextSession.anchorZ;
+          cafeMiraCurrentYaw = nextSession.anchorYaw + Math.PI / 2;
+          cafeMiraIsSitting = false;
+          cafeMiraSeatLiftY = 0;
+          cafeMiraHoldingItemId = null;
+          cafeMiraStatusLabel = nextSession.animLabel;
+          cafeMiraNpcRoot.position.set(cafeMiraX, 0, cafeMiraZ);
+          cafeMiraBodyGroup.position.y = 0;
+          cafeMiraBodyGroup.rotation.y = cafeMiraCurrentYaw;
+          cafeMiraNpcRoot.updateMatrixWorld(true);
+        }
+      }
 
       if (nextSession.partnerKind === 'merchant_npc') {
         const mNpc =
@@ -12325,19 +12980,123 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       unit.invincibilityTimer = PLAYER_SPAWN_BLINK_DURATION_SEC;
     };
 
+    const activeNuclearLaunchers: NuclearLauncherTurretRig[] = [];
+    let nukeStrikeState: NuclearStrikeSequenceState = createInitialNuclearStrikeState();
+    let nukeLastMouseNdc = { x: 0, y: 0 };
+    let emitHudImmediately: () => void = () => {};
+
+    // 3D Tactical Nuclear Target Reticle (visible on the zoomed-out map during `nukeStrikeState.phase === 'targeting'`)
+    const nukeTargetReticleGroup = new THREE.Group();
+    nukeTargetReticleGroup.name = 'NuclearTargetReticle3D';
+    nukeTargetReticleGroup.visible = false;
+    {
+      const outerRingMat = new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const outerBlastRing = new THREE.Mesh(new THREE.RingGeometry(10.5, 11.4, 48), outerRingMat);
+      outerBlastRing.rotation.x = -Math.PI / 2;
+      outerBlastRing.position.y = 0.14;
+      nukeTargetReticleGroup.add(outerBlastRing);
+
+      const midRingMat = new THREE.MeshBasicMaterial({
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const midLockRing = new THREE.Mesh(new THREE.RingGeometry(3.8, 4.45, 36), midRingMat);
+      midLockRing.rotation.x = -Math.PI / 2;
+      midLockRing.position.y = 0.18;
+      midLockRing.name = 'MidLockRing';
+      nukeTargetReticleGroup.add(midLockRing);
+
+      const crossGeo = new THREE.PlaneGeometry(9.6, 0.36);
+      const crossH = new THREE.Mesh(crossGeo, midRingMat);
+      crossH.rotation.x = -Math.PI / 2;
+      crossH.position.y = 0.2;
+      nukeTargetReticleGroup.add(crossH);
+
+      const crossV = new THREE.Mesh(crossGeo, midRingMat);
+      crossV.rotation.x = -Math.PI / 2;
+      crossV.rotation.z = Math.PI / 2;
+      crossV.position.y = 0.2;
+      nukeTargetReticleGroup.add(crossV);
+
+      const centerCoreMat = new THREE.MeshBasicMaterial({
+        color: 0xff3b30,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const centerDisc = new THREE.Mesh(new THREE.CircleGeometry(1.15, 24), centerCoreMat);
+      centerDisc.rotation.x = -Math.PI / 2;
+      centerDisc.position.y = 0.22;
+      nukeTargetReticleGroup.add(centerDisc);
+
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xff4d3d,
+        transparent: true,
+        opacity: 0.26,
+        depthWrite: false,
+      });
+      const laserPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.95, 42, 16, 1, true), beamMat);
+      laserPillar.position.y = 21.0;
+      nukeTargetReticleGroup.add(laserPillar);
+    }
+    warzoneWorldGroup.add(nukeTargetReticleGroup);
+
+    // Dedicated 3D Cinematic Flying Rocket (`MLRS-MK5 'ATLAS' Nuke Rocket`) for Phase 2 (`tracking_rocket`)
+    const nukeCinematicRocketGroup = new THREE.Group();
+    nukeCinematicRocketGroup.name = 'NuclearCinematicRocket3D';
+    nukeCinematicRocketGroup.visible = false;
+    {
+      const nukeBody = buildProceduralNuclearMissileMesh(windUniforms, isSoftwareGl);
+      nukeBody.scale.setScalar(2.1);
+      nukeCinematicRocketGroup.add(nukeBody);
+
+      const plumeMat = new THREE.MeshBasicMaterial({
+        color: 0xffa726,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      });
+      const plumeCone = new THREE.Mesh(new THREE.ConeGeometry(0.48, 2.6, 14), plumeMat);
+      plumeCone.rotation.x = -Math.PI / 2;
+      plumeCone.position.set(0, 0, -2.1);
+      plumeCone.name = 'RocketExhaustPlume';
+      nukeCinematicRocketGroup.add(plumeCone);
+    }
+    warzoneWorldGroup.add(nukeCinematicRocketGroup);
+
     const spawnInitialSquadsAndObjects = () => {
       // Clear any old dynamic meshes
-      worldCrates.forEach((c) => scene.remove(c.mesh));
+      worldCrates.forEach((c) => removeObjectFromParent(c.mesh));
       worldCrates.length = 0;
-      worldPickups.forEach((p) => scene.remove(p.mesh));
+      worldPickups.forEach((p) => removeObjectFromParent(p.mesh));
       worldPickups.length = 0;
-      buddyUnits.forEach((b) => scene.remove(b.root));
+      activeOrdnanceDevices.forEach((o) => removeObjectFromParent(o.mesh));
+      activeOrdnanceDevices.length = 0;
+      activeNuclearLaunchers.forEach((nl) => removeObjectFromParent(nl.root));
+      activeNuclearLaunchers.length = 0;
+      activeLaserBeams.forEach((b) => {
+        removeObjectFromParent(b.group);
+        b.outerMat.dispose();
+        b.coreMat.dispose();
+      });
+      activeLaserBeams.length = 0;
+      buddyUnits.forEach((b) => removeObjectFromParent(b.root));
       buddyUnits.length = 0;
-      tanks.forEach((t) => scene.remove(t.root));
+      tanks.forEach((t) => removeObjectFromParent(t.root));
       tanks.length = 0;
       for (let bi = activeMapProps.length - 1; bi >= 0; bi--) {
         if (activeMapProps[bi].isWarzoneDropBarrel) {
-          realPropsGroup.remove(activeMapProps[bi].wrapper);
+          removeObjectFromParent(activeMapProps[bi].wrapper);
           activeMapProps.splice(bi, 1);
         }
       }
@@ -12578,7 +13337,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         mp.hp = mp.maxHp;
         mp.alive = true;
         mp.jiggleTimer = 0;
-        mp.wrapper.visible = mp.kind === 'explosive_barrel' ? initWorldMode === 'warzone' : true;
+        mp.wrapper.visible =
+          resolveMapPropRealm(mp.kind) === 'warzone'
+            ? initWorldMode === 'warzone' || playModeRef.current === 'editor'
+            : true;
       }
 
       publicWarzonePadSlotsList = PUBLIC_WARZONE_CRATE_PADS.map(() => createEmptyPadSlots());
@@ -12702,7 +13464,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           spawnBurstParticles(u.x, 1.5, u.z, 22);
           scratchExplosionPos.set(u.x, getTerrainElevation(u.x, u.z) + 0.85, u.z);
           blitzExplosionSystem.spawnBlitzExplosion(scratchExplosionPos, 0.72, 'crate');
-          scene.remove(u.root);
+          removeObjectFromParent(u.root);
           sessionHarvesterUnitIds = sessionHarvesterUnitIds.filter((id) => id !== u.id);
           buddyUnits.splice(i, 1);
           despawnedCount++;
@@ -12728,7 +13490,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       if (sessionHarvesterUnitIds.length > 0) {
         for (let i = buddyUnits.length - 1; i >= 0; i--) {
           if (sessionHarvesterUnitIds.includes(buddyUnits[i].id)) {
-            scene.remove(buddyUnits[i].root);
+            removeObjectFromParent(buddyUnits[i].root);
             buddyUnits.splice(i, 1);
           }
         }
@@ -12811,13 +13573,62 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
     };
 
-    const enterLobbySafezone = () => {
-      resetAllPlayerMovementInputs();
+    const clearActiveWarzoneEntities = () => {
       if (mountedTank) {
         mountedTank.occupiedByPlayer = false;
         mountedTank.riderGroup.visible = false;
         mountedTank = null;
       }
+      soundEngine.updateVehicleMovementLoop(0, false, false);
+      for (let i = tanks.length - 1; i >= 0; i--) {
+        removeObjectFromParent(tanks[i].root);
+      }
+      tanks.length = 0;
+      for (let i = worldCrates.length - 1; i >= 0; i--) {
+        removeObjectFromParent(worldCrates[i].mesh);
+      }
+      worldCrates.length = 0;
+      for (let i = worldPickups.length - 1; i >= 0; i--) {
+        removeObjectFromParent(worldPickups[i].mesh);
+      }
+      worldPickups.length = 0;
+      for (let i = activeOrdnanceDevices.length - 1; i >= 0; i--) {
+        removeObjectFromParent(activeOrdnanceDevices[i].mesh);
+      }
+      activeOrdnanceDevices.length = 0;
+      for (let i = activeNuclearLaunchers.length - 1; i >= 0; i--) {
+        removeObjectFromParent(activeNuclearLaunchers[i].root);
+      }
+      activeNuclearLaunchers.length = 0;
+      for (let i = activeLaserBeams.length - 1; i >= 0; i--) {
+        removeObjectFromParent(activeLaserBeams[i].group);
+        activeLaserBeams[i].outerMat.dispose();
+        activeLaserBeams[i].coreMat.dispose();
+      }
+      activeLaserBeams.length = 0;
+      for (let i = buddyUnits.length - 1; i >= 0; i--) {
+        const b = buddyUnits[i];
+        if (!b.isPlayer) {
+          removeObjectFromParent(b.root);
+          buddyUnits.splice(i, 1);
+        }
+      }
+      for (let bi = activeMapProps.length - 1; bi >= 0; bi--) {
+        if (activeMapProps[bi].isWarzoneDropBarrel) {
+          removeObjectFromParent(activeMapProps[bi].wrapper);
+          activeMapProps.splice(bi, 1);
+        }
+      }
+      nukeStrikeState = createInitialNuclearStrikeState();
+      nukeTargetReticleGroup.visible = false;
+      nukeCinematicRocketGroup.visible = false;
+      supplyDropBeaconGroup.visible = false;
+      warzoneWorldGroup.visible = false;
+    };
+
+    const enterLobbySafezone = () => {
+      resetAllPlayerMovementInputs();
+      clearActiveWarzoneEntities();
       ridingTramCarIdx = null;
       playerUnit.carryingCrate = 'none';
       playerUnit.overheadCrateGroup.visible = false;
@@ -12837,6 +13648,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       playerWarzoneLives = PLAYER_WARZONE_MAX_LIVES;
       hasActiveBuildContract = false;
       playerUnit.root.visible = true;
+      worldModeRef.current = 'lobby';
       syncCityArenaModeWorldVisibility('safezone');
       playerUnit.weaponId = 'unarmed';
       playerUnit.rig.weaponRigGroup.visible = false;
@@ -12853,7 +13665,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       );
       playerUnit.saluteSign.sprite.visible = true;
       kioskStatusTimer = 5.5;
-      worldModeRef.current = 'lobby';
+      resetWarzoneTpsCameraState();
       emitHudImmediately();
       window.dispatchEvent(
         new CustomEvent('city-tram-ride-complete', {
@@ -12873,6 +13685,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       if (promptOverlay) {
         promptOverlay.setAttribute('data-city-arena-mode', mode);
       }
+      const showWarzoneWorld = mode === 'warzone' || playModeRef.current === 'editor';
+      warzoneWorldGroup.visible = showWarzoneWorld;
+      mainCityWorldGroup.visible = mode !== 'warzone';
       // 1. Crates & Pickups
       for (const c of worldCrates) {
         c.mesh.visible = rules.cratesEnabled;
@@ -12884,10 +13699,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       for (const ord of activeOrdnanceDevices) {
         ord.mesh.visible = rules.landMinesEnabled;
       }
-      // 3. Explosive Barrels in Map Props
+      // 3. Warzone Realm Map Props (explosive barrels, barricades, tanks, power cores, dump trucks, etc.)
       for (const mp of activeMapProps) {
-        if (mp.kind === 'explosive_barrel') {
-          mp.wrapper.visible = mp.alive && rules.explosiveBarrelsEnabled;
+        if (resolveMapPropRealm(mp.kind) === 'warzone') {
+          mp.wrapper.visible = mp.alive && showWarzoneWorld;
         }
       }
       // 4. Combat AI Cerria & Combat Vehicles
@@ -12903,6 +13718,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         t.root.visible = t.hp > 0 && rules.combatAiEnabled;
       }
       // 5. Skyshield Turrets, Base Kiosks, Pads & Public Warzone Crate Pads
+      blueBase.baseGroup.visible = mode === 'warzone';
+      redBase.baseGroup.visible = mode === 'warzone';
       for (const bGroup of [blueBase.baseGroup, redBase.baseGroup]) {
         const turrets = getBaseSkyshieldTurrets(bGroup);
         turrets.forEach((st) => {
@@ -12911,8 +13728,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         });
       }
       for (const cp of [...blueBase.commanderPads, ...redBase.commanderPads]) {
-        cp.kioskMesh.visible = true;
-        cp.padGroup.visible = true;
+        cp.kioskMesh.visible = mode === 'warzone';
+        cp.padGroup.visible = mode === 'warzone';
         cp.padStaticGroup.visible = rules.militaryStackingPadsEnabled;
       }
       for (const pubPad of publicWarzonePads) {
@@ -12995,14 +13812,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
 
     const enterSafezoneCityFromLobby = () => {
       resetAllPlayerMovementInputs();
-      if (mountedTank) {
-        mountedTank.occupiedByPlayer = false;
-        mountedTank.riderGroup.visible = false;
-        mountedTank = null;
-      }
+      clearActiveWarzoneEntities();
       ridingTramCarIdx = null;
       releaseActiveNearSessionBaseAndHarvesters();
       clearAllWarzoneRaiders();
+      worldModeRef.current = 'safezone';
       syncCityArenaModeWorldVisibility('safezone');
       playerUnit.alive = true;
       playerUnit.maxHp = PLAYER_WARZONE_MAX_HP;
@@ -13035,7 +13849,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       kioskStatusMessage =
         'SAFEZONE CITY ACTIVE: Peaceful city with no weapons or combat AI. Board the Tram at the Stop [RIDE TRAM / F] or claim a garden plot at a Kiosk [B]!';
       kioskStatusTimer = 5.5;
-      worldModeRef.current = 'safezone';
       emitHudImmediately();
       window.dispatchEvent(
         new CustomEvent('city-tram-ride-complete', {
@@ -13058,7 +13871,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       const targetTeam: 'red' | 'blue' | null = requestedTeam ?? steppedPortal?.team ?? null;
       if (!targetTeam) return;
       worldModeRef.current = 'warzone';
+      cityArenaMode = 'warzone';
+      warzoneWorldGroup.visible = true;
       syncCityArenaModeWorldVisibility('warzone');
+      for (const p of currentMapLayout.props) {
+        if (p.kind === 'dump_truck') {
+          spawnSingleMapProp(p);
+        }
+      }
       if (worldCrates.length === 0) {
         for (const initKind of ['red', 'red', 'super', 'super', 'legend', 'medical'] as const) {
           const dropSpot = pickRandomWarzoneDropCoord();
@@ -13128,6 +13948,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       playerUnit.saluteSign.sprite.visible = true;
       kioskStatusMessage = `${randomPadSpawn.label} ACTIVE! Team: ${targetTeam.toUpperCase()} (${formatWarzoneLivesHudLabel(playerWarzoneLives, PLAYER_WARZONE_MAX_LIVES)}).`;
       kioskStatusTimer = 5.5;
+      resetWarzoneTpsCameraState(playerFacingYawToWarzoneCamYaw(randomPadSpawn.spawnYaw));
       worldModeRef.current = 'warzone';
       emitHudImmediately();
       window.dispatchEvent(
@@ -13567,8 +14388,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           }
         }
 
-        // Optional ?tank=1 or ?truck=1 inspection flag
-        if (window.location.search.includes('tank=1') && tanks.length === 0) {
+        // Optional ?tank=1 or ?truck=1 inspection flag (only when Warzone realm is active)
+        if (
+          window.location.search.includes('tank=1') &&
+          tanks.length === 0 &&
+          shouldSpawnWarzoneEntity(worldModeRef.current, cityArenaMode, playModeRef.current)
+        ) {
           tanks.push(createBlitzTankVehicle(3.8, 12.2, false, 'blue'));
         }
 
@@ -13610,100 +14435,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         document.body.dataset.scenePreloadReady = 'true';
         onPreloadSceneReadyRef.current?.();
       });
-
-    const activeNuclearLaunchers: NuclearLauncherTurretRig[] = [];
-    let nukeStrikeState: NuclearStrikeSequenceState = createInitialNuclearStrikeState();
-    let nukeLastMouseNdc = { x: 0, y: 0 };
-    let emitHudImmediately: () => void = () => {};
-
-    // 3D Tactical Nuclear Target Reticle (visible on the zoomed-out map during `nukeStrikeState.phase === 'targeting'`)
-    const nukeTargetReticleGroup = new THREE.Group();
-    nukeTargetReticleGroup.name = 'NuclearTargetReticle3D';
-    nukeTargetReticleGroup.visible = false;
-    {
-      const outerRingMat = new THREE.MeshBasicMaterial({
-        color: 0xef4444,
-        transparent: true,
-        opacity: 0.72,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
-      const outerBlastRing = new THREE.Mesh(new THREE.RingGeometry(10.5, 11.4, 48), outerRingMat);
-      outerBlastRing.rotation.x = -Math.PI / 2;
-      outerBlastRing.position.y = 0.14;
-      nukeTargetReticleGroup.add(outerBlastRing);
-
-      const midRingMat = new THREE.MeshBasicMaterial({
-        color: 0xf59e0b,
-        transparent: true,
-        opacity: 0.9,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
-      const midLockRing = new THREE.Mesh(new THREE.RingGeometry(3.8, 4.45, 36), midRingMat);
-      midLockRing.rotation.x = -Math.PI / 2;
-      midLockRing.position.y = 0.18;
-      midLockRing.name = 'MidLockRing';
-      nukeTargetReticleGroup.add(midLockRing);
-
-      const crossGeo = new THREE.PlaneGeometry(9.6, 0.36);
-      const crossH = new THREE.Mesh(crossGeo, midRingMat);
-      crossH.rotation.x = -Math.PI / 2;
-      crossH.position.y = 0.2;
-      nukeTargetReticleGroup.add(crossH);
-
-      const crossV = new THREE.Mesh(crossGeo, midRingMat);
-      crossV.rotation.x = -Math.PI / 2;
-      crossV.rotation.z = Math.PI / 2;
-      crossV.position.y = 0.2;
-      nukeTargetReticleGroup.add(crossV);
-
-      const centerCoreMat = new THREE.MeshBasicMaterial({
-        color: 0xff3b30,
-        transparent: true,
-        opacity: 0.92,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
-      const centerDisc = new THREE.Mesh(new THREE.CircleGeometry(1.15, 24), centerCoreMat);
-      centerDisc.rotation.x = -Math.PI / 2;
-      centerDisc.position.y = 0.22;
-      nukeTargetReticleGroup.add(centerDisc);
-
-      const beamMat = new THREE.MeshBasicMaterial({
-        color: 0xff4d3d,
-        transparent: true,
-        opacity: 0.26,
-        depthWrite: false,
-      });
-      const laserPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.95, 42, 16, 1, true), beamMat);
-      laserPillar.position.y = 21.0;
-      nukeTargetReticleGroup.add(laserPillar);
-    }
-    scene.add(nukeTargetReticleGroup);
-
-    // Dedicated 3D Cinematic Flying Rocket (`MLRS-MK5 'ATLAS' Nuke Rocket`) for Phase 2 (`tracking_rocket`)
-    const nukeCinematicRocketGroup = new THREE.Group();
-    nukeCinematicRocketGroup.name = 'NuclearCinematicRocket3D';
-    nukeCinematicRocketGroup.visible = false;
-    {
-      const nukeBody = buildProceduralNuclearMissileMesh(windUniforms, isSoftwareGl);
-      nukeBody.scale.setScalar(2.1);
-      nukeCinematicRocketGroup.add(nukeBody);
-
-      const plumeMat = new THREE.MeshBasicMaterial({
-        color: 0xffa726,
-        transparent: true,
-        opacity: 0.92,
-        depthWrite: false,
-      });
-      const plumeCone = new THREE.Mesh(new THREE.ConeGeometry(0.48, 2.6, 14), plumeMat);
-      plumeCone.rotation.x = -Math.PI / 2;
-      plumeCone.position.set(0, 0, -2.1);
-      plumeCone.name = 'RocketExhaustPlume';
-      nukeCinematicRocketGroup.add(plumeCone);
-    }
-    scene.add(nukeCinematicRocketGroup);
 
     let planeClusterBombCooldown = 0;
 
@@ -14367,7 +15098,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       hitFlare.position.copy(endPos);
       group.add(hitFlare);
 
-      scene.add(group);
+      warzoneWorldGroup.add(group);
       activeLaserBeams.push({
         group,
         outerMat,
@@ -14906,7 +15637,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           playerUnit.overheadCrateBox.material = getCrateFallbackMaterial(nearestCrate.kind);
         }
         playerUnit.overheadCrateGroup.visible = true;
-        scene.remove(nearestCrate.mesh);
+        removeObjectFromParent(nearestCrate.mesh);
         const idx = worldCrates.indexOf(nearestCrate);
         if (idx !== -1) worldCrates.splice(idx, 1);
         soundEngine.playPickup();
@@ -14930,7 +15661,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         const nlX = wrapPlanetCoord(blueBase.padX - 6.2);
         const nlZ = wrapPlanetCoord(blueBase.padZ - 5.4);
         nl.root.position.set(nlX, getTerrainElevation(nlX, nlZ), nlZ);
-        scene.add(nl.root);
+        warzoneWorldGroup.add(nl.root);
         activeNuclearLaunchers.push(nl);
         spawnBurstParticles(nlX, 2.6, nlZ, 26);
       }
@@ -15426,6 +16157,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         playerUnit.z = exitPos.z;
         activeCasinoSeatedSpot = null;
         isOrbitingSeatedCamera = false;
+      } else if (playerUnit.isSitting && activeHouseSeatedSpot) {
+        standUpFromHouseSeat(0, 0);
       }
       playerUnit.isSitting = false;
       playerUnit.isDriving = false;
@@ -15539,7 +16272,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             vy: crateDrop.isPurpleSuperWeapon ? 6.8 : 5.4,
           });
           rewardPlayerOnCrateDestroyed(c.x, c.z);
-          scene.remove(c.mesh);
+          removeObjectFromParent(c.mesh);
           worldCrates.splice(ci, 1);
         } else {
           const mult = kind === 'kick' ? 1.0 : 0.62;
@@ -15928,14 +16661,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     };
 
     const handleToggleMountTank = () => {
-      if (worldModeRef.current === 'lobby') return;
       // Disembark anywhere if currently riding the City Tram!
       if (ridingTramCarIdx !== null) {
         disembarkFromCityTram();
         return;
       }
 
-      // Dismount if currently riding a Tank
+      // Dismount if currently riding a Tank / combat vehicle
       if (mountedTank) {
         soundEngine.playUiClick();
         soundEngine.updateVehicleMovementLoop(0, false, false);
@@ -15950,7 +16682,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         return;
       }
 
-      // Otherwise check if near the 2-Car City Tram anywhere along its route OR near any Tank/Plane/Truck!
+      if (worldModeRef.current === 'lobby') return;
+
+      // Otherwise check if near the 2-Car City Tram anywhere along its route OR (in Warzone only) near a Tank/Plane/Truck!
       if (!playerUnit.alive || ridingTramCarIdx !== null) return;
       const tramBoard = canUnitBoardCityTramAtAnyPoint(
         playerUnit.x,
@@ -15960,12 +16694,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       );
       let nearestTank: TankVehicle | null = null;
       let bestDist = 3.8;
-      for (const t of tanks) {
-        if (!t.occupiedByPlayer && t.hp > 0 && t.root.visible) {
-          const d = getPlanetShortestDistance(t.x, t.z, playerUnit.x, playerUnit.z);
-          if (d < bestDist) {
-            bestDist = d;
-            nearestTank = t;
+      if (shouldAllowCombatVehicleSpawnOrMount(worldModeRef.current, cityArenaMode)) {
+        for (const t of tanks) {
+          if (!t.occupiedByPlayer && t.hp > 0 && t.root.visible) {
+            const d = getPlanetShortestDistance(t.x, t.z, playerUnit.x, playerUnit.z);
+            if (d < bestDist) {
+              bestDist = d;
+              nearestTank = t;
+            }
           }
         }
       }
@@ -16278,6 +17014,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     // 10B. SANDBOX QUICK TEST ACTIONS & MAP EDITOR PLACEMENT HANDLERS
     // =========================================================================
     const handleSandboxQuickDropCrate = (kind: 'red' | 'super' | 'legend') => {
+      if (!shouldSpawnWarzoneEntity(worldModeRef.current, cityArenaMode, playModeRef.current)) return;
       soundEngine.playPickup();
       const actorX = mountedTank ? mountedTank.x : playerUnit.x;
       const actorZ = mountedTank ? mountedTank.z : playerUnit.z;
@@ -16293,6 +17030,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     };
 
     const handleSandboxQuickSpawnTank = () => {
+      if (!shouldAllowCombatVehicleSpawnOrMount(worldModeRef.current, cityArenaMode)) return;
       soundEngine.playPowerCore();
       const actorX = mountedTank ? mountedTank.x : playerUnit.x;
       const actorZ = mountedTank ? mountedTank.z : playerUnit.z;
@@ -16306,6 +17044,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     };
 
     const handleSandboxQuickSpawnSuperTank = () => {
+      if (!shouldAllowCombatVehicleSpawnOrMount(worldModeRef.current, cityArenaMode)) return;
       soundEngine.playPowerCore();
       const actorX = mountedTank ? mountedTank.x : playerUnit.x;
       const actorZ = mountedTank ? mountedTank.z : playerUnit.z;
@@ -16707,6 +17446,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         emitHudImmediately();
         return;
       }
+      if (!shouldAllowCombatVehicleSpawnOrMount(worldModeRef.current, cityArenaMode)) {
+        emitHudImmediately();
+        return;
+      }
       soundEngine.playPowerCore();
       let newVeh: TankVehicle;
       if (kind === 'tank') {
@@ -16747,6 +17490,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     };
 
     const handleSandboxQuickSpawnPlane = () => {
+      if (!shouldAllowCombatVehicleSpawnOrMount(worldModeRef.current, cityArenaMode)) return;
       soundEngine.playPowerCore();
       const actorX = mountedTank ? mountedTank.x : playerUnit.x;
       const actorZ = mountedTank ? mountedTank.z : playerUnit.z;
@@ -16760,6 +17504,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     };
 
     const handleSandboxQuickSpawnTruck = () => {
+      if (!shouldAllowCombatVehicleSpawnOrMount(worldModeRef.current, cityArenaMode)) return;
       soundEngine.playPowerCore();
       const actorX = mountedTank ? mountedTank.x : playerUnit.x;
       const actorZ = mountedTank ? mountedTank.z : playerUnit.z;
@@ -16794,7 +17539,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       );
       mesh.position.copy(startPos);
       mesh.rotation.y = plane.hullYaw;
-      scene.add(mesh);
+      warzoneWorldGroup.add(mesh);
       activeOrdnanceDevices.push({
         kind: 'cluster_bomb',
         mesh,
@@ -16853,7 +17598,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           wrapPlanetCoord(playerUnit.z + fwdZ * 1.1),
         );
         mesh.position.copy(startPos);
-        scene.add(mesh);
+        warzoneWorldGroup.add(mesh);
         activeOrdnanceDevices.push({
           kind: 'hand_grenade',
           mesh,
@@ -16880,7 +17625,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           mz,
         );
         mesh.position.copy(startPos);
-        scene.add(mesh);
+        warzoneWorldGroup.add(mesh);
         activeOrdnanceDevices.push({
           kind: 'land_mine',
           mesh,
@@ -17591,14 +18336,26 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             wakeUpFromBed();
             return;
           }
+          if (playerUnit.isSitting && activeHouseSeatedSpot) {
+            standUpFromHouseSeat(0, 0);
+            return;
+          }
+          const houseExitCheck = houseVisitSystem.evaluateExitProximity(
+            playerUnit.x,
+            playerUnit.z,
+          );
           const distToExitDoor = Math.hypot(playerUnit.x - 0.0, playerUnit.z - 3.35);
-          if (distToExitDoor <= 1.85) {
+          if (houseExitCheck.near || distToExitDoor <= 1.85) {
             soundEngine.playUiClick();
             window.dispatchEvent(new CustomEvent('exit-house-interior-ui'));
             return;
           }
           if (currentNearestSleepSpot) {
             sleepOnBed(currentNearestSleepSpot);
+            return;
+          }
+          if (currentNearestHouseSeat && !isHouseSeatOccupied(currentNearestHouseSeat)) {
+            sitOnHouseSeat(currentNearestHouseSeat);
             return;
           }
           const nearHousePeer = findNearestOnlinePlayerForTalk(3.5, true);
@@ -18024,6 +18781,19 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           emitHudImmediately();
           window.dispatchEvent(new CustomEvent('toggle-kiosk-ui'));
         }
+      } else if (e.code === 'KeyG' && isWarzoneTpsInputMode()) {
+        e.preventDefault();
+        warzoneTpsShoulderTarget = warzoneTpsShoulderTarget === 1 ? -1 : 1;
+        soundEngine.playUiClick();
+        emitHudImmediately();
+      } else if (e.code === 'KeyZ' && isWarzoneTpsInputMode()) {
+        e.preventDefault();
+        warzoneTpsAdsToggled = !warzoneTpsAdsToggled;
+        soundEngine.playUiClick();
+        emitHudImmediately();
+      } else if (e.code === 'KeyH' && isWarzoneTpsInputMode()) {
+        e.preventDefault();
+        toggleWarzoneTpsPointerLock();
       } else if (e.code === 'KeyV') {
         e.preventDefault();
         handleCursorOrCycleTeamCommand(true);
@@ -18279,6 +19049,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         const dy = e.clientY - seatedOrbitDragStart.y;
         seatedCameraYaw = seatedOrbitDragStart.yaw - dx * 0.007;
         seatedCameraPitch = clamp(seatedOrbitDragStart.pitch + dy * 0.0055, 0.06, 0.85);
+      } else if (warzoneTpsPointerLocked && isWarzoneTpsInputMode()) {
+        const adsSensScale = warzoneTpsAdsHeld || warzoneTpsAdsToggled ? 0.65 : 1.0;
+        const lookYawSpeed = 0.0024 * adsSensScale;
+        const lookPitchSpeed = 0.0021 * adsSensScale;
+        outdoorWorldCamYaw -= e.movementX * lookYawSpeed;
+        warzoneTpsPitch = clampWarzoneTpsPitch(warzoneTpsPitch + e.movementY * lookPitchSpeed);
       } else if (
         isOrbitingOutdoorCamera &&
         npcCameraMode === 'none' &&
@@ -18286,8 +19062,24 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         !posePortraitState
       ) {
         const dx = e.clientX - outdoorOrbitDragStart.x;
-        outdoorWorldCamYaw = outdoorOrbitDragStart.yaw - dx * 0.007;
-        outdoorWorldCamPitchOffset = 0;
+        const dy = e.clientY - outdoorOrbitDragStart.y;
+        if (warzoneRightClickMeta.active) {
+          warzoneRightClickMeta.movedPx = Math.max(
+            warzoneRightClickMeta.movedPx,
+            Math.hypot(e.clientX - warzoneRightClickMeta.startX, e.clientY - warzoneRightClickMeta.startY),
+          );
+        }
+        if (worldModeRef.current === 'warzone') {
+          const adsSensScale = warzoneTpsAdsHeld || warzoneTpsAdsToggled ? 0.68 : 1.0;
+          outdoorWorldCamYaw = outdoorOrbitDragStart.yaw - dx * 0.0062 * adsSensScale;
+          warzoneTpsPitch = clampWarzoneTpsPitch(
+            outdoorOrbitDragStart.pitch + dy * 0.0052 * adsSensScale,
+          );
+          outdoorWorldCamPitchOffset = 0;
+        } else {
+          outdoorWorldCamYaw = outdoorOrbitDragStart.yaw - dx * 0.007;
+          outdoorWorldCamPitchOffset = 0;
+        }
       }
     };
 
@@ -18552,7 +19344,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               1,
             );
             playerUnit.saluteSign.sprite.visible = true;
-            scene.remove(pk.mesh);
+            removeObjectFromParent(pk.mesh);
             worldPickups.splice(clickedWeaponIdx, 1);
             emitHudImmediately();
             return;
@@ -18591,9 +19383,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             x: e.clientX,
             y: e.clientY,
             yaw: outdoorWorldCamYaw,
-            pitch: outdoorWorldCamPitchOffset,
+            pitch: worldModeRef.current === 'warzone' ? warzoneTpsPitch : outdoorWorldCamPitchOffset,
           };
-          if (e.target === renderer.domElement) {
+          if (e.target === renderer.domElement && worldModeRef.current !== 'warzone') {
             clickToWalkPointerDown = {
               pointerId: e.pointerId,
               x: e.clientX,
@@ -18601,6 +19393,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               mode: npcCameraMode,
               houseFurnitureClicked: false,
             };
+          } else if (
+            e.target === renderer.domElement &&
+            isWarzoneTpsInputMode() &&
+            !warzoneTpsPointerLocked &&
+            !warzoneTpsManualUnlock &&
+            e.pointerType === 'mouse'
+          ) {
+            requestWarzoneTpsPointerLock();
           }
         }
 
@@ -18612,10 +19412,27 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             x: e.clientX,
             y: e.clientY,
             yaw: outdoorWorldCamYaw,
-            pitch: outdoorWorldCamPitchOffset,
+            pitch: worldModeRef.current === 'warzone' ? warzoneTpsPitch : outdoorWorldCamPitchOffset,
           };
         }
-        handlePlayerPickupOrThrowCrate();
+        if (isWarzoneTpsInputMode()) {
+          warzoneTpsAdsHeld = true;
+          warzoneRightClickMeta.active = true;
+          warzoneRightClickMeta.downAtMs = performance.now();
+          warzoneRightClickMeta.startX = e.clientX;
+          warzoneRightClickMeta.startY = e.clientY;
+          warzoneRightClickMeta.movedPx = 0;
+          if (
+            e.target === renderer.domElement &&
+            !warzoneTpsPointerLocked &&
+            !warzoneTpsManualUnlock &&
+            e.pointerType === 'mouse'
+          ) {
+            requestWarzoneTpsPointerLock();
+          }
+        } else {
+          handlePlayerPickupOrThrowCrate();
+        }
       }
     };
 
@@ -18745,6 +19562,20 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         if (e.button === 0) {
           isPointerDown = false;
         }
+        if (e.button === 2) {
+          warzoneTpsAdsHeld = false;
+          if (warzoneRightClickMeta.active) {
+            const heldMs = performance.now() - warzoneRightClickMeta.downAtMs;
+            const dragPx = Math.max(
+              warzoneRightClickMeta.movedPx,
+              Math.hypot(e.clientX - warzoneRightClickMeta.startX, e.clientY - warzoneRightClickMeta.startY),
+            );
+            warzoneRightClickMeta.active = false;
+            if (isWarzoneTpsInputMode() && heldMs < 230 && dragPx < 8) {
+              handlePlayerPickupOrThrowCrate();
+            }
+          }
+        }
         isOrbitingSeatedCamera = false;
         isOrbitingOutdoorCamera = false;
       }
@@ -18814,6 +19645,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           houseVisitCamDist + Math.sign(e.deltaY) * 0.3,
           INDOOR_ORBIT_CAMERA_CONFIG.house_visit.minDist,
           INDOOR_ORBIT_CAMERA_CONFIG.house_visit.maxDist,
+        );
+        return;
+      }
+      if (isWarzoneTpsInputMode()) {
+        warzoneTpsZoomOffsetM = clampWarzoneTpsZoomOffset(
+          warzoneTpsZoomOffsetM + Math.sign(e.deltaY) * 0.32,
         );
         return;
       }
@@ -19108,6 +19945,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         syncUnitFieldsFromLoadout(playerUnit);
         handleUseTacticalSecondaryItem('land_mine');
       } else if (act === 'sandboxSpawnPlaneWithClusterBomb') {
+        if (!shouldAllowCombatVehicleSpawnOrMount(worldModeRef.current, cityArenaMode)) return;
         handleSandboxUnlockBaseLv3();
         playerUnit.secondaryItem = 'cluster_bomb';
         playerUnit.secondaryCount = 6;
@@ -19588,11 +20426,60 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           const initUrl = payload.initiateGlbUrl;
           const recvUrl = payload.receiveGlbUrl;
 
+          // 0. Indoor Glasshouse Cafe Tari (use indoor cafeMiraX/cafeMiraZ, never hidden outdoor Tari coords!)
+          if (
+            npcCameraMode === 'cafe_interior' &&
+            (targetIdStr === 'citizen_tari' || canonicalCitizenId === 'citizen_tari')
+          ) {
+            if (!tariInsideCafe || cafeWorkShiftActive || !cafeMiraNpcRoot?.visible) {
+              return;
+            }
+            if (
+              !payload.closenessApproved &&
+              !canStartDirectPairedPoseForTarget({
+                store: loadNpcClosenessStore(closenessAcct),
+                targetId: 'citizen_tari',
+              })
+            ) {
+              return;
+            }
+            ensureCafeMiraRigUpgraded();
+            const dx = cafeMiraX - playerUnit.x;
+            const dz = cafeMiraZ - playerUnit.z;
+            const anchorYaw =
+              Math.hypot(dx, dz) > 0.05
+                ? Math.atan2(-dz, dx)
+                : activePairedSession?.anchorYaw ?? playerUnit.yaw;
+            const tariBehindBar = cafeMiraZ < -2.35 && cafeMiraX > -2.45 && cafeMiraX < 2.35;
+            const rawAnchorX =
+              tariBehindBar || cafeMiraIsSitting ? playerUnit.x : (playerUnit.x + cafeMiraX) * 0.5;
+            const rawAnchorZ =
+              tariBehindBar || cafeMiraIsSitting ? playerUnit.z : (playerUnit.z + cafeMiraZ) * 0.5;
+            const safeIndoorAnchor = resolveSafeCafePairPoseAnchor(rawAnchorX, rawAnchorZ);
+            void beginSynchronizedPairedPose({
+              partnerKind: 'ambient_npc',
+              targetId: 'citizen_tari',
+              targetName: payload.targetName || 'Tari',
+              animId,
+              animLabel,
+              initiateGlbUrl: initUrl,
+              receiveGlbUrl: recvUrl,
+              role: 'initiate',
+              anchorX: safeIndoorAnchor.x,
+              anchorZ: safeIndoorAnchor.z,
+              anchorYaw,
+            });
+            return;
+          }
+
           // 1. City Ambient NPC (Nadia, Mira, Tari, Raka, Bima, Kenji) -> enforce WS13 closeness gate for named NPCs
           const ambientNpc = cityAmbientNpcs.find(
             (c) => c.preset.id === targetIdStr || c.preset.id === canonicalCitizenId,
           );
           if (ambientNpc) {
+            if (npcCameraMode === 'cafe_interior') {
+              return;
+            }
             if (
               !payload.closenessApproved &&
               !canStartDirectPairedPoseForTarget({
@@ -19636,6 +20523,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             targetIdStr === 'npc_kai' ||
             targetIdStr === 'npc_beach'
           ) {
+            if (npcCameraMode === 'cafe_interior') {
+              return;
+            }
             const merchantTargetId =
               resolvedNamedNpc === 'kai' || targetIdStr === 'npc_kai' || targetIdStr === 'npc_beach'
                 ? 'npc_kai'
@@ -19671,8 +20561,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             (p) => p.sessionId === targetIdStr || p.nearAccountId === targetIdStr,
           );
           if (remotePeer) {
-            const anchorX = (playerUnit.x + remotePeer.x) * 0.5;
-            const anchorZ = (playerUnit.z + remotePeer.z) * 0.5;
+            const rawAnchorX = (playerUnit.x + remotePeer.x) * 0.5;
+            const rawAnchorZ = (playerUnit.z + remotePeer.z) * 0.5;
+            const peerAnchor =
+              npcCameraMode === 'cafe_interior'
+                ? resolveSafeCafePairPoseAnchor(rawAnchorX, rawAnchorZ)
+                : { x: rawAnchorX, z: rawAnchorZ };
+            const anchorX = peerAnchor.x;
+            const anchorZ = peerAnchor.z;
             const anchorYaw = Math.atan2(-(remotePeer.z - playerUnit.z), remotePeer.x - playerUnit.x);
             worldMultiplayer.broadcastPairedPose?.({
               fromDisplayName: playerCustomDisplayName,
@@ -20575,7 +21471,39 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     window.addEventListener('cancel-cafe-work-anim', onCancelCafeWorkAnim);
     window.addEventListener('stop-cafe-work-shift', onCancelCafeWorkAnim);
     window.addEventListener('exit-glasshouse-cafe', onCancelCafeWorkAnim);
+    const onWarzonePointerLockChange = () => {
+      warzoneTpsPointerLocked = document.pointerLockElement === renderer.domElement;
+      if (!warzoneTpsPointerLocked) {
+        isOrbitingOutdoorCamera = false;
+      }
+      emitHudImmediately();
+    };
+    const onWarzoneTpsControlEvent = (event: Event) => {
+      const action = (
+        event as CustomEvent<{ action?: 'toggle_ads' | 'swap_shoulder' | 'toggle_pointer_lock' }>
+      ).detail?.action;
+      if (!isWarzoneTpsInputMode()) return;
+      if (action === 'toggle_ads') {
+        warzoneTpsAdsToggled = !warzoneTpsAdsToggled;
+        soundEngine.playUiClick();
+        emitHudImmediately();
+      } else if (action === 'swap_shoulder') {
+        warzoneTpsShoulderTarget = warzoneTpsShoulderTarget === 1 ? -1 : 1;
+        soundEngine.playUiClick();
+        emitHudImmediately();
+      } else if (action === 'toggle_pointer_lock') {
+        toggleWarzoneTpsPointerLock();
+      }
+    };
+    const onWarzoneTpsBlurReset = () => {
+      warzoneTpsAdsHeld = false;
+      warzoneRightClickMeta.active = false;
+    };
+
     window.addEventListener('mobile-joystick-input', onMobileJoystickInput);
+    window.addEventListener('warzone-tps-control', onWarzoneTpsControlEvent);
+    window.addEventListener('blur', onWarzoneTpsBlurReset);
+    document.addEventListener('pointerlockchange', onWarzonePointerLockChange);
     window.addEventListener('blur', onWindowBlurOrVisibilityReset);
     document.addEventListener('visibilitychange', onWindowBlurOrVisibilityReset);
     window.addEventListener('focusin', onDocumentFocusIn);
@@ -20759,7 +21687,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               });
             }
             rewardPlayerOnCrateDestroyed(c.x, c.z);
-            scene.remove(c.mesh);
+            removeObjectFromParent(c.mesh);
             worldCrates.splice(ci, 1);
           }
         }
@@ -20779,7 +21707,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             blitzExplosionSystem.spawnBlitzExplosion(scratchExplosionPos, 0.58, 'crate');
             spawnDebrisChunks(pk.x, pk.y, pk.z, 'metal', 7);
             spawnBurstParticles(pk.x, pk.y + 0.25, pk.z, 8);
-            scene.remove(pk.mesh);
+            removeObjectFromParent(pk.mesh);
             worldPickups.splice(pi, 1);
           }
         }
@@ -20902,7 +21830,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           : '0;';
       }
       const isSafezoneNow = cityArenaMode === 'safezone' || worldModeRef.current !== 'warzone';
-      const resolvedShopLots = isSafezoneNow
+      const allowResidenceShopBuildings = isSafezoneNow;
+      const resolvedShopLots = allowResidenceShopBuildings
         ? resolveCityRentalLotsState({
             blueCommanderBases: [],
             redCommanderBases: [],
@@ -20912,7 +21841,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             previewAllBuildingsFit: qaPreviewAllShopBuildings,
           })
         : [];
-      const shopCollidersSig = isSafezoneNow
+      const shopCollidersSig = allowResidenceShopBuildings
         ? computePlacedShopCollidersSignature(resolvedShopLots)
         : 'off';
       stateKey += `|mode:${isSafezoneNow ? 'sz' : 'wz'}|shops:${shopCollidersSig}`;
@@ -20928,7 +21857,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         redCommanderBases,
         isSafezoneMode: isSafezoneNow,
       });
-      if (isSafezoneNow) {
+      if (allowResidenceShopBuildings) {
         const shopColliders = buildPlacedShopBuildingColliders(resolvedShopLots);
         for (let si = 0; si < shopColliders.length; si++) {
           structures.push(shopColliders[si]);
@@ -21055,7 +21984,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         playerUnit.isSitting &&
         (activeSeatedSpot ||
           activeCafeSeatedSpot ||
-          activeCasinoSeatedSpot)
+          activeCasinoSeatedSpot ||
+          activeHouseSeatedSpot)
       ) {
         triggerSitOrStandAction();
       }
@@ -21139,39 +22069,68 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     }): boolean => {
       if (!playerUnit || !playerUnit.alive) return false;
       standUpBeforeAutoWalk();
+      const curHouseFloorY =
+        params.room === 'house_visit' ? houseVisitSystem.getCurrentFloorY() : 0;
+      const activeHouseModelId = glassModernHouseScene.getActiveModelId();
+      const houseBounds =
+        params.room === 'house_visit'
+          ? getHouseVisitBounds(activeHouseModelId)
+          : undefined;
       const houseColliders =
         params.room === 'house_visit'
           ? [
+              ...glassModernHouseScene.colliders
+                .filter(
+                  (c) =>
+                    isHouseGlbWallCollider(c) &&
+                    doesHouseColliderBlockPlayerAtY(c, curHouseFloorY),
+                )
+                .map((c) => ({
+                  id: c.name,
+                  x: c.x,
+                  z: c.z,
+                  hw: c.hw,
+                  hd: c.hd,
+                  ry: 0,
+                })),
               ...(sampleHouseZonesGrp && sampleHouseZonesGrp.visible
                 ? CERRIA_ZONE_COLLIDERS
                 : []),
-              ...housePlacedItems.flatMap((item) =>
-                buildFurnitureFootprintObbs(
-                  item.catalogId,
-                  item.sx,
-                  item.sz,
-                  item.sry,
-                ).map((obb, idx) => ({
-                  id: `${item.instanceId}_${idx}`,
-                  x: obb.x,
-                  z: obb.z,
-                  hw: obb.hw,
-                  hd: obb.hd,
-                  ry: obb.a,
-                })),
-              ),
+              ...(springVillaZonesGrp && springVillaZonesGrp.visible
+                ? SPRING_VILLA_ZONE_COLLIDERS.filter((c) =>
+                    doesHouseColliderBlockPlayerAtY(c, curHouseFloorY),
+                  )
+                : []),
+              ...(curHouseFloorY < 2.1
+                ? housePlacedItems.flatMap((item) =>
+                    buildFurnitureFootprintObbs(
+                      item.catalogId,
+                      item.sx,
+                      item.sz,
+                      item.sry,
+                    ).map((obb, idx) => ({
+                      id: `${item.instanceId}_${idx}`,
+                      x: obb.x,
+                      z: obb.z,
+                      hw: obb.hw,
+                      hd: obb.hd,
+                      ry: obb.a,
+                    })),
+                  )
+                : []),
             ]
           : undefined;
       const plan = planInteriorClickToWalkRoute({
         room: params.room,
         startX: playerUnit.x,
         startZ: playerUnit.z,
-        startFloorY: 0,
+        startFloorY: curHouseFloorY,
         goalX: params.goalX,
         goalZ: params.goalZ,
-        goalFloorY: params.goalFloorY ?? 0,
+        goalFloorY: params.goalFloorY ?? curHouseFloorY,
         cafeWorkShiftActive,
         houseColliders,
+        houseBounds,
         exemptSeatId: params.exemptSeatId,
       });
       if (plan.waypoints.length === 0) return false;
@@ -21365,8 +22324,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
 
       if (npcCameraMode === 'house_visit') {
         if (houseFurnitureClicked) return;
-        // Intersect the shared horizontal house/courtyard ground plane so both
-        // the indoor rooms and the outdoor garden support click-to-walk.
+        // Align the click-to-walk ground plane to the player's active slab
+        // height (e.g. 0.02 courtyard, 0.10 pool deck, 0.20 1F, 4.00 2F).
+        houseFloorPlane.constant = -(
+          HOUSE_ORIGIN_Y + houseVisitSystem.getCurrentFloorY()
+        );
         const planeHit = raycaster.ray.intersectPlane(houseFloorPlane, scratchHouseHitPoint);
         if (!planeHit) return;
         if (
@@ -22151,7 +23113,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         if (
           !mp.alive ||
           !mp.wrapper.visible ||
-          (mp.kind === 'explosive_barrel' && cityArenaMode === 'safezone')
+          (resolveMapPropRealm(mp.kind) === 'warzone' &&
+            !isWarzoneRealmActive(worldModeRef.current, cityArenaMode) &&
+            playModeRef.current !== 'editor')
         ) {
           continue;
         }
@@ -22569,7 +23533,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           spawnDebrisChunks(c.x, 0.55, c.z, c.kind === 'super' ? 'metal' : 'wood', 11, mover.vx * 0.3, mover.vz * 0.3);
           spawnBurstParticles(c.x, 0.8, c.z, 10);
           spawnWorldPickup('ammo', 'Ammo +50', c.x, c.z);
-          scene.remove(c.mesh);
+          removeObjectFromParent(c.mesh);
           worldCrates.splice(i, 1);
           if (isPlayerControlled) {
             shakeTrauma = Math.min(1, shakeTrauma + 0.28);
@@ -22762,10 +23726,18 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       curvedPlanetEnv.natureGroup.visible = showOutdoor;
       curvedPlanetEnv.sunbeamGroup.visible = showOutdoor;
       horizonBackdrop.group.visible = showOutdoor;
+      const realmVis = resolveWorldRealmVisibility({
+        worldMode: worldModeRef.current,
+        cityArenaMode,
+        playMode: playModeRef.current,
+        isFlatIndoorRoomMode: !showOutdoor,
+      });
       realPropsGroup.visible = showOutdoor;
       worldPropBatchManager.batchRootGroup.visible = showOutdoor;
-      blueBase.baseGroup.visible = showOutdoor;
-      redBase.baseGroup.visible = showOutdoor;
+      warzoneWorldGroup.visible = realmVis.showWarzoneGroup;
+      mainCityWorldGroup.visible = realmVis.showMainCityGroup;
+      blueBase.baseGroup.visible = realmVis.showWarzoneBases;
+      redBase.baseGroup.visible = realmVis.showWarzoneBases;
       blitzGrassSystem.grassMesh.visible = showOutdoor && !isFullMapOverview;
       blitzGrassSystem.petalMesh.visible = showOutdoor && !isFullMapOverview;
       animeSkyDomeMesh.visible = showOutdoor;
@@ -22782,9 +23754,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       if (cachedBeachfrontHarborHalte) cachedBeachfrontHarborHalte.visible = showOutdoor;
       if (cachedCityTransitNetworkGroup) cachedCityTransitNetworkGroup.visible = showOutdoor;
       cityRentalLotsController.sync({
-        isSafezoneMode: worldModeRef.current !== 'warzone',
+        isSafezoneMode: realmVis.showResidenceRentalLots,
         showOutdoor,
-        // WS20: Legacy on-map Model Estate & residential houses removed in Safezone, so all 16 commercial lots render cleanly
+        // Keep Warzone commander bases decoupled from Main Map rental lots
         blueCommanderBases: [],
         redCommanderBases: [],
         rentedSlotIds: shopLotPlacementState.rentedSlotIds,
@@ -23477,7 +24449,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           !mountedTank &&
           Boolean(playerUnit && playerUnit.alive) &&
           (npcCameraMode === 'none' ||
-            (npcCameraMode === 'cafe_interior' && activeCitizenDialogueId !== 'citizen_tari') ||
+            (npcCameraMode === 'cafe_interior' &&
+              (activeCitizenDialogueId !== 'citizen_tari' ||
+                Boolean(activePairedSession) ||
+                Boolean(pairedModalInspectTargetId) ||
+                poseModalInspectOpen ||
+                citySelfieCameraOpen)) ||
             npcCameraMode === 'casino_interior' ||
             npcCameraMode === 'house_visit');
 
@@ -23485,7 +24462,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           targetId: string,
         ): { x: number; z: number } | null => {
           if (
-            targetId === 'citizen_tari' &&
+            (targetId === 'citizen_tari' || resolveNpcId(targetId) === 'tari') &&
             tariInsideCafe &&
             npcCameraMode === 'cafe_interior' &&
             cafeMiraNpcRoot?.visible
@@ -24047,7 +25024,25 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         let moveX = ghostGuard.vx;
         let moveZ = ghostGuard.vz;
         const joyMag = Math.hypot(mobileJoyRight, mobileJoyForward);
+        const rawWarzoneInputFwd = ghostGuard.shouldClearKeys
+          ? 0
+          : joyMag > 0.06
+            ? mobileJoyForward
+            : ghostGuard.inputForward;
+        const rawWarzoneInputRight = ghostGuard.shouldClearKeys
+          ? 0
+          : joyMag > 0.06
+            ? mobileJoyRight
+            : ghostGuard.inputRight;
         if (
+          !ghostGuard.shouldClearKeys &&
+          worldModeRef.current === 'warzone' &&
+          npcCameraMode === 'none'
+        ) {
+          // Warzone TPS camera is always aligned to outdoorWorldCamYaw (Blue & Red parity, never team-mirrored)
+          moveX = rawWarzoneInputRight;
+          moveZ = -rawWarzoneInputFwd;
+        } else if (
           !ghostGuard.shouldClearKeys &&
           joyMag > 0.06 &&
           npcCameraMode !== 'house_visit' &&
@@ -24551,7 +25546,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                       soundEngine.playPickup();
                     });
                     spawnBurstParticles(pad.worldX, 1.4, pad.worldZ, 10);
-                    scene.remove(c.mesh);
+                    removeObjectFromParent(c.mesh);
                     worldCrates.splice(ci, 1);
                     continue;
                   }
@@ -24580,7 +25575,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                           soundEngine.playWoodHit(7.5);
                         });
                         spawnBurstParticles(t.x, 1.65, t.z, 10);
-                        scene.remove(c.mesh);
+                        removeObjectFromParent(c.mesh);
                         worldCrates.splice(ci, 1);
                         loadedIntoTruck = true;
                         break;
@@ -24604,7 +25599,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 }
                 if (c.decayTimerSec <= 0) {
                   spawnBurstParticles(c.x, c.y + 0.5, c.z, 8);
-                  scene.remove(c.mesh);
+                  removeObjectFromParent(c.mesh);
                   worldCrates.splice(ci, 1);
                   continue;
                 }
@@ -25009,6 +26004,16 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   if (seat) {
                     currentNearestCasinoSeat = seat;
                     triggerSitOrStandAction();
+                  }
+                } else if (npcCameraMode === 'house_visit') {
+                  const houseSpots = resolveHouseVisitSeatSpots({
+                    modelId: glassModernHouseScene.getActiveModelId(),
+                    isSampleHouse: isCurrentHouseSampleEntry,
+                    placedItems: housePlacedItems,
+                  });
+                  const seat = houseSpots.find((s) => s.id === pending.seatId);
+                  if (seat) {
+                    sitOnHouseSeat(seat);
                   }
                 } else if (npcCameraMode === 'none') {
                   const seat = LOBBY_SEAT_SPOTS.find((s) => s.id === pending.seatId);
@@ -25451,7 +26456,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 ) {
                   if (getPlanetShortestDistance(c.x, c.z, mountedTank.x, mountedTank.z) < 3.1) {
                     mountedTank.storedCrates.push(c.kind);
-                    scene.remove(c.mesh);
+                    removeObjectFromParent(c.mesh);
                     worldCrates.splice(i, 1);
                     soundEngine.playPickup();
                   }
@@ -25793,7 +26798,58 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               );
             }
             const isCafeWorkAnimActive = cafeWorkAnimSync.phase !== 'idle';
-            if (isFishingActive) {
+            const isWarzoneTpsFootLocomotion =
+              worldModeRef.current === 'warzone' &&
+              npcCameraMode === 'none' &&
+              !isFishingActive &&
+              !isCafeWorkAnimActive &&
+              !activePairedSession;
+            let warzoneTpsFaceCrosshair = false;
+            if (isWarzoneTpsFootLocomotion) {
+              const isArmedInWarzone =
+                playerUnit.weaponId !== 'unarmed' && playerUnit.weaponId !== 'fishing_rod';
+              const isFiringInWarzone = Boolean(isPointerDown || playerUnit.isFiringLaser);
+              const wzLoco = stepWarzoneTpsLocomotion({
+                rawInputForward: rawWarzoneInputFwd,
+                rawInputRight: rawWarzoneInputRight,
+                cameraYawRad: outdoorWorldCamYaw,
+                currentVx: playerUnit.vx,
+                currentVz: playerUnit.vz,
+                dt,
+                isShiftHeld: Boolean(isBoosting || mobileJoySprint),
+                isAdsActive: Boolean(warzoneTpsAdsHeld || warzoneTpsAdsToggled),
+                isFiring: isFiringInWarzone,
+                isArmed: isArmedInWarzone,
+                isCarryingCrate: playerUnit.carryingCrate !== 'none',
+                isGrounded: playerUnit.isGrounded && playerUnit.jumpOffset <= 0.08,
+                classSpeedMultiplier: spec.speedMultiplier,
+              });
+              warzoneTpsLocoIsSprinting = wzLoco.isSprinting;
+              warzoneTpsFaceCrosshair = wzLoco.shouldFaceCrosshair;
+              playerUnit.rig.forceLocomotionGait = wzLoco.gait;
+              playerUnit.vx = wzLoco.vx;
+              playerUnit.vz = wzLoco.vz;
+              if (wzLoco.speedMps > 0.03) {
+                if (activeQuickPoseState) {
+                  activeQuickPoseState = null;
+                  playerUnit.rig.activeSocialClipName = undefined;
+                  window.dispatchEvent(
+                    new CustomEvent('quick-pose-status', { detail: { active: false } }),
+                  );
+                }
+                if (playerUnit.isSitting && activeSeatedSpot) {
+                  const exitPos = getLobbySeatStandUpPos(activeSeatedSpot);
+                  playerUnit.x = exitPos.x;
+                  playerUnit.z = exitPos.z;
+                  activeSeatedSpot = null;
+                  isOrbitingSeatedCamera = false;
+                  playerUnit.isSitting = false;
+                }
+                playerUnit.x = wrapPlanetCoord(playerUnit.x + playerUnit.vx * dt);
+                playerUnit.z = wrapPlanetCoord(playerUnit.z + playerUnit.vz * dt);
+              }
+            } else if (isFishingActive) {
+              warzoneTpsLocoIsSprinting = false;
               playerUnit.vx = 0;
               playerUnit.vz = 0;
               if (shorelineFishingSync.hasLockedCastYaw) {
@@ -25928,6 +26984,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 activeCasinoSeatedSpot = null;
                 playerUnit.isSitting = false;
               }
+              if (playerUnit.isSitting && activeHouseSeatedSpot) {
+                standUpFromHouseSeat(moveX / inputLen, moveZ / inputLen);
+              }
               if (playerUnit.isSleeping && activeSleepSpot) {
                 playerUnit.x = activeSleepSpot.wakeX;
                 playerUnit.z = activeSleepSpot.wakeZ;
@@ -25959,6 +27018,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 playerUnit.x = activeCasinoSeatedSpot.x;
                 playerUnit.z = activeCasinoSeatedSpot.z;
                 playerUnit.yaw = activeCasinoSeatedSpot.yaw;
+              }
+              if (playerUnit.isSitting && activeHouseSeatedSpot) {
+                playerUnit.x = activeHouseSeatedSpot.x;
+                playerUnit.z = activeHouseSeatedSpot.z;
+                playerUnit.yaw = activeHouseSeatedSpot.yaw;
               }
               if (playerUnit.isSitting && activeSeatedSpot) {
                 // Pin to the seated ANCHOR (same computation as sitOnLobbySeat) — pinning
@@ -26054,7 +27118,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               }
             } else if (npcCameraMode === 'house_visit') {
               houseVisitSystem.clampPlayableXZ(playerUnit);
-              if (!playerUnit.isSleeping) {
+              if (!playerUnit.isSleeping && !playerUnit.isSitting) {
                 resolveHouseVisitCollisions();
                 houseVisitSystem.clampPlayableXZ(playerUnit);
               }
@@ -26173,11 +27237,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               playerUnit.yaw = activeSeatedSpot.yaw;
             } else if (
               !isPeacefulPlayerZone &&
-              isArmedAimStance &&
+              (isArmedAimStance ||
+                warzoneTpsFaceCrosshair ||
+                (worldModeRef.current === 'warzone' && (warzoneTpsAdsHeld || warzoneTpsAdsToggled))) &&
               Math.hypot(aimDx, aimDz) > 0.2
             ) {
               playerUnit.yaw = Math.atan2(-aimDz, aimDx);
-            } else if (inputLen > 0.01) {
+            } else if (Math.hypot(playerUnit.vx, playerUnit.vz) > 0.15) {
               playerUnit.yaw = Math.atan2(-playerUnit.vz, playerUnit.vx);
             }
 
@@ -26260,6 +27326,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   ? 0.11
                   : 0.19;
                 playerUnit.weaponRecoil = 1.0;
+                if (worldModeRef.current === 'warzone') {
+                  const kickStep = isBazooka ? 0.052 : isGatling ? 0.011 : isRifle ? 0.018 : 0.022;
+                  warzoneTpsRecoilKick = Math.min(
+                    WARZONE_TPS_CAMERA_CONFIG.recoilMaxPitchRad,
+                    warzoneTpsRecoilKick + kickStep,
+                  );
+                }
                 if (isBazooka) {
                   soundEngine.playBazookaLaunch();
                 } else if (isGatling) {
@@ -26275,6 +27348,16 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 const rightX = Math.sin(playerUnit.yaw);
                 const rightZ = Math.cos(playerUnit.yaw);
                 scratchSpawnDir.set(fwdX, 0, fwdZ);
+                const convergeSpawnDirToWarzoneCrosshair = (origin: THREE.Vector3) => {
+                  if (worldModeRef.current !== 'warzone') return;
+                  const cdx = getPlanetShortestDelta(aimWorldPoint.x, origin.x);
+                  const cdy = aimWorldPoint.y - origin.y;
+                  const cdz = getPlanetShortestDelta(aimWorldPoint.z, origin.z);
+                  const cLen = Math.hypot(cdx, cdy, cdz);
+                  if (cLen > 0.75) {
+                    scratchSpawnDir.set(cdx / cLen, clamp(cdy / cLen, -0.58, 0.58), cdz / cLen).normalize();
+                  }
+                };
                 const playerTerrainY =
                   getTerrainElevation(playerUnit.x, playerUnit.z) + playerUnit.jumpOffset;
 
@@ -26293,6 +27376,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   spawnDirectionalSparks(rearVentX, playerTerrainY + 1.82, rearVentZ, -fwdX, -fwdZ, 16, 18, 0.85);
 
                   scratchSpawnOrigin.set(frontMuzzleX, playerTerrainY + 1.82, frontMuzzleZ);
+                  convergeSpawnDirToWarzoneCrosshair(scratchSpawnOrigin);
                   fireProjectile(
                     playerUnit.team === 'blue',
                     'Bazooka',
@@ -26326,6 +27410,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   const muzzleX = wrapPlanetCoord(playerUnit.x + fwdX * 1.52 + rightX * 0.14);
                   const muzzleZ = wrapPlanetCoord(playerUnit.z + fwdZ * 1.52 + rightZ * 0.14);
                   scratchSpawnOrigin.set(muzzleX, playerTerrainY + 1.44, muzzleZ);
+                  convergeSpawnDirToWarzoneCrosshair(scratchSpawnOrigin);
                   if (playerUnit.rig.gatlingGroup) {
                     playerUnit.rig.gatlingGroup.rotation.z = Math.sin(timeSec * 65.0) * 0.09;
                   }
@@ -26373,6 +27458,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   const muzzleX = wrapPlanetCoord(playerUnit.x + fwdX * 1.42 + rightX * 0.12);
                   const muzzleZ = wrapPlanetCoord(playerUnit.z + fwdZ * 1.42 + rightZ * 0.12);
                   scratchSpawnOrigin.set(muzzleX, playerTerrainY + 1.46, muzzleZ);
+                  convergeSpawnDirToWarzoneCrosshair(scratchSpawnOrigin);
                   spawnDirectionalSparks(muzzleX, playerTerrainY + 1.46, muzzleZ, fwdX, fwdZ, 5, 11, 0.45);
                   blitzExplosionSystem.spawnBlitzMuzzleFlash(
                     scratchSpawnOrigin,
@@ -26399,6 +27485,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   const muzzleX = wrapPlanetCoord(playerUnit.x + fwdX * 1.15 + rightX * 0.07);
                   const muzzleZ = wrapPlanetCoord(playerUnit.z + fwdZ * 1.15 + rightZ * 0.07);
                   scratchSpawnOrigin.set(muzzleX, playerTerrainY + 1.54, muzzleZ);
+                  convergeSpawnDirToWarzoneCrosshair(scratchSpawnOrigin);
                   spawnDirectionalSparks(muzzleX, playerTerrainY + 1.54, muzzleZ, fwdX, fwdZ, 4, 9, 0.38);
                   blitzExplosionSystem.spawnBlitzMuzzleFlash(
                     scratchSpawnOrigin,
@@ -26811,7 +27898,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                       b.overheadCrateBox.material = getCrateFallbackMaterial(bestCrate.kind);
                     }
                     b.overheadCrateGroup.visible = true;
-                    scene.remove(bestCrate.mesh);
+                    removeObjectFromParent(bestCrate.mesh);
                     const idx = worldCrates.indexOf(bestCrate);
                     if (idx !== -1) worldCrates.splice(idx, 1);
                   }
@@ -26839,7 +27926,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                         pk.remainingAmmo ?? 120,
                       ).updatedLoadout;
                       syncUnitFieldsFromLoadout(b);
-                      scene.remove(pk.mesh);
+                      removeObjectFromParent(pk.mesh);
                       worldPickups.splice(pi, 1);
                       break;
                     }
@@ -26924,7 +28011,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                           b.overheadCrateBox.material = getCrateFallbackMaterial(wc.kind);
                         }
                         b.overheadCrateGroup.visible = true;
-                        scene.remove(wc.mesh);
+                        removeObjectFromParent(wc.mesh);
                         worldCrates.splice(ci, 1);
                         break;
                       } else if (cd < 3.0) {
@@ -27182,7 +28269,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                       b.overheadCrateBox.material = getCrateFallbackMaterial(bestCrate.kind);
                     }
                     b.overheadCrateGroup.visible = true;
-                    scene.remove(bestCrate.mesh);
+                    removeObjectFromParent(bestCrate.mesh);
                     const cIdx = worldCrates.indexOf(bestCrate);
                     if (cIdx !== -1) worldCrates.splice(cIdx, 1);
                   } else if (
@@ -27416,7 +28503,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               if (Math.abs(dYaw) > 2.4 || b.isSitting || b.isSleeping || Boolean(scooterPose)) {
                 b.visualYaw = b.yaw;
               } else {
-                const maxStep = 12 * dt;
+                const turnRate =
+                  b.isPlayer && worldModeRef.current === 'warzone' && npcCameraMode === 'none'
+                    ? WARZONE_LOCOMOTION_CONFIG.visualTurnRateRadPerSec
+                    : 12;
+                const maxStep = turnRate * dt;
                 b.visualYaw += Math.max(-maxStep, Math.min(maxStep, dYaw));
               }
             }
@@ -27925,7 +29016,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                     });
                   }
                   rewardPlayerOnCrateDestroyed(c.x, c.z);
-                  scene.remove(c.mesh);
+                  removeObjectFromParent(c.mesh);
                   worldCrates.splice(ci, 1);
                 }
               }
@@ -27952,7 +29043,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   blitzExplosionSystem.spawnBlitzExplosion(scratchExplosionPos, 0.58, 'crate');
                   spawnDebrisChunks(pk.x, pk.y, pk.z, 'metal', 7);
                   spawnBurstParticles(pk.x, pk.y + 0.25, pk.z, 8);
-                  scene.remove(pk.mesh);
+                  removeObjectFromParent(pk.mesh);
                   worldPickups.splice(pi, 1);
                 }
               }
@@ -28352,7 +29443,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                     vy: crateDrop.isPurpleSuperWeapon ? 6.8 : 5.4,
                   });
                   rewardPlayerOnCrateDestroyed(c.x, c.z);
-                  scene.remove(c.mesh);
+                  removeObjectFromParent(c.mesh);
                   worldCrates.splice(ci, 1);
                 } else {
                   playSpatialSoundAt(c.x, c.z, 18.0, 4.0, () => {
@@ -28659,7 +29750,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               const despawnState = evaluateDroppedItemDespawnState(pk.lifeRemainingSec, pk.totalLifeSec);
               pk.mesh.visible = despawnState.visible;
               if (despawnState.expired) {
-                scene.remove(pk.mesh);
+                removeObjectFromParent(pk.mesh);
                 worldPickups.splice(i, 1);
                 continue;
               }
@@ -28771,7 +29862,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 collectorUnit.hp = collectorUnit.maxHp;
                 if (collectorUnit.team === 'blue') score += 120;
               }
-              scene.remove(pk.mesh);
+              removeObjectFromParent(pk.mesh);
               worldPickups.splice(i, 1);
             }
           }
@@ -28785,7 +29876,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           const b = activeLaserBeams[bi];
           b.life += dt;
           if (b.life >= b.maxLife) {
-            scene.remove(b.group);
+            removeObjectFromParent(b.group);
             b.outerMat.dispose();
             b.coreMat.dispose();
             activeLaserBeams.splice(bi, 1);
@@ -28846,7 +29937,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             const ox = ord.pos.x;
             const oy = groundY + 0.45;
             const oz = ord.pos.z;
-            scene.remove(ord.mesh);
+            removeObjectFromParent(ord.mesh);
             activeOrdnanceDevices.splice(oi, 1);
 
             soundEngine.playBarrelExplosion();
@@ -29757,7 +30848,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             topPct: number;
           }> = [];
 
-          if (isNorthRes || isSouthRes) {
+          if ((isNorthRes || isSouthRes) && cityRentalLotsController.rootGroup.visible) {
             const targetSide = isNorthRes ? 'north' : 'south';
             const lotsForDistrict = CITY_RENTAL_LOTS.filter((l) => l.side === targetSide);
             for (let li = 0; li < lotsForDistrict.length; li++) {
@@ -30245,6 +31336,21 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             activePairedSession.targetId === 'citizen_tari' &&
             tariInsideCafe,
         );
+        if (isTalkingWithCafeMira || isPairedWithCafeTari) {
+          cafeMiraAttentionRemainingSec = 0;
+        } else if (cafeMiraAttentionRemainingSec > 0) {
+          const dPlayerMira = playerUnit
+            ? Math.hypot(playerUnit.x - cafeMiraX, playerUnit.z - cafeMiraZ)
+            : 0;
+          if (!tariInsideCafe || dPlayerMira > 6.5) {
+            cafeMiraAttentionRemainingSec = 0;
+          } else {
+            cafeMiraAttentionRemainingSec = Math.max(0, cafeMiraAttentionRemainingSec - dt);
+          }
+        }
+        const isHoldingCafeMiraAttention =
+          cafeMiraAttentionRemainingSec > 0 && !cafeMiraIsSitting;
+        const isCafeMiraFocusedOnPlayer = isTalkingWithCafeMira || isHoldingCafeMiraAttention;
         if (cafeMiraNpcRoot?.visible && cafeMiraBodyGroup && cafeMiraRig) {
           const miraCharGltf =
             loadedBlitzAssets?.tariCustomGlb ?? getCachedLoadedCitizenGlbs().tariCustomGlb ?? null;
@@ -30275,7 +31381,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               x: cafeMiraX,
               z: cafeMiraZ,
               yaw: cafeMiraCurrentYaw - Math.PI / 2,
-              dt: isTalkingWithCafeMira ? 0 : dt,
+              dt: isCafeMiraFocusedOnPlayer ? 0 : dt,
             });
             tariCafeServeState = serveStep.nextState;
             cafeMiraX = serveStep.x;
@@ -30284,9 +31390,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             cafeMiraSeatLiftY = 0;
             cafeMiraHoldingItemId = serveStep.holdingCafeItemId;
             cafeMiraStatusLabel = serveStep.statusLabel;
-            miraIsMovingNow = serveStep.isMoving && !isTalkingWithCafeMira;
-            miraSpeedNow = isTalkingWithCafeMira ? 0 : serveStep.speedMps;
-            if (!isTalkingWithCafeMira) {
+            miraIsMovingNow = serveStep.isMoving && !isCafeMiraFocusedOnPlayer;
+            miraSpeedNow = isCafeMiraFocusedOnPlayer ? 0 : serveStep.speedMps;
+            if (!isCafeMiraFocusedOnPlayer) {
               cafeMiraCurrentYaw = serveStep.yaw + Math.PI / 2;
             }
             if (serveStep.completedThisFrame) {
@@ -30357,17 +31463,17 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               waypointIdx: cafeMiraWaypointIdx,
               pauseTimer: cafeMiraPauseTimer,
               elapsedSec: timeSec,
-              dt: isTalkingWithCafeMira ? 0 : dt,
+              dt: isCafeMiraFocusedOnPlayer ? 0 : dt,
               seatOverride: cafeMiraSeatOverride,
               isTargetSeatOccupied: miraSeatOccupied,
               alternateSeat: miraAlternateSeat,
-              yieldForHazard: isTalkingWithCafeMira,
+              yieldForHazard: isCafeMiraFocusedOnPlayer,
             });
             cafeMiraX = steppedInteriorMira.x;
             cafeMiraZ = steppedInteriorMira.z;
             cafeMiraWaypointIdx = steppedInteriorMira.waypointIdx;
             cafeMiraPauseTimer = steppedInteriorMira.pauseTimer;
-            cafeMiraIsSitting = steppedInteriorMira.isSitting && !isTalkingWithCafeMira;
+            cafeMiraIsSitting = steppedInteriorMira.isSitting && !isCafeMiraFocusedOnPlayer;
             cafeMiraSeatOverride = steppedInteriorMira.seatOverride ?? null;
             if (
               cafeMiraIsSitting &&
@@ -30383,9 +31489,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             cafeMiraSeatLiftY = cafeMiraIsSitting ? steppedInteriorMira.activeSeatLiftY : 0;
             cafeMiraHoldingItemId = steppedInteriorMira.activeHoldingCafeItemId;
             cafeMiraStatusLabel = steppedInteriorMira.activeStatusLabel;
-            miraIsMovingNow = steppedInteriorMira.isMoving && !isTalkingWithCafeMira;
-            miraSpeedNow = isTalkingWithCafeMira ? 0 : steppedInteriorMira.speedMps;
-            if (!isTalkingWithCafeMira) {
+            miraIsMovingNow = steppedInteriorMira.isMoving && !isCafeMiraFocusedOnPlayer;
+            miraSpeedNow = isCafeMiraFocusedOnPlayer ? 0 : steppedInteriorMira.speedMps;
+            if (!isCafeMiraFocusedOnPlayer) {
               cafeMiraCurrentYaw = steppedInteriorMira.yaw + Math.PI / 2;
             }
             if (
@@ -30396,7 +31502,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 targetWpX: nextInteriorWp?.x ?? 0,
                 targetWpZ: nextInteriorWp?.z ?? 0,
                 pauseTimer: cafeMiraPauseTimer,
-                isInteractingWithPlayer: isTalkingWithCafeMira || isPairedWithCafeTari,
+                isInteractingWithPlayer:
+                  isCafeMiraFocusedOnPlayer || isPairedWithCafeTari,
                 isServingOrder: false,
                 cafeWorkShiftActive,
               })
@@ -30415,7 +31522,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               cafeMiraShadowMesh.visible = !cafeMiraIsSitting;
             }
 
-            if (isTalkingWithCafeMira && playerUnit && !isPairedWithCafeTari) {
+            if (isCafeMiraFocusedOnPlayer && playerUnit && !isPairedWithCafeTari) {
               const toPlayerX = playerUnit.x - cafeMiraX;
               const toPlayerZ = playerUnit.z - cafeMiraZ;
               const dLen = Math.hypot(toPlayerX, toPlayerZ);
@@ -30436,9 +31543,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               cafeMiraNameplate.sprite.visible = false;
             }
             const cafeTariWorkAction: CafeWorkAnimAction =
-              !miraIsMovingNow && tariCafeServeState.phase === 'preparing'
+              !isPairedWithCafeTari && !miraIsMovingNow && tariCafeServeState.phase === 'preparing'
                 ? 'coffee'
-                : !miraIsMovingNow && tariCafeServeState.phase === 'serving'
+                : !isPairedWithCafeTari &&
+                    !miraIsMovingNow &&
+                    tariCafeServeState.phase === 'serving'
                   ? 'serve'
                   : 'idle';
             updateCharacterWeaponStance(
@@ -30474,13 +31583,21 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             );
           }
         }
-        if (isTalkingWithCafeMira) {
+        const isCafePoseCameraOverride = Boolean(
+          activePairedSession ||
+            pairedModalInspectTargetId ||
+            poseModalInspectOpen ||
+            citySelfieCameraOpen,
+        );
+        if (isCafePoseCameraOverride) {
+          cafeMiraPortraitBlend01 = 0;
+        } else if (isTalkingWithCafeMira) {
           cafeMiraPortraitBlend01 = Math.min(1, cafeMiraPortraitBlend01 + Math.min(rawDt, 0.05) / 0.28);
         } else if (cafeMiraPortraitBlend01 > 0) {
           cafeMiraPortraitBlend01 = Math.max(0, cafeMiraPortraitBlend01 - Math.min(rawDt, 0.05) / 0.24);
         }
         if (playerUnit) {
-          playerUnit.root.visible = !isTalkingWithCafeMira || Boolean(activePairedSession);
+          playerUnit.root.visible = !isTalkingWithCafeMira || isCafePoseCameraOverride;
           const cafeAnchorX = cafeWorkShiftActive
             ? CAFE_INTERIOR_BOUNDS.baristaCounterFrontX
             : playerUnit.x;
@@ -30494,7 +31611,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             pitch: cafeVisitCamPitch,
             dist: cafeVisitCamDist,
           });
-          if (cafeMiraPortraitBlend01 > 0.001 && cafeMiraBodyGroup) {
+          if (!isCafePoseCameraOverride && cafeMiraPortraitBlend01 > 0.001 && cafeMiraBodyGroup) {
             const portraitDampAlpha = 1 - Math.exp(-Math.min(rawDt, 0.05) * 14.0);
             npcPortraitSmoothedYaw +=
               (npcPortraitOrbitYaw - npcPortraitSmoothedYaw) * portraitDampAlpha;
@@ -30518,7 +31635,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               orbitPitchOffsetRad: npcPortraitSmoothedPitch,
               portraitDistanceScale: npcPortraitSmoothedDistScale,
             });
-            if (isTalkingWithCafeMira) {
+            if (isTalkingWithCafeMira && !isPairedWithCafeTari) {
               cafeMiraCurrentYaw = portraitPose.faceCamYaw;
               cafeMiraBodyGroup.rotation.y = portraitPose.faceCamYaw;
             }
@@ -30590,15 +31707,25 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               maxYawOffsetRad: orbitConstraints.maxYawOffsetRad,
               minDistanceScale: orbitConstraints.minDistanceScale,
             });
+            const clampedTargetCamXZ = clampCafeInteriorPosition(
+              targetPose.cameraPos.x,
+              targetPose.cameraPos.z,
+              INDOOR_ORBIT_CAMERA_CONFIG.cafe_interior.wallMargin,
+            );
+            const clampedTargetCamY = clamp(
+              targetPose.cameraPos.y,
+              CAFE_ORIGIN_Y + 0.34,
+              CAFE_ORIGIN_Y + INDOOR_ORBIT_CAMERA_CONFIG.cafe_interior.maxCamHeightOffset,
+            );
             const t = 1 - Math.pow(1 - posePortraitState.blend01, 3);
             const curFov = THREE.MathUtils.lerp(posePortraitState.startFov, targetPose.fovDeg, t);
             if (Math.abs(camera.fov - curFov) > 0.02) {
               camera.fov = curFov;
               camera.updateProjectionMatrix();
             }
-            const camX = THREE.MathUtils.lerp(posePortraitState.startCamPos.x, targetPose.cameraPos.x, t);
-            const camY = THREE.MathUtils.lerp(posePortraitState.startCamPos.y, targetPose.cameraPos.y, t);
-            const camZ = THREE.MathUtils.lerp(posePortraitState.startCamPos.z, targetPose.cameraPos.z, t);
+            const camX = THREE.MathUtils.lerp(posePortraitState.startCamPos.x, clampedTargetCamXZ.x, t);
+            const camY = THREE.MathUtils.lerp(posePortraitState.startCamPos.y, clampedTargetCamY, t);
+            const camZ = THREE.MathUtils.lerp(posePortraitState.startCamPos.z, clampedTargetCamXZ.z, t);
             const lookX = THREE.MathUtils.lerp(posePortraitState.startLookAt.x, targetPose.lookAtPos.x, t);
             const lookY = THREE.MathUtils.lerp(posePortraitState.startLookAt.y, targetPose.lookAtPos.y, t);
             const lookZ = THREE.MathUtils.lerp(posePortraitState.startLookAt.z, targetPose.lookAtPos.z, t);
@@ -31006,6 +32133,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             if (finishedCutscene.targetWorldMode === 'warzone') {
               confirmLobbyFactionPortalDeploy(finishedCutscene.team ?? playerUnit.team);
             } else {
+              clearActiveWarzoneEntities();
               worldModeRef.current = nextWorldMode;
               releaseActiveNearSessionBaseAndHarvesters();
               syncCityArenaModeWorldVisibility('safezone');
@@ -31030,6 +32158,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               renderer.render(scene, camera);
               soundEngine.playPickup();
               spawnBurstParticles(playerUnit.x, 1.5, playerUnit.z, 18);
+              if (nextWorldMode === 'warzone') {
+                resetWarzoneTpsCameraState(playerFacingYawToWarzoneCamYaw(destSpec.spawnYaw));
+              } else {
+                resetWarzoneTpsCameraState();
+              }
               worldModeRef.current = nextWorldMode;
               emitHudImmediately();
             }
@@ -31231,6 +32364,259 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           hasLastRenderedCamPose = true;
           raycaster.setFromCamera(mouseNdc, camera);
           raycaster.ray.intersectPlane(groundPlane, aimWorldPoint);
+        } else if (
+          worldModeRef.current === 'warzone' &&
+          state === 'playing' &&
+          !isFullMapOverview &&
+          !buildingViewMode &&
+          !skyshieldViewMode &&
+          !planeViewMode &&
+          !parkViewMode
+        ) {
+          // =====================================================================
+          // WARZONE ARENA THIRD-PERSON OVER-THE-SHOULDER (TPS) CAMERA
+          // =====================================================================
+          const tpsDt = Math.min(rawDt, 0.05);
+          const adsTarget = warzoneTpsAdsHeld || warzoneTpsAdsToggled ? 1 : 0;
+          const activeVehKind: WarzoneTpsVehicleKind = mountedTank
+            ? mountedTank.vehicleKind === 'plane'
+              ? 'plane'
+              : mountedTank.vehicleKind === 'truck'
+                ? 'truck'
+                : 'tank'
+            : 'none';
+          const vehTarget = activeVehKind !== 'none' ? 1 : 0;
+          const jumpOff = playerUnit ? Math.max(0, playerUnit.jumpOffset) : 0;
+          const airTarget = activeVehKind === 'none' ? clamp(jumpOff / 4.2, 0, 1) : 0;
+          const sprintTarget =
+            activeVehKind === 'none' && !adsTarget && warzoneTpsLocoIsSprinting ? 1 : 0;
+
+          warzoneTpsAdsBlend = THREE.MathUtils.damp(warzoneTpsAdsBlend, adsTarget, 14.0, tpsDt);
+          warzoneTpsVehicleBlend = THREE.MathUtils.damp(
+            warzoneTpsVehicleBlend,
+            vehTarget,
+            7.5,
+            tpsDt,
+          );
+          warzoneTpsAirborneBlend = THREE.MathUtils.damp(
+            warzoneTpsAirborneBlend,
+            airTarget,
+            8.0,
+            tpsDt,
+          );
+          warzoneTpsSprintBlend = THREE.MathUtils.damp(
+            warzoneTpsSprintBlend,
+            sprintTarget,
+            6.5,
+            tpsDt,
+          );
+          warzoneTpsShoulderSmooth = THREE.MathUtils.damp(
+            warzoneTpsShoulderSmooth,
+            warzoneTpsShoulderTarget,
+            12.0,
+            tpsDt,
+          );
+          if (playerUnit?.isFiringLaser) {
+            warzoneTpsRecoilKick = THREE.MathUtils.damp(warzoneTpsRecoilKick, 0.012, 14.0, tpsDt);
+          } else {
+            warzoneTpsRecoilKick = THREE.MathUtils.damp(warzoneTpsRecoilKick, 0, 16.0, tpsDt);
+          }
+
+          const tpsFocusX = mountedTank ? mountedTank.x : (playerUnit?.x ?? finalLookX);
+          const tpsFocusZ = mountedTank ? mountedTank.z : (playerUnit?.z ?? finalLookZ);
+          const tpsGroundY = getTerrainElevation(tpsFocusX, tpsFocusZ);
+          const tpsFootY = mountedTank
+            ? tpsGroundY + (mountedTank.vehicleKind === 'plane' ? (mountedTank.altitude ?? 0) : 0)
+            : tpsGroundY + jumpOff;
+
+          const tpsPose = computeWarzoneTpsCameraPose({
+            focusX: tpsFocusX,
+            footY: tpsFootY,
+            focusZ: tpsFocusZ,
+            yawRad: outdoorWorldCamYaw,
+            pitchRad: warzoneTpsPitch,
+            adsBlend01: warzoneTpsAdsBlend,
+            vehicleKind: activeVehKind,
+            vehicleBlend01: warzoneTpsVehicleBlend,
+            airborneBlend01: warzoneTpsAirborneBlend,
+            sprintBlend01: warzoneTpsSprintBlend,
+            shoulderSide: warzoneTpsShoulderSmooth,
+            zoomOffsetM: warzoneTpsZoomOffsetM,
+            recoilPitchKickRad: warzoneTpsRecoilKick,
+            sampleTerrainElevation: getTerrainElevation,
+            structures: getStaticWorldStructures(),
+          });
+
+          if (!warzoneTpsCamInitialized) {
+            warzoneTpsCamPosSmooth.set(
+              tpsPose.cameraPos.x,
+              tpsPose.cameraPos.y,
+              tpsPose.cameraPos.z,
+            );
+            warzoneTpsLookSmooth.set(
+              tpsPose.lookAtPos.x,
+              tpsPose.lookAtPos.y,
+              tpsPose.lookAtPos.z,
+            );
+            warzoneTpsCamInitialized = true;
+          } else {
+            const posLambda = tpsPose.wasWallClipped ? 30.0 : 22.0;
+            const posAlpha = 1 - Math.exp(-posLambda * tpsDt);
+            const lookAlpha = 1 - Math.exp(-26.0 * tpsDt);
+            warzoneTpsCamPosSmooth.x = THREE.MathUtils.lerp(
+              warzoneTpsCamPosSmooth.x,
+              tpsPose.cameraPos.x,
+              posAlpha,
+            );
+            warzoneTpsCamPosSmooth.y = THREE.MathUtils.lerp(
+              warzoneTpsCamPosSmooth.y,
+              tpsPose.cameraPos.y,
+              posAlpha,
+            );
+            warzoneTpsCamPosSmooth.z = THREE.MathUtils.lerp(
+              warzoneTpsCamPosSmooth.z,
+              tpsPose.cameraPos.z,
+              posAlpha,
+            );
+            warzoneTpsLookSmooth.x = THREE.MathUtils.lerp(
+              warzoneTpsLookSmooth.x,
+              tpsPose.lookAtPos.x,
+              lookAlpha,
+            );
+            warzoneTpsLookSmooth.y = THREE.MathUtils.lerp(
+              warzoneTpsLookSmooth.y,
+              tpsPose.lookAtPos.y,
+              lookAlpha,
+            );
+            warzoneTpsLookSmooth.z = THREE.MathUtils.lerp(
+              warzoneTpsLookSmooth.z,
+              tpsPose.lookAtPos.z,
+              lookAlpha,
+            );
+          }
+
+          // Subtle shake trauma punch on explosions/hits
+          const shakeAmp = shakeTrauma * shakeTrauma * 0.24;
+          const shakeOffX = shakeAmp > 0.001 ? Math.sin(timeSec * 52.0) * shakeAmp : 0;
+          const shakeOffY = shakeAmp > 0.001 ? Math.cos(timeSec * 61.0) * shakeAmp * 0.75 : 0;
+
+          const applyTpsFov = computeAdaptiveWorldCameraFov(tpsPose.fovDeg, camera.aspect);
+          if (Math.abs(camera.fov - applyTpsFov) > 0.02) {
+            camera.fov = applyTpsFov;
+            camera.updateProjectionMatrix();
+          }
+
+          camera.up.set(0, 1, 0);
+          camera.position.set(
+            warzoneTpsCamPosSmooth.x + shakeOffX,
+            warzoneTpsCamPosSmooth.y + shakeOffY,
+            warzoneTpsCamPosSmooth.z,
+          );
+          camera.lookAt(
+            warzoneTpsLookSmooth.x,
+            warzoneTpsLookSmooth.y,
+            warzoneTpsLookSmooth.z,
+          );
+          camera.updateMatrixWorld();
+
+          lastRenderedCamPos = {
+            x: camera.position.x,
+            y: camera.position.y,
+            z: camera.position.z,
+          };
+          lastRenderedLookAt = {
+            x: warzoneTpsLookSmooth.x,
+            y: warzoneTpsLookSmooth.y,
+            z: warzoneTpsLookSmooth.z,
+          };
+          lastRenderedFov = applyTpsFov;
+          hasLastRenderedCamPose = true;
+
+          // Resolve center-screen crosshair world aim point via direct 3D camera raycast + soft TPS enemy magnetism
+          const playerTeamNow = playerUnit?.team ?? 'blue';
+          const shooterIdNow = mountedTank ? `tank_${mountedTank.id}` : `buddy_${playerUnit?.id ?? 0}`;
+          const crosshairColliders = buildWorldRaycastColliders(
+            shooterIdNow,
+            lastRenderedCamPos.x,
+            lastRenderedCamPos.z,
+            playerTeamNow,
+            tpsPose.aimDir,
+          );
+          const camCrosshairHit = castMuzzleRaycast3D(
+            lastRenderedCamPos,
+            tpsPose.aimDir,
+            crosshairColliders,
+            {
+              maxDistance: 92,
+              layerMask: RAYCAST_LAYERS.DEFAULT_MUZZLE_MASK,
+              shooterId: shooterIdNow,
+              shooterTeam: playerTeamNow,
+            },
+          );
+
+          warzoneAimAssistCandidates.length = 0;
+          for (let bi = 0; bi < buddyUnits.length; bi++) {
+            const bu = buddyUnits[bi];
+            if (!bu.alive || bu.team === playerTeamNow) continue;
+            warzoneAimAssistCandidates.push({
+              id: `buddy_${bu.id}`,
+              x: bu.x,
+              y: getTerrainElevation(bu.x, bu.z) + bu.jumpOffset + 1.12,
+              z: bu.z,
+              radius: 0.62,
+            });
+          }
+          for (let ti = 0; ti < tanks.length; ti++) {
+            const tk = tanks[ti];
+            if (tk.hp <= 0 || tk.team === playerTeamNow) continue;
+            warzoneAimAssistCandidates.push({
+              id: `tank_${tk.id}`,
+              x: tk.x,
+              y: getTerrainElevation(tk.x, tk.z) + (tk.vehicleKind === 'plane' ? (tk.altitude ?? 0) : 1.35),
+              z: tk.z,
+              radius: 1.65,
+            });
+          }
+
+          const softAssistHit =
+            camCrosshairHit.hit && camCrosshairHit.isTargetLocked
+              ? null
+              : resolveWarzoneCrosshairAimAssist({
+                  cameraPos: lastRenderedCamPos,
+                  aimDir: tpsPose.aimDir,
+                  candidates: warzoneAimAssistCandidates,
+                  isAdsActive: Boolean(warzoneTpsAdsHeld || warzoneTpsAdsToggled),
+                });
+
+          if (camCrosshairHit.hit && camCrosshairHit.isTargetLocked) {
+            aimWorldPoint.set(
+              camCrosshairHit.point.x,
+              camCrosshairHit.point.y,
+              camCrosshairHit.point.z,
+            );
+            warzoneTpsTargetLocked = true;
+          } else if (softAssistHit) {
+            aimWorldPoint.set(softAssistHit.x, softAssistHit.y, softAssistHit.z);
+            warzoneTpsTargetLocked = true;
+          } else if (camCrosshairHit.hit && camCrosshairHit.distance >= 4.0) {
+            aimWorldPoint.set(
+              camCrosshairHit.point.x,
+              camCrosshairHit.point.y,
+              camCrosshairHit.point.z,
+            );
+            warzoneTpsTargetLocked = false;
+          } else {
+            const tpsAimPt = computeWarzoneTpsAimPoint({
+              cameraPos: lastRenderedCamPos,
+              aimDir: tpsPose.aimDir,
+              playerX: tpsFocusX,
+              playerFootY: tpsFootY,
+              playerZ: tpsFocusZ,
+              aimPlaneHeightOffsetM: activeVehKind !== 'none' ? 1.35 : 1.05,
+            });
+            aimWorldPoint.set(tpsAimPt.x, tpsAimPt.y, tpsAimPt.z);
+            warzoneTpsTargetLocked = false;
+          }
         } else {
           const mirrorPose = computeTeamMirrorCameraPose({
             playerTeam: playerUnit?.team ?? 'blue',
@@ -31400,6 +32786,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               ? activeCafeSeatedSpot.seatLiftY
               : npcCameraMode === 'casino_interior' && playerUnit.isSitting && activeCasinoSeatedSpot
                 ? activeCasinoSeatedSpot.seatLiftY
+                : npcCameraMode === 'house_visit' && playerUnit.isSitting && activeHouseSeatedSpot
+                  ? activeHouseSeatedSpot.seatLiftY
                   : curSleepingForBroadcast && activeSleepSpot
                     ? activeSleepSpot.sleepLiftY
                     : playerUnit.isSitting && activeSeatedSpot
@@ -32006,7 +33394,17 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       // =======================================================================
       // 4B-0. OPEN "THE CITY" vs "WARZONE ARENA" SCENE VISIBILITY
       // =======================================================================
-      const isWarzoneActive = worldModeRef.current === 'warzone';
+      const realmVisNow = resolveWorldRealmVisibility({
+        worldMode: worldModeRef.current,
+        cityArenaMode,
+        playMode: playModeRef.current,
+        isFlatIndoorRoomMode,
+      });
+      const isWarzoneActive = realmVisNow.isWarzoneActive;
+      warzoneWorldGroup.visible = realmVisNow.showWarzoneGroup;
+      mainCityWorldGroup.visible = realmVisNow.showMainCityGroup;
+      blueBase.baseGroup.visible = realmVisNow.showWarzoneBases;
+      redBase.baseGroup.visible = realmVisNow.showWarzoneBases;
       if (cachedLobbyPortalsObj) cachedLobbyPortalsObj.visible = false;
       const showHalteOutdoor = !isFlatIndoorRoomMode;
       if (cachedHalteReturnPadsObj) cachedHalteReturnPadsObj.visible = showHalteOutdoor;
@@ -32629,8 +34027,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       );
       const blueGateDist = computeMinGateDistance(blueBase.hqX, blueBase.hqZ - 23.8);
       const redGateDist = computeMinGateDistance(redBase.hqX, redBase.hqZ + 23.8);
-      stepMilitaryBaseMasterplanAnimation(blueBase.baseGroup, dt, blueGateDist, blueAuthGateDists);
-      stepMilitaryBaseMasterplanAnimation(redBase.baseGroup, dt, redGateDist, redAuthGateDists);
+      if (isWarzoneActive && !isFlatIndoorRoomMode) {
+        stepMilitaryBaseMasterplanAnimation(blueBase.baseGroup, dt, blueGateDist, blueAuthGateDists);
+        stepMilitaryBaseMasterplanAnimation(redBase.baseGroup, dt, redGateDist, redAuthGateDists);
+      }
       if (!isFlatIndoorRoomMode) {
         const parkCullRadius = computeDistrictChunkCullRadius({
           isFlatIndoorRoomMode,
@@ -32916,15 +34316,96 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
 
       // Align all Real GLB Props (including Batched Static Props, Pushable Wheelbarrow, Cones, Barricades, Falling Barrels & Jiggle Tilt)
-      for (let i = 0; i < realPropsGroup.children.length; i++) {
+      const activePropGroupsToAlign = warzoneWorldGroup.visible
+        ? [realPropsGroup, warzonePropsGroup]
+        : [realPropsGroup];
+      for (let gIdx = 0; gIdx < activePropGroupsToAlign.length; gIdx++) {
         if (isFlatIndoorRoomMode) break;
-        const propWrapper = realPropsGroup.children[i];
-        const propBinding = propWrapper.userData.__instancedPropBinding as
-          | InstancedPropSlotBinding
-          | undefined;
-        if (!propWrapper.visible) {
-          if (propBinding && propWrapper.userData.__lastInstVis !== false) {
-            propWrapper.userData.__lastInstVis = false;
+        const propGroup = activePropGroupsToAlign[gIdx];
+        for (let i = 0; i < propGroup.children.length; i++) {
+          const propWrapper = propGroup.children[i];
+          const propBinding = propWrapper.userData.__instancedPropBinding as
+            | InstancedPropSlotBinding
+            | undefined;
+          if (!propWrapper.visible) {
+            if (propBinding && propWrapper.userData.__lastInstVis !== false) {
+              propWrapper.userData.__lastInstVis = false;
+              propBinding.syncTransform(
+                propWrapper.position.x,
+                propWrapper.position.y,
+                propWrapper.position.z,
+                propWrapper.rotation.y,
+                propWrapper.scale.x,
+                propWrapper.scale.y,
+                propWrapper.scale.z,
+                false,
+              );
+            }
+            continue;
+          }
+          const wx = (propWrapper.userData.worldX as number) ?? propWrapper.position.x;
+          const wz = (propWrapper.userData.worldZ as number) ?? propWrapper.position.z;
+          if (!propBinding) {
+            if (useAvatarChunkCulling) {
+              const pdx = getPlanetShortestDelta(wx, finalLookX);
+              const pdz = getPlanetShortestDelta(wz, finalLookZ);
+              const inChunk = pdx * pdx + pdz * pdz <= CHUNK_CULL_RADIUS_SQ;
+              if (!inChunk) {
+                if (!propWrapper.userData.__chunkCulledChildren) {
+                  for (let ci = 0; ci < propWrapper.children.length; ci++) {
+                    propWrapper.children[ci].visible = false;
+                  }
+                  propWrapper.userData.__chunkCulledChildren = true;
+                }
+                continue;
+              }
+              if (propWrapper.userData.__chunkCulledChildren) {
+                for (let ci = 0; ci < propWrapper.children.length; ci++) {
+                  propWrapper.children[ci].visible = true;
+                }
+                propWrapper.userData.__chunkCulledChildren = false;
+                propWrapper.userData.__alignedX = undefined;
+              }
+            } else if (propWrapper.userData.__chunkCulledChildren) {
+              for (let ci = 0; ci < propWrapper.children.length; ci++) {
+                propWrapper.children[ci].visible = true;
+              }
+              propWrapper.userData.__chunkCulledChildren = false;
+              propWrapper.userData.__alignedX = undefined;
+            }
+          }
+          const baseRotY = (propWrapper.userData.baseRotY as number) ?? 0;
+          const fallOffsetY = (propWrapper.userData.fallOffsetY as number) ?? 0;
+          const extraLiftY = (propWrapper.userData.extraLiftY as number) ?? 0;
+          const movedOrUnaligned =
+            needFullStaticAlign ||
+            propWrapper.userData.__alignedX !== wx ||
+            propWrapper.userData.__alignedZ !== wz ||
+            propWrapper.userData.__alignedRotY !== baseRotY ||
+            propWrapper.userData.__alignedFallY !== fallOffsetY ||
+            propWrapper.userData.__wasJigglingProp;
+          if (movedOrUnaligned) {
+            applyPlanetCurvatureToObject(
+              propWrapper,
+              wx,
+              getTerrainElevation(wx, wz) + fallOffsetY + extraLiftY,
+              wz,
+              planetPivotX,
+              planetPivotZ,
+              baseRotY,
+              kCurve,
+            );
+            propWrapper.userData.__alignedX = wx;
+            propWrapper.userData.__alignedZ = wz;
+            propWrapper.userData.__alignedRotY = baseRotY;
+            propWrapper.userData.__alignedFallY = fallOffsetY;
+            propWrapper.userData.__wasJigglingProp = false;
+          }
+          if (
+            propBinding &&
+            (movedOrUnaligned || propWrapper.userData.__lastInstVis !== propWrapper.visible)
+          ) {
+            propWrapper.userData.__lastInstVis = propWrapper.visible;
             propBinding.syncTransform(
               propWrapper.position.x,
               propWrapper.position.y,
@@ -32933,86 +34414,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               propWrapper.scale.x,
               propWrapper.scale.y,
               propWrapper.scale.z,
-              false,
+              propWrapper.visible,
+              propWrapper.rotation.x,
+              propWrapper.rotation.z,
             );
           }
-          continue;
-        }
-        const wx = (propWrapper.userData.worldX as number) ?? propWrapper.position.x;
-        const wz = (propWrapper.userData.worldZ as number) ?? propWrapper.position.z;
-        if (!propBinding) {
-          if (useAvatarChunkCulling) {
-            const pdx = getPlanetShortestDelta(wx, finalLookX);
-            const pdz = getPlanetShortestDelta(wz, finalLookZ);
-            const inChunk = pdx * pdx + pdz * pdz <= CHUNK_CULL_RADIUS_SQ;
-            if (!inChunk) {
-              if (!propWrapper.userData.__chunkCulledChildren) {
-                for (let ci = 0; ci < propWrapper.children.length; ci++) {
-                  propWrapper.children[ci].visible = false;
-                }
-                propWrapper.userData.__chunkCulledChildren = true;
-              }
-              continue;
-            }
-            if (propWrapper.userData.__chunkCulledChildren) {
-              for (let ci = 0; ci < propWrapper.children.length; ci++) {
-                propWrapper.children[ci].visible = true;
-              }
-              propWrapper.userData.__chunkCulledChildren = false;
-              propWrapper.userData.__alignedX = undefined;
-            }
-          } else if (propWrapper.userData.__chunkCulledChildren) {
-            for (let ci = 0; ci < propWrapper.children.length; ci++) {
-              propWrapper.children[ci].visible = true;
-            }
-            propWrapper.userData.__chunkCulledChildren = false;
-            propWrapper.userData.__alignedX = undefined;
-          }
-        }
-        const baseRotY = (propWrapper.userData.baseRotY as number) ?? 0;
-        const fallOffsetY = (propWrapper.userData.fallOffsetY as number) ?? 0;
-        const extraLiftY = (propWrapper.userData.extraLiftY as number) ?? 0;
-        const movedOrUnaligned =
-          needFullStaticAlign ||
-          propWrapper.userData.__alignedX !== wx ||
-          propWrapper.userData.__alignedZ !== wz ||
-          propWrapper.userData.__alignedRotY !== baseRotY ||
-          propWrapper.userData.__alignedFallY !== fallOffsetY ||
-          propWrapper.userData.__wasJigglingProp;
-        if (movedOrUnaligned) {
-          applyPlanetCurvatureToObject(
-            propWrapper,
-            wx,
-            getTerrainElevation(wx, wz) + fallOffsetY + extraLiftY,
-            wz,
-            planetPivotX,
-            planetPivotZ,
-            baseRotY,
-            kCurve,
-          );
-          propWrapper.userData.__alignedX = wx;
-          propWrapper.userData.__alignedZ = wz;
-          propWrapper.userData.__alignedRotY = baseRotY;
-          propWrapper.userData.__alignedFallY = fallOffsetY;
-          propWrapper.userData.__wasJigglingProp = false;
-        }
-        if (
-          propBinding &&
-          (movedOrUnaligned || propWrapper.userData.__lastInstVis !== propWrapper.visible)
-        ) {
-          propWrapper.userData.__lastInstVis = propWrapper.visible;
-          propBinding.syncTransform(
-            propWrapper.position.x,
-            propWrapper.position.y,
-            propWrapper.position.z,
-            propWrapper.rotation.y,
-            propWrapper.scale.x,
-            propWrapper.scale.y,
-            propWrapper.scale.z,
-            propWrapper.visible,
-            propWrapper.rotation.x,
-            propWrapper.rotation.z,
-          );
         }
       }
       for (let i = 0; i < activeMapProps.length; i++) {
@@ -33042,6 +34448,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
       if (!isFlatIndoorRoomMode) {
         stepRealBlitzPropsAnimation(realPropsGroup, timeSec);
+        if (warzoneWorldGroup.visible) {
+          stepRealBlitzPropsAnimation(warzonePropsGroup, timeSec);
+        }
       }
 
       // Align all Falling & Grounded Crates (with Pushable Rotation) and World Pickups
@@ -33069,6 +34478,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       // Ground vehicles physically descend into the -1.55m 3-level Oasis Lake Basin and tilt along the terrain slope!
       for (let i = 0; i < tanks.length; i++) {
         const v = tanks[i];
+        if (!isWarzoneActive) {
+          v.root.visible = false;
+          continue;
+        }
         if (v.hp <= 0) continue;
         if ((v.hitFlashTimer ?? 0) > 0) {
           v.hitFlashTimer = Math.max(0, (v.hitFlashTimer ?? 0) - rawDt);
@@ -33217,15 +34630,20 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           continue;
         }
         if (b.isPlayer && (npcCameraMode === 'house_visit' || npcCameraMode === 'house_interior')) {
-          const sleepLiftY =
-            b.isSleeping && activeSleepSpot ? activeSleepSpot.sleepLiftY : 0;
+          const sleepOrSeatLiftY =
+            b.isSleeping && activeSleepSpot
+              ? activeSleepSpot.sleepLiftY
+              : b.isSitting && activeHouseSeatedSpot
+                ? activeHouseSeatedSpot.seatLiftY
+                : 0;
           const floorY = houseVisitSystem.stepFloorY(
             b.x,
             b.z,
             rawDt,
             npcCameraMode === 'house_visit',
           );
-          b.bodyGroup.position.y = (floatY + b.jumpOffset + bHitPose.hopY) * 0.55 + sleepLiftY;
+          b.bodyGroup.position.y =
+            (floatY + b.jumpOffset + bHitPose.hopY) * 0.55 + sleepOrSeatLiftY;
           b.root.position.set(b.x, HOUSE_ORIGIN_Y + floorY, b.z);
           b.root.rotation.set(0, 0, 0);
           b.root.scale.setScalar(0.55);
@@ -33280,23 +34698,37 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       for (const av of remotePlayerAvatars.values()) {
         if (!av.root.visible) continue;
         const activePeerEmote = getActiveRemoteEmoteClip(av.emoteState, Date.now());
+        const isAvPairedWithLocal = Boolean(
+          activePairedSession &&
+            activePairedSession.partnerKind === 'remote_peer' &&
+            activePairedSession.partnerSessionId === av.peer.sessionId,
+        );
         if (isLocalInCasinoAlign) {
-          const casinoLift = av.peer.isSitting ? (av.peer.seatLiftY ?? 0.23) : 0;
+          const casinoLift = !isAvPairedWithLocal && av.peer.isSitting ? (av.peer.seatLiftY ?? 0.23) : 0;
           av.bodyGroup.position.y = av.renderJumpOffset * 0.55 + casinoLift;
           av.root.position.set(av.renderX, CASINO_ORIGIN_Y, av.renderZ);
           av.root.rotation.set(0, 0, 0);
           av.root.scale.setScalar(0.55);
         } else if (isLocalInCafeAlign) {
-          const cafeLift = av.peer.isSitting ? (av.peer.seatLiftY ?? 0.19) : 0;
+          const cafeLift = !isAvPairedWithLocal && av.peer.isSitting ? (av.peer.seatLiftY ?? 0.19) : 0;
           av.bodyGroup.position.y = av.renderJumpOffset * 0.55 + cafeLift;
           av.root.position.set(av.renderX, CAFE_ORIGIN_Y, av.renderZ);
           av.root.rotation.set(0, 0, 0);
           av.root.scale.setScalar(0.55);
         } else if (isLocalInHouseAlign) {
-          const peerSleepLiftY =
-            activePeerEmote === 'bed:sleep' ? (av.peer.seatLiftY ?? 1.02) : 0;
-          av.bodyGroup.position.y = av.renderJumpOffset * 0.55 + peerSleepLiftY;
-          av.root.position.set(av.renderX, HOUSE_ORIGIN_Y, av.renderZ);
+          const peerHouseLiftY =
+            activePeerEmote === 'bed:sleep'
+              ? (av.peer.seatLiftY ?? 1.02)
+              : !isAvPairedWithLocal && av.peer.isSitting
+                ? (av.peer.seatLiftY ?? 0.16)
+                : 0;
+          const peerFloorY = getHouseVisitFloorY(
+            av.renderX,
+            av.renderZ,
+            glassModernHouseScene.getActiveModelId(),
+          );
+          av.bodyGroup.position.y = av.renderJumpOffset * 0.55 + peerHouseLiftY;
+          av.root.position.set(av.renderX, HOUSE_ORIGIN_Y + peerFloorY, av.renderZ);
           av.root.rotation.set(0, 0, 0);
           av.root.scale.setScalar(0.55);
         } else {
@@ -34227,7 +35659,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                     });
                   }
                   rewardPlayerOnCrateDestroyed(c.x, c.z);
-                  scene.remove(c.mesh);
+                  removeObjectFromParent(c.mesh);
                   worldCrates.splice(ci, 1);
                 }
               }
@@ -35251,6 +36683,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       let desiredNearbyDockEntity: UnifiedDockProximityCandidate | null = null;
       let cafeSeatMinDist: number | null = null;
       let casinoSeatMinDist: number | null = null;
+      let houseSeatMinDist: number | null = null;
       const claimBottomDock = (btn: HTMLButtonElement): boolean => {
         // Non-warzone world interactions now use overhead press-and-hold Radial Pins exclusively
         if (
@@ -35856,21 +37289,55 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
 
       const isHouseModeForSleep =
         npcCameraMode === 'house_visit' || npcCameraMode === 'house_interior';
-      // The sleep spots belong to the static bedroom-suite bed, which only
-      // exists while the sample-house background zones are visible (or if a
-      // bed is ever placed as furniture). In an empty player house there is
-      // no bed, so the moon indicators and the SLEEP action must not appear.
+      const houseModelIdNow = glassModernHouseScene.getActiveModelId();
+      const houseCurFloorY =
+        npcCameraMode === 'house_visit' ? houseVisitSystem.getCurrentFloorY() : 0;
+      const houseAllSeatSpots =
+        npcCameraMode === 'house_visit'
+          ? resolveHouseVisitSeatSpots({
+              modelId: houseModelIdNow,
+              isSampleHouse: isCurrentHouseSampleEntry,
+              placedItems: housePlacedItems,
+            })
+          : [];
+      currentNearestHouseSeat = null;
+      if (
+        npcCameraMode === 'house_visit' &&
+        !isKioskModalOpenCanvas &&
+        !playerUnit.isSitting &&
+        !playerUnit.isSleeping
+      ) {
+        let bestHouseSeatDist = 2.1;
+        for (let hi = 0; hi < houseAllSeatSpots.length; hi++) {
+          const sp = houseAllSeatSpots[hi];
+          if (Math.abs(sp.floorY - houseCurFloorY) > 1.2) continue;
+          if (isHouseSeatOccupied(sp)) continue;
+          const dSeat = Math.hypot(playerUnit.x - sp.x, playerUnit.z - sp.z);
+          if (dSeat <= bestHouseSeatDist) {
+            bestHouseSeatDist = dSeat;
+            currentNearestHouseSeat = sp;
+            houseSeatMinDist = dSeat;
+          }
+        }
+      }
+      // The sleep spots belong to the static bedroom-suite bed in Glass Modern,
+      // or a placed bed furniture item.
       const houseBedPresent =
-        (sampleHouseZonesGrp?.visible ?? false) ||
-        housePlacedItems.some((it) => it.catalogId === 'bed');
+        ((sampleHouseZonesGrp?.visible ?? false) ||
+          housePlacedItems.some((it) => it.catalogId === 'bed')) &&
+        houseModelIdNow === 'glass_modern';
       if (playerUnit.isSleeping && !isHouseModeForSleep) {
         playerUnit.isSleeping = false;
         activeSleepSpot = null;
       }
+      if (playerUnit.isSitting && activeHouseSeatedSpot && npcCameraMode !== 'house_visit') {
+        playerUnit.isSitting = false;
+        activeHouseSeatedSpot = null;
+      }
       if (isHouseModeForSleep && houseBedPresent && !isKioskModalOpenCanvas) {
         let bestSleepIdx = -1;
         let bestSleepDist = 2.3;
-        if (!playerUnit.isSleeping) {
+        if (!playerUnit.isSleeping && !playerUnit.isSitting) {
           for (let si = 0; si < HOUSE_BED_SLEEP_SPOTS.length; si++) {
             const spot = HOUSE_BED_SLEEP_SPOTS[si];
             if (isHouseBedOccupied(spot)) continue;
@@ -35886,7 +37353,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         for (let si = 0; si < HOUSE_BED_SLEEP_SPOTS.length; si++) {
           const spot = HOUSE_BED_SLEEP_SPOTS[si];
           const entry = sleepIndicatorBtns[si];
-          if (playerUnit.isSleeping || isHouseBedOccupied(spot)) {
+          if (playerUnit.isSleeping || playerUnit.isSitting || isHouseBedOccupied(spot)) {
             entry.btn.style.display = 'none';
             continue;
           }
@@ -35909,7 +37376,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             entry.btn.style.display = 'none';
           }
         }
-        if (playerUnit.isSleeping && activeSleepSpot) {
+        if (playerUnit.isSitting && activeHouseSeatedSpot) {
+          exitHouseRoomPromptBtn.style.display = 'none';
+          bottomSleepActionBtn.style.display = 'none';
+          if (!bottomDockOccupied) {
+            bottomDockOccupied = true;
+            desiredUnifiedDockAction = 'stand_up';
+          }
+        } else if (playerUnit.isSleeping && activeSleepSpot) {
           exitHouseRoomPromptBtn.style.display = 'none';
           bottomSleepActionBtn.innerHTML = getSleepBarHtml('WAKE UP');
           claimBottomDock(bottomSleepActionBtn);
@@ -35920,6 +37394,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           exitHouseRoomPromptBtn.style.display = 'none';
           bottomSleepActionBtn.innerHTML = getSleepBarHtml('SLEEP');
           claimBottomDock(bottomSleepActionBtn);
+        } else if (currentNearestHouseSeat && !bottomDockOccupied) {
+          exitHouseRoomPromptBtn.style.display = 'none';
+          bottomSleepActionBtn.style.display = 'none';
+          bottomDockOccupied = true;
+          desiredUnifiedDockAction = 'sit';
         } else {
           exitHouseRoomPromptBtn.style.display = 'none';
           bottomSleepActionBtn.style.display = 'none';
@@ -35927,8 +37406,26 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       } else {
         for (const entry of sleepIndicatorBtns) entry.btn.style.display = 'none';
         bottomSleepActionBtn.style.display = 'none';
-        exitHouseRoomPromptBtn.style.display = 'none';
         currentNearestSleepSpot = null;
+        if (npcCameraMode === 'house_visit' && !isKioskModalOpenCanvas) {
+          if (playerUnit.isSitting && activeHouseSeatedSpot) {
+            exitHouseRoomPromptBtn.style.display = 'none';
+            if (!bottomDockOccupied) {
+              bottomDockOccupied = true;
+              desiredUnifiedDockAction = 'stand_up';
+            }
+          } else if (isNearHouseInteriorExit) {
+            claimBottomDock(exitHouseRoomPromptBtn);
+          } else if (currentNearestHouseSeat && !bottomDockOccupied) {
+            exitHouseRoomPromptBtn.style.display = 'none';
+            bottomDockOccupied = true;
+            desiredUnifiedDockAction = 'sit';
+          } else {
+            exitHouseRoomPromptBtn.style.display = 'none';
+          }
+        } else {
+          exitHouseRoomPromptBtn.style.display = 'none';
+        }
       }
 
       // Outdoor House Exterior Door Ring+Triangle Evaluation
@@ -36482,6 +37979,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 ? cafeSeatMinDist
                 : npcCameraMode === 'casino_interior'
                   ? casinoSeatMinDist
+                  : npcCameraMode === 'house_visit'
+                    ? houseSeatMinDist
                     : currentNearestLobbySeat
                       ? bestLobbySeatDist
                       : null
@@ -36747,11 +38246,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               );
             } else {
               const isFlat =
-                npcCameraMode === 'cafe_interior';
+                npcCameraMode === 'cafe_interior' || npcCameraMode === 'house_visit';
               const isScooterRiding = Boolean(scooterRideState);
               const seatStandY =
                 npcCameraMode === 'cafe_interior'
                   ? CAFE_ORIGIN_Y + 1.72
+                  : npcCameraMode === 'house_visit'
+                    ? HOUSE_ORIGIN_Y + houseCurFloorY + 1.72
                     : getTerrainElevation(playerUnit.x, playerUnit.z) + 2.38;
               pushCharacterHeadPin(
                 playerUnit.rig,
@@ -37067,6 +38568,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 icon: 'merchant',
                 label: 'Hana',
                 accent: 'amber',
+                allowClickTrigger: true,
+                onHoldStart: () => {
+                  requestNpcAttentionPause('npc_hana');
+                },
                 onTrigger: () => {
                   selectCharacterFromRadialPin(
                     {
@@ -37101,6 +38606,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 icon: 'merchant',
                 label: 'Kai',
                 accent: 'amber',
+                allowClickTrigger: true,
                 onTrigger: () => {
                   selectCharacterFromRadialPin(
                     {
@@ -37140,6 +38646,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               icon: isNadiaMerchant ? 'merchant' : 'npc',
               label: npc.preset.displayName,
               accent: 'amber',
+              allowClickTrigger: true,
+              onHoldStart: () => {
+                requestNpcAttentionPause(npc.preset.id);
+              },
               onTrigger: () => {
                 selectCharacterFromRadialPin(
                   {
@@ -37434,6 +38944,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 icon: 'npc',
                 label: 'Tari',
                 accent: 'amber',
+                allowClickTrigger: true,
+                onHoldStart: () => {
+                  requestNpcAttentionPause('citizen_tari');
+                },
                 onTrigger: () => {
                   selectCharacterFromRadialPin(
                     {
@@ -37709,7 +39223,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             true,
           );
 
-          if (houseBedPresent && !playerUnit.isSleeping) {
+          if (houseBedPresent && !playerUnit.isSleeping && !playerUnit.isSitting) {
             for (let si = 0; si < HOUSE_BED_SLEEP_SPOTS.length; si++) {
               const spot = HOUSE_BED_SLEEP_SPOTS[si];
               if (isHouseBedOccupied(spot)) continue;
@@ -37728,6 +39242,41 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   accent: 'amber',
                   onTrigger: () => {
                     sleepOnBed(spot);
+                  },
+                },
+                true,
+              );
+            }
+          }
+
+          // House Seats (Sofas, Armchairs, Dining Chairs, Desk Chairs, Foot Benches, Catalog Seats)
+          if (!playerUnit.isSitting && !playerUnit.isSleeping) {
+            const nearbyHouseSeats: Array<{ spot: HouseInteriorSeatSpot; dist: number }> = [];
+            for (let hi = 0; hi < houseAllSeatSpots.length; hi++) {
+              const sp = houseAllSeatSpots[hi];
+              if (Math.abs(sp.floorY - houseCurFloorY) > 1.2) continue;
+              if (isHouseSeatOccupied(sp)) continue;
+              const dSeat = Math.hypot(playerUnit.x - sp.x, playerUnit.z - sp.z);
+              if (dSeat <= 5.5) nearbyHouseSeats.push({ spot: sp, dist: dSeat });
+            }
+            nearbyHouseSeats.sort((a, b) => a.dist - b.dist);
+            const houseSeatCap = Math.min(nearbyHouseSeats.length, 4);
+            for (let hi = 0; hi < houseSeatCap; hi++) {
+              const { spot, dist: dSeat } = nearbyHouseSeats[hi];
+              pushWorldPin(
+                spot.x,
+                HOUSE_ORIGIN_Y + spot.floorY + spot.indicatorHeightY + 0.35,
+                spot.z,
+                {
+                  id: `seat_house_${spot.id}`,
+                  inRange: dSeat <= 2.1,
+                  distance: dSeat,
+                  priority: 30,
+                  icon: 'chair',
+                  label: 'Sit',
+                  accent: 'amber',
+                  onTrigger: () => {
+                    sitOnHouseSeat(spot);
                   },
                 },
                 true,
@@ -38279,6 +39828,40 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         redOnlineLabel: popBar.redLabel,
         worldMode: worldModeRef.current,
         cityArenaMode,
+        warzoneTps: {
+          active:
+            worldModeRef.current === 'warzone' &&
+            npcCameraMode === 'none' &&
+            playModeRef.current !== 'editor' &&
+            !isFullMapOverview,
+          adsActive: warzoneTpsAdsHeld || warzoneTpsAdsToggled,
+          adsBlend01: Math.round(warzoneTpsAdsBlend * 100) / 100,
+          shoulderSide: warzoneTpsShoulderTarget >= 0 ? 'right' : 'left',
+          pointerLocked: warzoneTpsPointerLocked,
+          targetLocked: Boolean(warzoneTpsTargetLocked || activeMuzzleRaycastResult?.isTargetLocked),
+          vehicleKind: mountedTank
+            ? mountedTank.vehicleKind === 'plane'
+              ? 'plane'
+              : mountedTank.vehicleKind === 'truck'
+                ? 'truck'
+                : 'tank'
+            : 'none',
+          isAirborne: Boolean(!mountedTank && playerUnit && playerUnit.jumpOffset > 0.35),
+          isFiring: Boolean(
+            isPointerDown || playerUnit.isFiringLaser || (playerUnit.weaponRecoil ?? 0) > 0.25,
+          ),
+          spread01: Math.round(
+            clamp(
+              (1 - warzoneTpsAdsBlend * 0.72) *
+                (0.28 +
+                  (playerUnit.weaponRecoil ?? 0) * 0.45 +
+                  warzoneTpsAirborneBlend * 0.35 +
+                  warzoneTpsSprintBlend * 0.2),
+              0.08,
+              1,
+            ) * 100,
+          ) / 100,
+        },
         isRidingCityTram: ridingTramCarIdx !== null,
         isNearCityTram: canUnitBoardCityTramAtAnyPoint(
           actorX,
@@ -38526,6 +40109,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       hemiLight.color.set('#f8f7ee');
       hemiLight.groundColor.set('#987e60');
       const prevRenderTarget = renderer.getRenderTarget();
+      const prevWarzoneGroupVis = warzoneWorldGroup.visible;
+      const prevBlueBaseVis = blueBase.baseGroup.visible;
+      const prevRedBaseVis = redBase.baseGroup.visible;
       const prevPlayerVis = playerUnit ? playerUnit.root.visible : false;
       const prevSelRingVis = characterSelectionRing.visible;
       const prevCafeVis = cafeInterior?.root.visible ?? false;
@@ -38684,6 +40270,24 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           const ry = pr.userData.baseRotY ?? 0;
           applyPlanetCurvatureToObject(pr, px, pz, pivotX, pivotZ, ry, 0);
         }
+        for (let pi = 0; pi < warzonePropsGroup.children.length; pi++) {
+          const pr = warzonePropsGroup.children[pi];
+          const px = (pr.userData.worldX as number | undefined) ?? pr.position.x;
+          const pz = (pr.userData.worldZ as number | undefined) ?? pr.position.z;
+          const ry = (pr.userData.baseRotY as number | undefined) ?? 0;
+          const fallY = (pr.userData.fallOffsetY as number | undefined) ?? 0;
+          const extraLift = (pr.userData.extraLiftY as number | undefined) ?? 0;
+          applyPlanetCurvatureToObject(
+            pr,
+            px,
+            getTerrainElevation(px, pz) + fallY + extraLift,
+            pz,
+            pivotX,
+            pivotZ,
+            ry,
+            0,
+          );
+        }
       };
 
       const showcaseBluePlots = blueCommanderBases.map((b) => ({
@@ -38741,9 +40345,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       };
 
       try {
-        // Temporarily populate all 4 residential plots on both North & South Residence in safezone mode
-        syncMilitaryBasePlotsVisuals(blueBase.baseGroup, showcaseBluePlots, 'blue', true);
-        syncMilitaryBasePlotsVisuals(redBase.baseGroup, showcaseRedPlots, 'red', true);
+        // Main Map thumbnails (including cleared North & South Residence) keep Warzone world hidden
+        warzoneWorldGroup.visible = false;
+        blueBase.baseGroup.visible = false;
+        redBase.baseGroup.visible = false;
         publicWarzonePads.forEach((p) => {
           p.padGroup.visible = false;
         });
@@ -38811,6 +40416,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         );
 
         // 7. warzone_arena: Crisp elevated 3/4 establishing shot of Warzone Arena Bastions & Crate Pads
+        warzoneWorldGroup.visible = true;
+        blueBase.baseGroup.visible = true;
+        redBase.baseGroup.visible = true;
         syncMilitaryBasePlotsVisuals(blueBase.baseGroup, showcaseBluePlots, 'blue', false);
         syncMilitaryBasePlotsVisuals(redBase.baseGroup, showcaseRedPlots, 'red', false);
         publicWarzonePads.forEach((p) => {
@@ -38888,6 +40496,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         hemiLight.groundColor.copy(prevHemiGroundColor);
         renderer.setRenderTarget(prevRenderTarget);
         snapRt.dispose();
+        warzoneWorldGroup.visible = prevWarzoneGroupVis;
+        blueBase.baseGroup.visible = prevBlueBaseVis;
+        redBase.baseGroup.visible = prevRedBaseVis;
         syncMilitaryBasePlotsVisuals(
           blueBase.baseGroup,
           blueCommanderBases,
@@ -39062,6 +40673,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             if (mNpc?.npcGrp) {
               mNpc.npcGrp.rotation.y = activePairedSession.anchorYaw + Math.PI / 2;
             }
+          } else if (
+            activePairedSession.partnerKind === 'ambient_npc' &&
+            activePairedSession.targetId === 'citizen_tari' &&
+            npcCameraMode === 'cafe_interior' &&
+            cafeMiraBodyGroup
+          ) {
+            cafeMiraCurrentYaw = activePairedSession.anchorYaw + Math.PI / 2;
+            cafeMiraBodyGroup.rotation.y = cafeMiraCurrentYaw;
           }
           if (posePortraitState && posePortraitState.mode === 'paired') {
             const cosD = Math.cos(detail.turnPlayerDeltaRad);
@@ -39356,6 +40975,44 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         const citizenId = npcIdToCitizenId(cmd.npcId);
         const pose = getCuratedNpcPairPose(cmd.poseId);
         const isMerchant = cmd.npcId === 'hana' || cmd.npcId === 'kai';
+        if (npcCameraMode === 'cafe_interior') {
+          if (
+            isMerchant ||
+            citizenId !== 'citizen_tari' ||
+            !tariInsideCafe ||
+            cafeWorkShiftActive ||
+            !cafeMiraNpcRoot?.visible
+          ) {
+            return;
+          }
+          ensureCafeMiraRigUpgraded();
+          const dx = cafeMiraX - playerUnit.x;
+          const dz = cafeMiraZ - playerUnit.z;
+          const anchorYaw =
+            Math.hypot(dx, dz) > 0.05
+              ? Math.atan2(-dz, dx)
+              : activePairedSession?.anchorYaw ?? playerUnit.yaw;
+          const tariBehindBar = cafeMiraZ < -2.35 && cafeMiraX > -2.45 && cafeMiraX < 2.35;
+          const rawAnchorX =
+            tariBehindBar || cafeMiraIsSitting ? playerUnit.x : (playerUnit.x + cafeMiraX) * 0.5;
+          const rawAnchorZ =
+            tariBehindBar || cafeMiraIsSitting ? playerUnit.z : (playerUnit.z + cafeMiraZ) * 0.5;
+          const safeAnchor = resolveSafeCafePairPoseAnchor(rawAnchorX, rawAnchorZ);
+          void beginSynchronizedPairedPose({
+            partnerKind: 'ambient_npc',
+            targetId: 'citizen_tari',
+            targetName: 'Tari',
+            animId: pose.id,
+            animLabel: pose.label,
+            initiateGlbUrl: pose.initiateGlbUrl,
+            receiveGlbUrl: pose.receiveGlbUrl,
+            role: 'initiate',
+            anchorX: safeAnchor.x,
+            anchorZ: safeAnchor.z,
+            anchorYaw,
+          });
+          return;
+        }
         if (!isMerchant) {
           const ambientNpc = cityAmbientNpcs.find((c) => c.preset.id === citizenId);
           if (ambientNpc && !ambientNpc.glbUpgraded) {
@@ -39441,6 +41098,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     };
 
     const onQaDirectorArenaCommand = (ev: Event) => {
+      if (!import.meta.env.DEV) return;
       const cmd = (ev as CustomEvent<QaArenaCommand>).detail;
       if (!cmd) return;
       if (cmd.type === 'set_debug_pathfinder') {
@@ -39467,8 +41125,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         return;
       }
       if (cmd.type === 'enter_apartment') {
+        const alreadyInHouse =
+          npcCameraMode === 'house_visit' || npcCameraMode === 'house_interior';
+        isCurrentHouseSampleEntry = true;
         glassModernHouseScene.loadApartmentModel(cmd.modelId);
-        syncHouseSceneModeVisibility(cmd.mode === 'visit');
+        syncHousePlacedFurnitureMeshes();
+        syncActiveHouseModelRuntime(cmd.modelId, {
+          resetPlayerPose: alreadyInHouse,
+          isVisitMode: cmd.mode === 'visit',
+        });
         window.dispatchEvent(
           new CustomEvent('open-house-interior-ui', {
             detail: {
@@ -39593,7 +41258,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
     };
     window.addEventListener(NPC_EMOTION_REACT_EVENT, onNpcEmotionReact);
-    window.addEventListener(QA_DIRECTOR_ARENA_CMD_EVENT, onQaDirectorArenaCommand);
+    if (import.meta.env.DEV) {
+      window.addEventListener(QA_DIRECTOR_ARENA_CMD_EVENT, onQaDirectorArenaCommand);
+    }
 
     emitHudImmediately();
     rafId = requestAnimationFrame(animate);
@@ -39601,11 +41268,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     return () => {
       isDisposed = true;
       window.removeEventListener('npc-chat-gift-sent', onNpcGiftSentForLinger);
+      window.removeEventListener('npc-attention-pause', onNpcAttentionPauseEvent);
       window.removeEventListener(SHOP_LOT_PLACEMENT_SYNC_EVENT, onShopLotPlacementSync);
       cityRentalLotsController.dispose();
       window.removeEventListener(NPC_TOGETHERNESS_COMMAND_EVENT, onNpcTogethernessCommand);
       window.removeEventListener(NPC_EMOTION_REACT_EVENT, onNpcEmotionReact);
-      window.removeEventListener(QA_DIRECTOR_ARENA_CMD_EVENT, onQaDirectorArenaCommand);
+      if (import.meta.env.DEV) {
+        window.removeEventListener(QA_DIRECTOR_ARENA_CMD_EVENT, onQaDirectorArenaCommand);
+      }
       for (const dbg of qaDebugNpcEntries) {
         dbg.geo.dispose();
       }
@@ -39637,6 +41307,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       window.removeEventListener(GRAPHICS_QUALITY_CHANGED_EVENT, onGraphicsQualityChanged);
       window.removeEventListener('buddy-action', onBuddyActionEvent);
       window.removeEventListener('mobile-joystick-input', onMobileJoystickInput);
+      window.removeEventListener('warzone-tps-control', onWarzoneTpsControlEvent);
+      window.removeEventListener('blur', onWarzoneTpsBlurReset);
+      document.removeEventListener('pointerlockchange', onWarzonePointerLockChange);
       window.removeEventListener('blur', onWindowBlurOrVisibilityReset);
       document.removeEventListener('visibilitychange', onWindowBlurOrVisibilityReset);
       window.removeEventListener('focusin', onDocumentFocusIn);

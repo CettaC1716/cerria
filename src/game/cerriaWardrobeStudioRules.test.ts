@@ -21,10 +21,12 @@ import {
   getWardrobeCatalogItemCurrency,
   getWardrobeCatalogItemPriceRespite,
   getWardrobeDraftStorageKey,
+  isOnePieceGarmentItem,
   partitionWardrobeCategoryItems,
   purchaseWardrobeCatalogItem,
   pushWardrobeDraft,
   redoWardrobeDraft,
+  registerOnePieceGarmentGlbPath,
   resolveWardrobeDraftAnimStyle,
   resolveWardrobeDraftBodyShape,
   resolveWardrobeDraftFaceCustomization,
@@ -36,7 +38,15 @@ import {
   type WardrobeCatalogItem,
   type WardrobeOutfitDraft,
 } from './cerriaWardrobeStudioRules';
-import { getBlitzFaceUvCalibration } from './cerriaFaceCompositor';
+import * as THREE from 'three';
+import {
+  ensurePerRigUniqueSkinMaterials,
+  getBlitzFaceUvCalibration,
+} from './cerriaFaceCompositor';
+import {
+  isOnePieceConnectedGarmentMeshes,
+  measureGarmentMeshesVerticalSpan,
+} from './cerriaShadersAndAssets';
 import {
   WARDROBE_SERVER_CATALOG,
   handleWardrobePurchaseRequest,
@@ -629,7 +639,7 @@ test('explicit RESPITE shelf price marks a Nadia-store SBT item', () => {
   assert.equal(getWardrobeCatalogItemPriceRespite(cercoinsItem), 0);
 });
 
-test('New Male Player master base, Male Body Shapes, Beauty catalog, and Style Animations catalog exist on disk', () => {
+test('New Male Player master base, Male Body Shapes, Beauty catalog (403+), and Style Animations catalog (134+) exist on disk', () => {
   assert.ok(fs.existsSync(path.join(process.cwd(), 'public/assets/avatars/new-male-player.glb')));
   for (const maleShape of [
     'male-vtaper.glb',
@@ -712,8 +722,6 @@ test('New Male Player master base, Male Body Shapes, Beauty catalog, and Style A
     counts: Record<string, number>;
     items: Array<{ id: string; uv: { url: string }; thumbUrl?: string | null }>;
   };
-  // Launch diet (owner decision, 30 Nov 2026): underwear catalog cut to the
-  // launch core — 10 free + 10 CerCoins items; the rest is archived off-bundle.
   assert.equal(uwJson.total, 40, `Expected 40 underwear/corewear items, got ${uwJson.total}`);
   assert.equal(uwJson.counts.female, 20);
   assert.equal(uwJson.counts.male, 20);
@@ -927,3 +935,215 @@ test('hideBaseBra ("No Bra") & hideBaseUnderwear remain allowed when clothed in 
   assert.equal(maleKey, 'bb_wardrobe_outfit_draft_v2:player1:male');
   assert.equal(femaleKey, 'bb_wardrobe_outfit_draft_v2:player1:female');
 });
+
+test('ensurePerRigUniqueSkinMaterials isolates blitz_Mask_* materials per rig so Storefront Try-On never mutates the live in-game avatar skin texture', () => {
+  const baseSkinTex = new THREE.Texture();
+  baseSkinTex.name = 'BaseSkinAtlas';
+  const sharedHeadMat = new THREE.MeshStandardMaterial({
+    name: 'Blitz_Mask_Head',
+    map: baseSkinTex,
+  });
+  const sharedTorsoMat = new THREE.MeshStandardMaterial({
+    name: 'Blitz_Mask_Torso',
+    map: baseSkinTex,
+  });
+
+  // Template scene (simulating cached playerFemaleGlb / playerMaleGlb)
+  const templateScene = new THREE.Group();
+  const templateMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), [
+    sharedHeadMat,
+    sharedTorsoMat,
+  ]);
+  templateScene.add(templateMesh);
+
+  // Clone 1: Live in-game public avatar rig (shares material array/instances initially like SkeletonUtils.clone)
+  const inGameRigRoot = templateScene.clone(true);
+  // Clone 2: Storefront Try-On avatar rig (e.g. trying on owned "Warm Hazel" eyes in Glow Studio)
+  const tryOnRigRoot = templateScene.clone(true);
+
+  const inGameMats = ensurePerRigUniqueSkinMaterials(inGameRigRoot);
+  const tryOnMats = ensurePerRigUniqueSkinMaterials(tryOnRigRoot);
+
+  assert.equal(inGameMats.length, 2);
+  assert.equal(tryOnMats.length, 2);
+  assert.notEqual(inGameMats[0], tryOnMats[0]);
+  assert.notEqual(inGameMats[1], tryOnMats[1]);
+  assert.notEqual(inGameMats[0], sharedHeadMat);
+  assert.notEqual(tryOnMats[0], sharedHeadMat);
+
+  // Mutating the Try-On rig's face/skin texture (e.g. applying Warm Hazel eyes in Try-On)
+  // must NEVER affect the live in-game avatar's skin materials or the shared template
+  const tryOnComposedTex = new THREE.Texture();
+  tryOnComposedTex.name = 'TryOnWarmHazelComposite';
+  for (const mat of tryOnMats) {
+    mat.map = tryOnComposedTex;
+  }
+
+  assert.equal(inGameMats[0].map, baseSkinTex);
+  assert.equal(inGameMats[1].map, baseSkinTex);
+  assert.equal(sharedHeadMat.map, baseSkinTex);
+  assert.equal(tryOnMats[0].map, tryOnComposedTex);
+});
+
+test('one-piece dresses, rompers, and sets hide when trying separate bottoms or tops and expose base bra / underwear appropriately', () => {
+  const mkItem = (
+    overrides: Partial<WardrobeCatalogItem> & Pick<WardrobeCatalogItem, 'id' | 'name' | 'slot'>,
+  ): WardrobeCatalogItem => ({
+    gender: 'female',
+    subtitle: 'Test garment',
+    collection: 'Blitz Boutique',
+    priceLul: 30,
+    isStarterDefault: false,
+    glbPath: `/assets/outfit/fitted/female/${overrides.id}.glb`,
+    swatchGradient: ['#111111', '#333333'],
+    accentHex: '#ffffff',
+    ...overrides,
+  });
+
+  const knownDress = mkItem({
+    id: 'fit_f_top_ef01ea83',
+    name: 'Nycsept 263',
+    slot: 'top',
+  });
+  const namedRomper = mkItem({
+    id: 'custom_romper_test',
+    name: 'Lace Romper',
+    slot: 'top',
+  });
+  const runtimeRegisteredDress = mkItem({
+    id: 'custom_runtime_onepiece',
+    name: 'Autumn 99',
+    slot: 'top',
+    glbPath: '/assets/outfit/fitted/female/runtime_onepiece_test.glb',
+  });
+  const separateTop = mkItem({
+    id: 'new_player_f_top_halter',
+    name: 'Halter Top',
+    slot: 'top',
+  });
+  const separateSkirt = mkItem({
+    id: 'fit_f_bottoms_business_1',
+    name: 'Business 1',
+    slot: 'bottoms',
+  });
+  const chestCoveringOverall = mkItem({
+    id: 'fit_m_bottoms_e3fc43da',
+    name: 'Heroiap 1',
+    slot: 'bottoms',
+    gender: 'male',
+  });
+  const fullSet = mkItem({
+    id: 'set_evening_gown',
+    name: 'Evening Gown Set',
+    slot: 'set',
+  });
+
+  assert.equal(isOnePieceGarmentItem(knownDress), true);
+  assert.equal(isOnePieceGarmentItem(namedRomper), true);
+  assert.equal(isOnePieceGarmentItem(chestCoveringOverall), true);
+  assert.equal(isOnePieceGarmentItem(fullSet), true);
+  assert.equal(isOnePieceGarmentItem(separateTop), false);
+  assert.equal(isOnePieceGarmentItem(separateSkirt), false);
+
+  assert.equal(isOnePieceGarmentItem(runtimeRegisteredDress), false);
+  registerOnePieceGarmentGlbPath('/assets/outfit/fitted/female/runtime_onepiece_test.glb#torso');
+  assert.equal(isOnePieceGarmentItem(runtimeRegisteredDress), true);
+
+  // 1. Wearing a one-piece dress (even if hideBaseBra was true) -> selecting Bottoms hides the dress and restores base bra
+  let draft: WardrobeOutfitDraft = {
+    ...EMPTY_WARDROBE_DRAFT,
+    topId: knownDress.id,
+    hideBaseBra: true,
+  };
+  draft = applyItemSelectionToDraft(draft, separateSkirt);
+  assert.equal(draft.topId, null, 'one-piece dress must clear when trying bottoms');
+  assert.equal(draft.bottomsId, separateSkirt.id);
+  assert.equal(draft.hideBaseBra, false, 'base bra must be visible when only bottoms are worn');
+
+  // 2. Wearing a full costume set -> selecting Bottoms clears the set and exposes base bra
+  let fromSetToBottoms = applyItemSelectionToDraft(
+    { ...EMPTY_WARDROBE_DRAFT, setId: fullSet.id, hideBaseBra: true },
+    separateSkirt,
+  );
+  assert.equal(fromSetToBottoms.setId, null);
+  assert.equal(fromSetToBottoms.topId, null);
+  assert.equal(fromSetToBottoms.bottomsId, separateSkirt.id);
+  assert.equal(fromSetToBottoms.hideBaseBra, false);
+
+  // 3. Wearing a full costume set -> selecting Top clears the set and exposes base underwear (celana dalam)
+  let fromSetToTop = applyItemSelectionToDraft(
+    { ...EMPTY_WARDROBE_DRAFT, setId: fullSet.id, hideBaseUnderwear: true },
+    separateTop,
+  );
+  assert.equal(fromSetToTop.setId, null);
+  assert.equal(fromSetToTop.topId, separateTop.id);
+  assert.equal(fromSetToTop.bottomsId, null);
+  assert.equal(fromSetToTop.hideBaseUnderwear, false);
+
+  // 4. Wearing a chest-covering one-piece bottoms/overall -> selecting Top hides the overall and exposes base underwear
+  let fromOverallToTop = applyItemSelectionToDraft(
+    { ...EMPTY_WARDROBE_DRAFT, bottomsId: chestCoveringOverall.id, hideBaseUnderwear: true },
+    separateTop,
+  );
+  assert.equal(fromOverallToTop.topId, separateTop.id);
+  assert.equal(fromOverallToTop.bottomsId, null);
+  assert.equal(fromOverallToTop.hideBaseUnderwear, false);
+
+  // 5. Wearing separate bottoms -> selecting a one-piece dress clears the separate bottoms
+  let fromSkirtToDress = applyItemSelectionToDraft(
+    { ...EMPTY_WARDROBE_DRAFT, bottomsId: separateSkirt.id },
+    knownDress,
+  );
+  assert.equal(fromSkirtToDress.topId, knownDress.id);
+  assert.equal(fromSkirtToDress.bottomsId, null);
+
+  // 6. Wearing a regular separate top + regular separate bottoms keeps both slots equipped
+  let regularCombo = applyItemSelectionToDraft(EMPTY_WARDROBE_DRAFT, separateTop);
+  regularCombo = applyItemSelectionToDraft(regularCombo, separateSkirt);
+  assert.equal(regularCombo.topId, separateTop.id);
+  assert.equal(regularCombo.bottomsId, separateSkirt.id);
+});
+
+test('isOnePieceConnectedGarmentMeshes accurately detects one-piece dresses/playsuits vs separate tops and bottoms by bind-pose vertical span', () => {
+  const mkBandMesh = (name: string, minY: number, maxY: number): THREE.Mesh => {
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute([0, minY, 0, 0.2, maxY, 0, -0.2, (minY + maxY) * 0.5, 0], 3),
+    );
+    const mesh = new THREE.Mesh(geom, new THREE.MeshBasicMaterial());
+    mesh.name = name;
+    return mesh;
+  };
+
+  // Female default starter playsuit on blitz-female-03.glb (y=[0.707, 1.330], no separate default legs)
+  const femaleStarterPlaysuit = mkBandMesh('Blitz_Outfit03_Top_Mesh', 0.707, 1.33);
+  const span = measureGarmentMeshesVerticalSpan([
+    femaleStarterPlaysuit,
+    mkBandMesh('Blitz_Outfit03_Top_Outline', 0.1, 1.5),
+  ]);
+  assert.ok(span);
+  assert.ok(Math.abs(span.minY - 0.707) < 1e-4);
+  assert.ok(Math.abs(span.maxY - 1.33) < 1e-4);
+  assert.equal(isOnePieceConnectedGarmentMeshes([femaleStarterPlaysuit], 'torso', false, false), true);
+
+  // Regular separate female top (y=[0.810, 1.341])
+  const femaleSeparateTop = mkBandMesh('Female_Crop_Top', 0.81, 1.341);
+  assert.equal(isOnePieceConnectedGarmentMeshes([femaleSeparateTop], 'torso', false, false), false);
+
+  // Male default starter hoodie (y=[0.831, 1.398]) with separate default shorts
+  const maleStarterHoodie = mkBandMesh('Blitz_Male_NewPlayer_Top', 0.831, 1.398);
+  assert.equal(isOnePieceConnectedGarmentMeshes([maleStarterHoodie], 'torso', true, true), false);
+
+  // Male full-body suit / jumpsuit (y=[0.0, 1.35])
+  const maleFullSuit = mkBandMesh('Male_Full_Suit', 0.0, 1.35);
+  assert.equal(isOnePieceConnectedGarmentMeshes([maleFullSuit], 'torso', true, true), true);
+
+  // Regular skirt / shorts (y=[0.547, 0.947]) vs chest-covering overall bottoms (y=[0.547, 1.292])
+  const regularSkirt = mkBandMesh('Business_1_Skirt', 0.547, 0.947);
+  const chestOverall = mkBandMesh('Heroiap_1_Overall', 0.547, 1.292);
+  assert.equal(isOnePieceConnectedGarmentMeshes([regularSkirt], 'legs', false, false), false);
+  assert.equal(isOnePieceConnectedGarmentMeshes([chestOverall], 'legs', true, true), true);
+});
+
+

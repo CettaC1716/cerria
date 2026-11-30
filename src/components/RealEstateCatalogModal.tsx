@@ -90,6 +90,7 @@ export interface RealEstateCatalogModalProps {
   onCancelPropertyListing?: (listingId: string) => Promise<void> | void;
   onBuyPropertyListing?: (listing: DbPropertyListingRow) => Promise<boolean>;
   onCompletePropertyTransfer?: (listing: DbPropertyListingRow) => Promise<boolean>;
+  qaFreeBuyActive?: boolean;
 }
 
 interface HouseSeriesSpec {
@@ -168,6 +169,7 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
   onCancelPropertyListing,
   onBuyPropertyListing,
   onCompletePropertyTransfer,
+  qaFreeBuyActive = false,
 }) => {
   const catalogShopBuildingItems = useMemo(
     () => MERCHANT_CATALOG_ITEMS.filter((item) => item.category === 'nft_shop_building'),
@@ -463,8 +465,9 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
 
   if (!isOpen) return null;
 
-  const isHouseOwned = Boolean(walletConnected && hasHouseOwnership);
-  const canAffordHouse = walletConnected && respiteBalance >= HOUSE_OWNERSHIP_PRICE_RESPITE;
+  const isHouseOwned = Boolean((walletConnected || qaFreeBuyActive) && hasHouseOwnership);
+  const canAffordHouse =
+    qaFreeBuyActive || (walletConnected && respiteBalance >= HOUSE_OWNERSHIP_PRICE_RESPITE);
   const effectiveOwnedStyle = isHouseOwned
     ? ownedHouseStyle ?? houseArchitectureStyle
     : null;
@@ -504,7 +507,7 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
 
   const handleBuyHouseDeed = async (style: HouseStyleId) => {
     soundEngine.playUiClick();
-    if (!walletConnected) {
+    if (!walletConnected && !qaFreeBuyActive) {
       onConnectWallet();
       return;
     }
@@ -537,12 +540,15 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
     setLastTxReceipt(null);
     setIsBuyingAsset(true);
     try {
-      const ok = await onBuyHouseWithRespite?.(HOUSE_OWNERSHIP_PRICE_RESPITE, style);
+      const effectivePrice = qaFreeBuyActive ? 0 : HOUSE_OWNERSHIP_PRICE_RESPITE;
+      const ok = await onBuyHouseWithRespite?.(effectivePrice, style);
       if (ok) {
         soundEngine.playPickup();
         setActionFeedback({
           ok: true,
-          text: 'House Deed minted! Tap Go to Your House to step inside.',
+          text: qaFreeBuyActive
+            ? 'Added via QA Free Buy (0 cost, in-memory)! Tap Go to Your House.'
+            : 'House Deed minted! Tap Go to Your House to step inside.',
         });
       } else {
         const detail =
@@ -580,12 +586,14 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
   const furnitureBalance =
     selectedFurnitureItem?.currency === 'CYON' ? cyonBalance : respiteBalance;
   const furnitureNeedsHouse = Boolean(
-    selectedFurnitureItem?.category === 'nft_collector_furniture' && !hasHouseOwnership,
+    selectedFurnitureItem?.category === 'nft_collector_furniture' &&
+      !hasHouseOwnership &&
+      !qaFreeBuyActive,
   );
   const canAffordFurniture = Boolean(
     selectedFurnitureItem &&
       furnitureQuote &&
-      furnitureBalance >= furnitureQuote.buyPrice,
+      (qaFreeBuyActive || furnitureBalance >= furnitureQuote.buyPrice),
   );
   const canBuyFurniture = Boolean(
     selectedFurnitureItem &&
@@ -594,7 +602,7 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
       (!isFurnitureOwned || Boolean(selectedFurnitureItem.interiorSlot)) &&
       furnitureQuote.stock > 0 &&
       canAffordFurniture &&
-      (selectedFurnitureItem.currency === 'CYON' || walletConnected),
+      (qaFreeBuyActive || selectedFurnitureItem.currency === 'CYON' || walletConnected),
   );
   const furnitureNftExplorerUrl = selectedFurnitureItem
     ? getNearBlocksNftTokenUrl(
@@ -607,7 +615,7 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
   const handleBuySelectedFurniture = async () => {
     if (!selectedFurnitureItem || !furnitureQuote || isBuyingAsset) return;
     soundEngine.playUiClick();
-    if (selectedFurnitureItem.currency === 'RESPITE' && !walletConnected) {
+    if (!qaFreeBuyActive && selectedFurnitureItem.currency === 'RESPITE' && !walletConnected) {
       onConnectWallet();
       return;
     }
@@ -632,7 +640,8 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
     setActionFeedback(null);
     setLastTxReceipt(null);
     try {
-      const res = await onBuyMerchantItem(selectedFurnitureItem, furnitureQuote.buyPrice);
+      const effectivePrice = qaFreeBuyActive ? 0 : furnitureQuote.buyPrice;
+      const res = await onBuyMerchantItem(selectedFurnitureItem, effectivePrice);
       if (res.ok) {
         soundEngine.playPickup();
         if (res.txHash) {
@@ -643,7 +652,9 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
         }
         setActionFeedback({
           ok: true,
-          text: `Bought ${selectedFurnitureItem.name} (${furnitureQuote.buyPrice} ${selectedFurnitureItem.currency}). Place it in your house studio.`,
+          text: qaFreeBuyActive
+            ? `Added ${selectedFurnitureItem.name} via QA Free Buy (0 cost, in-memory)!`
+            : `Bought ${selectedFurnitureItem.name} (${furnitureQuote.buyPrice} ${selectedFurnitureItem.currency}). Place it in your house studio.`,
         });
       } else {
         setActionFeedback({
@@ -696,7 +707,16 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
               </span>
             </div>
 
-            {!walletConnected && (
+            {qaFreeBuyActive && (
+              <span
+                data-catalog-qa-free-buy-badge="true"
+                className="px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-[11px] font-bold text-cyan-200 whitespace-nowrap shrink-0"
+              >
+                QA Free Buy (0 Cost)
+              </span>
+            )}
+
+            {!walletConnected && !qaFreeBuyActive && (
               <button
                 type="button"
                 data-catalog-signin-btn="true"
@@ -806,7 +826,8 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {catalogShopBuildingItems.map((item) => {
                   const ownedQty = countOwnedMerchantItems(ownedItemIds)[item.id] ?? 0;
-                  const canAfford = respiteBalance >= item.basePrice;
+                  const canAfford = qaFreeBuyActive || respiteBalance >= item.basePrice;
+                  const effectivePrice = qaFreeBuyActive ? 0 : item.basePrice;
                   return (
                     <div
                       key={item.id}
@@ -851,15 +872,22 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
                       </div>
 
                       <div className="px-4 pb-4 pt-2 flex items-center justify-between gap-2 border-t border-white/10">
-                        <div className="text-base font-mono font-bold text-white tabular-nums">
-                          {item.basePrice} RESPITE
+                        <div
+                          className={`text-base font-mono font-bold tabular-nums ${
+                            qaFreeBuyActive ? 'text-cyan-300' : 'text-white'
+                          }`}
+                        >
+                          {qaFreeBuyActive ? '0 RESPITE (QA)' : `${item.basePrice} RESPITE`}
                         </div>
                         <button
                           type="button"
-                          disabled={isBuyingAsset || (!walletConnected ? false : !canAfford)}
+                          disabled={
+                            isBuyingAsset ||
+                            (!qaFreeBuyActive && walletConnected && !canAfford)
+                          }
                           onClick={() => {
                             soundEngine.playUiClick();
-                            if (!walletConnected) {
+                            if (!walletConnected && !qaFreeBuyActive) {
                               onConnectWallet();
                               return;
                             }
@@ -867,11 +895,13 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
                               setIsBuyingAsset(true);
                               setActionFeedback(null);
                               try {
-                                const res = await onBuyMerchantItem(item, item.basePrice);
+                                const res = await onBuyMerchantItem(item, effectivePrice);
                                 setActionFeedback({
                                   ok: res.ok,
                                   text: res.ok
-                                    ? `Purchased ${item.name}! Find it in My Things → Properties.`
+                                    ? qaFreeBuyActive
+                                      ? `Added ${item.name} via QA Free Buy (0 cost, in-memory)!`
+                                      : `Purchased ${item.name}! Find it in My Things → Properties.`
                                     : 'Could not complete purchase.',
                                 });
                               } finally {
@@ -880,18 +910,22 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
                             })();
                           }}
                           className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
-                            !walletConnected
+                            !walletConnected && !qaFreeBuyActive
                               ? 'bg-sky-500 hover:bg-sky-400 text-white'
                               : canAfford && !isBuyingAsset
-                                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                                ? qaFreeBuyActive
+                                  ? 'bg-cyan-400 hover:bg-cyan-300 text-slate-950'
+                                  : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
                                 : 'bg-white/10 text-white/40 cursor-not-allowed'
                           }`}
                         >
-                          {!walletConnected
+                          {!walletConnected && !qaFreeBuyActive
                             ? 'Connect Wallet'
                             : isBuyingAsset
                               ? 'Buying...'
-                              : 'Buy Building'}
+                              : qaFreeBuyActive
+                                ? 'QA Free Buy'
+                                : 'Buy Building'}
                         </button>
                       </div>
                     </div>
@@ -977,12 +1011,18 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
                       <div
                         data-testid="catalog-selected-house-price"
                         className={`text-2xl font-mono font-bold tabular-nums whitespace-nowrap ${
-                          selectedHouseIsOwnedDeed ? 'text-emerald-300' : 'text-white'
+                          selectedHouseIsOwnedDeed
+                            ? 'text-emerald-300'
+                            : qaFreeBuyActive
+                              ? 'text-cyan-300'
+                              : 'text-white'
                         }`}
                       >
                         {selectedHouseIsOwnedDeed
                           ? 'Owned Deed'
-                          : `${HOUSE_OWNERSHIP_PRICE_RESPITE} RESPITE`}
+                          : qaFreeBuyActive
+                            ? '0 RESPITE (QA Free)'
+                            : `${HOUSE_OWNERSHIP_PRICE_RESPITE} RESPITE`}
                       </div>
                       <a
                         href={houseNftExplorerUrl}
@@ -1061,7 +1101,7 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
                         </button>
                       ) : null}
 
-                      {!walletConnected ? (
+                      {!walletConnected && !qaFreeBuyActive ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -1091,7 +1131,9 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
                                 : isHouseOwned
                                   ? 'bg-sky-500 hover:bg-sky-400 text-white shadow-sm cursor-pointer'
                                   : canAffordHouse && !isBuyingAsset
-                                    ? 'bg-sky-500 hover:bg-sky-400 text-white shadow-sm cursor-pointer'
+                                    ? qaFreeBuyActive
+                                      ? 'bg-cyan-400 hover:bg-cyan-300 text-slate-950 shadow-sm cursor-pointer'
+                                      : 'bg-sky-500 hover:bg-sky-400 text-white shadow-sm cursor-pointer'
                                     : 'bg-white/[0.06] text-white/40 border border-white/10 cursor-not-allowed'
                           }`}
                         >
@@ -1109,13 +1151,15 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
                                   ? '1 Deed Owned'
                                   : isHouseOwned
                                     ? 'Select Style'
-                                    : `Buy Deed · ${HOUSE_OWNERSHIP_PRICE_RESPITE} R`}
+                                    : qaFreeBuyActive
+                                      ? 'QA Free Buy · 0 R'
+                                      : `Buy Deed · ${HOUSE_OWNERSHIP_PRICE_RESPITE} R`}
                           </span>
                         </button>
                       )}
                     </div>
 
-                    {walletConnected && !isHouseOwned && !canAffordHouse && (
+                    {walletConnected && !qaFreeBuyActive && !isHouseOwned && !canAffordHouse && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1332,12 +1376,17 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
                     <div className="flex items-center justify-between gap-3 pt-0.5">
                       <div
                         data-testid="catalog-selected-furniture-price"
-                        className="text-2xl font-mono font-bold text-white tabular-nums whitespace-nowrap"
+                        className={`text-2xl font-mono font-bold tabular-nums whitespace-nowrap ${
+                          qaFreeBuyActive ? 'text-cyan-300' : 'text-white'
+                        }`}
                       >
-                        {furnitureQuote.buyPrice}{' '}
-                        {selectedFurnitureItem.currency === 'RESPITE'
-                          ? 'RESPITE'
-                          : selectedFurnitureItem.currency}
+                        {qaFreeBuyActive
+                          ? `0 ${selectedFurnitureItem.currency} (QA Free)`
+                          : `${furnitureQuote.buyPrice} ${
+                              selectedFurnitureItem.currency === 'RESPITE'
+                                ? 'RESPITE'
+                                : selectedFurnitureItem.currency
+                            }`}
                       </div>
 
                       {selectedFurnitureItem.isNft && (
@@ -1415,7 +1464,9 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
                       </div>
                     )}
 
-                    {selectedFurnitureItem.currency === 'RESPITE' && !walletConnected ? (
+                    {!qaFreeBuyActive &&
+                    selectedFurnitureItem.currency === 'RESPITE' &&
+                    !walletConnected ? (
                       <button
                         type="button"
                         onClick={() => {
@@ -1465,7 +1516,9 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
                         onClick={() => void handleBuySelectedFurniture()}
                         className={`w-full h-11 px-4 rounded-full font-semibold text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
                           canBuyFurniture && !isBuyingAsset
-                            ? 'bg-sky-500 hover:bg-sky-400 text-white shadow-sm cursor-pointer'
+                            ? qaFreeBuyActive
+                              ? 'bg-cyan-400 hover:bg-cyan-300 text-slate-950 shadow-sm cursor-pointer'
+                              : 'bg-sky-500 hover:bg-sky-400 text-white shadow-sm cursor-pointer'
                             : 'bg-white/[0.06] text-white/40 border border-white/10 cursor-not-allowed'
                         }`}
                       >
@@ -1475,14 +1528,18 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
                             ? 'Confirming Transaction...'
                             : furnitureQuote.stock <= 0
                               ? 'Out of Stock'
-                              : isFurnitureOwned
-                                ? `Buy Another (+1) · ${furnitureQuote.buyPrice} ${selectedFurnitureItem.currency}`
-                                : `Buy · ${furnitureQuote.buyPrice} ${selectedFurnitureItem.currency}`}
+                              : qaFreeBuyActive
+                                ? isFurnitureOwned
+                                  ? `QA Free Buy (+1) · 0 ${selectedFurnitureItem.currency}`
+                                  : `QA Free Buy · 0 ${selectedFurnitureItem.currency}`
+                                : isFurnitureOwned
+                                  ? `Buy Another (+1) · ${furnitureQuote.buyPrice} ${selectedFurnitureItem.currency}`
+                                  : `Buy · ${furnitureQuote.buyPrice} ${selectedFurnitureItem.currency}`}
                         </span>
                       </button>
                     )}
 
-                    {walletConnected && !furnitureNeedsHouse && !canAffordFurniture && (
+                    {walletConnected && !qaFreeBuyActive && !furnitureNeedsHouse && !canAffordFurniture && (
                       <button
                         type="button"
                         onClick={() => {

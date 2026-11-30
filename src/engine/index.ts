@@ -23,6 +23,7 @@ export {
 export {
   HOUSE_VISIT_PLAYER_RADIUS,
   createHouseVisitSystem,
+  doesHouseColliderBlockPlayerAtY,
   isHouseVisitSolidCollider,
   type HouseVisitDampedCameraPose,
   type HouseVisitExitProximity,

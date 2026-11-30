@@ -234,6 +234,18 @@ export interface HudSnapshot {
   // Safezone City Mode (Peaceful City, Ride City Tram, Social Talk, & Non-Military Plot Access Settings)
   worldMode?: WorldMode;
   cityArenaMode?: 'warzone' | 'safezone';
+  warzoneTps?: {
+    active: boolean;
+    adsActive: boolean;
+    adsBlend01: number;
+    shoulderSide: 'right' | 'left';
+    pointerLocked: boolean;
+    targetLocked: boolean;
+    vehicleKind: 'none' | 'tank' | 'truck' | 'plane';
+    isAirborne: boolean;
+    isFiring: boolean;
+    spread01: number;
+  };
   isRidingCityTram?: boolean;
   isNearCityTram?: boolean;
   socialTalkMessage?: string | null;
