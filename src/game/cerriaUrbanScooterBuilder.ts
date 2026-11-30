@@ -59,9 +59,11 @@ export interface ElectricScooterBike3DHandle {
   rearWheelGroup: THREE.Group;
   kickstandGroup: THREE.Group;
   brakeLightMesh: THREE.Mesh;
+  nightLightGroup: THREE.Group;
   setParked: (parked: boolean) => void;
   setSteerAngle: (angleRad: number) => void;
   setBraking: (braking: boolean) => void;
+  setNightIllumination: (headlightStrength01: number) => void;
   spinWheels: (forwardDistanceM: number, worldScale?: number) => void;
 }
 
@@ -75,9 +77,11 @@ export interface PushKickScooter3DHandle {
   rearWheelGroup: THREE.Group;
   kickstandGroup: THREE.Group;
   carryingStrapGroup: THREE.Group;
+  nightLightGroup: THREE.Group;
   setParked: (parked: boolean) => void;
   setFolded: (folded: boolean) => void;
   setSteerAngle: (angleRad: number) => void;
+  setNightIllumination: (headlightStrength01: number) => void;
   spinWheels: (forwardDistanceM: number, worldScale?: number) => void;
 }
 
@@ -133,6 +137,8 @@ let cachedTaillightBarTex: THREE.Texture | null = null;
 let cachedShowroomAFrameTex: THREE.Texture | null = null;
 let cachedShowroomFasciaTex: THREE.Texture | null = null;
 let cachedShowroomBackwallTex: THREE.Texture | null = null;
+let cachedHeadlightCoronaTex: THREE.Texture | null = null;
+let cachedHeadlightGroundPoolTex: THREE.Texture | null = null;
 
 const FINISH_GLOSS_BODY: ScooterPartFinish = { roughness: 0.28, metalness: 0.08 };
 const FINISH_SATIN_METAL: ScooterPartFinish = { roughness: 0.30, metalness: 0.65 };
@@ -199,6 +205,75 @@ function getSoftContactShadowTexture(): THREE.Texture {
   ctx.fillRect(0, 0, 128, 128);
   cachedContactShadowTex = finalizeCanvasTex(canvas);
   return cachedContactShadowTex;
+}
+
+/**
+ * Shared Zero-FPS-Cost Headlight Corona Halo Texture (`AdditiveBlending`).
+ */
+function getScooterHeadlightCoronaTexture(): THREE.Texture {
+  if (cachedHeadlightCoronaTex) return cachedHeadlightCoronaTex;
+  const { canvas, ctx } = makeCanvas2d(128, 128);
+  if (!canvas || !ctx) {
+    cachedHeadlightCoronaTex = makeFallbackDataTex(224, 242, 254, 255);
+    return cachedHeadlightCoronaTex;
+  }
+  const c = 64;
+  const grad = ctx.createRadialGradient(c, c, 2, c, c, c);
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  grad.addColorStop(0.24, 'rgba(240, 249, 255, 0.90)');
+  grad.addColorStop(0.54, 'rgba(125, 211, 252, 0.42)');
+  grad.addColorStop(0.80, 'rgba(56, 189, 248, 0.12)');
+  grad.addColorStop(1.0, 'rgba(56, 189, 248, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+
+  const streak = ctx.createLinearGradient(0, c, 128, c);
+  streak.addColorStop(0.0, 'rgba(125, 211, 252, 0.0)');
+  streak.addColorStop(0.28, 'rgba(224, 242, 254, 0.45)');
+  streak.addColorStop(0.5, 'rgba(255, 255, 255, 0.94)');
+  streak.addColorStop(0.72, 'rgba(224, 242, 254, 0.45)');
+  streak.addColorStop(1.0, 'rgba(125, 211, 252, 0.0)');
+  ctx.fillStyle = streak;
+  ctx.fillRect(6, c - 4, 116, 8);
+
+  cachedHeadlightCoronaTex = finalizeCanvasTex(canvas);
+  return cachedHeadlightCoronaTex;
+}
+
+/**
+ * Shared Zero-FPS-Cost Forward Road Headlight Illumination Pool Texture (`+Z` forward direction).
+ * Soft elliptical beam fan cast on the asphalt ahead of the scooter without any `THREE.SpotLight` shader overhead.
+ */
+function getScooterHeadlightGroundPoolTexture(): THREE.Texture {
+  if (cachedHeadlightGroundPoolTex) return cachedHeadlightGroundPoolTex;
+  const { canvas, ctx } = makeCanvas2d(256, 256);
+  if (!canvas || !ctx) {
+    cachedHeadlightGroundPoolTex = makeFallbackDataTex(224, 242, 254, 160);
+    return cachedHeadlightGroundPoolTex;
+  }
+  ctx.clearRect(0, 0, 256, 256);
+  // In PlaneGeometry rotated -PI/2 around X: canvas Y=0 is -Z (near front tire), canvas Y=256 is +Z (far road ahead)
+  const gOuter = ctx.createRadialGradient(128, 56, 6, 128, 124, 122);
+  gOuter.addColorStop(0.0, 'rgba(255, 255, 255, 0.86)');
+  gOuter.addColorStop(0.28, 'rgba(240, 249, 255, 0.56)');
+  gOuter.addColorStop(0.62, 'rgba(125, 211, 252, 0.22)');
+  gOuter.addColorStop(1.0, 'rgba(56, 189, 248, 0.0)');
+  ctx.fillStyle = gOuter;
+  ctx.beginPath();
+  ctx.arc(128, 124, 122, 0, Math.PI * 2);
+  ctx.fill();
+
+  const gHotspot = ctx.createRadialGradient(128, 46, 3, 128, 76, 64);
+  gHotspot.addColorStop(0.0, 'rgba(254, 252, 232, 0.65)');
+  gHotspot.addColorStop(0.55, 'rgba(224, 242, 254, 0.28)');
+  gHotspot.addColorStop(1.0, 'rgba(125, 211, 252, 0.0)');
+  ctx.fillStyle = gHotspot;
+  ctx.beginPath();
+  ctx.arc(128, 76, 64, 0, Math.PI * 2);
+  ctx.fill();
+
+  cachedHeadlightGroundPoolTex = finalizeCanvasTex(canvas);
+  return cachedHeadlightGroundPoolTex;
 }
 
 /**
@@ -2445,7 +2520,7 @@ export function createElectricScooterBike3D(
   );
   const drlCoreGeo = new THREE.CapsuleGeometry(0.0115, 0.152, 10, 20);
   drlCoreGeo.scale(1.0, 1.0, 0.36);
-  addLuminousScooterPart(
+  const drlCoreMesh = addLuminousScooterPart(
     helper,
     vDrlGrp,
     drlCoreGeo,
@@ -2491,7 +2566,7 @@ export function createElectricScooterBike3D(
     22,
     3,
   );
-  addLuminousScooterPart(
+  const headlampLensMesh = addLuminousScooterPart(
     helper,
     chassisGroup,
     headlampLensGeo,
@@ -3348,6 +3423,82 @@ export function createElectricScooterBike3D(
     FINISH_DARK_ALLOY,
   );
 
+  // 8) Zero-FPS-Cost Night Headlight Lens Corona Halo, Forward Road Pool & Rear Taillight Ground Pool (no beam cone)
+  //    Uses unlit MeshBasicMaterial + AdditiveBlending (0 THREE.SpotLight / 0 PointLight / 0 shadow maps).
+  const nightLightGroup = new THREE.Group();
+  nightLightGroup.name = 'ElectricScooterNightLights';
+  nightLightGroup.visible = false;
+  chassisGroup.add(nightLightGroup);
+
+  const coronaGeo = new THREE.PlaneGeometry(0.58, 0.34);
+  const coronaMat = new THREE.MeshBasicMaterial({
+    map: getScooterHeadlightCoronaTexture(),
+    color: '#e0f2fe',
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const coronaMesh = new THREE.Mesh(coronaGeo, coronaMat);
+  coronaMesh.position.set(0, 0.63, 0.585);
+  coronaMesh.renderOrder = 4;
+  nightLightGroup.add(coronaMesh);
+
+  const drlCoronaGeo = new THREE.PlaneGeometry(0.22, 0.32);
+  const drlCoronaMesh = new THREE.Mesh(drlCoronaGeo, coronaMat);
+  drlCoronaMesh.position.set(0, 0.81, 0.475);
+  drlCoronaMesh.rotation.x = -0.565;
+  drlCoronaMesh.renderOrder = 4;
+  nightLightGroup.add(drlCoronaMesh);
+
+  // (Owner direction 1 Des: NO volumetric beam cone — the night effect is
+  // the lit lamp corona above plus the ground light pools below only.)
+
+  // Forward Asphalt Headlight Illumination Pool (+Z ahead of front wheel)
+  const frontPoolGeo = new THREE.PlaneGeometry(0.9, 1.1);
+  frontPoolGeo.rotateX(-Math.PI / 2);
+  const frontPoolMat = new THREE.MeshBasicMaterial({
+    map: getScooterHeadlightGroundPoolTexture(),
+    color: '#e0f2fe',
+    transparent: true,
+    opacity: 0.74,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    toneMapped: false,
+  });
+  const frontPoolMesh = new THREE.Mesh(frontPoolGeo, frontPoolMat);
+  frontPoolMesh.position.set(0, 0.022, 0.45);
+  frontPoolMesh.renderOrder = 2;
+  nightLightGroup.add(frontPoolMesh);
+
+  // Subtle Red Taillight Ground Reflection Pool behind Rear Tire (-Z)
+  const rearPoolGeo = new THREE.PlaneGeometry(0.9, 0.6);
+  rearPoolGeo.rotateX(-Math.PI / 2);
+  const rearPoolMat = new THREE.MeshBasicMaterial({
+    map: getScooterHeadlightCoronaTexture(),
+    color: '#ef4444',
+    transparent: true,
+    opacity: 0.38,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    toneMapped: false,
+  });
+  const rearPoolMesh = new THREE.Mesh(rearPoolGeo, rearPoolMat);
+  rearPoolMesh.position.set(0, 0.02, -0.62);
+  rearPoolMesh.renderOrder = 2;
+  nightLightGroup.add(rearPoolMesh);
+
+  let currentNightStrength = 0;
+  let currentBraking = false;
+
   const setParked = (parked: boolean) => {
     kickstandGroup.rotation.x = parked ? 0 : 1.32;
   };
@@ -3355,10 +3506,34 @@ export function createElectricScooterBike3D(
     steeringGroup.rotation.y = angleRad;
   };
   const setBraking = (braking: boolean) => {
+    currentBraking = braking;
     const mat = brakeLightMesh.material as THREE.MeshStandardMaterial;
     if (mat && 'emissiveIntensity' in mat) {
-      mat.emissiveIntensity = braking ? 1.85 : 0.92;
+      mat.emissiveIntensity = braking
+        ? 2.2 + currentNightStrength * 0.65
+        : 0.92 + currentNightStrength * 0.55;
     }
+    rearPoolMat.opacity = (braking ? 0.64 : 0.36) * currentNightStrength;
+  };
+  const setNightIllumination = (headlightStrength01: number) => {
+    const s = Math.max(0, Math.min(1, headlightStrength01));
+    currentNightStrength = s;
+    const active = s > 0.02;
+    nightLightGroup.visible = active;
+    if (active) {
+      coronaMat.opacity = 0.92 * s;
+      frontPoolMat.opacity = 0.76 * s;
+      rearPoolMat.opacity = (currentBraking ? 0.64 : 0.36) * s;
+    }
+    const hlMat = headlampLensMesh.material as THREE.MeshStandardMaterial;
+    if (hlMat && 'emissiveIntensity' in hlMat) {
+      hlMat.emissiveIntensity = 0.72 + s * 1.45;
+    }
+    const drlMat = drlCoreMesh.material as THREE.MeshStandardMaterial;
+    if (drlMat && 'emissiveIntensity' in drlMat) {
+      drlMat.emissiveIntensity = 0.85 + s * 1.25;
+    }
+    setBraking(currentBraking);
   };
   const spinWheels = (forwardDistanceM: number, worldScale = 1.0) => {
     const dRad = computeScooterWheelSpinDeltaRad('electric_scooter_bike', forwardDistanceM, worldScale);
@@ -3377,9 +3552,11 @@ export function createElectricScooterBike3D(
     rearWheelGroup,
     kickstandGroup,
     brakeLightMesh,
+    nightLightGroup,
     setParked,
     setSteerAngle,
     setBraking,
+    setNightIllumination,
     spinWheels,
   };
 }
@@ -3818,7 +3995,7 @@ export function createPushKickScooter3D(
     false,
     FINISH_GLOSS_BODY,
   );
-  addLuminousScooterPart(
+  const kickBadgeLampMesh = addLuminousScooterPart(
     helper,
     steeringGroup,
     createRoundedRectExtrudeGeo(0.0085, 0.032, 0.004, 0.004, 0.001, 2),
@@ -4316,8 +4493,54 @@ export function createPushKickScooter3D(
     FINISH_RUBBER_TIRE,
   );
 
+  // 8) Zero-FPS-Cost Night Stem LED Corona & Forward Ground Illumination Pool for Push Kick Scooter (no beam cone)
+  const nightLightGroup = new THREE.Group();
+  nightLightGroup.name = 'PushScooterNightLights';
+  nightLightGroup.visible = false;
+  steeringGroup.add(nightLightGroup);
+
+  const kickCoronaGeo = new THREE.PlaneGeometry(0.28, 0.24);
+  const kickCoronaMat = new THREE.MeshBasicMaterial({
+    map: getScooterHeadlightCoronaTexture(),
+    color: '#e0f2fe',
+    transparent: true,
+    opacity: 0.88,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const kickCoronaMesh = new THREE.Mesh(kickCoronaGeo, kickCoronaMat);
+  kickCoronaMesh.position.set(0, 0.055, 0.032);
+  kickCoronaMesh.renderOrder = 4;
+  nightLightGroup.add(kickCoronaMesh);
+
+  // (Owner direction 1 Des: no beam cone on the kick scooter either —
+  // corona at the lamp plus the ground pool only.)
+
+  const kickPoolGeo = new THREE.PlaneGeometry(0.9, 1.6);
+  kickPoolGeo.rotateX(-Math.PI / 2);
+  const kickPoolMat = new THREE.MeshBasicMaterial({
+    map: getScooterHeadlightGroundPoolTexture(),
+    color: '#e0f2fe',
+    transparent: true,
+    opacity: 0.68,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    toneMapped: false,
+  });
+  const kickPoolMesh = new THREE.Mesh(kickPoolGeo, kickPoolMat);
+  // steeringGroup is at y = 0.24, z = 0.30 in deckGroup, so local y = -0.22 sits at ground y = 0.02
+  kickPoolMesh.position.set(0, -0.22, 0.95);
+  kickPoolMesh.renderOrder = 2;
+  nightLightGroup.add(kickPoolMesh);
+
   let currentParked = isParkedInit;
   let currentFolded = isFoldedInit;
+  let currentNightStrength = 0;
 
   const syncPose = () => {
     if (currentFolded) {
@@ -4325,11 +4548,13 @@ export function createPushKickScooter3D(
       kickstandGroup.rotation.x = 1.38;
       leanGroup.rotation.z = 0;
       carryingStrapGroup.visible = true;
+      nightLightGroup.visible = false;
     } else {
       foldingNeckGroup.rotation.x = PUSH_KICK_SCOOTER_SPEC.stemRakeRad;
       carryingStrapGroup.visible = false;
       kickstandGroup.rotation.x = currentParked ? 0 : 1.38;
       leanGroup.rotation.z = currentParked ? PUSH_KICK_SCOOTER_SPEC.parkedLeanRollRad : 0;
+      nightLightGroup.visible = currentNightStrength > 0.02;
     }
   };
 
@@ -4343,6 +4568,20 @@ export function createPushKickScooter3D(
   };
   const setSteerAngle = (angleRad: number) => {
     steeringGroup.rotation.y = angleRad;
+  };
+  const setNightIllumination = (headlightStrength01: number) => {
+    const s = Math.max(0, Math.min(1, headlightStrength01));
+    currentNightStrength = s;
+    const active = !currentFolded && s > 0.02;
+    nightLightGroup.visible = active;
+    if (active) {
+      kickCoronaMat.opacity = 0.88 * s;
+      kickPoolMat.opacity = 0.68 * s;
+    }
+    const badgeMat = kickBadgeLampMesh.material as THREE.MeshStandardMaterial;
+    if (badgeMat && 'emissiveIntensity' in badgeMat) {
+      badgeMat.emissiveIntensity = 0.45 + s * 1.45;
+    }
   };
   const spinWheels = (forwardDistanceM: number, worldScale = 1.0) => {
     const dRad = computeScooterWheelSpinDeltaRad('push_kick_scooter', forwardDistanceM, worldScale);
@@ -4363,9 +4602,11 @@ export function createPushKickScooter3D(
     rearWheelGroup,
     kickstandGroup,
     carryingStrapGroup,
+    nightLightGroup,
     setParked,
     setFolded,
     setSteerAngle,
+    setNightIllumination,
     spinWheels,
   };
 }

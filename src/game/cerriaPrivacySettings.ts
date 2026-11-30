@@ -10,6 +10,7 @@ export interface BlockedPlayerEntry {
 export interface PlayerPrivacySettings {
   privateMessages: PrivateMessagePermission;
   apartmentVisits: ApartmentVisitPermission;
+  apartmentVisitsByApartment?: Record<string, ApartmentVisitPermission>;
   allowFriendRequests: boolean;
   appearOnline: boolean;
   hideBalances: boolean;
@@ -95,6 +96,33 @@ export function sanitizeBlockedPlayers(
   return clean;
 }
 
+export function sanitizeApartmentVisitsByApartment(
+  raw: Record<string, unknown> | null | undefined,
+): Record<string, ApartmentVisitPermission> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const clean: Record<string, ApartmentVisitPermission> = {};
+  let count = 0;
+  for (const [rawKey, val] of Object.entries(raw)) {
+    const key = String(rawKey ?? '').trim().slice(0, 64);
+    if (!key || !isApartmentVisitPermission(val)) continue;
+    clean[key] = val;
+    count += 1;
+    if (count >= 24) break;
+  }
+  return count > 0 ? clean : undefined;
+}
+
+export function getApartmentVisitPermissionForApartment(
+  settings: PlayerPrivacySettings,
+  apartmentKey: string | null | undefined,
+): ApartmentVisitPermission {
+  const cleanKey = String(apartmentKey ?? '').trim();
+  if (cleanKey && settings.apartmentVisitsByApartment?.[cleanKey]) {
+    return settings.apartmentVisitsByApartment[cleanKey];
+  }
+  return settings.apartmentVisits;
+}
+
 export function sanitizePlayerPrivacySettings(
   raw: Partial<PlayerPrivacySettings> | null | undefined,
 ): PlayerPrivacySettings {
@@ -104,6 +132,9 @@ export function sanitizePlayerPrivacySettings(
       blockedPlayers: [],
     };
   }
+  const perApartment = sanitizeApartmentVisitsByApartment(
+    raw.apartmentVisitsByApartment as Record<string, unknown> | undefined,
+  );
   return {
     privateMessages: isPrivateMessagePermission(raw.privateMessages)
       ? raw.privateMessages
@@ -111,6 +142,7 @@ export function sanitizePlayerPrivacySettings(
     apartmentVisits: isApartmentVisitPermission(raw.apartmentVisits)
       ? raw.apartmentVisits
       : DEFAULT_PLAYER_PRIVACY_SETTINGS.apartmentVisits,
+    ...(perApartment ? { apartmentVisitsByApartment: perApartment } : {}),
     allowFriendRequests:
       typeof raw.allowFriendRequests === 'boolean'
         ? raw.allowFriendRequests
@@ -255,6 +287,7 @@ export function mapApartmentVisitPermissionToSafezoneMode(
 
 const SKIN_TAG_PREFIX_PM = 'priv_pm:';
 const SKIN_TAG_PREFIX_APT = 'priv_apt:';
+const SKIN_TAG_PREFIX_APT_BY = 'priv_apt_by:';
 const SKIN_TAG_PREFIX_FRIEND_REQ = 'priv_friend_req:';
 const SKIN_TAG_PREFIX_ONLINE = 'priv_online:';
 const SKIN_TAG_PREFIX_HIDE_BAL = 'priv_hide_bal:';
@@ -273,6 +306,11 @@ export function encodePrivacySettingsToSkinsTags(settings: PlayerPrivacySettings
     `${SKIN_TAG_PREFIX_SHOW_ADDR}${clean.showWalletAddressOnProfile ? '1' : '0'}`,
     `${SKIN_TAG_PREFIX_SHOW_THINGS}${clean.showThingsOnProfile ? '1' : '0'}`,
   ];
+  if (clean.apartmentVisitsByApartment) {
+    for (const [aptKey, perm] of Object.entries(clean.apartmentVisitsByApartment)) {
+      tags.push(`${SKIN_TAG_PREFIX_APT_BY}${encodeURIComponent(aptKey)}|${perm}`);
+    }
+  }
   for (const entry of clean.blockedPlayers) {
     tags.push(
       `${SKIN_TAG_PREFIX_BLOCK}${encodeURIComponent(entry.id)}|${encodeURIComponent(entry.name)}`,
@@ -288,6 +326,8 @@ export function parsePrivacySettingsFromSkinsTags(
 
   const result: Partial<PlayerPrivacySettings> = {};
   const blocked: BlockedPlayerEntry[] = [];
+  const perApartment: Record<string, ApartmentVisitPermission> = {};
+  let sawPerApartment = false;
   let sawAnyPrivacyTag = false;
 
   const safeDecode = (val: string): string => {
@@ -311,6 +351,18 @@ export function parsePrivacySettingsFromSkinsTags(
       if (isApartmentVisitPermission(val)) {
         result.apartmentVisits = val;
         sawAnyPrivacyTag = true;
+      }
+    } else if (raw.startsWith(SKIN_TAG_PREFIX_APT_BY)) {
+      const body = raw.slice(SKIN_TAG_PREFIX_APT_BY.length);
+      const sepIdx = body.lastIndexOf('|');
+      if (sepIdx > 0) {
+        const key = safeDecode(body.slice(0, sepIdx)).trim();
+        const val = body.slice(sepIdx + 1);
+        if (key && isApartmentVisitPermission(val)) {
+          perApartment[key] = val;
+          sawPerApartment = true;
+          sawAnyPrivacyTag = true;
+        }
       }
     } else if (raw.startsWith(SKIN_TAG_PREFIX_FRIEND_REQ)) {
       const val = raw.slice(SKIN_TAG_PREFIX_FRIEND_REQ.length);
@@ -356,6 +408,9 @@ export function parsePrivacySettingsFromSkinsTags(
     }
   }
 
+  if (sawPerApartment) {
+    result.apartmentVisitsByApartment = perApartment;
+  }
   if (sawAnyPrivacyTag) {
     result.blockedPlayers = sanitizeBlockedPlayers(blocked);
   }

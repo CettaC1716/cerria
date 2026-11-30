@@ -2012,7 +2012,7 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
           gender: f.gender === 'male' ? 'male' : 'female',
           name: f.name,
           subtitle: f.slot === 'hair' ? 'Salon Hairstyle' : 'Morph-Fit Boutique',
-          collection: f.collection || 'Blitz Boutique',
+          collection: f.collection || 'Cerria Boutique',
           priceLul:
             typeof f.priceLul === 'number' && Number.isFinite(f.priceLul)
               ? f.priceLul

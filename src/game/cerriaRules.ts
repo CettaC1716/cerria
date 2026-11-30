@@ -6544,17 +6544,17 @@ export interface CityTrafficSignSpec {
  * or Halte deck corners, keeping pedestrian sidewalks, Plaza stair landings, and crosswalks wide open.
  */
 export const CITY_TRAFFIC_SIGN_SPECS: readonly CityTrafficSignSpec[] = [
-  // Dedicated Inner Tram Corridor ("TREM ONLY") - 1 clean sign per clockwise ring leg on curb strip
-  { id: 'sign_tram_west_s', kind: 'tram_lane_only', x: -61.72, y: 0.085, z: 34.0, rotY: 0 },
-  { id: 'sign_tram_north_w', kind: 'tram_lane_only', x: -48.0, y: 0.085, z: -43.72, rotY: -Math.PI / 2 },
-  { id: 'sign_tram_east_n', kind: 'tram_lane_only', x: 61.72, y: 0.085, z: -34.0, rotY: Math.PI },
-  { id: 'sign_tram_south_e', kind: 'tram_lane_only', x: 48.0, y: 0.085, z: 43.72, rotY: Math.PI / 2 },
+  // Dedicated Inner Tram Corridor ("TRAM ONLY") - anchored cleanly at each Halte approach/corner clear of ramps & walkways
+  { id: 'sign_tram_west_s', kind: 'tram_lane_only', x: -61.72, y: 0.26, z: 12.18, rotY: 0 },
+  { id: 'sign_tram_north_w', kind: 'tram_lane_only', x: -11.05, y: 0.085, z: -43.72, rotY: -Math.PI / 2 },
+  { id: 'sign_tram_east_n', kind: 'tram_lane_only', x: 61.72, y: 0.26, z: 36.18, rotY: Math.PI },
+  { id: 'sign_tram_south_e', kind: 'tram_lane_only', x: -28.92, y: 0.26, z: 43.72, rotY: Math.PI / 2 },
 
-  // Halte Boarding Info (exactly 1 sign per Halte, clear of boarding ramps, shelters & walkways)
+  // Halte Boarding Info (exactly 1 sign per Halte, clear of boarding ramps, shelters, bollards & walkways)
   { id: 'sign_halte_plaza', kind: 'halte_stop', x: -61.84, y: 0.26, z: -2.98, rotY: -Math.PI / 2 },
-  { id: 'sign_halte_north_res', kind: 'halte_stop', x: -6.35, y: 0.085, z: -43.72, rotY: 0 },
-  { id: 'sign_halte_south_res', kind: 'halte_stop', x: -46.30, y: 0.085, z: 43.72, rotY: Math.PI },
-  { id: 'sign_halte_harbor', kind: 'halte_stop', x: 61.40, y: 0.26, z: 21.0, rotY: Math.PI / 2 },
+  { id: 'sign_halte_north_res', kind: 'halte_stop', x: -3.82, y: 0.26, z: -43.84, rotY: Math.PI },
+  { id: 'sign_halte_south_res', kind: 'halte_stop', x: -46.30, y: 0.085, z: 43.72, rotY: 0 },
+  { id: 'sign_halte_harbor', kind: 'halte_stop', x: 61.80, y: 0.26, z: 21.02, rotY: Math.PI / 2 },
 
   // Symmetric Pedestrian & Crosswalk Warnings on Outer Curb Strips (facing oncoming one-way clockwise ring traffic)
   { id: 'sign_pedwarn_plaza_n', kind: 'pedestrian_warning', x: -74.32, y: 0.085, z: -17.8, rotY: 0 },

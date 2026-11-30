@@ -251,13 +251,15 @@ describe('cerriaRemotePresenceSync', () => {
     });
 
     // Advance into packet gap (playbackMs > receivedAtMs, within dead-reckon budget)
+    const drStartMs = Math.ceil(1000 + movingState.adaptiveDelayMs + 40);
+    const drEndMs = Math.floor(1000 + movingState.adaptiveDelayMs + REMOTE_DEAD_RECKON_MAX_MS * 0.75);
     let drStep = stepRemoteAvatarInterpolation(movingState, {
-      nowMs: 1200,
+      nowMs: drStartMs,
       dtSec: 0.016,
       isFlatIndoor: true,
       fallbackPose: { x: 0, z: 0, vx: 10, vz: 0, yaw: 0 },
     });
-    for (let t = 1216; t <= 1320; t += 16) {
+    for (let t = drStartMs + 16; t <= drEndMs; t += 16) {
       drStep = stepRemoteAvatarInterpolation(movingState, {
         nowMs: t,
         dtSec: 0.016,
@@ -308,26 +310,65 @@ describe('cerriaRemotePresenceSync', () => {
     assert.equal(seatedStep.x, 5);
   });
 
-  it('schedules immediate local pose broadcasts for stops, landings, emotes, and chat triggers', () => {
+  it('schedules immediate local pose broadcasts for starts, stops, landings, emotes, and chat triggers', () => {
     const base = {
       zoneChanged: false,
       chatChanged: false,
       emoteChanged: false,
       discreteStateChanged: false,
+      startedMoving: false,
       stoppedMoving: false,
       landedJump: false,
       yawDeltaRad: 0,
       isActivelyMoving: false,
     };
     assert.equal(computeLocalPoseBroadcastIntervalMs(base), 1100);
-    assert.equal(computeLocalPoseBroadcastIntervalMs({ ...base, isActivelyMoving: true }), 88);
-    assert.equal(computeLocalPoseBroadcastIntervalMs({ ...base, yawDeltaRad: 0.12 }), 45);
-    assert.equal(computeLocalPoseBroadcastIntervalMs({ ...base, discreteStateChanged: true }), 45);
+    assert.equal(computeLocalPoseBroadcastIntervalMs({ ...base, isActivelyMoving: true }), 50);
+    assert.equal(computeLocalPoseBroadcastIntervalMs({ ...base, yawDeltaRad: 0.12 }), 36);
+    assert.equal(computeLocalPoseBroadcastIntervalMs({ ...base, discreteStateChanged: true }), 36);
+    assert.equal(computeLocalPoseBroadcastIntervalMs({ ...base, startedMoving: true }), 0);
     assert.equal(computeLocalPoseBroadcastIntervalMs({ ...base, stoppedMoving: true }), 0);
     assert.equal(computeLocalPoseBroadcastIntervalMs({ ...base, landedJump: true }), 0);
     assert.equal(computeLocalPoseBroadcastIntervalMs({ ...base, emoteChanged: true }), 0);
     assert.equal(computeLocalPoseBroadcastIntervalMs({ ...base, chatChanged: true }), 0);
     assert.equal(computeLocalPoseBroadcastIntervalMs({ ...base, zoneChanged: true }), 0);
+  });
+
+  it('does not inflate adaptive interpolation delay when sender switches between 50ms cruising and 36ms turning', () => {
+    const state = createPeerInterpolationState();
+    const initialDelay = state.adaptiveDelayMs;
+    const intervals = [50, 36, 36, 50, 16, 36, 50, 50];
+    let senderT = 1000;
+    let recvT = 1040; // constant 40ms network latency, zero real jitter
+    pushRemotePoseSample(state, {
+      seq: 1,
+      x: 0,
+      z: 0,
+      vx: 6,
+      vz: 0,
+      yaw: 0,
+      senderStampMs: senderT,
+      receivedAtMs: recvT,
+    });
+    for (let i = 0; i < intervals.length; i++) {
+      senderT += intervals[i];
+      recvT += intervals[i];
+      pushRemotePoseSample(state, {
+        seq: i + 2,
+        x: (i + 1) * 0.3,
+        z: 0,
+        vx: 6,
+        vz: 0,
+        yaw: i * 0.1,
+        senderStampMs: senderT,
+        receivedAtMs: recvT,
+      });
+    }
+    assert.equal(state.jitterMs, 0);
+    assert.ok(
+      state.adaptiveDelayMs <= initialDelay + 0.01,
+      `Expected variable cadence with zero network jitter not to inflate delay (initial=${initialDelay}, cur=${state.adaptiveDelayMs})`,
+    );
   });
 
   it('manages emote slash commands, priority, re-triggers, presence protection, and expiry', () => {

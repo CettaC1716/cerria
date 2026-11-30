@@ -1714,9 +1714,15 @@ export function subscribeToWorldMultiplayer(handlers: {
   let lastTrackedGender = '';
   let lastTrackedInWorld = false;
   let latestLocalPose: WorldMultiplayerPeerState | null = null;
+  let lastFullProfileBroadcastMs = 0;
+  let lastProfileSignature = '';
   const peersById = new Map<string, WorldMultiplayerPeerState>();
 
-  const sanitizePeer = (raw: Partial<WorldMultiplayerPeerState>, keyFallback?: string): WorldMultiplayerPeerState | null => {
+  const sanitizePeer = (
+    raw: Partial<WorldMultiplayerPeerState>,
+    keyFallback?: string,
+    existingFallback?: WorldMultiplayerPeerState,
+  ): WorldMultiplayerPeerState | null => {
     const sid = typeof raw.sessionId === 'string' && raw.sessionId ? raw.sessionId : keyFallback || '';
     if (!sid || sid === sessionId) return null;
     const rawBg = typeof raw.chatBubbleBgColor === 'string' && raw.chatBubbleBgColor ? sanitizeHexColor(raw.chatBubbleBgColor, '#ffffff') : null;
@@ -1776,27 +1782,51 @@ export function subscribeToWorldMultiplayer(handlers: {
       chatBubbleSeq: Number.isFinite(raw.chatBubbleSeq) ? Math.max(0, Math.floor(Number(raw.chatBubbleSeq))) : 0,
       chatBubbleBgColor: rawBg,
       chatBubbleTextColor: rawTxt,
-      roleBadge: isPlayerRoleBadgeId(raw.roleBadge) ? raw.roleBadge : DEFAULT_PLAYER_ROLE_BADGE,
-      buildingProject: sanitizeProjectName(raw.buildingProject),
-      socialX: sanitizeLinkInput(raw.socialX),
-      socialGithub: sanitizeLinkInput(raw.socialGithub),
-      socialWebsite: sanitizeLinkInput(raw.socialWebsite),
-      statusCaption: typeof raw.statusCaption === 'string' ? raw.statusCaption.trim().slice(0, 80) : '',
-      appearOnline: typeof raw.appearOnline === 'boolean' ? raw.appearOnline : true,
+      roleBadge: isPlayerRoleBadgeId(raw.roleBadge)
+        ? raw.roleBadge
+        : existingFallback?.roleBadge ?? DEFAULT_PLAYER_ROLE_BADGE,
+      buildingProject:
+        raw.buildingProject !== undefined
+          ? sanitizeProjectName(raw.buildingProject)
+          : existingFallback?.buildingProject ?? '',
+      socialX:
+        raw.socialX !== undefined
+          ? sanitizeLinkInput(raw.socialX)
+          : existingFallback?.socialX ?? '',
+      socialGithub:
+        raw.socialGithub !== undefined
+          ? sanitizeLinkInput(raw.socialGithub)
+          : existingFallback?.socialGithub ?? '',
+      socialWebsite:
+        raw.socialWebsite !== undefined
+          ? sanitizeLinkInput(raw.socialWebsite)
+          : existingFallback?.socialWebsite ?? '',
+      statusCaption:
+        typeof raw.statusCaption === 'string'
+          ? raw.statusCaption.trim().slice(0, 80)
+          : existingFallback?.statusCaption ?? '',
+      appearOnline:
+        typeof raw.appearOnline === 'boolean'
+          ? raw.appearOnline
+          : existingFallback?.appearOnline ?? true,
       allowFriendRequests:
-        typeof raw.allowFriendRequests === 'boolean' ? raw.allowFriendRequests : true,
+        typeof raw.allowFriendRequests === 'boolean'
+          ? raw.allowFriendRequests
+          : existingFallback?.allowFriendRequests ?? true,
       privateMessages: isPrivateMessagePermission(raw.privateMessages)
         ? raw.privateMessages
-        : 'everyone',
+        : existingFallback?.privateMessages ?? 'everyone',
       apartmentVisits: isApartmentVisitPermission(raw.apartmentVisits)
         ? raw.apartmentVisits
-        : 'everyone',
+        : existingFallback?.apartmentVisits ?? 'everyone',
       showWalletAddressOnProfile:
         typeof raw.showWalletAddressOnProfile === 'boolean'
           ? raw.showWalletAddressOnProfile
-          : true,
+          : existingFallback?.showWalletAddressOnProfile ?? true,
       showThingsOnProfile:
-        typeof raw.showThingsOnProfile === 'boolean' ? raw.showThingsOnProfile : true,
+        typeof raw.showThingsOnProfile === 'boolean'
+          ? raw.showThingsOnProfile
+          : existingFallback?.showThingsOnProfile ?? true,
     };
   };
 
@@ -1862,9 +1892,11 @@ export function subscribeToWorldMultiplayer(handlers: {
       })
       .on('broadcast', { event: 'peer_pose' }, ({ payload }) => {
         if (!payload || typeof payload !== 'object') return;
-        const clean = sanitizePeer(payload as Partial<WorldMultiplayerPeerState>);
+        const rawPayload = payload as Partial<WorldMultiplayerPeerState>;
+        const rawSid = typeof rawPayload.sessionId === 'string' ? rawPayload.sessionId : '';
+        const existing = rawSid ? peersById.get(rawSid) : undefined;
+        const clean = sanitizePeer(rawPayload, undefined, existing);
         if (!clean) return;
-        const existing = peersById.get(clean.sessionId);
         const merged = reconcileWorldPeerPacket(existing, clean, 'broadcast', Date.now());
         if (merged === existing) return;
         peersById.set(clean.sessionId, merged);
@@ -2040,11 +2072,52 @@ export function subscribeToWorldMultiplayer(handlers: {
         if (!isSubscribed) return;
 
         lastBroadcastSentAtMs = now;
+        const profileSignature = [
+          packet.roleBadge ?? '',
+          packet.buildingProject ?? '',
+          packet.socialX ?? '',
+          packet.socialGithub ?? '',
+          packet.socialWebsite ?? '',
+          packet.statusCaption ?? '',
+          packet.appearOnline ? '1' : '0',
+          packet.allowFriendRequests ? '1' : '0',
+          packet.privateMessages ?? '',
+          packet.apartmentVisits ?? '',
+          packet.showWalletAddressOnProfile ? '1' : '0',
+          packet.showThingsOnProfile ? '1' : '0',
+        ].join('|');
+        const sendFullProfileInBroadcast =
+          forcePresenceTrack ||
+          profileSignature !== lastProfileSignature ||
+          now - lastFullProfileBroadcastMs >= 2500;
+        let broadcastPayload: Partial<WorldMultiplayerPeerState> = packet;
+        if (sendFullProfileInBroadcast) {
+          lastProfileSignature = profileSignature;
+          lastFullProfileBroadcastMs = now;
+        } else {
+          // Strip unchanged static profile/social/privacy fields on high-frequency 20Hz motion packets
+          const {
+            roleBadge: _roleBadge,
+            buildingProject: _buildingProject,
+            socialX: _socialX,
+            socialGithub: _socialGithub,
+            socialWebsite: _socialWebsite,
+            statusCaption: _statusCaption,
+            appearOnline: _appearOnline,
+            allowFriendRequests: _allowFriendRequests,
+            privateMessages: _privateMessages,
+            apartmentVisits: _apartmentVisits,
+            showWalletAddressOnProfile: _showWalletAddressOnProfile,
+            showThingsOnProfile: _showThingsOnProfile,
+            ...compactPose
+          } = packet;
+          broadcastPayload = compactPose;
+        }
         channel
           .send({
             type: 'broadcast',
             event: 'peer_pose',
-            payload: packet,
+            payload: broadcastPayload,
           })
           .catch(() => {});
 
@@ -2054,7 +2127,7 @@ export function subscribeToWorldMultiplayer(handlers: {
           packet.gender !== lastTrackedGender ||
           packet.inWorld !== lastTrackedInWorld;
 
-        if (forcePresenceTrack || metaChanged || now - lastPresenceTrackMs >= 3000) {
+        if (forcePresenceTrack || metaChanged || now - lastPresenceTrackMs >= 6000) {
           lastPresenceTrackMs = now;
           lastTrackedZoneKey = packet.zoneKey;
           lastTrackedName = packet.displayName;

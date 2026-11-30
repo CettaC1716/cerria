@@ -361,17 +361,15 @@ export function evaluateGrandCasinoSidewalkElevation(px: number, pz: number): nu
     return 0.09;
   }
 
-  // 3. Porte-Cochere Cobblestone Valet Drop-Off Apron (yTop = +0.022m)
+  // 3. Porte-Cochere Contoured Cobblestone Valet Drop-Off Apron (yTop = +0.022m)
   const innerCurbX = vl.boxCenterX - vl.boxHalfX - vl.laneHalfWidth; // -76.20
   const outerIslandWestX = vl.boxCenterX - vl.boxHalfX + vl.laneHalfWidth; // -70.80
-  const cobbleHalfZ = GRAND_CASINO_MASTERPLAN.porteCochere.halfZ + 0.35; // 4.50
-  if (
-    px >= innerCurbX &&
-    px <= outerIslandWestX &&
-    pz >= cz - cobbleHalfZ &&
-    pz <= cz + cobbleHalfZ
-  ) {
-    return 0.022;
+  if (px >= innerCurbX && px <= outerIslandWestX) {
+    const t = Math.max(0, Math.min(1, (px - innerCurbX) / (outerIslandWestX - innerCurbX)));
+    const cobbleHalfZAtX = 2.15 + Math.sin(t * Math.PI * 0.5) * 1.18;
+    if (Math.abs(pz - cz) <= cobbleHalfZAtX) {
+      return 0.022;
+    }
   }
 
   return 0.0;

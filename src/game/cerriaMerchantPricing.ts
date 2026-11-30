@@ -1640,6 +1640,7 @@ export interface PlacedHouseFurnitureItem {
   x: number;
   z: number;
   ry: number;
+  floorLevel?: 1 | 2;
   sx: number;
   sz: number;
   sry: number;
@@ -1733,13 +1734,30 @@ function getObbAxisExtents(obb: OrientedFootprint2D): { ex: number; ez: number }
   };
 }
 
-function isObbInsideCutawayRoom(obb: OrientedFootprint2D): boolean {
+export interface FurniturePlacementRoomBounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  slatEndZ?: number;
+}
+
+export interface FurniturePlacementOptions {
+  bounds?: FurniturePlacementRoomBounds;
+  floorLevel?: 1 | 2;
+}
+
+function isObbInsideRoomBounds(
+  obb: OrientedFootprint2D,
+  bounds: FurniturePlacementRoomBounds = CUTAWAY_ROOM_BOUNDS,
+): boolean {
   const { ex, ez } = getObbAxisExtents(obb);
-  const leftPad = obb.z - ez < CUTAWAY_ROOM_BOUNDS.slatEndZ ? 0.05 : 0.004;
-  const minXAllowed = CUTAWAY_ROOM_BOUNDS.minX + leftPad;
-  const maxXAllowed = CUTAWAY_ROOM_BOUNDS.maxX - 0.02;
-  const minZAllowed = CUTAWAY_ROOM_BOUNDS.minZ + 0.004;
-  const maxZAllowed = CUTAWAY_ROOM_BOUNDS.maxZ - 0.02;
+  const leftPad =
+    typeof bounds.slatEndZ === 'number' && obb.z - ez < bounds.slatEndZ ? 0.05 : 0.004;
+  const minXAllowed = bounds.minX + leftPad;
+  const maxXAllowed = bounds.maxX - 0.02;
+  const minZAllowed = bounds.minZ + 0.004;
+  const maxZAllowed = bounds.maxZ - 0.02;
   return (
     obb.x - ex >= minXAllowed - 1e-4 &&
     obb.x + ex <= maxXAllowed + 1e-4 &&
@@ -1828,9 +1846,12 @@ export function isFurniturePlacementValid(
   z: number,
   ry: number,
   placedItems: readonly PlacedHouseFurnitureItem[],
+  options?: FurniturePlacementOptions,
 ): boolean {
+  const bounds = options?.bounds ?? CUTAWAY_ROOM_BOUNDS;
+  const targetFloorLevel: 1 | 2 = options?.floorLevel === 2 ? 2 : 1;
   const candidateObbs = buildFurnitureFootprintObbs(catalogId, x, z, ry);
-  if (!candidateObbs.every(isObbInsideCutawayRoom)) {
+  if (!candidateObbs.every((obb) => isObbInsideRoomBounds(obb, bounds))) {
     return false;
   }
   for (const c of candidateObbs) {
@@ -1842,6 +1863,7 @@ export function isFurniturePlacementValid(
   }
   for (const other of placedItems) {
     if (other.instanceId === selfInstanceId) continue;
+    if ((other.floorLevel === 2 ? 2 : 1) !== targetFloorLevel) continue;
     const otherObbs = buildFurnitureFootprintObbs(other.catalogId, other.x, other.z, other.ry);
     for (const c of candidateObbs) {
       for (const u of otherObbs) {
@@ -1866,6 +1888,7 @@ export function solveFurnitureFreePlacement(
   rawZ: number,
   ry: number,
   placedItems: readonly PlacedHouseFurnitureItem[],
+  options?: FurniturePlacementOptions,
 ): {
   x: number;
   z: number;
@@ -1874,7 +1897,7 @@ export function solveFurnitureFreePlacement(
   footprints: OrientedFootprint2D[];
 } {
   const [snapX, snapZ] = snapFurnitureToGridAndWalls(catalogId, rawX, rawZ, ry);
-  if (isFurniturePlacementValid(selfInstanceId, catalogId, snapX, snapZ, ry, placedItems)) {
+  if (isFurniturePlacementValid(selfInstanceId, catalogId, snapX, snapZ, ry, placedItems, options)) {
     return {
       x: snapX,
       z: snapZ,
@@ -1891,7 +1914,7 @@ export function solveFurnitureFreePlacement(
       const cx = snapX + Math.cos(ang) * r;
       const cz = snapZ + Math.sin(ang) * r;
       const [dx, dz] = snapFurnitureToGridAndWalls(catalogId, cx, cz, ry);
-      if (isFurniturePlacementValid(selfInstanceId, catalogId, dx, dz, ry, placedItems)) {
+      if (isFurniturePlacementValid(selfInstanceId, catalogId, dx, dz, ry, placedItems, options)) {
         return {
           x: dx,
           z: dz,
@@ -1922,6 +1945,7 @@ export function createPlacedHouseFurnitureItem(
   z: number,
   ry = 0,
   instant = false,
+  floorLevel: 1 | 2 = 1,
 ): PlacedHouseFurnitureItem {
   return {
     instanceId,
@@ -1929,6 +1953,7 @@ export function createPlacedHouseFurnitureItem(
     x,
     z,
     ry,
+    floorLevel,
     sx: x,
     sz: z,
     sry: ry,

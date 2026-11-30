@@ -991,7 +991,7 @@ test('one-piece dresses, rompers, and sets hide when trying separate bottoms or 
   ): WardrobeCatalogItem => ({
     gender: 'female',
     subtitle: 'Test garment',
-    collection: 'Blitz Boutique',
+    collection: 'Cerria Boutique',
     priceLul: 30,
     isStarterDefault: false,
     glbPath: `/assets/outfit/fitted/female/${overrides.id}.glb`,

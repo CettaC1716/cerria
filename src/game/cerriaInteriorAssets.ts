@@ -2485,6 +2485,12 @@ export function buildSpringVillaInteriorZones(): i.Group {
   const grp = new i.Group();
   grp.name = 'SpringVillaInteriorZones';
 
+  const floor1Grp = new i.Group();
+  floor1Grp.name = 'SpringVillaFloor1Zones';
+  const floor2Grp = new i.Group();
+  floor2Grp.name = 'SpringVillaFloor2Zones';
+  grp.add(floor1Grp, floor2Grp);
+
   for (const item of SPRING_VILLA_STATIC_FURNITURE_PLACEMENTS) {
     const buildFn = CERRIA_FURNITURE_BUILDERS[item.type];
     if (!buildFn) continue;
@@ -2494,7 +2500,11 @@ export function buildSpringVillaInteriorZones(): i.Group {
     itemGrp.traverse((c) => {
       c.raycast = () => {};
     });
-    grp.add(itemGrp);
+    if (item.y >= 3.5) {
+      floor2Grp.add(itemGrp);
+    } else {
+      floor1Grp.add(itemGrp);
+    }
   }
 
   // Wall-mounted shelves cleanly flush on interior solid walls (zero exterior protrusion!)
@@ -2504,7 +2514,7 @@ export function buildSpringVillaInteriorZones(): i.Group {
   livingWallShelves.traverse((c) => {
     c.raycast = () => {};
   });
-  grp.add(livingWallShelves);
+  floor1Grp.add(livingWallShelves);
 
   const diningWallShelves = xc();
   diningWallShelves.position.set(-12.54, 1.8, -2.5);
@@ -2512,7 +2522,7 @@ export function buildSpringVillaInteriorZones(): i.Group {
   diningWallShelves.traverse((c) => {
     c.raycast = () => {};
   });
-  grp.add(diningWallShelves);
+  floor1Grp.add(diningWallShelves);
 
   return grp;
 }

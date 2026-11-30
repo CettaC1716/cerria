@@ -335,12 +335,12 @@ export function evaluateEmbankmentTierOffsets(
     smoothstep(35.0, 41.0, pz) *
     (1.0 - smoothstep(75.0, 82.0, pz));
   const grandCasinoClear = evaluateGrandCasinoHillClear(px, pz);
-  // Keep North & South rear collector roads (|z| = 108 ± 3.9, x in [-60..+96]) 100% flat and clear of hill toes
+  // Keep North & South rear collector roads (|z| = 108 ± 3.9, x in [-65.2..+96]) 100% flat and clear of hill toes
   const rearRoadClear =
-    smoothstep(-68.0, -58.0, px) *
+    smoothstep(-76.0, -65.5, px) *
     (1.0 - smoothstep(95.0, 100.5, px)) *
-    (1.0 - smoothstep(111.8, 114.8, Math.abs(pz))) *
-    5.8;
+    (1.0 - smoothstep(112.5, 115.5, Math.abs(pz))) *
+    7.2;
   // Smoothly open the East side at x >= 101.5 where the shifted Coastal Concrete Seawall & Open Ocean sit
   const eastCoastalOpen = smoothstep(96.5, 102.0, px) * 92.0;
   const d0 =
@@ -458,15 +458,17 @@ export function evaluateRoadNetworkSdf(worldX: number, worldZ: number): number {
   const dTramOuterBox = sdRoundedBox2D(px, az, 0.0, 0.0, 70.0, 52.0, 8.0);
   const dTramInnerBox = sdRoundedBox2D(px, az, 0.0, 0.0, 65.0, 47.0, 9.0);
   const dTramRingRoad = Math.max(dTramOuterBox - 3.9, -(dTramInnerBox + 2.8));
-  const dHarborTurn = sdSegment2D(px, az, 70.0, 15.0, 76.5, 15.0);
+  const dHarborTurn = sdSegment2D(px, az, 70.0, 15.0, 78.5, 15.0);
 
   // 2. 4-Block Commercial Avenues (WS Shop Buildings Block Layout):
   //    - Divider Roads 2 (x = -30.0) & 4 (x = +30.0) are CLOSED and form the back-to-back block centerlines.
   //    - Avenues 1 (x = -60.0), 3 (x = 0.0), and 5 (x = +60.0) are WIDENED to 10.4m (half-width 5.2m).
-  //    - Rear Promenade Road stays at |z| = 108.0; Tram Ring Road stays untouched.
-  const dBaseWestOuter = sdSegment2D(px, az, -60.0, 52.0, -60.0, 108.0);
-  const dBaseCenterAvenue = sdSegment2D(px, az, 0.0, 52.0, 0.0, 108.0);
-  const dBaseEastOuter = sdSegment2D(px, az, 60.0, 52.0, 60.0, 108.0);
+  //    - Rear Promenade Road stays at |z| = 108.0 (half-width 3.9m, outer curb |z| = 111.9m);
+  //      avenues terminate at |z| = 106.7m so their R = 5.2m outer caps are tangent (106.7 + 5.2 = 111.9m)
+  //      with the Rear Promenade outer curb with zero semicircular bulge or curb notch.
+  const dBaseWestOuter = sdSegment2D(px, az, -60.0, 52.0, -60.0, 106.7);
+  const dBaseCenterAvenue = sdSegment2D(px, az, 0.0, 52.0, 0.0, 106.7);
+  const dBaseEastOuter = sdSegment2D(px, az, 60.0, 52.0, 60.0, 106.7);
   const dBaseRear = sdSegment2D(px, az, -60.0, 108.0, 96.0, 108.0);
 
   const dOuterAndBaseRing = Math.min(
@@ -584,13 +586,13 @@ function mirroredRoadSegments(
  */
 const ROAD_PRIMITIVE_SEGMENTS: readonly RoadPrimitiveSegmentSpec[] = [
   // 4-Block Commercial Avenues (half-width 5.2m), canonical tangent away from the ring
-  ...mirroredRoadSegments(ROAD_PRIMITIVE_AVENUE_WEST, -60.0, 52.0, -60.0, 108.0, 5.2),
-  ...mirroredRoadSegments(ROAD_PRIMITIVE_AVENUE_CENTER, 0.0, 52.0, 0.0, 108.0, 5.2),
-  ...mirroredRoadSegments(ROAD_PRIMITIVE_AVENUE_EAST, 60.0, 52.0, 60.0, 108.0, 5.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_AVENUE_WEST, -60.0, 52.0, -60.0, 106.7, 5.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_AVENUE_CENTER, 0.0, 52.0, 0.0, 106.7, 5.2),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_AVENUE_EAST, 60.0, 52.0, 60.0, 106.7, 5.2),
   // Rear Promenade Road (half-width 3.9m)
   ...mirroredRoadSegments(ROAD_PRIMITIVE_REAR_ROAD, -60.0, 108.0, 96.0, 108.0, 3.9),
   // East Harbor Dock Entrance Spurs (half-width 3.9m)
-  ...mirroredRoadSegments(ROAD_PRIMITIVE_HARBOR_SPUR, 70.0, 15.0, 76.5, 15.0, 3.9),
+  ...mirroredRoadSegments(ROAD_PRIMITIVE_HARBOR_SPUR, 70.0, 15.0, 78.5, 15.0, 3.9),
   // Central S-Curve (half-width 4.2m): West Wind Farm S-Bend, North side only
   roadSegment(ROAD_PRIMITIVE_S_CURVE, -66.5, -15.0, -52.0, -15.0, 4.2),
   roadSegment(ROAD_PRIMITIVE_S_CURVE, -52.0, -15.0, -41.0, -26.0, 4.2),

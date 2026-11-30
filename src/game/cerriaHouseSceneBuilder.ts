@@ -189,10 +189,67 @@ export interface GlassModernHouseSceneHandle {
   /** Shows/hides the tagged `Roof_*` / `Ceiling_*` / `Villa_Roof` nodes (visit vs studio). */
   setRoofCeilingVisible: (visible: boolean) => void;
   isRoofCeilingVisible: () => boolean;
+  /** Sets the active studio cutaway floor view (`'1f'` | `'2f'` | `'full'`). */
+  setStudioFloorView: (view: HouseStudioFloorView) => void;
+  getStudioFloorView: () => HouseStudioFloorView;
   /** Hot-swaps the loaded apartment GLB inside the private-house interior room. */
   loadApartmentModel: (modelId: ApartmentBuildingModelId) => void;
   getActiveModelId: () => ApartmentBuildingModelId;
   dispose: () => void;
+}
+
+export type HouseStudioFloorView = '1f' | '2f' | 'full';
+
+export const SPRING_VILLA_FLOOR1_SURFACE_Y = 0.2;
+export const SPRING_VILLA_FLOOR2_SURFACE_Y = 4.0;
+export const SPRING_VILLA_STUDIO_1F_CUTAWAY_HEIGHT = 3.58;
+export const SPRING_VILLA_STUDIO_2F_CUTAWAY_HEIGHT = 7.38;
+export const SPRING_VILLA_STUDIO_CUTAWAY_HEIGHT = SPRING_VILLA_STUDIO_1F_CUTAWAY_HEIGHT;
+
+export function sanitizeHouseStudioFloorView(
+  raw: unknown,
+  modelId: ApartmentBuildingModelId,
+): HouseStudioFloorView {
+  if (raw === 'full') return 'full';
+  if (raw === '2f' && modelId === 'spring_courtyard_villa') return '2f';
+  return '1f';
+}
+
+export function resolveStudioFloorCutawayHeight(
+  modelId: ApartmentBuildingModelId,
+  view: HouseStudioFloorView,
+): number | null {
+  if (modelId !== 'spring_courtyard_villa') return null;
+  if (view === '1f') return SPRING_VILLA_STUDIO_1F_CUTAWAY_HEIGHT;
+  if (view === '2f') return SPRING_VILLA_STUDIO_2F_CUTAWAY_HEIGHT;
+  return null;
+}
+
+export function resolveHouseFloorSurfaceY(
+  modelId: ApartmentBuildingModelId,
+  floorLevel: 1 | 2,
+): number {
+  if (modelId === 'spring_courtyard_villa') {
+    return floorLevel === 2 ? SPRING_VILLA_FLOOR2_SURFACE_Y : SPRING_VILLA_FLOOR1_SURFACE_Y;
+  }
+  return 0;
+}
+
+export function resolveHouseStudioCameraTargetY(
+  modelId: ApartmentBuildingModelId,
+  view: HouseStudioFloorView,
+): number {
+  if (modelId === 'spring_courtyard_villa') {
+    if (view === '2f') return 5.2;
+    if (view === 'full') return 3.2;
+    return 1.6;
+  }
+  return view === 'full' ? 1.65 : 1.05;
+}
+
+export interface HouseSceneBuilderOptions {
+  /** World-space Y origin of the house room group (`HOUSE_ORIGIN_Y`), used to align clipping planes. */
+  cutawayWorldOriginY?: number;
 }
 
 /**
@@ -212,11 +269,14 @@ export interface GlassModernHouseSceneHandle {
  * - every `Col_*` mesh is hidden and its room-local AABB is reported as
  *   collision data (and solid walls/courtyard/roofs populate `cameraColliders`
  *   for strict anti-wall-clipping camera containment);
- * - `Roof_*` / `Ceiling_*` nodes are tagged so the Arena can hide them in
- *   the top-down studio mode and show them in walk-in visit mode.
+ * - `Roof_*` / `Ceiling_*` / `Villa_Roof` / `Ceiling_White_Mat` ceiling nodes
+ *   are tagged so the Arena can hide them in the top-down studio and show them
+ *   in walk-in visit mode, and `spring_courtyard_villa` applies a clean 1F
+ *   horizontal cutaway slice in studio mode so 2F floor/walls never block 1F decor.
  */
 export function buildGlassModernHouseScene(
   onCollidersReady?: (colliders: HouseSceneColliderAabb[]) => void,
+  options?: HouseSceneBuilderOptions,
 ): GlassModernHouseSceneHandle {
   const root = new THREE.Group();
   root.name = 'GlassModernHouseScene3D';
@@ -230,15 +290,46 @@ export function buildGlassModernHouseScene(
   const floorColliders: HouseSceneColliderAabb[] = [];
   const cameraColliders: HouseCameraObstructionBox[] = [];
   const roofCeilingNodes: THREE.Object3D[] = [];
+  const villaCutawayMaterials = new Set<THREE.Material>();
+  const cutawayPlaneOriginY = options?.cutawayWorldOriginY ?? 0;
+  const villaCutawayPlane = new THREE.Plane(
+    new THREE.Vector3(0, -1, 0),
+    cutawayPlaneOriginY + SPRING_VILLA_STUDIO_CUTAWAY_HEIGHT,
+  );
   let roofCeilingVisible = false;
+  let studioFloorView: HouseStudioFloorView = '1f';
   let activeModelId: ApartmentBuildingModelId = 'glass_modern';
   let loadSeq = 0;
+
+  const syncVillaCutawayClipState = () => {
+    const planeOriginY =
+      options?.cutawayWorldOriginY ?? (root.parent ? root.parent.position.y : 0);
+    const cutawayHeight = resolveStudioFloorCutawayHeight(activeModelId, studioFloorView);
+    const enableCutaway =
+      activeModelId === 'spring_courtyard_villa' &&
+      !roofCeilingVisible &&
+      cutawayHeight !== null;
+    if (cutawayHeight !== null) {
+      villaCutawayPlane.constant = planeOriginY + cutawayHeight;
+    }
+    for (const mat of villaCutawayMaterials) {
+      mat.clippingPlanes = enableCutaway ? [villaCutawayPlane] : [];
+      mat.clipShadows = enableCutaway;
+      mat.needsUpdate = true;
+    }
+  };
 
   const setRoofCeilingVisible = (visible: boolean) => {
     roofCeilingVisible = visible;
     for (const node of roofCeilingNodes) {
       node.visible = visible;
     }
+    syncVillaCutawayClipState();
+  };
+
+  const setStudioFloorView = (view: HouseStudioFloorView) => {
+    studioFloorView = sanitizeHouseStudioFloorView(view, activeModelId);
+    syncVillaCutawayClipState();
   };
 
   const disposeRootChildren = () => {
@@ -267,10 +358,26 @@ export function buildGlassModernHouseScene(
     floorColliders.length = 0;
     cameraColliders.length = 0;
     roofCeilingNodes.length = 0;
+    villaCutawayMaterials.clear();
+  };
+
+  const isUnderVillaStructureSubtree = (
+    obj: THREE.Object3D,
+    sceneRoot: THREE.Object3D,
+  ): boolean => {
+    let cur: THREE.Object3D | null = obj;
+    while (cur && cur !== sceneRoot) {
+      if (cur.name.startsWith('Villa_') && cur.name !== 'Villa_Roof') {
+        return true;
+      }
+      cur = cur.parent;
+    }
+    return false;
   };
 
   const loadApartmentModel = (modelId: ApartmentBuildingModelId) => {
     activeModelId = modelId;
+    studioFloorView = sanitizeHouseStudioFloorView(studioFloorView, modelId);
     const mySeq = ++loadSeq;
     const spec = APARTMENT_BUILDING_MODELS[modelId] ?? APARTMENT_BUILDING_MODELS.glass_modern;
     if (modelId === 'glass_modern') {
@@ -317,6 +424,16 @@ export function buildGlassModernHouseScene(
 
         const parentOffsetY = root.parent ? root.parent.position.y : 0;
         const box = new THREE.Box3();
+        const villaCutawayMatClones = new Map<THREE.Material, THREE.Material>();
+        const taggedRoofCeilingSet = new Set<THREE.Object3D>();
+        const markRoofCeilingNode = (node: THREE.Object3D) => {
+          if (!taggedRoofCeilingSet.has(node)) {
+            taggedRoofCeilingSet.add(node);
+            roofCeilingNodes.push(node);
+          }
+          node.visible = roofCeilingVisible;
+        };
+
         gltf.scene.traverse((obj) => {
           const mesh = obj as THREE.Mesh;
           if (mesh.isMesh) {
@@ -324,8 +441,9 @@ export function buildGlassModernHouseScene(
             // mathematical planes and the furniture container, never on it.
             mesh.raycast = () => {};
             if (modelId === 'spring_courtyard_villa' && mesh.material) {
-              const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-              for (const mat of mats) {
+              const rawMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              let hasCeilingMat = false;
+              for (const mat of rawMats) {
                 if (SPRING_VILLA_ALPHA_TEST_FOLIAGE_MATS.has(mat.name)) {
                   mat.alphaTest = 0.42;
                   mat.transparent = false;
@@ -336,6 +454,26 @@ export function buildGlassModernHouseScene(
                   mat.depthWrite = false;
                   mat.needsUpdate = true;
                 }
+                if (mat.name === 'Ceiling_White_Mat') {
+                  hasCeilingMat = true;
+                }
+              }
+              if (hasCeilingMat) {
+                markRoofCeilingNode(mesh);
+              } else if (
+                !obj.name.startsWith('Col_') &&
+                isUnderVillaStructureSubtree(mesh, gltf.scene)
+              ) {
+                const clonedMats = rawMats.map((mat) => {
+                  let clone = villaCutawayMatClones.get(mat);
+                  if (!clone) {
+                    clone = mat.clone();
+                    villaCutawayMatClones.set(mat, clone);
+                    villaCutawayMaterials.add(clone);
+                  }
+                  return clone;
+                });
+                mesh.material = Array.isArray(mesh.material) ? clonedMats : clonedMats[0];
               }
             }
             if (obj.name.startsWith('Col_')) {
@@ -389,10 +527,10 @@ export function buildGlassModernHouseScene(
             obj.name.startsWith('Ceiling_') ||
             obj.name === 'Villa_Roof'
           ) {
-            roofCeilingNodes.push(obj);
-            obj.visible = roofCeilingVisible;
+            markRoofCeilingNode(obj);
           }
         });
+        syncVillaCutawayClipState();
         onCollidersReady?.(colliders);
       },
       undefined,
@@ -417,6 +555,8 @@ export function buildGlassModernHouseScene(
     cameraColliders,
     setRoofCeilingVisible,
     isRoofCeilingVisible: () => roofCeilingVisible,
+    setStudioFloorView,
+    getStudioFloorView: () => studioFloorView,
     loadApartmentModel,
     getActiveModelId: () => activeModelId,
     dispose,

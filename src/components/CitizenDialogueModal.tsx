@@ -1081,7 +1081,7 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
             {activeTab === 'directory' && (
               <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5 min-h-0">
                 <div className="p-3 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-between gap-2">
-                  <div className="text-xs font-semibold text-white">Blitz City Residents</div>
+                  <div className="text-xs font-semibold text-white">Cerria City Residents</div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-2">

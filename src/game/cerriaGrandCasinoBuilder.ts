@@ -991,7 +991,6 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
   const mainCx = (mb.minX + mb.maxX) * 0.5; // -88.8
   const innerCurbX = vl.boxCenterX - vl.boxHalfX - vl.laneHalfWidth; // -76.20
   const valetCenterX = vl.boxCenterX - vl.boxHalfX; // -73.50
-  const outerIslandWestX = vl.boxCenterX - vl.boxHalfX + vl.laneHalfWidth; // -70.80
   const valetLaneWidth = vl.laneHalfWidth * 2; // 5.40m
 
   // 1A. Continuous Urban Pedestrian Concrete Sidewalk:
@@ -1089,13 +1088,22 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
     0.08,
   );
 
-  // 1B. Fan-Pattern Granite Cobblestone Valet Drop-Off Apron under Porte-Cochere (`y = +0.022m`)
-  const cobbleHalfZ = pc.halfZ + 0.35; // 4.50m
+  // 1B. Contoured Fan-Pattern Granite Cobblestone Valet Drop-Off Apron under Porte-Cochere (`y = +0.022m`)
+  // Smoothly arcs from the straight West drop-off curb (`x = -76.20, z = cz ± 2.15`) to the Median Island column piers (`x = -70.80, z = cz ± 3.33`)
+  // so zero sharp rectangular corners or straight bars protrude into the curved Valet Loop sweeps!
+  const cobbleCurveSteps = 12;
+  const cobbleSouthArcPts: [number, number][] = [];
+  const cobbleNorthArcPts: [number, number][] = [];
+  for (let s = 0; s <= cobbleCurveSteps; s++) {
+    const t = s / cobbleCurveSteps;
+    const x = innerCurbX + t * valetLaneWidth;
+    const halfZ = 2.15 + Math.sin(t * Math.PI * 0.5) * 1.18;
+    cobbleSouthArcPts.push([x, cz + halfZ]);
+    cobbleNorthArcPts.push([innerCurbX + (1 - t) * valetLaneWidth, cz - (2.15 + Math.sin((1 - t) * Math.PI * 0.5) * 1.18)]);
+  }
   const cobbleApronPts: [number, number][] = [
-    [innerCurbX, cz + cobbleHalfZ],
-    [outerIslandWestX, cz + cobbleHalfZ],
-    [outerIslandWestX, cz - cobbleHalfZ],
-    [innerCurbX, cz - cobbleHalfZ],
+    ...cobbleSouthArcPts,
+    ...cobbleNorthArcPts,
   ];
   const cobbleApronGeo = createHorizontalPolygonSlabGeo(cobbleApronPts, -0.02, 0.022, 2.8);
   disposableGeos.push(cobbleApronGeo);
@@ -1114,18 +1122,19 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
     cobbleApronMesh.material.polygonOffsetFactor = -1;
     cobbleApronMesh.material.polygonOffsetUnits = -2;
   }
-  // Crisp Granite Threshold Strips framing North & South ends of the Cobblestone Valet Apron
-  for (const zSign of [-1, 1] as const) {
-    const threshMesh = addScaledBox(
+  // Smoothly Contoured Granite Threshold Borders framing North & South curved ends of the Cobblestone Valet Apron
+  for (const arcPts of [cobbleSouthArcPts, cobbleNorthArcPts] as const) {
+    const threshGeo = createMitredStripGeo(arcPts, 0.22, 0.036, false);
+    disposableGeos.push(threshGeo);
+    const threshMesh = addOpaquePart(
       staticGroup,
-      valetLaneWidth,
-      0.036,
-      0.24,
+      threshGeo,
       COL_GRANITE_CURB,
-      [valetCenterX, 0.018, cz + zSign * cobbleHalfZ],
+      [0, 0.008, 0],
       [0, 0, 0],
       0.005,
       false,
+      sharedCurbConcreteTex,
     );
     if (!Array.isArray(threshMesh.material)) {
       threshMesh.material.polygonOffset = true;
@@ -1222,27 +1231,35 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
     pushLeafShrubCluster(topiaryX, 0.68, topZ, 0.68, 0.64, 0.68, topZ * 0.41);
   }
 
-  // Outer Curved Granite Road Curbs framing the North & South Valet Loop Sweeps (`R_outer = 7.90m`)
-  const outerSweepRad = vl.cornerRadius + vl.laneHalfWidth + 0.12; // 8.02m
-  for (const side of [-1, 1] as const) {
-    const arcCenterZ = side < 0 ? arcNorthCz : arcSouthCz;
-    const outerArcPts: [number, number][] = [];
-    outerArcPts.push([-64.0, arcCenterZ + side * outerSweepRad]);
+  // Outer Curved Granite Road Curb framing the North Valet Loop Sweep (`R_outer = 7.91m`)
+  // (South Valet Loop outer sweep is already continuously curbed by `mainSidewalkCurbGeo` terminating flush at x = -65.23;
+  //  North sweep terminates flush at x = -65.35 so zero curb stub ever protrudes into the road or crosswalk!)
+  {
+    const northOuterRad = vl.cornerRadius + vl.laneHalfWidth + 0.02; // 7.92m
+    const outerArcPts: [number, number][] = [[-65.35, arcNorthCz - northOuterRad]];
     const steps = 10;
     for (let s = 0; s <= steps; s++) {
       const t = s / steps;
-      const ang =
-        side > 0
-          ? Math.PI * 0.5 + t * (Math.PI * 0.5)
-          : Math.PI * 1.5 - t * (Math.PI * 0.5);
+      const ang = Math.PI * 1.5 - t * (Math.PI * 0.5);
       outerArcPts.push([
-        arcCx + Math.cos(ang) * outerSweepRad,
-        arcCenterZ + Math.sin(ang) * outerSweepRad,
+        arcCx + Math.cos(ang) * northOuterRad,
+        arcNorthCz + Math.sin(ang) * northOuterRad,
       ]);
     }
-    const outerCurbGeo = createMitredStripGeo(outerArcPts, 0.34, 0.20, false);
+    const outerCurbGeo = createMitredStripGeo(outerArcPts, 0.24, 0.16, false);
     disposableGeos.push(outerCurbGeo);
-    addOpaquePart(staticGroup, outerCurbGeo, COL_GRANITE_CURB, [0, 0.04, 0], [0, 0, 0], 0.007, false);
+    addOpaquePart(
+      staticGroup,
+      outerCurbGeo,
+      sharedCurbConcreteTex ? plazaMatchedCurbTint : COL_GRANITE_CURB,
+      [0, 0.035, 0],
+      [0, 0, 0],
+      0.007,
+      false,
+      sharedCurbConcreteTex,
+      undefined,
+      0.08,
+    );
   }
 
   // =========================================================================
@@ -2671,46 +2688,366 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
     addPlazaVintageParkBenchOnly(bench.x, bench.z, bench.rotY);
   }
 
-  // 5E. 6 Fluted Victorian Cast-Iron Boulevard Lamps (`~4.95m` tall, matching Front Elevation & 3/4 Isometric View)
-  const lampBasePedGeo = new THREE.LatheGeometry(
-    [
-      new THREE.Vector2(0.0, 0.0),
-      new THREE.Vector2(0.32, 0.0),
-      new THREE.Vector2(0.32, 0.14),
-      new THREE.Vector2(0.24, 0.24),
-      new THREE.Vector2(0.18, 0.56),
-      new THREE.Vector2(0.22, 0.72),
-      new THREE.Vector2(0.14, 0.86),
-      new THREE.Vector2(0.0, 0.86),
-    ],
-    8,
+  // 5E. 6 Realistic Textured Beaux-Arts Fluted Bronze Boulevard Lamps (`~5.01m` tall)
+  //     with Granite Plinths, Carved Vertical Flutes, Scroll Brackets, Bevelled Glass Panes,
+  //     Turned Brass Sockets, Edison Pear Bulbs & Pinpoint Glowing Filament Cores!
+  const lampLanternAtlasTex = makeCasinoTex(
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      const halfW = w * 0.5;
+      // Left Half (u in [0..0.5]): Bevelled Lantern Glass Pane with Warm Inner Pinpoint Bloom
+      const gGlass = ctx.createRadialGradient(halfW * 0.5, h * 0.46, 4, halfW * 0.5, h * 0.46, halfW * 0.48);
+      gGlass.addColorStop(0.0, 'rgba(255, 248, 222, 0.54)');
+      gGlass.addColorStop(0.40, 'rgba(255, 232, 174, 0.30)');
+      gGlass.addColorStop(1.0, 'rgba(218, 234, 248, 0.22)');
+      ctx.fillStyle = gGlass;
+      ctx.fillRect(2, 2, halfW - 4, h - 4);
+      ctx.strokeStyle = 'rgba(255, 244, 208, 0.72)';
+      ctx.lineWidth = 7;
+      ctx.strokeRect(6, 8, halfW - 12, h - 16);
+      ctx.strokeStyle = 'rgba(204, 164, 88, 0.58)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(13, 16, halfW - 26, h - 32);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.20)';
+      ctx.beginPath();
+      ctx.moveTo(16, 16);
+      ctx.lineTo(44, 16);
+      ctx.lineTo(26, h - 16);
+      ctx.lineTo(12, h - 16);
+      ctx.closePath();
+      ctx.fill();
+
+      // Right Half (u in [0.5..1.0]): Pinpoint Radial Glow Halo & Bright Edison Filament Core
+      const cx = halfW * 1.5;
+      const cy = h * 0.5;
+      const gHalo = ctx.createRadialGradient(cx, cy, 1, cx, cy, halfW * 0.46);
+      gHalo.addColorStop(0.0, 'rgba(255, 255, 246, 1.0)');
+      gHalo.addColorStop(0.18, 'rgba(255, 242, 192, 0.96)');
+      gHalo.addColorStop(0.42, 'rgba(255, 206, 102, 0.48)');
+      gHalo.addColorStop(0.75, 'rgba(255, 172, 58, 0.12)');
+      gHalo.addColorStop(1.0, 'rgba(255, 152, 42, 0.0)');
+      ctx.fillStyle = gHalo;
+      ctx.fillRect(halfW, 0, halfW, h);
+    },
+    false,
   );
-  const lampPoleGeo = new THREE.CylinderGeometry(0.075, 0.125, 3.15, 8);
-  const lampCollarGeo = new THREE.TorusGeometry(0.125, 0.025, 6, 12);
-  lampCollarGeo.rotateX(Math.PI / 2);
-  const lampLanternGlassGeo = new THREE.CylinderGeometry(0.28, 0.18, 0.60, 4);
-  lampLanternGlassGeo.rotateY(Math.PI / 4);
-  const lampLanternCapGeo = new THREE.CylinderGeometry(0.04, 0.33, 0.30, 4);
-  lampLanternCapGeo.rotateY(Math.PI / 4);
-  const lampFinialOrbGeo = new THREE.SphereGeometry(0.065, 6, 5);
-  disposableGeos.push(lampBasePedGeo, lampPoleGeo, lampCollarGeo, lampLanternGlassGeo, lampLanternCapGeo, lampFinialOrbGeo);
 
-  const addVintageStreetLamp = (wx: number, wz: number, baseY = 0.09) => {
-    const lGrp = new THREE.Group();
-    lGrp.position.set(wx, baseY, wz);
-    staticGroup.add(lGrp);
-
-    addOpaquePart(lGrp, lampBasePedGeo, COL_WROUGHT_IRON, [0, 0.0, 0], [0, Math.PI / 8, 0], 0.007);
-    addOpaquePart(lGrp, lampPoleGeo, COL_WROUGHT_IRON, [0, 2.40, 0], [0, 0, 0], 0.006);
-    addOpaquePart(lGrp, lampCollarGeo, COL_WROUGHT_IRON, [0, 3.96, 0], [0, 0, 0], 0.005, false);
-    addOpaquePart(lGrp, lampLanternGlassGeo, '#fff3cf', [0, 4.32, 0], [0, 0, 0], 0.006, false, undefined, COL_WARM_LOBBY_GLOW);
-    addOpaquePart(lGrp, lampLanternCapGeo, COL_WROUGHT_IRON, [0, 4.76, 0], [0, 0, 0], 0.006);
-    addOpaquePart(lGrp, lampFinialOrbGeo, COL_GOLD_MAIN, [0, 4.96, 0], [0, 0, 0], 0, false);
+  // Merge helper for creating crisp multi-part lamp geometry per material layer
+  const mergeLampLayerGeos = (
+    geos: THREE.BufferGeometry[],
+    uvRemap?: [number, number, number, number],
+  ): THREE.BufferGeometry => {
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const uvs: number[] = [];
+    for (const g of geos) {
+      const nonIdx = g.index ? g.toNonIndexed() : g;
+      const pos = nonIdx.getAttribute('position');
+      if (!pos) continue;
+      if (!nonIdx.getAttribute('normal')) nonIdx.computeVertexNormals();
+      const norm = nonIdx.getAttribute('normal');
+      const uv = nonIdx.getAttribute('uv');
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i);
+        const py = pos.getY(i);
+        const pz = pos.getZ(i);
+        positions.push(px, py, pz);
+        normals.push(norm ? norm.getX(i) : 0, norm ? norm.getY(i) : 1, norm ? norm.getZ(i) : 0);
+        let u = uv ? uv.getX(i) : 0.5;
+        let v = uv ? uv.getY(i) : 0.5;
+        if (uvRemap) {
+          u = uvRemap[0] + u * (uvRemap[1] - uvRemap[0]);
+          v = uvRemap[2] + v * (uvRemap[3] - uvRemap[2]);
+        }
+        uvs.push(u, v);
+      }
+      if (nonIdx !== g) nonIdx.dispose();
+      g.dispose();
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    merged.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    merged.computeBoundingBox();
+    merged.computeBoundingSphere();
+    return merged;
   };
-  for (const lamp of GRAND_CASINO_MASTERPLAN.streetLamps) {
-    const isMedian = lamp.id.includes('median');
-    addVintageStreetLamp(lamp.x, lamp.z, isMedian ? 0.14 : 0.09);
+
+  // 1) Granite Plinth Base + Cap
+  const lampGranitePlinthGeo = applyBoxPlanarUvs(new RoundedBoxGeometry(0.54, 0.14, 0.54, 2, 0.020), 1.2, 1.2);
+  const lampGraniteCapGeo = applyBoxPlanarUvs(new RoundedBoxGeometry(0.44, 0.05, 0.44, 2, 0.012), 1.2, 1.2);
+  disposableGeos.push(lampGranitePlinthGeo, lampGraniteCapGeo);
+
+  // 2) Detailed Cast-Bronze Pedestal, Column, Scroll Brackets & Lantern Cage Prototype
+  const bronzeMainParts: THREE.BufferGeometry[] = [];
+  const bronzeHighlightParts: THREE.BufferGeometry[] = [];
+  const flangeBox = new RoundedBoxGeometry(0.38, 0.044, 0.38, 2, 0.010);
+  flangeBox.translate(0, 0.185, 0);
+  bronzeMainParts.push(flangeBox);
+  for (const bx of [-0.145, 0.145]) {
+    for (const bz of [-0.145, 0.145]) {
+      const bolt = new THREE.CylinderGeometry(0.018, 0.020, 0.036, 6);
+      bolt.translate(bx, 0.215, bz);
+      bronzeHighlightParts.push(bolt);
+    }
   }
+  const pedLathe = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.0, 0.18),
+      new THREE.Vector2(0.24, 0.18),
+      new THREE.Vector2(0.22, 0.26),
+      new THREE.Vector2(0.16, 0.42),
+      new THREE.Vector2(0.195, 0.60),
+      new THREE.Vector2(0.155, 0.78),
+      new THREE.Vector2(0.18, 0.86),
+      new THREE.Vector2(0.125, 0.98),
+      new THREE.Vector2(0.0, 0.98),
+    ],
+    14,
+  );
+  bronzeMainParts.push(pedLathe);
+  for (let r = 0; r < 8; r++) {
+    const a = (r / 8) * Math.PI * 2 + Math.PI / 8;
+    const rib = new THREE.CylinderGeometry(0.012, 0.015, 0.48, 5);
+    rib.translate(Math.cos(a) * 0.165, 0.56, Math.sin(a) * 0.165);
+    bronzeHighlightParts.push(rib);
+  }
+  const hatchFrame = new RoundedBoxGeometry(0.13, 0.28, 0.04, 1, 0.006);
+  hatchFrame.translate(0, 0.56, 0.165);
+  bronzeHighlightParts.push(hatchFrame);
+
+  // Tapered shaft + 8 full-length carved vertical flutes + mid & upper turned collars
+  const mainShaft = new THREE.CylinderGeometry(0.072, 0.104, 2.86, 14);
+  mainShaft.translate(0, 2.41, 0);
+  bronzeMainParts.push(mainShaft);
+  for (let fl = 0; fl < 8; fl++) {
+    const a = (fl / 8) * Math.PI * 2;
+    const flute = new THREE.CylinderGeometry(0.011, 0.015, 2.72, 5);
+    flute.translate(Math.cos(a) * 0.086, 2.40, Math.sin(a) * 0.086);
+    bronzeHighlightParts.push(flute);
+  }
+  for (const [cy, rMaj, rTube] of [
+    [2.28, 0.106, 0.024],
+    [3.68, 0.088, 0.022],
+    [3.82, 0.098, 0.024],
+  ] as const) {
+    const colRing = new THREE.TorusGeometry(rMaj, rTube, 6, 14);
+    colRing.rotateX(Math.PI / 2);
+    colRing.translate(0, cy, 0);
+    bronzeHighlightParts.push(colRing);
+  }
+
+  // Flared Bell Gallery Capital + 4 Scrolled Under-Lantern Brackets
+  const galleryLathe = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.0, 3.82),
+      new THREE.Vector2(0.088, 3.82),
+      new THREE.Vector2(0.145, 3.92),
+      new THREE.Vector2(0.185, 3.98),
+      new THREE.Vector2(0.165, 4.02),
+      new THREE.Vector2(0.0, 4.02),
+    ],
+    14,
+  );
+  bronzeMainParts.push(galleryLathe);
+  const scrollCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.078, 3.56, 0),
+    new THREE.Vector3(0.165, 3.68, 0),
+    new THREE.Vector3(0.195, 3.86, 0),
+    new THREE.Vector3(0.145, 3.98, 0),
+  ]);
+  const scrollProto = new THREE.TubeGeometry(scrollCurve, 10, 0.014, 6, false);
+  for (let s = 0; s < 4; s++) {
+    const sc = scrollProto.clone();
+    sc.rotateY((s * Math.PI) / 2);
+    bronzeHighlightParts.push(sc);
+  }
+  scrollProto.dispose();
+
+  // 4-Sided Carriage Lantern Cage: Lower & Upper Bezels, 4 Angled Corner Mullions, Tiered Roof Hood & Vent
+  const bezelBot = new RoundedBoxGeometry(0.28, 0.030, 0.28, 2, 0.005);
+  bezelBot.translate(0, 4.02, 0);
+  const bezelTop = new RoundedBoxGeometry(0.41, 0.032, 0.41, 2, 0.006);
+  bezelTop.translate(0, 4.54, 0);
+  bronzeHighlightParts.push(bezelBot, bezelTop);
+
+  const upAxisVec = new THREE.Vector3(0, 1, 0);
+  for (let cr = 0; cr < 4; cr++) {
+    const ca = (cr / 4) * Math.PI * 2 + Math.PI / 4;
+    const p0 = new THREE.Vector3(Math.cos(ca) * 0.175, 4.02, Math.sin(ca) * 0.175);
+    const p1 = new THREE.Vector3(Math.cos(ca) * 0.258, 4.54, Math.sin(ca) * 0.258);
+    const dir = p1.clone().sub(p0).normalize();
+    const mid = p0.clone().add(p1).multiplyScalar(0.5);
+    const mullion = new RoundedBoxGeometry(0.028, p1.distanceTo(p0), 0.028, 1, 0.004);
+    const q = new THREE.Quaternion().setFromUnitVectors(upAxisVec, dir);
+    mullion.applyQuaternion(q);
+    mullion.translate(mid.x, mid.y, mid.z);
+    bronzeMainParts.push(mullion);
+  }
+
+  const roofCap = new THREE.CylinderGeometry(0.075, 0.33, 0.25, 4);
+  roofCap.rotateY(Math.PI / 4);
+  roofCap.translate(0, 4.68, 0);
+  const roofVent = new THREE.CylinderGeometry(0.052, 0.078, 0.09, 8);
+  roofVent.translate(0, 4.84, 0);
+  bronzeMainParts.push(roofCap, roofVent);
+
+  const mergedLampBronzeMainGeo = mergeLampLayerGeos(bronzeMainParts);
+  const mergedLampBronzeHighlightGeo = mergeLampLayerGeos(bronzeHighlightParts);
+  disposableGeos.push(mergedLampBronzeMainGeo, mergedLampBronzeHighlightGeo);
+
+  // 3) Gilded Brass Socket + Finial Orb & Spire Prototype
+  const brassSocketLathe = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.0, 4.03),
+      new THREE.Vector2(0.038, 4.03),
+      new THREE.Vector2(0.032, 4.08),
+      new THREE.Vector2(0.026, 4.13),
+      new THREE.Vector2(0.0, 4.13),
+    ],
+    10,
+  );
+  const finialOrb = new THREE.SphereGeometry(0.056, 10, 8);
+  finialOrb.translate(0, 4.92, 0);
+  const finialSpire = new THREE.ConeGeometry(0.026, 0.11, 8);
+  finialSpire.translate(0, 5.01, 0);
+  const mergedLampBrassGeo = mergeLampLayerGeos([brassSocketLathe, finialOrb, finialSpire]);
+  disposableGeos.push(mergedLampBrassGeo);
+
+  // 4) Unified Pinpoint-Illuminated Lantern Unit (Edison Pear Bulb + Pinpoint Filament + Crossed Radial Glow + 4 Bevelled Glass Panes)
+  const edisonPearLathe = new THREE.LatheGeometry(
+    [
+      new THREE.Vector2(0.0, 4.12),
+      new THREE.Vector2(0.026, 4.13),
+      new THREE.Vector2(0.034, 4.17),
+      new THREE.Vector2(0.062, 4.24),
+      new THREE.Vector2(0.070, 4.30),
+      new THREE.Vector2(0.052, 4.35),
+      new THREE.Vector2(0.022, 4.38),
+      new THREE.Vector2(0.0, 4.39),
+    ],
+    12,
+  );
+  const filamentCoreCyl = new THREE.CylinderGeometry(0.020, 0.022, 0.13, 8);
+  filamentCoreCyl.translate(0, 4.26, 0);
+  const pinpointBulbPart = mergeLampLayerGeos([edisonPearLathe, filamentCoreCyl], [0.72, 0.78, 0.47, 0.53]);
+
+  const pinpointPlaneA = new THREE.PlaneGeometry(0.30, 0.30);
+  pinpointPlaneA.translate(0, 4.26, 0);
+  const pinpointPlaneB = new THREE.PlaneGeometry(0.30, 0.30);
+  pinpointPlaneB.rotateY(Math.PI / 2);
+  pinpointPlaneB.translate(0, 4.26, 0);
+  const pinpointHaloPart = mergeLampLayerGeos([pinpointPlaneA, pinpointPlaneB], [0.52, 0.98, 0.04, 0.96]);
+
+  const rawLanternGlass = new THREE.CylinderGeometry(0.246, 0.168, 0.49, 4, 1, true);
+  rawLanternGlass.rotateY(Math.PI / 4);
+  const lampGlassPart = rawLanternGlass.toNonIndexed();
+  rawLanternGlass.dispose();
+  lampGlassPart.computeVertexNormals();
+  {
+    const gUv = lampGlassPart.getAttribute('uv');
+    for (let faceStart = 0; faceStart + 5 < gUv.count; faceStart += 6) {
+      let minU = Infinity;
+      let maxU = -Infinity;
+      for (let k = 0; k < 6; k++) {
+        const u = gUv.getX(faceStart + k);
+        if (u < minU) minU = u;
+        if (u > maxU) maxU = u;
+      }
+      const spanU = Math.max(1e-4, maxU - minU);
+      for (let k = 0; k < 6; k++) {
+        const uNorm = (gUv.getX(faceStart + k) - minU) / spanU;
+        const vNorm = gUv.getY(faceStart + k);
+        gUv.setXY(faceStart + k, 0.02 + uNorm * 0.46, 0.04 + vNorm * 0.92);
+      }
+    }
+    gUv.needsUpdate = true;
+  }
+  lampGlassPart.translate(0, 4.28, 0);
+
+  const singleLanternUnitGeo = mergeLampLayerGeos([pinpointBulbPart, pinpointHaloPart, lampGlassPart]);
+  disposableGeos.push(singleLanternUnitGeo);
+
+  const casinoLampLanternMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: lampLanternAtlasTex,
+    emissive: '#ffd87c',
+    emissiveMap: lampLanternAtlasTex,
+    emissiveIntensity: 1.95,
+    roughness: 0.16,
+    metalness: 0.12,
+    side: THREE.DoubleSide,
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  disposableMats.push(casinoLampLanternMat);
+
+  const lampCount = GRAND_CASINO_MASTERPLAN.streetLamps.length;
+  const lampLanternInst = new THREE.InstancedMesh(singleLanternUnitGeo, casinoLampLanternMat, lampCount);
+  lampLanternInst.name = 'GrandCasinoStreetLampsLanternInstanced';
+  lampLanternInst.renderOrder = 2;
+  lampLanternInst.raycast = () => {};
+
+  const lampPoseMat = new THREE.Matrix4();
+  for (let i = 0; i < lampCount; i++) {
+    const lamp = GRAND_CASINO_MASTERPLAN.streetLamps[i];
+    const baseY = lamp.id.includes('median') ? 0.14 : 0.09;
+    addOpaquePart(
+      staticGroup,
+      lampGranitePlinthGeo,
+      COL_LIMESTONE_PLINTH,
+      [lamp.x, baseY + 0.07, lamp.z],
+      [0, 0, 0],
+      0.007,
+      true,
+      limestoneAshlarTex,
+    );
+    addOpaquePart(
+      staticGroup,
+      lampGraniteCapGeo,
+      COL_LIMESTONE_TRIM,
+      [lamp.x, baseY + 0.155, lamp.z],
+      [0, 0, 0],
+      0.006,
+      false,
+      limestoneAshlarTex,
+    );
+    addOpaquePart(
+      staticGroup,
+      mergedLampBronzeMainGeo,
+      COL_WROUGHT_IRON,
+      [lamp.x, baseY, lamp.z],
+      [0, 0, 0],
+      0.006,
+      true,
+    );
+    addOpaquePart(
+      staticGroup,
+      mergedLampBronzeHighlightGeo,
+      '#4d463c',
+      [lamp.x, baseY, lamp.z],
+      [0, 0, 0],
+      0.005,
+      false,
+    );
+    addOpaquePart(
+      staticGroup,
+      mergedLampBrassGeo,
+      COL_GOLD_MAIN,
+      [lamp.x, baseY, lamp.z],
+      [0, 0, 0],
+      0.004,
+      false,
+    );
+
+    lampPoseMat.makeTranslation(lamp.x, baseY, lamp.z);
+    lampLanternInst.setMatrixAt(i, lampPoseMat);
+  }
+  lampLanternInst.instanceMatrix.needsUpdate = true;
+  root.add(lampLanternInst);
 
   // =========================================================================
   // 6. CURVED NORTH HILL-CONTOUR FORMAL GARDEN & SOUTH PLAZA CONNECTOR HEDGES

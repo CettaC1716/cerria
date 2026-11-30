@@ -382,6 +382,14 @@ import {
   shouldRunAdaptiveQualityControls,
   type GraphicsQualityPreset,
 } from './cerriaGraphicsSettings';
+import {
+  MAIN_MAP_CAMERA_MODE_CHANGED_EVENT,
+  MAIN_MAP_TPS_CAMERA_CONFIG,
+  computeMainMapThirdPersonCameraPose,
+  readStoredMainMapCameraMode,
+  sanitizeMainMapCameraMode,
+  type MainMapCameraMode,
+} from './cerriaCameraSettings';
 import { readStoredPrivacySettings } from './cerriaPrivacySettings';
 import {
   loadAllRealBlitzAssets,
@@ -393,8 +401,6 @@ import {
   applyPlanetCurvatureToObject,
   computePlanetYOffset,
   getTerrainElevation,
-  isPointOnOuterTramSidewalk,
-  isPointOnInnerTramSidewalk,
   wrapPlanetCoord,
   getPlanetShortestDelta,
   getPlanetShortestDistance,
@@ -512,6 +518,7 @@ import {
   type HouseSeatColliderBox,
   type TariCafeServeState,
 } from './cerriaCafeRules';
+import { createApartmentCerbuckPickupSceneController } from './cerriaApartmentCerbuckRules';
 import {
   HOUSE_VISIT_PLAYER_RADIUS,
   createHouseVisitSystem,
@@ -584,7 +591,11 @@ import {
 import type { CasinoInteriorSceneHandle } from './cerriaGrandCasinoInteriorBuilder';
 import {
   buildGlassModernHouseScene,
+  resolveHouseFloorSurfaceY,
+  resolveHouseStudioCameraTargetY,
+  sanitizeHouseStudioFloorView,
   type ApartmentBuildingModelId,
+  type HouseStudioFloorView,
 } from './cerriaHouseSceneBuilder';
 import {
   RadialInteractPinManager,
@@ -885,6 +896,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
+    renderer.localClippingEnabled = true;
     registerGltfDecoderRenderer(renderer);
 
     let activeGraphicsQuality: GraphicsQualityPreset = readStoredGraphicsQuality();
@@ -4460,15 +4472,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
       if (prop.kind === 'tree_purple' || prop.kind === 'tree_gold') {
         const isPurple = prop.kind === 'tree_purple';
-        const sidewalkLiftY =
-          isPointOnOuterTramSidewalk(prop.x, prop.z) || isPointOnInnerTramSidewalk(prop.x, prop.z)
-            ? 0.09
-            : 0;
+        const groundElevY = getTerrainElevation(prop.x, prop.z);
         const grp = new THREE.Group();
-        grp.position.set(prop.x, sidewalkLiftY, prop.z);
+        grp.position.set(prop.x, groundElevY, prop.z);
         grp.rotation.y = prop.rotY;
         grp.userData.baseRotY = prop.rotY;
-        grp.userData.extraLiftY = sidewalkLiftY;
+        grp.userData.extraLiftY = 0;
         const shadow = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
         shadow.name = 'ContactShadowDisc';
         shadow.position.y = 0.02;
@@ -4633,17 +4642,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               isSoftwareGl,
             );
       if (wrapper) {
-        const sidewalkLiftY =
-          isPointOnOuterTramSidewalk(prop.x, prop.z) || isPointOnInnerTramSidewalk(prop.x, prop.z)
-            ? 0.09
-            : 0;
-        wrapper.position.y = sidewalkLiftY;
+        const groundElevY = getTerrainElevation(prop.x, prop.z);
+        wrapper.position.y = groundElevY;
         wrapper.visible = propRealm === 'warzone' ? canShowWarzoneProp : true;
         wrapper.userData.propId = prop.id;
         wrapper.userData.worldX = prop.x;
         wrapper.userData.worldZ = prop.z;
         wrapper.userData.baseRotY = prop.rotY;
-        wrapper.userData.extraLiftY = sidewalkLiftY;
+        wrapper.userData.extraLiftY = 0;
         wrapper.userData.worldRealm = propRealm;
         const propColSpec = getPropCollisionSpec(prop.kind, prop.scale);
         if (
@@ -8855,7 +8861,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     // feed walk-in collision, and its Roof_*/Ceiling_* nodes are toggled per
     // camera mode (hidden in the top-down studio, shown on walk-in visits).
     // =========================================================================
-    const glassModernHouseScene = buildGlassModernHouseScene();
+    const glassModernHouseScene = buildGlassModernHouseScene(undefined, {
+      cutawayWorldOriginY: HOUSE_ORIGIN_Y,
+    });
     houseInteriorRoomGrp.add(glassModernHouseScene.root);
 
     // Master Visit-Wall Container (holds the walk-in exit-door floor pad)
@@ -8879,13 +8887,43 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     // top-down decor studio hides the roof/ceiling for the cutaway view.
     let isCurrentHouseVisitMode = false;
     let isCurrentHouseSampleEntry = false;
+    let houseStudioFloorView: HouseStudioFloorView = '1f';
+    let houseCamTargetGoalY = 1.05;
+
+    const getActiveStudioPlacementFloor = (): 1 | 2 =>
+      glassModernHouseScene.getActiveModelId() === 'spring_courtyard_villa' &&
+      houseStudioFloorView === '2f'
+        ? 2
+        : 1;
+
+    const getHouseFurniturePlacementOptions = (floorLevel?: 1 | 2) => {
+      const modelId = glassModernHouseScene.getActiveModelId();
+      const resolvedFloor: 1 | 2 =
+        modelId === 'spring_courtyard_villa' ? (floorLevel === 2 ? 2 : 1) : 1;
+      if (modelId === 'spring_courtyard_villa') {
+        return {
+          bounds: { minX: -12.4, maxX: 12.4, minZ: -9.4, maxZ: 9.4 },
+          floorLevel: resolvedFloor,
+        };
+      }
+      return { floorLevel: 1 as const };
+    };
+
     const syncHouseSceneModeVisibility = (isVisitMode: boolean) => {
       isCurrentHouseVisitMode = isVisitMode;
-      const isSpringVilla =
-        glassModernHouseScene.getActiveModelId() === 'spring_courtyard_villa';
+      const modelId = glassModernHouseScene.getActiveModelId();
+      const isSpringVilla = modelId === 'spring_courtyard_villa';
+      houseStudioFloorView = sanitizeHouseStudioFloorView(houseStudioFloorView, modelId);
       houseVisitWallGrp.visible = isVisitMode;
       houseStudioPlinthGrp.visible = !isVisitMode && !isSpringVilla;
-      glassModernHouseScene.setRoofCeilingVisible(isVisitMode);
+      glassModernHouseScene.setStudioFloorView(houseStudioFloorView);
+      const showRoofCeiling = isVisitMode || houseStudioFloorView === 'full';
+      glassModernHouseScene.setRoofCeilingVisible(showRoofCeiling);
+      const springFloor2Zones = springVillaZonesGrp?.getObjectByName('SpringVillaFloor2Zones');
+      if (springFloor2Zones) {
+        springFloor2Zones.visible =
+          isVisitMode || houseStudioFloorView === '2f' || houseStudioFloorView === 'full';
+      }
       sunArcGroup.visible = !isVisitMode && !isSpringVilla;
     };
 
@@ -9091,9 +9129,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       ry: number,
       valid: boolean,
       visible: boolean,
+      floorLevel?: 1 | 2,
     ) => {
       const obbs = catalogId && visible ? buildFurnitureFootprintObbs(catalogId, x, z, ry) : [];
       const hex = valid ? '#38bdf8' : '#ff554a';
+      const modelId = glassModernHouseScene.getActiveModelId();
+      const activeFloor: 1 | 2 = floorLevel ?? getActiveStudioPlacementFloor();
+      const footprintFloorY = resolveHouseFloorSurfaceY(modelId, activeFloor) + 0.025;
       footprintOutlineMeshes.forEach((slot, idx) => {
         const obb = obbs[idx];
         if (!obb) {
@@ -9101,7 +9143,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           return;
         }
         slot.grp.visible = true;
-        slot.grp.position.set(obb.x, 0.025, obb.z);
+        slot.grp.position.set(obb.x, footprintFloorY, obb.z);
         slot.grp.rotation.y = obb.a;
         slot.grp.scale.set(obb.hw * 2, 1, obb.hd * 2);
         slot.fillMat.color.set(hex);
@@ -9194,6 +9236,36 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       !citizenPortraitState &&
       !posePortraitState;
 
+    // Experimental Main Map Third-Person Camera State (City / Lobby / Safezone)
+    let activeMainMapCameraMode: MainMapCameraMode = readStoredMainMapCameraMode();
+    let mainMapTpsPitch = MAIN_MAP_TPS_CAMERA_CONFIG.defaultPitchRad;
+    let mainMapTpsZoomOffsetM = 0;
+    let mainMapTpsSprintBlend = 0;
+    let mainMapTpsScooterBlend = 0;
+    let mainMapTpsTramBlend = 0;
+    let mainMapTpsAirborneBlend = 0;
+    let mainMapTpsCamInitialized = false;
+    let mainMapTpsFovSmooth = MAIN_MAP_TPS_CAMERA_CONFIG.hipFovDeg;
+    const mainMapTpsCamPosSmooth = new THREE.Vector3();
+    const mainMapTpsLookSmooth = new THREE.Vector3();
+
+    const isMainMapThirdPersonActive = () =>
+      activeMainMapCameraMode === 'third_person' &&
+      worldModeRef.current !== 'warzone' &&
+      npcCameraMode === 'none' &&
+      playModeRef.current !== 'editor' &&
+      gameStateRef.current === 'playing' &&
+      !isFullMapOverview &&
+      !buildingViewMode &&
+      !skyshieldViewMode &&
+      !planeViewMode &&
+      !parkViewMode &&
+      !mountedTank &&
+      !(playerUnit?.isSitting && activeSeatedSpot) &&
+      !citizenPortraitState &&
+      !posePortraitState &&
+      !activeTramRideCutscene?.active;
+
     const resetWarzoneTpsCameraState = (alignToYawRad?: number) => {
       warzoneTpsAdsHeld = false;
       warzoneTpsAdsToggled = false;
@@ -9265,6 +9337,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     } | null = null;
 
     const emitHouseInteriorStateToUi = () => {
+      const activeModelId = glassModernHouseScene.getActiveModelId();
       window.dispatchEvent(
         new CustomEvent('house-interior-state-updated', {
           detail: {
@@ -9279,6 +9352,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 : { ...it },
             ),
             selectedInstanceId: selectedHouseFurnitureId,
+            activeModelId,
+            studioFloorView: sanitizeHouseStudioFloorView(houseStudioFloorView, activeModelId),
           },
         }),
       );
@@ -9331,8 +9406,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       houseSkyBackdropDome.scale.setScalar(
         modelId === 'spring_courtyard_villa' ? 3.2 : 1.0,
       );
-      placedFurnitureContainer.position.y =
-        modelId === 'spring_courtyard_villa' ? 0.2 : 0;
+      // Individual furniture items apply their own floor surface Y (1F vs 2F)
+      placedFurnitureContainer.position.y = 0;
     };
 
     const syncHousePlacedFurnitureMeshes = () => {
@@ -9344,11 +9419,23 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         houseInteriorRoomGrp.add(sampleHouseZonesGrp);
 
         springVillaZonesGrp = buildSpringVillaInteriorZones();
-        bakeStaticGroupMeshes(springVillaZonesGrp, { minShadowCasterSpan: 0.45 });
+        const springF1Zones = springVillaZonesGrp.getObjectByName('SpringVillaFloor1Zones');
+        const springF2Zones = springVillaZonesGrp.getObjectByName('SpringVillaFloor2Zones');
+        if (springF1Zones) {
+          bakeStaticGroupMeshes(springF1Zones, { minShadowCasterSpan: 0.45 });
+        }
+        if (springF2Zones) {
+          bakeStaticGroupMeshes(springF2Zones, { minShadowCasterSpan: 0.45 });
+          springF2Zones.visible =
+            isCurrentHouseVisitMode ||
+            houseStudioFloorView === '2f' ||
+            houseStudioFloorView === 'full';
+        }
         springVillaZonesGrp.visible = false;
         houseInteriorRoomGrp.add(springVillaZonesGrp);
       }
       syncHouseZoneGroupVisibility();
+      const activeModelId = glassModernHouseScene.getActiveModelId();
       const activeIds = new Set(housePlacedItems.map((it) => it.instanceId));
       for (const [id, meshGrp] of houseFurnitureMeshMap.entries()) {
         if (!activeIds.has(id)) {
@@ -9359,7 +9446,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       for (const item of housePlacedItems) {
         if (!houseFurnitureMeshMap.has(item.instanceId)) {
           const meshGrp = buildCatalogFurnitureMesh(item.catalogId);
-          meshGrp.position.set(item.sx, item.sy, item.sz);
+          const baseFloorY = resolveHouseFloorSurfaceY(
+            activeModelId,
+            item.floorLevel === 2 ? 2 : 1,
+          );
+          meshGrp.position.set(item.sx, baseFloorY + item.sy, item.sz);
           meshGrp.rotation.y = item.sry;
           meshGrp.traverse((child) => {
             child.userData.houseFurnitureInstanceId = item.instanceId;
@@ -9431,11 +9522,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           }
         }
       }
-      if (curFloorY < 2.1) {
-        for (const item of housePlacedItems) {
-          for (const obb of buildFurnitureFootprintObbs(item.catalogId, item.sx, item.sz, item.sry)) {
-            pushPlayerOutOfHouseObb(obb.x, obb.z, obb.hw, obb.hd, obb.a);
-          }
+      const activeModelIdForCol = glassModernHouseScene.getActiveModelId();
+      for (const item of housePlacedItems) {
+        const itemSurfaceY = resolveHouseFloorSurfaceY(
+          activeModelIdForCol,
+          item.floorLevel === 2 ? 2 : 1,
+        );
+        if (Math.abs(curFloorY - itemSurfaceY) >= 1.5) continue;
+        for (const obb of buildFurnitureFootprintObbs(item.catalogId, item.sx, item.sz, item.sry)) {
+          pushPlayerOutOfHouseObb(obb.x, obb.z, obb.hw, obb.hd, obb.a);
         }
       }
     };
@@ -9552,6 +9647,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     );
     houseVisitWallGrp.add(houseInteriorExitDoorPad.group);
 
+    // Avakin Life-Style Daily Floating CerCoin / Diamond Gem Collectibles (`house_visit` mode)
+    const apartmentCerbuckPickups = createApartmentCerbuckPickupSceneController();
+    houseVisitWallGrp.add(apartmentCerbuckPickups.root);
+
     const syncActiveHouseModelRuntime = (
       modelId: ApartmentBuildingModelId,
       options?: { resetPlayerPose?: boolean; isVisitMode?: boolean },
@@ -9563,7 +9662,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         bounds.exitY,
         bounds.exitZ,
       );
+      apartmentCerbuckPickups.syncForApartment({
+        modelId,
+        isSampleHouse: isCurrentHouseSampleEntry,
+      });
       syncHouseZoneGroupVisibility();
+      houseStudioFloorView = sanitizeHouseStudioFloorView(houseStudioFloorView, modelId);
       syncHouseSceneModeVisibility(options?.isVisitMode ?? isCurrentHouseVisitMode);
       if (options?.resetPlayerPose && playerUnit) {
         playerUnit.x = bounds.spawnX;
@@ -9578,6 +9682,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           HOUSE_ORIGIN_Y + houseVisitSystem.getCurrentFloorY(),
           playerUnit.z,
         );
+        houseStudioFloorView = '1f';
+        syncHouseSceneModeVisibility(options?.isVisitMode ?? isCurrentHouseVisitMode);
+        houseCamTargetGoalY = resolveHouseStudioCameraTargetY(modelId, houseStudioFloorView);
         if (modelId === 'spring_courtyard_villa') {
           houseVisitCamYaw = SPRING_COURTYARD_VILLA_BOUNDS.defaultCamYaw;
           houseVisitCamPitch = SPRING_COURTYARD_VILLA_BOUNDS.defaultCamPitch;
@@ -9585,7 +9692,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           houseCamYaw = 0.42;
           houseCamPitch = 0.52;
           houseCamDist = 24.0;
-          houseCamTarget.set(0, 2.2, 2.0);
+          houseCamTarget.set(0, houseCamTargetGoalY, 2.0);
         } else {
           houseVisitCamYaw = INDOOR_ORBIT_CAMERA_CONFIG.house_visit.defaultYaw;
           houseVisitCamPitch = INDOOR_ORBIT_CAMERA_CONFIG.house_visit.defaultPitch;
@@ -9593,10 +9700,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           houseCamYaw = -0.56;
           houseCamPitch = 0.48;
           houseCamDist = 12.6;
-          houseCamTarget.set(-0.3, 1.05, -0.2);
+          houseCamTarget.set(-0.3, houseCamTargetGoalY, -0.2);
         }
         clickToWalkState.active = false;
       }
+      emitHouseInteriorStateToUi();
     };
     let cafeVisitCamYaw: number = INDOOR_ORBIT_CAMERA_CONFIG.cafe_interior.defaultYaw;
     let cafeVisitCamPitch: number = INDOOR_ORBIT_CAMERA_CONFIG.cafe_interior.defaultPitch;
@@ -9794,12 +9902,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             x: number;
             z: number;
             ry: number;
+            floorLevel?: 1 | 2;
           }>;
           rotateSelectedDelta?: number;
           confirmFurnitureMove?: boolean;
           cancelFurnitureMove?: boolean;
           removeSelected?: boolean;
           resetCamera?: boolean;
+          studioFloorView?: HouseStudioFloorView;
+          requestHouseStudioState?: boolean;
           placement?: {
             center_table: string | null;
             left_wall: string | null;
@@ -10199,6 +10310,18 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           }
           syncHousePlacedFurnitureMeshes();
           const activeModelId = glassModernHouseScene.getActiveModelId();
+          if (detail.mode === 'house_interior' && prevMode === 'house_visit') {
+            houseStudioFloorView =
+              activeModelId === 'spring_courtyard_villa' &&
+              houseVisitSystem.getCurrentFloorY() >= 2.5
+                ? '2f'
+                : '1f';
+            houseCamTargetGoalY = resolveHouseStudioCameraTargetY(
+              activeModelId,
+              houseStudioFloorView,
+            );
+            houseCamTarget.y = houseCamTargetGoalY;
+          }
           syncActiveHouseModelRuntime(activeModelId, {
             isVisitMode: detail.mode === 'house_visit',
           });
@@ -10255,17 +10378,40 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       if (typeof detail.daylightHour === 'number') {
         houseTargetDaylightHour = clamp(detail.daylightHour, 5.5, 23.5);
       }
+      if (detail.studioFloorView) {
+        const modelId = glassModernHouseScene.getActiveModelId();
+        const nextView = sanitizeHouseStudioFloorView(detail.studioFloorView, modelId);
+        if (pendingFurnitureMove && nextView !== houseStudioFloorView) {
+          resolvePendingFurnitureMove(false);
+        }
+        houseStudioFloorView = nextView;
+        houseCamTargetGoalY = resolveHouseStudioCameraTargetY(modelId, nextView);
+        if (nextView === '1f' && selectedHouseFurnitureId) {
+          const sel = housePlacedItems.find((it) => it.instanceId === selectedHouseFurnitureId);
+          if (sel && sel.floorLevel === 2) {
+            selectedHouseFurnitureId = null;
+            syncFootprintOutlines(null, 0, 0, 0, true, false);
+          }
+        }
+        syncHouseSceneModeVisibility(false);
+        emitHouseInteriorStateToUi();
+      }
+      if (detail.requestHouseStudioState) {
+        emitHouseInteriorStateToUi();
+      }
       if (detail.resetCamera) {
-        if (glassModernHouseScene.getActiveModelId() === 'spring_courtyard_villa') {
+        const modelId = glassModernHouseScene.getActiveModelId();
+        houseCamTargetGoalY = resolveHouseStudioCameraTargetY(modelId, houseStudioFloorView);
+        if (modelId === 'spring_courtyard_villa') {
           houseCamYaw = 0.42;
           houseCamPitch = 0.52;
           houseCamDist = 24.0;
-          houseCamTarget.set(0, 2.2, 2.0);
+          houseCamTarget.set(0, houseCamTargetGoalY, 2.0);
         } else {
           houseCamYaw = -0.56;
           houseCamPitch = 0.48;
           houseCamDist = 12.6;
-          houseCamTarget.set(-0.3, 1.05, -0.2);
+          houseCamTarget.set(-0.3, houseCamTargetGoalY, -0.2);
         }
       }
       if (detail.floorSwatchId) {
@@ -10342,6 +10488,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               Number(e.z) || 0,
               Number(e.ry) || 0,
               true,
+              e.floorLevel === 2 ? 2 : 1,
             ),
           );
         selectedHouseFurnitureId = housePlacedItems[0]?.instanceId ?? null;
@@ -10351,6 +10498,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       // Spawn / Toggle a furniture item into the 3D room using Spiral Free-Spot Search (`Sr`)
       if (detail.spawnCatalogId) {
         const catId = detail.spawnCatalogId;
+        const spawnFloor = getActiveStudioPlacementFloor();
         const solved = solveFurnitureFreePlacement(
           null,
           catId,
@@ -10358,6 +10506,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           houseCamTarget.z,
           0,
           housePlacedItems,
+          getHouseFurniturePlacementOptions(spawnFloor),
         );
         const newInstId = `inst_${catId}_${Date.now()}`;
         const newItem = createPlacedHouseFurnitureItem(
@@ -10367,11 +10516,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           solved.z,
           solved.ry,
           false,
+          spawnFloor,
         );
         housePlacedItems.push(newItem);
         selectedHouseFurnitureId = newInstId;
         syncHousePlacedFurnitureMeshes();
-        syncFootprintOutlines(catId, solved.x, solved.z, solved.ry, solved.valid, true);
+        syncFootprintOutlines(catId, solved.x, solved.z, solved.ry, solved.valid, true, spawnFloor);
         emitHouseInteriorStateToUi();
       }
       if (detail.confirmFurnitureMove) {
@@ -10386,6 +10536,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         if (sel) {
           beginPendingFurnitureMove(sel);
           const nextRy = sel.ry + detail.rotateSelectedDelta * (Math.PI / 4);
+          const selFloor: 1 | 2 = sel.floorLevel === 2 ? 2 : 1;
           const solved = solveFurnitureFreePlacement(
             sel.instanceId,
             sel.catalogId,
@@ -10393,12 +10544,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             sel.z,
             nextRy,
             housePlacedItems,
+            getHouseFurniturePlacementOptions(selFloor),
           );
           sel.x = solved.x;
           sel.z = solved.z;
           sel.ry = nextRy;
           sel.vy = Math.max(sel.vy, 1.35);
-          syncFootprintOutlines(sel.catalogId, sel.x, sel.z, sel.ry, solved.valid, true);
+          syncFootprintOutlines(sel.catalogId, sel.x, sel.z, sel.ry, solved.valid, true, selFloor);
           emitHouseInteriorStateToUi();
         }
       }
@@ -11247,6 +11399,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       seatBackOffsetZ: SCOOTER_RIDER_BACK_OFFSET_BY_KIND_M[kind],
       handlebar: SCOOTER_HANDLEBAR_SPECS[kind],
     });
+    let latestScooterHeadlightStrength01 = 0;
     const applyScooterHandleLeanAndSteer = (
       handle: ScooterRideHandle,
       steerAngleRad: number,
@@ -11254,6 +11407,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       isBraking = false,
     ) => {
       handle.setSteerAngle(steerAngleRad);
+      handle.setNightIllumination(latestScooterHeadlightStrength01);
       if ('chassisGroup' in handle) {
         handle.chassisGroup.rotation.z = leanRollZ;
         handle.setBraking(isBraking);
@@ -12292,6 +12446,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     let lastBroadcastIsReeling = false;
     let lastBroadcastCafePreparing = false;
     let lastBroadcastCafeWorker = false;
+    let cachedMpProfileReadMs = 0;
+    let cachedMpLocalIdentity = readStoredProfileIdentity();
+    let cachedMpLocalPrivacy = readStoredPrivacySettings();
+    let cachedMpStatusCaption = '';
     let spawnRemoteShotRef:
       | ((shot: {
           fromTeam: 'blue' | 'red';
@@ -17229,6 +17387,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           : createPushKickScooter3D({ parked: false, folded: false });
       handle.root.scale.setScalar(getScooterRideModelScale(kind));
       handle.setParked(false);
+      handle.setNightIllumination(latestScooterHeadlightStrength01);
       scene.add(handle.root);
       const initialPose = computeScooterRiderRigPose({
         kind,
@@ -18344,7 +18503,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             playerUnit.x,
             playerUnit.z,
           );
-          const distToExitDoor = Math.hypot(playerUnit.x - 0.0, playerUnit.z - 3.35);
+          const distToExitDoor =
+            glassModernHouseScene.getActiveModelId() === 'glass_modern'
+              ? Math.hypot(playerUnit.x - 0.0, playerUnit.z - 3.35)
+              : Infinity;
           if (houseExitCheck.near || distToExitDoor <= 1.85) {
             soundEngine.playUiClick();
             window.dispatchEvent(new CustomEvent('exit-house-interior-ui'));
@@ -18975,6 +19137,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             (it) => it.instanceId === draggingHouseFurnitureId,
           );
           if (draggedItem) {
+            const dragFloor: 1 | 2 = draggedItem.floorLevel === 2 ? 2 : 1;
+            const dragSurfaceY = resolveHouseFloorSurfaceY(
+              glassModernHouseScene.getActiveModelId(),
+              dragFloor,
+            );
+            houseFloorPlane.constant = -(HOUSE_ORIGIN_Y + dragSurfaceY);
             raycaster.setFromCamera(mouseNdc, camera);
             if (raycaster.ray.intersectPlane(houseFloorPlane, scratchHouseHitPoint)) {
               const solved = solveFurnitureFreePlacement(
@@ -18984,6 +19152,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 scratchHouseHitPoint.z,
                 draggedItem.ry,
                 housePlacedItems,
+                getHouseFurniturePlacementOptions(dragFloor),
               );
               draggedItem.x = solved.x;
               draggedItem.z = solved.z;
@@ -18994,6 +19163,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 draggedItem.ry,
                 solved.valid,
                 true,
+                dragFloor,
               );
             }
           }
@@ -19011,15 +19181,19 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           const dy = e.clientY - houseOrbitDragStart.y;
           const cosY = Math.cos(houseCamYaw);
           const sinY = Math.sin(houseCamYaw);
+          const isSpringVilla =
+            glassModernHouseScene.getActiveModelId() === 'spring_courtyard_villa';
+          const panLimitX = isSpringVilla ? 11.5 : 3.6;
+          const panLimitZ = isSpringVilla ? 9.5 : 2.4;
           houseCamTarget.x = clamp(
             houseOrbitDragStart.tx - (dx * cosY + dy * sinY) * 0.014,
-            -3.6,
-            3.6,
+            -panLimitX,
+            panLimitX,
           );
           houseCamTarget.z = clamp(
             houseOrbitDragStart.tz + (dx * sinY - dy * cosY) * 0.014,
-            -2.4,
-            2.4,
+            -panLimitZ,
+            panLimitZ,
           );
           return;
         }
@@ -19074,6 +19248,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           outdoorWorldCamYaw = outdoorOrbitDragStart.yaw - dx * 0.0062 * adsSensScale;
           warzoneTpsPitch = clampWarzoneTpsPitch(
             outdoorOrbitDragStart.pitch + dy * 0.0052 * adsSensScale,
+          );
+          outdoorWorldCamPitchOffset = 0;
+        } else if (isMainMapThirdPersonActive()) {
+          outdoorWorldCamYaw = outdoorOrbitDragStart.yaw - dx * 0.0068;
+          mainMapTpsPitch = clampWarzoneTpsPitch(
+            outdoorOrbitDragStart.pitch + dy * 0.0054,
+            MAIN_MAP_TPS_CAMERA_CONFIG,
           );
           outdoorWorldCamPitchOffset = 0;
         } else {
@@ -19201,9 +19382,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         if (e.button === 0) {
           raycaster.setFromCamera(mouseNdc, camera);
           const hits = raycaster.intersectObjects(placedFurnitureContainer.children, true);
-          const hitInstId = hits.find(
-            (h) => typeof h.object.userData?.houseFurnitureInstanceId === 'string',
-          )?.object.userData.houseFurnitureInstanceId as string | undefined;
+          const hitInstId = hits.find((h) => {
+            const instId = h.object.userData?.houseFurnitureInstanceId;
+            return (
+              typeof instId === 'string' &&
+              Boolean(houseFurnitureMeshMap.get(instId)?.visible)
+            );
+          })?.object.userData.houseFurnitureInstanceId as string | undefined;
 
           if (hitInstId) {
             const hitItem = housePlacedItems.find((it) => it.instanceId === hitInstId);
@@ -19213,7 +19398,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               draggingHouseFurnitureId = hitInstId;
               beginPendingFurnitureMove(hitItem);
               hitItem.lift = 0.16;
-              syncFootprintOutlines(hitItem.catalogId, hitItem.x, hitItem.z, hitItem.ry, true, true);
+              syncFootprintOutlines(
+                hitItem.catalogId,
+                hitItem.x,
+                hitItem.z,
+                hitItem.ry,
+                true,
+                true,
+                hitItem.floorLevel === 2 ? 2 : 1,
+              );
               emitHouseInteriorStateToUi();
               return;
             }
@@ -19383,7 +19576,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             x: e.clientX,
             y: e.clientY,
             yaw: outdoorWorldCamYaw,
-            pitch: worldModeRef.current === 'warzone' ? warzoneTpsPitch : outdoorWorldCamPitchOffset,
+            pitch:
+              worldModeRef.current === 'warzone'
+                ? warzoneTpsPitch
+                : isMainMapThirdPersonActive()
+                  ? mainMapTpsPitch
+                  : outdoorWorldCamPitchOffset,
           };
           if (e.target === renderer.domElement && worldModeRef.current !== 'warzone') {
             clickToWalkPointerDown = {
@@ -19412,7 +19610,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             x: e.clientX,
             y: e.clientY,
             yaw: outdoorWorldCamYaw,
-            pitch: worldModeRef.current === 'warzone' ? warzoneTpsPitch : outdoorWorldCamPitchOffset,
+            pitch:
+              worldModeRef.current === 'warzone'
+                ? warzoneTpsPitch
+                : isMainMapThirdPersonActive()
+                  ? mainMapTpsPitch
+                  : outdoorWorldCamPitchOffset,
           };
         }
         if (isWarzoneTpsInputMode()) {
@@ -19654,6 +19857,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         );
         return;
       }
+      if (isMainMapThirdPersonActive()) {
+        mainMapTpsZoomOffsetM = clampWarzoneTpsZoomOffset(
+          mainMapTpsZoomOffsetM + Math.sign(e.deltaY) * 0.42,
+          MAIN_MAP_TPS_CAMERA_CONFIG,
+        );
+        return;
+      }
 
       if (npcCameraMode === 'house_interior') {
         if (draggingHouseFurnitureId || (e.shiftKey && selectedHouseFurnitureId)) {
@@ -19663,6 +19873,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             beginPendingFurnitureMove(item);
             const stepDir = e.deltaY > 0 ? 1 : -1;
             const nextRy = item.ry + stepDir * (Math.PI / 4);
+            const itemFloor: 1 | 2 = item.floorLevel === 2 ? 2 : 1;
             const solved = solveFurnitureFreePlacement(
               item.instanceId,
               item.catalogId,
@@ -19670,17 +19881,28 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               item.z,
               nextRy,
               housePlacedItems,
+              getHouseFurniturePlacementOptions(itemFloor),
             );
             item.x = solved.x;
             item.z = solved.z;
             item.ry = nextRy;
             item.vy = Math.max(item.vy, 1.15);
-            syncFootprintOutlines(item.catalogId, item.x, item.z, item.ry, solved.valid, true);
+            syncFootprintOutlines(
+              item.catalogId,
+              item.x,
+              item.z,
+              item.ry,
+              solved.valid,
+              true,
+              itemFloor,
+            );
             soundEngine.playUiClick();
             emitHouseInteriorStateToUi();
           }
         } else {
-          houseCamDist = clamp(houseCamDist + Math.sign(e.deltaY) * 0.65, 6.2, 18.5);
+          const maxStudioDist =
+            glassModernHouseScene.getActiveModelId() === 'spring_courtyard_villa' ? 32.0 : 18.5;
+          houseCamDist = clamp(houseCamDist + Math.sign(e.deltaY) * 0.65, 6.2, maxStudioDist);
         }
         return;
       }
@@ -20978,6 +21200,27 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       } else if (act === 'exitPrivateHouseInterior') {
         soundEngine.playUiClick();
         window.dispatchEvent(new CustomEvent('exit-house-interior-ui'));
+      } else if (
+        act === 'walkToNextApartmentCerbuck' &&
+        playerUnit &&
+        npcCameraMode === 'house_visit'
+      ) {
+        const curFloorY = houseVisitSystem.getCurrentFloorY();
+        const nextSpot = apartmentCerbuckPickups.findNextUncollectedSpot(
+          playerUnit.x,
+          playerUnit.z,
+          curFloorY,
+        );
+        if (nextSpot) {
+          soundEngine.playUiClick();
+          navigateInteriorClickToWalk({
+            room: 'house_visit',
+            goalX: nextSpot.x,
+            goalZ: nextSpot.z,
+            goalFloorY: nextSpot.floorY,
+            label: `CerCoin · ${nextSpot.zoneLabel}`,
+          });
+        }
       } else if (act === 'enterGlasshouseCafe') {
         soundEngine.playUiClick();
         window.dispatchEvent(new CustomEvent('enter-glasshouse-cafe'));
@@ -23894,6 +24137,53 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     };
     window.addEventListener(GRAPHICS_QUALITY_CHANGED_EVENT, onGraphicsQualityChanged);
 
+    const onMainMapCameraModeChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ mode?: MainMapCameraMode }>).detail;
+      const nextMode = sanitizeMainMapCameraMode(detail?.mode);
+      if (nextMode === activeMainMapCameraMode) return;
+      activeMainMapCameraMode = nextMode;
+      outdoorWorldCamPitchOffset = 0;
+
+      if (nextMode === 'third_person') {
+        mainMapTpsPitch = MAIN_MAP_TPS_CAMERA_CONFIG.defaultPitchRad;
+        mainMapTpsZoomOffsetM = 0;
+        if (playerUnit && worldModeRef.current !== 'warzone' && npcCameraMode === 'none') {
+          outdoorWorldCamYaw = playerFacingYawToWarzoneCamYaw(playerUnit.yaw);
+        }
+        if (hasLastRenderedCamPose && worldModeRef.current !== 'warzone' && npcCameraMode === 'none') {
+          mainMapTpsCamPosSmooth.set(
+            lastRenderedCamPos.x,
+            lastRenderedCamPos.y,
+            lastRenderedCamPos.z,
+          );
+          mainMapTpsLookSmooth.set(
+            lastRenderedLookAt.x,
+            lastRenderedLookAt.y,
+            lastRenderedLookAt.z,
+          );
+          mainMapTpsFovSmooth = lastRenderedFov || camera.fov;
+          mainMapTpsCamInitialized = true;
+        } else {
+          mainMapTpsCamInitialized = false;
+        }
+      } else {
+        mainMapTpsCamInitialized = false;
+        if (
+          hasLastRenderedCamPose &&
+          worldModeRef.current !== 'warzone' &&
+          npcCameraMode === 'none' &&
+          !citizenPortraitState &&
+          !posePortraitState
+        ) {
+          citizenReturnFromCamPos = { ...lastRenderedCamPos };
+          citizenReturnFromLookAt = { ...lastRenderedLookAt };
+          citizenReturnFromFov = lastRenderedFov || camera.fov;
+          citizenReturnBlend01 = 1;
+        }
+      }
+    };
+    window.addEventListener(MAIN_MAP_CAMERA_MODE_CHANGED_EVENT, onMainMapCameraModeChanged);
+
     const animate = (now: number) => {
       if (isDisposed || isWorldPausedForWardrobe) return;
       frameTickCount++;
@@ -25036,10 +25326,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             : ghostGuard.inputRight;
         if (
           !ghostGuard.shouldClearKeys &&
-          worldModeRef.current === 'warzone' &&
+          (worldModeRef.current === 'warzone' || isMainMapThirdPersonActive()) &&
           npcCameraMode === 'none'
         ) {
-          // Warzone TPS camera is always aligned to outdoorWorldCamYaw (Blue & Red parity, never team-mirrored)
+          // TPS cameras are always aligned to outdoorWorldCamYaw (never team-mirrored)
           moveX = rawWarzoneInputRight;
           moveZ = -rawWarzoneInputFwd;
         } else if (
@@ -31146,11 +31436,20 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         }
 
         // 3. Step 120 Hz Substepped Spring-Damper Bounce & Acceleration-Driven Tilt Wobble (`Hc`)
+        const activeHouseModelNow = glassModernHouseScene.getActiveModelId();
         for (const item of housePlacedItems) {
           const pose = stepFurnitureSpringWobblePhysics(item, dt);
           const meshGrp = houseFurnitureMeshMap.get(item.instanceId);
           if (meshGrp) {
-            meshGrp.position.set(pose.posX, pose.posY, pose.posZ);
+            const itemFloor: 1 | 2 = item.floorLevel === 2 ? 2 : 1;
+            const baseFloorY = resolveHouseFloorSurfaceY(activeHouseModelNow, itemFloor);
+            const hideIn1fCutaway =
+              npcCameraMode === 'house_interior' &&
+              activeHouseModelNow === 'spring_courtyard_villa' &&
+              houseStudioFloorView === '1f' &&
+              itemFloor === 2;
+            meshGrp.visible = !hideIn1fCutaway;
+            meshGrp.position.set(pose.posX, baseFloorY + pose.posY, pose.posZ);
             meshGrp.rotation.set(pose.tiltZ, pose.rotY, -pose.tiltX, 'YXZ');
             meshGrp.scale.setScalar(pose.scale);
             const holoSphere = meshGrp.getObjectByName('HoloCommandGlobeSphere');
@@ -31266,6 +31565,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             camera.fov = targetEditFov;
             camera.updateProjectionMatrix();
           }
+          const targetYAlpha = 1 - Math.exp(-Math.min(rawDt, 0.05) * 10.0);
+          houseCamTarget.y = THREE.MathUtils.lerp(
+            houseCamTarget.y,
+            houseCamTargetGoalY,
+            targetYAlpha,
+          );
           const cosPitch = Math.cos(houseCamPitch);
           const sinPitch = Math.sin(houseCamPitch);
           const focusX = houseCamTarget.x;
@@ -31891,7 +32196,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           cameraFovModeRef.current === 'ortho18'
             ? CERRIA_CONSTANTS.camera.pseudoOrthoFov
             : CERRIA_CONSTANTS.camera.fov;
-        if (camera.fov !== desiredPlayFov) {
+        if (
+          worldModeRef.current !== 'warzone' &&
+          !isMainMapThirdPersonActive() &&
+          camera.fov !== desiredPlayFov
+        ) {
           camera.fov = desiredPlayFov;
           camera.updateProjectionMatrix();
         }
@@ -32617,6 +32926,185 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             aimWorldPoint.set(tpsAimPt.x, tpsAimPt.y, tpsAimPt.z);
             warzoneTpsTargetLocked = false;
           }
+        } else if (isMainMapThirdPersonActive()) {
+          // =====================================================================
+          // EXPERIMENTAL MAIN MAP THIRD-PERSON CAMERA (City / Lobby / Safezone)
+          // =====================================================================
+          const tpsDt = Math.min(rawDt, 0.05);
+          const isRidingTramNow = ridingTramCarIdx !== null;
+          const isRidingScooterNow = Boolean(scooterRideState) && !isRidingTramNow;
+          const jumpOff = playerUnit ? Math.max(0, playerUnit.jumpOffset) : 0;
+          const airTarget = !isRidingTramNow ? clamp(jumpOff / 4.0, 0, 1) : 0;
+          const horizSpeed = playerUnit ? Math.hypot(playerUnit.vx, playerUnit.vz) : 0;
+          const isSprintingNow =
+            !isRidingTramNow &&
+            !isRidingScooterNow &&
+            (Boolean(keys['ShiftLeft'] || keys['ShiftRight'] || mobileJoySprint) ||
+              horizSpeed > 5.2) &&
+            horizSpeed > 1.2;
+
+          mainMapTpsSprintBlend = THREE.MathUtils.damp(
+            mainMapTpsSprintBlend,
+            isSprintingNow ? 1 : 0,
+            6.5,
+            tpsDt,
+          );
+          mainMapTpsScooterBlend = THREE.MathUtils.damp(
+            mainMapTpsScooterBlend,
+            isRidingScooterNow ? 1 : 0,
+            6.5,
+            tpsDt,
+          );
+          mainMapTpsTramBlend = THREE.MathUtils.damp(
+            mainMapTpsTramBlend,
+            isRidingTramNow ? 1 : 0,
+            5.5,
+            tpsDt,
+          );
+          mainMapTpsAirborneBlend = THREE.MathUtils.damp(
+            mainMapTpsAirborneBlend,
+            airTarget,
+            8.0,
+            tpsDt,
+          );
+
+          const focusX = playerUnit?.x ?? finalLookX;
+          const focusZ = playerUnit?.z ?? finalLookZ;
+          const groundY = getTerrainElevation(focusX, focusZ);
+          const footY = groundY + (isRidingTramNow ? 0.35 : jumpOff);
+
+          const cityTpsPose = computeMainMapThirdPersonCameraPose({
+            focusX,
+            footY,
+            focusZ,
+            yawRad: outdoorWorldCamYaw,
+            pitchRad: mainMapTpsPitch,
+            sprintBlend01: mainMapTpsSprintBlend,
+            scooterBlend01: mainMapTpsScooterBlend,
+            tramBlend01: mainMapTpsTramBlend,
+            airborneBlend01: mainMapTpsAirborneBlend,
+            zoomOffsetM: mainMapTpsZoomOffsetM,
+            sampleTerrainElevation: getTerrainElevation,
+            structures: getStaticWorldStructures(),
+          });
+
+          const jumpDx = mainMapTpsCamPosSmooth.x - cityTpsPose.cameraPos.x;
+          const jumpDy = mainMapTpsCamPosSmooth.y - cityTpsPose.cameraPos.y;
+          const jumpDz = mainMapTpsCamPosSmooth.z - cityTpsPose.cameraPos.z;
+          const needsImmediateSnap =
+            !mainMapTpsCamInitialized ||
+            jumpDx * jumpDx + jumpDy * jumpDy + jumpDz * jumpDz > 400;
+
+          if (needsImmediateSnap) {
+            mainMapTpsCamPosSmooth.set(
+              cityTpsPose.cameraPos.x,
+              cityTpsPose.cameraPos.y,
+              cityTpsPose.cameraPos.z,
+            );
+            mainMapTpsLookSmooth.set(
+              cityTpsPose.lookAtPos.x,
+              cityTpsPose.lookAtPos.y,
+              cityTpsPose.lookAtPos.z,
+            );
+            mainMapTpsFovSmooth = computeAdaptiveWorldCameraFov(cityTpsPose.fovDeg, camera.aspect);
+            mainMapTpsCamInitialized = true;
+          } else {
+            const posLambda = cityTpsPose.wasWallClipped ? 28.0 : 14.0;
+            const posAlpha = 1 - Math.exp(-posLambda * tpsDt);
+            const lookAlpha = 1 - Math.exp(-18.0 * tpsDt);
+            mainMapTpsCamPosSmooth.x = THREE.MathUtils.lerp(
+              mainMapTpsCamPosSmooth.x,
+              cityTpsPose.cameraPos.x,
+              posAlpha,
+            );
+            mainMapTpsCamPosSmooth.y = THREE.MathUtils.lerp(
+              mainMapTpsCamPosSmooth.y,
+              cityTpsPose.cameraPos.y,
+              posAlpha,
+            );
+            mainMapTpsCamPosSmooth.z = THREE.MathUtils.lerp(
+              mainMapTpsCamPosSmooth.z,
+              cityTpsPose.cameraPos.z,
+              posAlpha,
+            );
+            mainMapTpsLookSmooth.x = THREE.MathUtils.lerp(
+              mainMapTpsLookSmooth.x,
+              cityTpsPose.lookAtPos.x,
+              lookAlpha,
+            );
+            mainMapTpsLookSmooth.y = THREE.MathUtils.lerp(
+              mainMapTpsLookSmooth.y,
+              cityTpsPose.lookAtPos.y,
+              lookAlpha,
+            );
+            mainMapTpsLookSmooth.z = THREE.MathUtils.lerp(
+              mainMapTpsLookSmooth.z,
+              cityTpsPose.lookAtPos.z,
+              lookAlpha,
+            );
+            const targetAdaptiveFov = computeAdaptiveWorldCameraFov(
+              cityTpsPose.fovDeg,
+              camera.aspect,
+            );
+            mainMapTpsFovSmooth = THREE.MathUtils.damp(
+              mainMapTpsFovSmooth,
+              targetAdaptiveFov,
+              10.0,
+              tpsDt,
+            );
+          }
+
+          const retEase =
+            citizenReturnBlend01 > 0
+              ? citizenReturnBlend01 * citizenReturnBlend01 * (3 - 2 * citizenReturnBlend01)
+              : 0;
+          const applyFov = THREE.MathUtils.lerp(mainMapTpsFovSmooth, citizenReturnFromFov, retEase);
+          if (Math.abs(camera.fov - applyFov) > 0.02) {
+            camera.fov = applyFov;
+            camera.updateProjectionMatrix();
+          }
+          const applyCamX = THREE.MathUtils.lerp(
+            mainMapTpsCamPosSmooth.x,
+            citizenReturnFromCamPos.x,
+            retEase,
+          );
+          const applyCamY = THREE.MathUtils.lerp(
+            mainMapTpsCamPosSmooth.y,
+            citizenReturnFromCamPos.y,
+            retEase,
+          );
+          const applyCamZ = THREE.MathUtils.lerp(
+            mainMapTpsCamPosSmooth.z,
+            citizenReturnFromCamPos.z,
+            retEase,
+          );
+          const applyLookX = THREE.MathUtils.lerp(
+            mainMapTpsLookSmooth.x,
+            citizenReturnFromLookAt.x,
+            retEase,
+          );
+          const applyLookY = THREE.MathUtils.lerp(
+            mainMapTpsLookSmooth.y,
+            citizenReturnFromLookAt.y,
+            retEase,
+          );
+          const applyLookZ = THREE.MathUtils.lerp(
+            mainMapTpsLookSmooth.z,
+            citizenReturnFromLookAt.z,
+            retEase,
+          );
+
+          camera.up.set(0, 1, 0);
+          camera.position.set(applyCamX, applyCamY, applyCamZ);
+          camera.lookAt(applyLookX, applyLookY, applyLookZ);
+          camera.updateMatrixWorld();
+
+          lastRenderedCamPos = { x: applyCamX, y: applyCamY, z: applyCamZ };
+          lastRenderedLookAt = { x: applyLookX, y: applyLookY, z: applyLookZ };
+          lastRenderedFov = applyFov;
+          hasLastRenderedCamPose = true;
+          raycaster.setFromCamera(mouseNdc, camera);
+          raycaster.ray.intersectPlane(groundPlane, aimWorldPoint);
         } else {
           const mirrorPose = computeTeamMirrorCameraPose({
             playerTeam: playerUnit?.team ?? 'blue',
@@ -32820,6 +33308,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             chatChanged,
             emoteChanged,
             discreteStateChanged,
+            startedMoving: !lastBroadcastMoving && isActivelyMoving,
             stoppedMoving: lastBroadcastMoving && !isActivelyMoving,
             landedJump: lastBroadcastJumpOffset > 0.03 && playerUnit.jumpOffset <= 0.03,
             yawDeltaRad: yawDeltaForBroadcast,
@@ -32848,11 +33337,23 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             lastBroadcastCafePreparing = curCafePreparingForBroadcast;
             lastBroadcastCafeWorker = cafeWorkShiftActive;
 
-            const localIdentity = readStoredProfileIdentity();
-            const localStatusCaption =
-              typeof window !== 'undefined'
-                ? (window.localStorage.getItem('bb_player_status_caption_v1') || '').trim().slice(0, 80)
-                : '';
+            if (
+              cachedMpProfileReadMs === 0 ||
+              zoneChanged ||
+              chatChanged ||
+              nowWallMs - cachedMpProfileReadMs >= 1000
+            ) {
+              cachedMpProfileReadMs = nowWallMs;
+              cachedMpLocalIdentity = readStoredProfileIdentity();
+              cachedMpLocalPrivacy = readStoredPrivacySettings();
+              cachedMpStatusCaption =
+                typeof window !== 'undefined'
+                  ? (window.localStorage.getItem('bb_player_status_caption_v1') || '').trim().slice(0, 80)
+                  : '';
+            }
+            const localIdentity = cachedMpLocalIdentity;
+            const localPrivacy = cachedMpLocalPrivacy;
+            const localStatusCaption = cachedMpStatusCaption;
 
             worldMultiplayer.publishLocalPose(
               {
@@ -32900,17 +33401,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 socialGithub: localIdentity.links.github,
                 socialWebsite: localIdentity.links.website,
                 statusCaption: localStatusCaption,
-                ...(() => {
-                  const localPrivacy = readStoredPrivacySettings();
-                  return {
-                    appearOnline: localPrivacy.appearOnline,
-                    allowFriendRequests: localPrivacy.allowFriendRequests,
-                    privateMessages: localPrivacy.privateMessages,
-                    apartmentVisits: localPrivacy.apartmentVisits,
-                    showWalletAddressOnProfile: localPrivacy.showWalletAddressOnProfile,
-                    showThingsOnProfile: localPrivacy.showThingsOnProfile,
-                  };
-                })(),
+                appearOnline: localPrivacy.appearOnline,
+                allowFriendRequests: localPrivacy.allowFriendRequests,
+                privateMessages: localPrivacy.privateMessages,
+                apartmentVisits: localPrivacy.apartmentVisits,
+                showWalletAddressOnProfile: localPrivacy.showWalletAddressOnProfile,
+                showThingsOnProfile: localPrivacy.showThingsOnProfile,
               },
               zoneChanged || chatChanged || emoteChanged,
             );
@@ -32996,6 +33492,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   : createPushKickScooter3D({ parked: false, folded: false });
               av.scooterHandle.root.scale.setScalar(getScooterRideModelScale(peer.scooterKind));
               av.scooterHandle.setParked(false);
+              av.scooterHandle.setNightIllumination(latestScooterHeadlightStrength01);
               av.scooterHandle.root.visible = false;
               scene.add(av.scooterHandle.root);
               av.scooterLastX = av.renderX;
@@ -33770,6 +34267,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         planetPivotZ,
         curvatureStrength: kCurve,
       });
+      latestScooterHeadlightStrength01 = Math.max(
+        liveCityIllum.headlightStrength01,
+        liveCityIllum.streetLampBrightness01,
+      );
+      if (scooterRideState) {
+        scooterRideState.handle.setNightIllumination(latestScooterHeadlightStrength01);
+      }
       if (!isFlatIndoorRoomMode) {
         const effectiveWindowNight =
           liveCityIllum.windowGlow01 > 0.05
@@ -37292,6 +37796,17 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       const houseModelIdNow = glassModernHouseScene.getActiveModelId();
       const houseCurFloorY =
         npcCameraMode === 'house_visit' ? houseVisitSystem.getCurrentFloorY() : 0;
+      if (npcCameraMode === 'house_visit' && playerUnit) {
+        apartmentCerbuckPickups.updateFrame({
+          timeSec: markerPulseNow,
+          playerX: playerUnit.x,
+          playerZ: playerUnit.z,
+          playerFloorY: houseCurFloorY,
+          onCoinMagnetStart: () => {
+            soundEngine.playUiClick();
+          },
+        });
+      }
       const houseAllSeatSpots =
         npcCameraMode === 'house_visit'
           ? resolveHouseVisitSeatSpots({
@@ -39201,11 +39716,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           // =====================================================================
           // H. PRIVATE HOUSE VISIT PINS (Exit Door + Beds)
           // =====================================================================
+          const activeExitBounds = getHouseVisitBounds(glassModernHouseScene.getActiveModelId());
           const dHouseExit = houseExitProx?.distance ?? houseVisitSystem.evaluateExitProximity(playerUnit.x, playerUnit.z).distance;
           pushWorldPin(
-            HOUSE_VISIT_INDOOR_BOUNDS.exitX,
-            HOUSE_ORIGIN_Y + HOUSE_VISIT_INDOOR_BOUNDS.exitY + 1.85,
-            HOUSE_VISIT_INDOOR_BOUNDS.exitZ,
+            activeExitBounds.exitX,
+            HOUSE_ORIGIN_Y + activeExitBounds.exitY + 1.85,
+            activeExitBounds.exitZ,
             {
               id: 'house_exit_door',
               inRange: isNearHouseInteriorExit,
@@ -41139,6 +41655,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             detail: {
               isSampleEntry: true,
               houseStyle: 'glass_modern',
+              openStudio: cmd.mode === 'studio',
             },
           }),
         );
@@ -41305,6 +41822,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('wardrobe-studio-pause', onWardrobeStudioPause);
       window.removeEventListener(GRAPHICS_QUALITY_CHANGED_EVENT, onGraphicsQualityChanged);
+      window.removeEventListener(MAIN_MAP_CAMERA_MODE_CHANGED_EVENT, onMainMapCameraModeChanged);
       window.removeEventListener('buddy-action', onBuddyActionEvent);
       window.removeEventListener('mobile-joystick-input', onMobileJoystickInput);
       window.removeEventListener('warzone-tps-control', onWarzoneTpsControlEvent);

@@ -531,8 +531,8 @@ const RAW_CITY_LAMPS: readonly RawLampEntry[] = [
   { id: 'lamp_t4_plaza_center_n', tier: 4, district: 'central_plaza', x: -80.35, z: -12.4, rotY: 0 },
   { id: 'lamp_t4_plaza_center_s', tier: 4, district: 'central_plaza', x: -80.35, z: 12.4, rotY: 0 },
   { id: 'lamp_t4_cafe_corner', tier: 4, district: 'glasshouse_cafe', x: -95.55, z: 11.6, rotY: 0 },
-  // Grand Casino South Forecourt Plaza & North Lawn Approach
-  { id: 'lamp_t4_casino_forecourt_s', tier: 4, district: 'grand_casino', x: -68.5, z: -55.0, rotY: Math.PI / 4 },
+  // Grand Casino South Forecourt Corner (2-branch corner streetlamp) & North Lawn Approach
+  { id: 'lamp_t3_casino_forecourt_s', tier: 3, lampVariant: 'corner', district: 'grand_casino', x: -68.5, z: -55.0, rotY: 0 },
   { id: 'lamp_t4_casino_forecourt_n', tier: 4, district: 'grand_casino', x: -69.5, z: -88.0, rotY: -Math.PI / 4 },
   // Beach Club Promenade Architectural Gateway Chandeliers (centered in palm bays)
   { id: 'lamp_t4_beach_club_gate_n', tier: 4, district: 'beach_club', x: 78.85, z: -47.0, rotY: 0 },
@@ -584,13 +584,13 @@ export const EXISTING_CITY_LAMP_POOL_ANCHORS: readonly CityLampPoolAnchor[] = [
   // Civic Hall Front Planter Bed Ornate Dual-Basket Bronze Lamps (scale 0.85 * 1.42 = 1.207, lantern center y = 2.50 + 4.96 = 7.46m)
   { id: 'existing_civic_planter_w', x: -100.295, y: 2.5, z: -24.585, lanternYOffset: 4.96, poolRadius: 6.8, haloScale: 0.74 },
   { id: 'existing_civic_planter_e', x: -86.805, y: 2.5, z: -24.585, lanternYOffset: 4.96, poolRadius: 6.8, haloScale: 0.74 },
-  // Grand Casino 6 Street Lamps
+  // Grand Casino 6 Street Lamps (pinpoint filament core at base + 4.26m)
   ...GRAND_CASINO_MASTERPLAN.streetLamps.map((lamp) => ({
     id: `existing_${lamp.id}`,
     x: lamp.x,
     y: lamp.id.includes('median') ? 0.14 : 0.09,
     z: lamp.z,
-    lanternYOffset: 4.32,
+    lanternYOffset: 4.26,
     poolRadius: 9.2,
     haloScale: 0.96,
   })),

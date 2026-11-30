@@ -33,6 +33,20 @@ import {
   type ClickToWalkHudSummary,
 } from './game/cerriaClickToWalkRules';
 import {
+  APARTMENT_CERBUCK_COLLECTED_EVENT,
+  APARTMENT_CERBUCK_DAILY_COUNT,
+  MAX_DAILY_CERBUCK_EARN_CAP,
+  MAX_DAILY_XP_EARN_CAP,
+  loadApartmentCerbuckDailyLedger,
+  loadDailyEarnCapLedger,
+  recordDailyCerbuckEarned,
+  recordDailyXpEarned,
+  resolveApartmentCerbuckScopeKey,
+  type ApartmentCerbuckCollectedEventDetail,
+  type ApartmentCerbuckDailyLedger,
+  type DailyEarnCapLedger,
+} from './game/cerriaApartmentCerbuckRules';
+import {
   CerriaArena,
   GameState,
   PlayMode,
@@ -194,10 +208,18 @@ import {
   type GraphicsQualityPreset,
 } from './game/cerriaGraphicsSettings';
 import {
+  MAIN_MAP_CAMERA_MODE_CHANGED_EVENT,
+  readStoredMainMapCameraMode,
+  writeStoredMainMapCameraMode,
+  type MainMapCameraMode,
+} from './game/cerriaCameraSettings';
+import {
   addBlockedPlayer,
+  APARTMENT_VISIT_PERMISSION_OPTIONS,
   canReceivePrivateMessageFrom,
   canSendPrivateMessageTo,
   encodePrivacySettingsToSkinsTags,
+  getApartmentVisitPermissionForApartment,
   isPlayerBlocked,
   mapApartmentVisitPermissionToSafezoneMode,
   parsePrivacySettingsFromSkinsTags,
@@ -2175,6 +2197,10 @@ export default function App() {
     readStoredGraphicsQuality(),
   );
 
+  const [mainMapCameraMode, setMainMapCameraMode] = useState<MainMapCameraMode>(() =>
+    readStoredMainMapCameraMode(),
+  );
+
   const [playerPrivacySettings, setPlayerPrivacySettings] = useState<PlayerPrivacySettings>(() =>
     readStoredPrivacySettings(),
   );
@@ -2257,6 +2283,7 @@ export default function App() {
   isOnChainHouseStyleLockedRef.current = isOnChainHouseStyleLocked;
   const hasHouseOwnershipRef = useRef<boolean>(false);
   const [isHouseFriendInviteOpen, setIsHouseFriendInviteOpen] = useState<boolean>(false);
+  const [isHouseAccessOpen, setIsHouseAccessOpen] = useState<boolean>(false);
   const [houseInviteFriendInput, setHouseInviteFriendInput] = useState<string>('');
   const [houseInviteFeedback, setHouseInviteFeedback] = useState<string | null>(null);
   const [walletHistoryFilter, setWalletHistoryFilter] = useState<
@@ -2928,6 +2955,7 @@ export default function App() {
     x: number;
     z: number;
     ry: number;
+    floorLevel?: 1 | 2;
   };
   const housePersistRef = useRef<{
     slot: HouseInteriorPlacementState | null;
@@ -2983,6 +3011,7 @@ export default function App() {
           x: Math.round((Number(e.x) || 0) * 1000) / 1000,
           z: Math.round((Number(e.z) || 0) * 1000) / 1000,
           ry: Math.round((Number(e.ry) || 0) * 1000) / 1000,
+          ...(e.floorLevel === 2 ? { floorLevel: 2 as const } : {}),
         });
         if (entries.length >= 60) break;
       }
@@ -3022,6 +3051,7 @@ export default function App() {
             x: number;
             z: number;
             ry: number;
+            floorLevel?: 1 | 2;
           }>;
         }>
       ).detail;
@@ -3033,6 +3063,7 @@ export default function App() {
         x: Math.round((it.x || 0) * 1000) / 1000,
         z: Math.round((it.z || 0) * 1000) / 1000,
         ry: Math.round((it.ry || 0) * 1000) / 1000,
+        ...(it.floorLevel === 2 ? { floorLevel: 2 as const } : {}),
       }));
       if (JSON.stringify(entries) === JSON.stringify(housePersistRef.current.placed3d)) return;
       houseUserEditedRef.current = true;
@@ -5261,8 +5292,10 @@ export default function App() {
           commanderIdx?: number | null;
           houseStyle?: HouseArchitectureStyle | null;
           isSampleEntry?: boolean;
+          openStudio?: boolean;
         }>
       ).detail;
+      const shouldOpenStudio = Boolean(entryDetail?.openStudio);
       const isModelHousePlaqueEntry = Boolean(entryDetail?.isSampleEntry);
       const isSampleEntry =
         isModelHousePlaqueEntry ||
@@ -5282,7 +5315,7 @@ export default function App() {
       lastEnteredHousePlotRef.current = {
         team: entryDetail?.team ?? null,
         plotIndex: typeof entryDetail?.commanderIdx === 'number' ? entryDetail.commanderIdx : null,
-        viaStudio: false,
+        viaStudio: shouldOpenStudio,
       };
       setIsKioskModalOpen(false);
       setIsSocialChatModalOpen(false);
@@ -5302,7 +5335,19 @@ export default function App() {
           setHouseArchitectureStyle(targetInteriorStyle);
           setIsInsidePrivateHouse(true);
           setIsSampleHouseView(isSampleEntry);
-          setActiveSpecialModal('none');
+          setIsHouseAccessOpen(false);
+          setIsHouseFriendInviteOpen(false);
+          setActiveSpecialModal(shouldOpenStudio ? 'house_interior' : 'none');
+          if (!isSampleEntry) {
+            const aptKey = onChainDeedLedger?.token_id || targetInteriorStyle;
+            const aptAccess = getApartmentVisitPermissionForApartment(
+              playerPrivacySettingsRef.current,
+              aptKey,
+            );
+            dispatchBuddyAction(
+              `setSafezoneAccessMode:${mapApartmentVisitPermissionToSafezoneMode(aptAccess)}`,
+            );
+          }
         }, 600);
       }, 700);
     };
@@ -5310,6 +5355,7 @@ export default function App() {
       lastEnteredHousePlotRef.current = null;
       setIsInsidePrivateHouse(false);
       setIsHouseFriendInviteOpen(false);
+      setIsHouseAccessOpen(false);
       setActiveSpecialModal('none');
       if (ownedHouseStyleRef.current) {
         setHouseArchitectureStyle(ownedHouseStyleRef.current);
@@ -5982,9 +6028,27 @@ export default function App() {
     };
   }, [onboardingStep, subWalletHandleDraft]);
 
+  const [dailyEarnCapLedger, setDailyEarnCapLedger] = useState<DailyEarnCapLedger>(() =>
+    loadDailyEarnCapLedger(),
+  );
+
+  const grantPlayerCerbucks = useCallback(
+    (requestedCerbucks: number) => {
+      const capEval = recordDailyCerbuckEarned(requestedCerbucks);
+      setDailyEarnCapLedger(capEval.nextLedger);
+      if (capEval.grantedCerbucks > 0) {
+        dispatchBuddyAction(`adjustPlayerLul:${capEval.grantedCerbucks}`);
+      }
+      return capEval;
+    },
+    [dispatchBuddyAction],
+  );
+
   const grantPlayerXp = useCallback((xpDelta: number, label: string) => {
+    const capEval = recordDailyXpEarned(xpDelta);
+    setDailyEarnCapLedger(capEval.nextLedger);
     setPlayerTotalXp((prevXp) => {
-      const res = applyPlayerXpGain(prevXp, xpDelta);
+      const res = applyPlayerXpGain(prevXp, capEval.grantedXp);
       try {
         window.localStorage.setItem('bb_player_total_xp_v1', String(res.progress.totalXp));
       } catch {
@@ -5993,11 +6057,16 @@ export default function App() {
       if (xpBannerTimerRef.current !== null) {
         window.clearTimeout(xpBannerTimerRef.current);
       }
+      const effectiveLabel = capEval.cappedOut
+        ? `${label} · DAILY XP CAP (${MAX_DAILY_XP_EARN_CAP}/${MAX_DAILY_XP_EARN_CAP})`
+        : capEval.wasPartiallyCapped
+          ? `${label} (DAILY XP CAP REACHED)`
+          : label;
       setXpCelebrationBanner({
         id: Date.now(),
         xpGained: res.xpAdded,
         leveledUpTo: res.leveledUp ? res.newLevel : null,
-        label,
+        label: effectiveLabel,
       });
       xpBannerTimerRef.current = window.setTimeout(() => {
         setXpCelebrationBanner(null);
@@ -6038,6 +6107,66 @@ export default function App() {
     [dispatchBuddyAction, saveDailyMissions],
   );
 
+  const [apartmentCerbuckLedger, setApartmentCerbuckLedger] =
+    useState<ApartmentCerbuckDailyLedger>(() => loadApartmentCerbuckDailyLedger());
+  const [apartmentCerbuckToast, setApartmentCerbuckToast] = useState<string | null>(null);
+  const apartmentCerbuckToastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (isInsidePrivateHouse) {
+      setApartmentCerbuckLedger(loadApartmentCerbuckDailyLedger());
+    }
+  }, [isInsidePrivateHouse, isSampleHouseView, houseArchitectureStyle, ownedHouseStyle]);
+
+  useEffect(() => {
+    const handleApartmentCerbuckCollected = (evt: Event) => {
+      const customEvt = evt as CustomEvent<ApartmentCerbuckCollectedEventDetail>;
+      const detail = customEvt.detail;
+      if (!detail || !detail.result) return;
+      setApartmentCerbuckLedger(detail.result.nextLedger);
+      if (!detail.result.newlyCollected) return;
+
+      if (detail.result.justCompletedAllClear) {
+        soundEngine.playPowerCore();
+      } else {
+        soundEngine.playPickup();
+      }
+      const coinCapEval = grantPlayerCerbucks(detail.result.cerbuckGranted);
+      const earnedCoins = coinCapEval.grantedCerbucks;
+      grantPlayerXp(
+        detail.result.xpGranted,
+        detail.result.justCompletedAllClear
+          ? `Apartment CerBucks 10/10 Full Clear! (+${earnedCoins} CerBucks)`
+          : `Apartment CerBucks ${detail.result.collectedCount}/${detail.result.totalCount} (+${earnedCoins} CerBucks)`,
+      );
+      completeDailyMission('visit_claimed_house');
+
+      const toastMsg = coinCapEval.cappedOut
+        ? `Daily CerBucks Cap Reached (${MAX_DAILY_CERBUCK_EARN_CAP}/${MAX_DAILY_CERBUCK_EARN_CAP}) · ${detail.spot.zoneLabel} (${detail.result.collectedCount}/${detail.result.totalCount})`
+        : detail.result.justCompletedAllClear
+          ? `10/10 All-Clear Bonus! +${earnedCoins} CerBucks & +${detail.result.xpGranted} XP`
+          : `+${earnedCoins} CerBucks · ${detail.spot.zoneLabel} (${detail.result.collectedCount}/${detail.result.totalCount})`;
+      setApartmentCerbuckToast(toastMsg);
+      if (apartmentCerbuckToastTimerRef.current !== null) {
+        window.clearTimeout(apartmentCerbuckToastTimerRef.current);
+      }
+      apartmentCerbuckToastTimerRef.current = window.setTimeout(() => {
+        setApartmentCerbuckToast(null);
+        apartmentCerbuckToastTimerRef.current = null;
+      }, 3400);
+    };
+    window.addEventListener(
+      APARTMENT_CERBUCK_COLLECTED_EVENT,
+      handleApartmentCerbuckCollected as EventListener,
+    );
+    return () => {
+      window.removeEventListener(
+        APARTMENT_CERBUCK_COLLECTED_EVENT,
+        handleApartmentCerbuckCollected as EventListener,
+      );
+    };
+  }, [completeDailyMission, grantPlayerCerbucks, grantPlayerXp]);
+
   const handleClaimDailyMission = useCallback(
     (missionId: DailyMissionId) => {
       const todayKey = getLocalDailyDateKey();
@@ -6045,13 +6174,13 @@ export default function App() {
       if (!res.claimed) return;
       soundEngine.playPowerCore();
       saveDailyMissions(res.nextState);
-      dispatchBuddyAction(`adjustPlayerLul:${res.rewardLul}`);
-      grantPlayerXp(res.rewardXp, `${res.definition.title} (+${res.rewardLul} CerCoins)`);
+      const coinCap = grantPlayerCerbucks(res.rewardLul);
+      grantPlayerXp(res.rewardXp, `${res.definition.title} (+${coinCap.grantedCerbucks} CerBucks)`);
       dispatchBuddyAction(
-        `socialTalk:Claimed ${res.definition.title}! +${res.rewardLul} CerCoins & +${res.rewardXp} XP`,
+        `socialTalk:Claimed ${res.definition.title}! +${coinCap.grantedCerbucks} CerBucks & +${res.rewardXp} XP`,
       );
     },
-    [dispatchBuddyAction, grantPlayerXp, saveDailyMissions],
+    [dispatchBuddyAction, grantPlayerCerbucks, grantPlayerXp, saveDailyMissions],
   );
 
   const handleClaimDailyAllClearBonus = useCallback(() => {
@@ -6060,12 +6189,12 @@ export default function App() {
     if (!res.claimed) return;
     soundEngine.playPowerCore();
     saveDailyMissions(res.nextState);
-    dispatchBuddyAction(`adjustPlayerLul:${res.rewardLul}`);
-    grantPlayerXp(res.rewardXp, `ALL-CLEAR DAILY BONUS (+${res.rewardLul} CerCoins)`);
+    const coinCap = grantPlayerCerbucks(res.rewardLul);
+    grantPlayerXp(res.rewardXp, `ALL-CLEAR DAILY BONUS (+${coinCap.grantedCerbucks} CerBucks)`);
     dispatchBuddyAction(
-      `socialTalk:Claimed Daily All-Clear Bonus! +${res.rewardLul} CerCoins & +${res.rewardXp} XP`,
+      `socialTalk:Claimed Daily All-Clear Bonus! +${coinCap.grantedCerbucks} CerBucks & +${res.rewardXp} XP`,
     );
-  }, [dispatchBuddyAction, grantPlayerXp, saveDailyMissions]);
+  }, [dispatchBuddyAction, grantPlayerCerbucks, grantPlayerXp, saveDailyMissions]);
 
   const handleClaimAllDailyMissions = useCallback(
     (scope: DailyMissionCategory) => {
@@ -6074,15 +6203,15 @@ export default function App() {
       if (res.claimedCount <= 0) return;
       soundEngine.playPowerCore();
       saveDailyMissions(res.nextState);
-      dispatchBuddyAction(`adjustPlayerLul:${res.totalRewardLul}`);
+      const coinCap = grantPlayerCerbucks(res.totalRewardLul);
       const label =
         scope === 'daily' ? 'Daily Missions' : 'City Milestones';
-      grantPlayerXp(res.totalRewardXp, `${label} (+${res.totalRewardLul} CerCoins)`);
+      grantPlayerXp(res.totalRewardXp, `${label} (+${coinCap.grantedCerbucks} CerBucks)`);
       dispatchBuddyAction(
-        `socialTalk:Claimed ${res.claimedCount} rewards! +${res.totalRewardLul} CerCoins & +${res.totalRewardXp} XP`,
+        `socialTalk:Claimed ${res.claimedCount} rewards! +${coinCap.grantedCerbucks} CerBucks & +${res.totalRewardXp} XP`,
       );
     },
-    [dispatchBuddyAction, grantPlayerXp, saveDailyMissions],
+    [dispatchBuddyAction, grantPlayerCerbucks, grantPlayerXp, saveDailyMissions],
   );
 
   const prevCafeOrdersServedRef = useRef<number>(cafeShiftState.totalOrdersServedEver);
@@ -6312,18 +6441,22 @@ export default function App() {
       const res = serveActiveCafeOrder(prev, Date.now());
       if (!res.served || !res.servedItem) return prev;
       soundEngine.playPowerCore();
+      const shiftCerbuckReward = res.shiftCompleted ? 15 : 5;
+      const coinCap = grantPlayerCerbucks(shiftCerbuckReward);
       grantPlayerXp(
         res.xpGained,
-        res.shiftCompleted ? `SHIFT COMPLETE!` : `${res.servedItem.name} SERVED`,
+        res.shiftCompleted
+          ? `SHIFT COMPLETE! (+${coinCap.grantedCerbucks} CerCoins)`
+          : `${res.servedItem.name} SERVED (+${coinCap.grantedCerbucks} CerCoins)`,
       );
       dispatchBuddyAction(
         res.shiftCompleted
-          ? `Shift complete! +${res.xpGained} XP!`
-          : `Served ${res.servedItem.name}!`,
+          ? `Shift complete! +${coinCap.grantedCerbucks} CerCoins & +${res.xpGained} XP!`
+          : `Served ${res.servedItem.name}! +${coinCap.grantedCerbucks} CerCoins`,
       );
       return res.nextShiftState;
     });
-  }, [dispatchBuddyAction, grantPlayerXp]);
+  }, [dispatchBuddyAction, grantPlayerCerbucks, grantPlayerXp]);
 
   const handlePrepareCafeOrder = useCallback(
     (selectedItem: CafeMenuItemSpec): { ok: boolean; message: string } => {
@@ -7971,6 +8104,16 @@ export default function App() {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent(GRAPHICS_QUALITY_CHANGED_EVENT, { detail: { preset: clean } }),
+      );
+    }
+  }, []);
+
+  const handleChangeMainMapCameraMode = useCallback((nextMode: MainMapCameraMode) => {
+    const clean = writeStoredMainMapCameraMode(nextMode);
+    setMainMapCameraMode(clean);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent(MAIN_MAP_CAMERA_MODE_CHANGED_EVENT, { detail: { mode: clean } }),
       );
     }
   }, []);
@@ -11174,6 +11317,8 @@ export default function App() {
     onToggleShowJoystickOnDesktop: handleToggleShowJoystickOnDesktop,
     graphicsQuality,
     onChangeGraphicsQuality: handleChangeGraphicsQuality,
+    mainMapCameraMode,
+    onChangeMainMapCameraMode: handleChangeMainMapCameraMode,
     privacySettings: playerPrivacySettings,
     onUpdatePrivacySettings: handleUpdatePlayerPrivacySettings,
     onUnblockPlayer: handleUnblockPlayer,
@@ -11285,6 +11430,12 @@ export default function App() {
 
   const ownHouseAvailable = Boolean(hasHouseOwnership || hud.nearHasGamepassNft);
   const effectiveOwnHouseStyle = ownedHouseStyle ?? houseArchitectureStyle;
+  const activeOwnApartmentAccessKey =
+    onChainDeedLedger?.token_id || effectiveOwnHouseStyle || 'glass_modern';
+  const activeOwnApartmentVisitPermission = getApartmentVisitPermissionForApartment(
+    playerPrivacySettings,
+    activeOwnApartmentAccessKey,
+  );
   const publicApartmentsList = useMemo<PublicApartmentEntry[]>(() => {
     const list: PublicApartmentEntry[] = [
       {
@@ -11301,7 +11452,7 @@ export default function App() {
         isModelShowcase: true,
       },
     ];
-    if (ownHouseAvailable && playerPrivacySettings.apartmentVisits === 'everyone') {
+    if (ownHouseAvailable && activeOwnApartmentVisitPermission === 'everyone') {
       list.push({
         id: 'public_own_apartment',
         title: `${playerDisplayName || 'My'}'s Residence`,
@@ -11310,7 +11461,7 @@ export default function App() {
         styleLabel: 'Glass Modern',
         tag: 'YOUR OPEN HOUSE',
         description:
-          'Your own apartment is currently set to Public (Open House) in Smartphone → My Apartment.',
+          'Your apartment is currently set to Public (Open House) in its inside Visitor Access controls.',
         imageUrl: '/assets/kiosk/glass_modern_exterior.jpg',
         architectureStyle: effectiveOwnHouseStyle,
         isOwnApartment: true,
@@ -11347,7 +11498,7 @@ export default function App() {
     return list;
   }, [
     ownHouseAvailable,
-    playerPrivacySettings.apartmentVisits,
+    activeOwnApartmentVisitPermission,
     playerDisplayName,
     effectiveOwnHouseStyle,
   ]);
@@ -13235,6 +13386,47 @@ export default function App() {
                   {isSampleHouseView ? 'Model House' : 'My Private House'}
                 </span>
 
+                {(() => {
+                  const activeHouseStyle: HouseArchitectureStyle = isSampleHouseView
+                    ? houseArchitectureStyle
+                    : (ownedHouseStyle ?? houseArchitectureStyle);
+                  const activeScopeKey = resolveApartmentCerbuckScopeKey({
+                    modelId: activeHouseStyle,
+                    isSampleHouse: isSampleHouseView,
+                  });
+                  const collectedCount =
+                    apartmentCerbuckLedger.scopes[activeScopeKey]?.collectedIndices.length ?? 0;
+                  const allCollected = collectedCount >= APARTMENT_CERBUCK_DAILY_COUNT;
+                  return (
+                    <>
+                      <span
+                        data-apartment-cerbuck-hud-pill="true"
+                        className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold tracking-tight flex items-center gap-1 ${
+                          allCollected
+                            ? 'bg-amber-400/25 text-amber-200 border-amber-300/45'
+                            : 'bg-cyan-400/20 text-cyan-200 border-cyan-300/40'
+                        }`}
+                      >
+                        <span className="inline-block w-1.5 h-1.5 rotate-45 bg-cyan-300" />
+                        CerCoins {collectedCount}/{APARTMENT_CERBUCK_DAILY_COUNT}
+                      </span>
+                      {!allCollected && (
+                        <button
+                          type="button"
+                          data-apartment-find-cerbuck-btn="true"
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            dispatchBuddyAction('walkToNextApartmentCerbuck');
+                          }}
+                          className="px-2.5 py-1 rounded-full bg-cyan-500/25 hover:bg-cyan-500/40 text-cyan-100 border border-cyan-300/35 text-[10.5px] font-semibold cursor-pointer transition-colors"
+                        >
+                          Find Coin
+                        </button>
+                      )}
+                    </>
+                  );
+                })()}
+
                 {!isSampleHouseView && (
                   <>
                     <button
@@ -13243,6 +13435,7 @@ export default function App() {
                       onClick={() => {
                         soundEngine.playUiClick();
                         setIsHouseFriendInviteOpen(false);
+                        setIsHouseAccessOpen(false);
                         setActiveSpecialModal('house_interior');
                       }}
                       className="px-2.5 py-1 rounded-full bg-white/[0.1] hover:bg-white/[0.2] text-white border border-white/15 text-[10.5px] font-medium cursor-pointer transition-colors"
@@ -13252,10 +13445,33 @@ export default function App() {
 
                     <button
                       type="button"
+                      data-house-access-toggle-btn="true"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setIsHouseFriendInviteOpen(false);
+                        setIsHouseAccessOpen((prev) => !prev);
+                      }}
+                      className={`px-2.5 py-1 rounded-full border text-[10.5px] font-medium cursor-pointer transition-colors ${
+                        isHouseAccessOpen
+                          ? 'bg-emerald-400 text-slate-950 border-emerald-300 font-semibold'
+                          : 'bg-white/[0.1] hover:bg-white/[0.2] text-white border-white/15'
+                      }`}
+                    >
+                      Access:{' '}
+                      {activeOwnApartmentVisitPermission === 'everyone'
+                        ? 'Public'
+                        : activeOwnApartmentVisitPermission === 'friends'
+                          ? 'Friends'
+                          : 'Private'}
+                    </button>
+
+                    <button
+                      type="button"
                       data-house-invite-friend-toggle-btn="true"
                       onClick={() => {
                         soundEngine.playUiClick();
                         setHouseInviteFeedback(null);
+                        setIsHouseAccessOpen(false);
                         setIsHouseFriendInviteOpen((prev) => !prev);
                       }}
                       className="px-2.5 py-1 rounded-full bg-white/[0.1] hover:bg-white/[0.2] text-white border border-white/15 text-[10.5px] font-medium cursor-pointer transition-colors"
@@ -13277,6 +13493,88 @@ export default function App() {
                   Exit Room
                 </button>
               </div>
+
+              {apartmentCerbuckToast && (
+                <div
+                  data-apartment-cerbuck-toast="true"
+                  className="px-3 py-1 rounded-full bg-cyan-950/90 text-cyan-100 border border-cyan-300/50 shadow-[0_6px_20px_rgba(0,0,0,0.45)] text-[11px] font-bold tracking-tight flex items-center gap-1.5"
+                >
+                  <span className="inline-block w-2 h-2 rotate-45 bg-cyan-300 animate-pulse" />
+                  <span>{apartmentCerbuckToast}</span>
+                </div>
+              )}
+
+              {isHouseAccessOpen && !isSampleHouseView && (
+                <div
+                  data-house-visitor-access-popover="true"
+                  className="w-[min(22rem,calc(100vw-1.5rem))] rounded-2xl bg-[#111622]/96 text-white border border-white/20 shadow-[0_18px_45px_rgba(0,0,0,0.55)] p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2 border-b border-white/10 pb-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white leading-tight">
+                        Visitor Access · This Apartment
+                      </div>
+                      <div className="text-[10.5px] text-white/65 mt-0.5 leading-snug">
+                        {getHouseStyleDisplaySpec(houseArchitectureStyle).title} · Saved separately per owned apartment.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsHouseAccessOpen(false)}
+                      aria-label="Close visitor access settings"
+                      className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white text-[10px] font-bold flex items-center justify-center cursor-pointer shrink-0"
+                    >
+                      X
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {APARTMENT_VISIT_PERMISSION_OPTIONS.map((opt) => {
+                      const active = activeOwnApartmentVisitPermission === opt.id;
+                      const subtitle =
+                        opt.id === 'everyone'
+                          ? 'Open house · Listed in Public Apartment kiosks'
+                          : opt.id === 'friends'
+                            ? 'Only friends can enter this apartment'
+                            : 'Locked to everyone except you';
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-house-access-option={opt.id}
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            handleUpdatePlayerPrivacySettings({
+                              apartmentVisits: opt.id,
+                              apartmentVisitsByApartment: {
+                                ...(playerPrivacySettings.apartmentVisitsByApartment ?? {}),
+                                [activeOwnApartmentAccessKey]: opt.id,
+                              },
+                            });
+                          }}
+                          className={`w-full px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-emerald-500/20 border-emerald-400/60 text-white'
+                              : 'bg-white/[0.04] hover:bg-white/[0.09] border-white/10 text-white/80'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold">{opt.label}</span>
+                            {active && (
+                              <span className="text-[10px] font-semibold text-emerald-300">
+                                Active
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10.5px] text-white/60 mt-0.5 leading-snug">
+                            {subtitle}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {isHouseFriendInviteOpen && !isSampleHouseView && (
                 <div
@@ -13314,16 +13612,20 @@ export default function App() {
                           setHouseInviteFeedback('This player is blocked. Unblock them in Privacy settings first.');
                           return;
                         }
-                        if (playerPrivacySettingsRef.current.apartmentVisits === 'only_me') {
-                          setHouseInviteFeedback('Apartment visits are set to Only me in Privacy settings.');
+                        const currentAptAccess = getApartmentVisitPermissionForApartment(
+                          playerPrivacySettingsRef.current,
+                          activeOwnApartmentAccessKey,
+                        );
+                        if (currentAptAccess === 'only_me') {
+                          setHouseInviteFeedback('Visitor access for this apartment is set to Only me.');
                           return;
                         }
                         if (
-                          playerPrivacySettingsRef.current.apartmentVisits === 'friends' &&
+                          currentAptAccess === 'friends' &&
                           !isFriendWith(playerSocialGraphRef.current, rawFriend, rawFriend)
                         ) {
                           setHouseInviteFeedback(
-                            'Apartment visits are set to Friends. Add them as a friend first.',
+                            'Visitor access for this apartment is Friends Only. Add them as a friend first.',
                           );
                           return;
                         }
@@ -15331,19 +15633,9 @@ export default function App() {
                     ? onChainDeedLedger?.token_id || hud.nearGamepassTokenId || 'OWNED DEED'
                     : 'NO DEED'
                 }
-                visitPermission={playerPrivacySettings.apartmentVisits}
-                onChangeVisitPermission={(nextPerm) => {
-                  handleUpdatePlayerPrivacySettings({ apartmentVisits: nextPerm });
-                }}
                 onEnterMyApartment={() => {
                   closeSmartphone();
                   handleEnterOwnHouse();
-                }}
-                onOpenApartmentsCatalog={() => {
-                  closeSmartphone();
-                  setWestPlazaInitialDept('apartments');
-                  setDistrictStorefrontMap(loadPersistedStorefrontCatalogMap());
-                  setActiveDistrictPlazaCatalog('WEST-PLAZA');
                 }}
               />
             );
@@ -15365,6 +15657,10 @@ export default function App() {
                 onClaimAllClearBonus={handleClaimDailyAllClearBonus}
                 onClaimAllMissions={handleClaimAllDailyMissions}
                 onShortcutTravel={handleDailyMissionShortcutTravel}
+                dailyXpEarned={dailyEarnCapLedger.xpEarnedToday}
+                dailyXpMax={MAX_DAILY_XP_EARN_CAP}
+                dailyCerbucksEarned={dailyEarnCapLedger.cerbucksEarnedToday}
+                dailyCerbucksMax={MAX_DAILY_CERBUCK_EARN_CAP}
               />
             );
           }
@@ -15581,6 +15877,7 @@ export default function App() {
           isDailyMissionsModalOpen ||
           isGearModalOpen ||
           isHouseFriendInviteOpen ||
+          isHouseAccessOpen ||
           isPinTargetPopupOpen ||
           isSmartphoneOsOpen ||
           isQuickPoseModalOpen ||
@@ -16520,6 +16817,10 @@ export default function App() {
         onClaimAllClearBonus={handleClaimDailyAllClearBonus}
         onClaimAllMissions={handleClaimAllDailyMissions}
         onShortcutTravel={handleDailyMissionShortcutTravel}
+        dailyXpEarned={dailyEarnCapLedger.xpEarnedToday}
+        dailyXpMax={MAX_DAILY_XP_EARN_CAP}
+        dailyCerbucksEarned={dailyEarnCapLedger.cerbucksEarnedToday}
+        dailyCerbucksMax={MAX_DAILY_CERBUCK_EARN_CAP}
       />
       <UrbanScooterShowroomModal
         isOpen={isScooterShowroomModalOpen && hud.worldMode !== 'warzone'}

@@ -36,7 +36,7 @@ import { computeScooterShopWorldColliders } from './cerriaUrbanScooterRules';
 import { computeRealEstateKioskWorldColliders } from './cerriaRealEstateKioskRules';
 import { computeFashionKioskWorldColliders } from './cerriaFashionKioskRules';
 
-export const MAP_STORAGE_KEY = 'blitz_arena_map_layout_v56';
+export const MAP_STORAGE_KEY = 'blitz_arena_map_layout_v57';
 
 /**
  * Single 180°-Rotationally Symmetric Base Section Generator (`buildTeamBaseQuadrant`):
@@ -66,9 +66,9 @@ export function buildTeamBaseQuadrant(
   });
 
   return [
-    placeWorld('hydrant', -55.2, 56.8, 0.0, 1.05),
+    placeWorld('hydrant', -53.6, 56.8, 0.0, 1.05),
     placeWorld('hydrant', -25.2, 56.8, 0.0, 1.05),
-    placeWorld('hydrant', 4.8, 56.8, 0.0, 1.05),
+    placeWorld('hydrant', 6.4, 56.8, 0.0, 1.05),
     placeWorld('hydrant', 34.8, 56.8, 0.0, 1.05),
     placeWorld(
       'tree_purple',
@@ -220,6 +220,44 @@ export const DEFAULT_ARENA_MAP_LAYOUT: ArenaMapLayout = {
     { id: 529, kind: 'bench', x: -9.5, z: 41.8, rotY: Math.PI, scale: 1.35 },
     { id: 586, kind: 'recycle_bin', x: -12.6, z: -41.8, rotY: 0.0, scale: 1.08 },
     { id: 587, kind: 'recycle_bin', x: -12.6, z: 41.8, rotY: Math.PI, scale: 1.08 },
+
+    // City-wide Fire Hydrants on paved sidewalks & curb furnishing strips across all major districts:
+    // 1. Commercial Blocks (Avenues 1/3/5 dividers & Rear Collectors)
+    { id: 600, kind: 'hydrant', x: -30.0, z: -103.3, rotY: 1.5708, scale: 1.05 },
+    { id: 601, kind: 'hydrant', x: 30.0, z: -103.3, rotY: 1.5708, scale: 1.05 },
+    { id: 602, kind: 'hydrant', x: -30.0, z: 103.3, rotY: -1.5708, scale: 1.05 },
+    { id: 603, kind: 'hydrant', x: 30.0, z: 103.3, rotY: -1.5708, scale: 1.05 },
+    { id: 604, kind: 'hydrant', x: -54.1, z: -80.33, rotY: 3.1416, scale: 1.05 },
+    { id: 605, kind: 'hydrant', x: -5.9, z: -80.33, rotY: 0.0, scale: 1.05 },
+    { id: 606, kind: 'hydrant', x: 5.9, z: -80.33, rotY: 3.1416, scale: 1.05 },
+    { id: 607, kind: 'hydrant', x: 54.1, z: -80.33, rotY: 0.0, scale: 1.05 },
+    { id: 608, kind: 'hydrant', x: -5.9, z: 80.33, rotY: 0.0, scale: 1.05 },
+    { id: 609, kind: 'hydrant', x: 5.9, z: 80.33, rotY: 3.1416, scale: 1.05 },
+    { id: 610, kind: 'hydrant', x: 54.1, z: 80.33, rotY: 0.0, scale: 1.05 },
+    // 2. Central Plaza & Municipal Hall / Glasshouse Cafe
+    { id: 611, kind: 'hydrant', x: -74.6, z: -32.0, rotY: 0.0, scale: 1.05 },
+    { id: 612, kind: 'hydrant', x: -74.6, z: 32.0, rotY: 0.0, scale: 1.05 },
+    { id: 613, kind: 'hydrant', x: -85.0, z: -36.5, rotY: -1.5708, scale: 1.05 },
+    // 3. Tennis Club
+    { id: 614, kind: 'hydrant', x: -74.6, z: 51.0, rotY: 0.0, scale: 1.05 },
+    // 4. Grand Casino
+    { id: 615, kind: 'hydrant', x: -76.8, z: -56.6, rotY: 0.0, scale: 1.05 },
+    { id: 616, kind: 'hydrant', x: -76.8, z: -84.6, rotY: 0.0, scale: 1.05 },
+    // 5. Central Park & NW Oasis Lake Perimeter (Inner Boulevard Sidewalks)
+    { id: 617, kind: 'hydrant', x: -61.5, z: -24.5, rotY: 3.1416, scale: 1.05 },
+    { id: 618, kind: 'hydrant', x: -61.5, z: 22.0, rotY: 3.1416, scale: 1.05 },
+    { id: 619, kind: 'hydrant', x: -28.0, z: -43.5, rotY: 1.5708, scale: 1.05 },
+    { id: 620, kind: 'hydrant', x: 30.0, z: -43.5, rotY: 1.5708, scale: 1.05 },
+    { id: 621, kind: 'hydrant', x: 0.0, z: 43.5, rotY: -1.5708, scale: 1.05 },
+    { id: 622, kind: 'hydrant', x: 30.0, z: 43.5, rotY: -1.5708, scale: 1.05 },
+    { id: 623, kind: 'hydrant', x: 61.5, z: -6.0, rotY: 0.0, scale: 1.05 },
+    // 6. East Coastal Beach Club & Beachfront Harbor
+    { id: 624, kind: 'hydrant', x: 74.6, z: -38.5, rotY: 3.1416, scale: 1.05 },
+    { id: 625, kind: 'hydrant', x: 74.6, z: 8.0, rotY: 3.1416, scale: 1.05 },
+    { id: 626, kind: 'hydrant', x: 74.6, z: 32.0, rotY: 3.1416, scale: 1.05 },
+    // 7. Kai Beach / SE Beachfront Walkway
+    { id: 627, kind: 'hydrant', x: 75.85, z: 69.5, rotY: 3.1416, scale: 1.05 },
+    { id: 628, kind: 'hydrant', x: 75.85, z: 84.0, rotY: 3.1416, scale: 1.05 },
   ],
 };
 

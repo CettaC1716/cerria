@@ -421,10 +421,10 @@ const PLANET_TERRAIN_GLSL_SNIPPET = /* glsl */ `
       smoothstep(-41.5, -48.0, p.y) *
       (1.0 - smoothstep(-99.5, -111.5, p.y));
     float rearRoadClear =
-      smoothstep(-68.0, -58.0, p.x) *
+      smoothstep(-76.0, -65.5, p.x) *
       (1.0 - smoothstep(95.0, 100.5, p.x)) *
-      (1.0 - smoothstep(111.8, 114.8, abs(p.y))) *
-      5.8;
+      (1.0 - smoothstep(112.5, 115.5, abs(p.y))) *
+      7.2;
     float eastCoastalOpen = smoothstep(96.5, 102.0, p.x) * 92.0;
     float d0 = dBox + westCornerBulge - westPlantClear - tennisClubClear - grandCasinoClear - rearRoadClear - eastCoastalOpen;
     if (d0 < -6.5) {
@@ -504,11 +504,11 @@ const PLANET_TERRAIN_GLSL_SNIPPET = /* glsl */ `
     float dTramOuterBox = sdRoundedBox2D(p, vec2(0.0, 0.0), vec2(70.0, 52.0), 8.0);
     float dTramInnerBox = sdRoundedBox2D(p, vec2(0.0, 0.0), vec2(65.0, 47.0), 9.0);
     float dTramRingRoad = max(dTramOuterBox - 3.90, -(dTramInnerBox + 2.80));
-    float dHarborTurn = sdSegment2D(q, vec2(70.0, 15.0), vec2(76.5, 15.0));
+    float dHarborTurn = sdSegment2D(q, vec2(70.0, 15.0), vec2(78.5, 15.0));
 
-    float dBaseWestOuter = sdSegment2D(q, vec2(-60.0, 52.0), vec2(-60.0, 108.0));
-    float dBaseCenterAvenue = sdSegment2D(q, vec2(0.0, 52.0), vec2(0.0, 108.0));
-    float dBaseEastOuter = sdSegment2D(q, vec2(60.0, 52.0), vec2(60.0, 108.0));
+    float dBaseWestOuter = sdSegment2D(q, vec2(-60.0, 52.0), vec2(-60.0, 106.7));
+    float dBaseCenterAvenue = sdSegment2D(q, vec2(0.0, 52.0), vec2(0.0, 106.7));
+    float dBaseEastOuter = sdSegment2D(q, vec2(60.0, 52.0), vec2(60.0, 106.7));
     float dBaseRear = sdSegment2D(q, vec2(-60.0, 108.0), vec2(96.0, 108.0));
 
     float dOuterAndBaseRing = min(
@@ -777,13 +777,18 @@ const PLANET_TERRAIN_GLSL_SNIPPET = /* glsl */ `
     vec3 hillRoad = evalCoastalHillRoad(p);
     float coastalTerrainElev = mix(withPlateauElev, hillRoad.y, hillRoad.z);
 
-    // Wide flat subsurface roadbed trough (<= 5.85m, tapering cleanly across 5.85..6.65m)
-    // so diagonal terrain mesh triangles never poke through curved shoulders or curbs
-    if (roadTroughScale > 0.001 && hillRoad.x < 6.65) {
-      float troughProfile = (1.0 - smoothstep(5.85, 6.65, hillRoad.x)) * smoothstep(0.04, 0.35, hillRoad.y);
+    // Wide flat subsurface roadbed trough (<= 6.45m, tapering cleanly across 6.45..7.15m)
+    // clamping coarse terrain vertices below hillRoad.y - 0.42m so diagonal terrain triangles never poke through curved shoulders or curbs
+    if (roadTroughScale > 0.001 && hillRoad.x < 7.15) {
+      float rampIn = smoothstep(0.04, 0.35, hillRoad.y);
+      float outerTrough = (1.0 - smoothstep(6.45, 7.15, hillRoad.x)) * rampIn;
+      float innerDeckTrough = (1.0 - smoothstep(4.85, 5.65, hillRoad.x)) * rampIn;
       float plateauOrApronSdf = min(plateauSdf, evaluateHillVillaDrivewayApronSdf(p));
       float plateauClear = smoothstep(-0.15, 0.75, plateauOrApronSdf);
-      coastalTerrainElev -= 0.42 * roadTroughScale * troughProfile * plateauClear;
+      float troughDepth = mix(0.08 * innerDeckTrough, 0.42 * outerTrough, plateauClear) * roadTroughScale;
+      float targetTroughY = hillRoad.y - troughDepth;
+      float blendMask = mix(innerDeckTrough, outerTrough, plateauClear) * roadTroughScale;
+      coastalTerrainElev = mix(coastalTerrainElev, min(coastalTerrainElev, targetTroughY), blendMask);
     }
 
     float rawTerrainElev = coastalTerrainElev > 0.0001 ? max(baseArenaElev, coastalTerrainElev) : baseArenaElev;
@@ -23706,12 +23711,13 @@ export function buildCityTrafficSignsGroup(
   const signAnchorNutGeo = trackSignGeo(new THREE.CylinderGeometry(0.016, 0.016, 0.018, 6));
   const signAnchorStudGeo = trackSignGeo(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 8));
 
-  const signPostGeo = trackSignGeo(new THREE.CylinderGeometry(0.044, 0.048, 3.22, 16));
-  {
-    const uv = signPostGeo.getAttribute('uv');
+  const signPostSingleGeo = trackSignGeo(new THREE.CylinderGeometry(0.044, 0.048, 2.92, 16));
+  const signPostWayfindGeo = trackSignGeo(new THREE.CylinderGeometry(0.044, 0.048, 3.10, 16));
+  for (const postGeo of [signPostSingleGeo, signPostWayfindGeo]) {
+    const uv = postGeo.getAttribute('uv');
     if (uv) {
       for (let i = 0; i < uv.count; i++) {
-        uv.setY(i, uv.getY(i) * 7.0);
+        uv.setY(i, uv.getY(i) * 6.5);
       }
       uv.needsUpdate = true;
     }
@@ -23781,11 +23787,22 @@ export function buildCityTrafficSignsGroup(
       addSignPart(signGrp, signAnchorStudGeo, signPbr.zincHardwareMat, [bx, 0.056, bz], [0, 0, 0], false);
     }
 
-    // 2. Proportional Tubular Galvanized Steel Post (~3.22m shaft, ~3.28m cap) + subtle mid-post collar
-    addSignPart(signGrp, signPostGeo, signPbr.galvanizedMat, [0, 1.64, 0], [0, 0, 0], true);
-    addSignPart(signGrp, signCapCollarGeo, signPbr.galvanizedMat, [0, 3.255, 0], [0, 0, 0], false);
-    addSignPart(signGrp, signCapDomeGeo, signPbr.galvanizedMat, [0, 3.280, 0], [0, 0, 0], false);
-    addSignPart(signGrp, signCollarBandGeo, signPbr.galvanizedMat, [0, 1.65, 0], [0, 0, 0], false);
+    // 2. Proportional Tubular Galvanized Steel Post flush behind top plate edge (no excess pole protruding above sign)
+    const isWayfindingSign = sSpec.kind === 'street_wayfinding';
+    const postCenterY = isWayfindingSign ? 1.58 : 1.49;
+    const capCollarY = isWayfindingSign ? 3.135 : 2.955;
+    const capDomeY = isWayfindingSign ? 3.160 : 2.980;
+    addSignPart(
+      signGrp,
+      isWayfindingSign ? signPostWayfindGeo : signPostSingleGeo,
+      signPbr.galvanizedMat,
+      [0, postCenterY, 0],
+      [0, 0, 0],
+      true,
+    );
+    addSignPart(signGrp, signCapCollarGeo, signPbr.galvanizedMat, [0, capCollarY, 0], [0, 0, 0], false);
+    addSignPart(signGrp, signCapDomeGeo, signPbr.galvanizedMat, [0, capDomeY, 0], [0, 0, 0], false);
+    addSignPart(signGrp, signCollarBandGeo, signPbr.galvanizedMat, [0, postCenterY, 0], [0, 0, 0], false);
 
     const addMountBracketAt = (yRib: number, ribLength: number, dualSided: boolean) => {
       addSignPart(signGrp, signMountCollarGeo, signPbr.galvanizedMat, [0, yRib, 0], [0, 0, 0], false);
@@ -24326,9 +24343,10 @@ export function createCurvedPlanetEnvironment(
           }
           if (mp.y >= 51.5) {
             // B. Widened Commercial Avenues (Roads 1, 3, 5 at x = -60, 0, +60; divider Roads 2 & 4 closed)
-            singleDash = max(singleDash, evalSegmentCenterDash(mp, vec2(-60.0, 52.0), vec2(-60.0, 108.0), 8.9, 4.6, gradP));
-            singleDash = max(singleDash, evalSegmentCenterDash(mp, vec2(0.0, 52.0), vec2(0.0, 108.0), 8.9, 4.6, gradP));
-            singleDash = max(singleDash, evalSegmentCenterDash(mp, vec2(60.0, 52.0), vec2(60.0, 108.0), 8.9, 4.6, gradP));
+            // Trim start at 9.8m (|z| = 61.8) so center dashes start cleanly past the |z| = 58.0 ± 2.2m zebra crosswalks
+            singleDash = max(singleDash, evalSegmentCenterDash(mp, vec2(-60.0, 52.0), vec2(-60.0, 108.0), 9.8, 4.6, gradP));
+            singleDash = max(singleDash, evalSegmentCenterDash(mp, vec2(0.0, 52.0), vec2(0.0, 108.0), 9.8, 4.6, gradP));
+            singleDash = max(singleDash, evalSegmentCenterDash(mp, vec2(60.0, 52.0), vec2(60.0, 108.0), 9.8, 4.6, gradP));
 
             // Rear Base Collector Road at |z| = 108.0
             singleDash = max(singleDash, evalSegmentCenterDash(mp, vec2(-60.0, 108.0), vec2(0.0, 108.0), 5.6, 5.6, gradP));
@@ -24686,54 +24704,6 @@ export function createCurvedPlanetEnvironment(
             float fullSpanEastM = 1.0 - smoothstep(-aaX, aaX, abs(p.x - 68.03) - 5.25); // [62.78 .. 73.28]
             float yEastSb = 1.0 - smoothstep(-aaY, aaY, abs(p.y - -3.20) - 0.21);
             tramStopBar = max(tramStopBar, fullSpanEastM * yEastSb);
-          }
-
-          // Stop Bars at the Unsignalized Zebra Crossings (City Planner, 29 Nov 2026):
-          // one bar per approach lane, ~0.85m upstream of the zebra edge, spanning
-          // only the approach half of the road (left-hand traffic: the approach
-          // lane is the left half for the direction of travel).
-          // 4) Commercial Avenue crossings on the z = +/-58 zebra row (traffic along Z)
-          if (abs(p.y) > 51.0 && abs(p.y) < 64.5 && abs(p.x) < 67.0) {
-            // South row: -Z approach on the west half, +Z approach on the east half
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-62.65, 61.05), 2.35, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-57.35, 54.95), 2.35, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-2.65, 61.05), 2.35, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(2.65, 54.95), 2.35, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(57.35, 61.05), 2.35, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(62.65, 54.95), 2.35, true, gradP));
-            // North row: -Z approach on the west half, +Z approach on the east half
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-62.65, -54.95), 2.35, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-57.35, -61.05), 2.35, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-2.65, -54.95), 2.35, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(2.65, -61.05), 2.35, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(57.35, -54.95), 2.35, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(62.65, -61.05), 2.35, true, gradP));
-          }
-          // 5) S-Curve Connector crossings on the z = +/-42 zebra row (traffic along Z)
-          if (abs(p.y) > 36.5 && abs(p.y) < 47.5 && p.x > -24.0 && p.x < 48.0) {
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-15.85, 39.0), 1.85, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-20.15, 45.0), 1.85, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(21.15, 39.0), 1.85, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(16.85, 45.0), 1.85, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(44.15, 39.0), 1.85, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(39.85, 45.0), 1.85, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-20.15, -39.0), 1.85, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-15.85, -45.0), 1.85, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(16.85, -39.0), 1.85, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(21.15, -45.0), 1.85, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(39.85, -39.0), 1.85, true, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(44.15, -45.0), 1.85, true, gradP));
-          }
-          // 6) S-Curve mouth crossings at (+/-60, +/-15) (traffic along X, bars run along Z)
-          if (abs(p.y) > 9.0 && abs(p.y) < 21.0 && abs(p.x) > 54.0 && abs(p.x) < 66.5) {
-            // West mouth (-60, -15), North-only branch
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-63.05, -17.15), 1.85, false, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(-56.95, -12.85), 1.85, false, gradP));
-            // East mouths (60, +/-15)
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(56.95, 12.85), 1.85, false, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(63.05, 17.15), 1.85, false, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(56.95, -17.15), 1.85, false, gradP));
-            tramStopBar = max(tramStopBar, evalStopBarMask(p, vec2(63.05, -12.85), 1.85, false, gradP));
           }
 
           // Crisp subtle white shoulder edge lines along highway borders (roadSdf inside curb band)
@@ -29855,8 +29825,13 @@ export function createCurvedPlanetEnvironment(
       );
       for (const bolX of [sideSign * 7.58, sideSign * 9.08]) {
         const isInner = Math.abs(bolX) < 7.8;
-        // On Central Plaza Halte, the front-north inner short bollard is replaced by the TRAM STOP sign (`sign_halte_plaza`)
-        if (stationId === 'central_plaza' && sideSign === -1 && isInner) {
+        // Skip inner corner bollards occupied by proportional Halte TRAM STOP / TRAM ONLY signs
+        const replacedByHalteSign =
+          isInner &&
+          (stationId === 'central_plaza' ||
+            stationId === 'beachfront_harbor' ||
+            ((stationId === 'north_residence' || stationId === 'south_residence') && sideSign === 1));
+        if (replacedByHalteSign) {
           continue;
         }
         const bolH = isInner ? 0.88 : 0.96;
@@ -31714,7 +31689,9 @@ export function createCurvedPlanetEnvironment(
 
   const isClearTerraceAccent = (px: number, pz: number): boolean => {
     if (px >= 95.5) return false;
-    if (Math.abs(pz) < 114.2 && px > -64.0) return false;
+    if (Math.abs(pz) < 114.2 && px > -68.0) return false;
+    if (evaluateRoadNetworkSdf(px, pz) < 4.5) return false;
+    if (evaluateOuterTramSidewalkSdf(px, pz) < 3.5) return false;
     if (evaluateHillVillaPlateauSdf(px, pz) < 2.2) return false;
     if (evaluateCoastalHillRoadSample(px, pz).distToCenterM < COASTAL_HILL_ROAD_HALF_WIDTH + 2.5) {
       return false;
@@ -31744,7 +31721,7 @@ export function createCurvedPlanetEnvironment(
   }
 
   const nsBoulderRays: [number, number, 0 | 1 | 2, number, number][] = [
-    [-70, 115, 0, 0.35, 0.95],
+    [-78, 122, 1, 0.35, 0.95],
     [-26, 118, 1, -0.45, 0.88],
     [28, 115, 0, 0.55, 0.92],
     [56, 118, 1, -0.30, 0.90],
@@ -42032,33 +42009,6 @@ function createTramHeadlightCoronaTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Generates a smooth longitudinal gradient CanvasTexture for the 3D volumetric headlight beam cones
- * (`v = 1` at the headlight lens tip -> `v = 0` at the far end of the beam cone).
- */
-function createTramHeadlightBeamTexture(): THREE.CanvasTexture {
-  const W = 128;
-  const H = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
-
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.62)');
-  grad.addColorStop(0.18, 'rgba(224, 242, 254, 0.44)');
-  grad.addColorStop(0.52, 'rgba(186, 230, 253, 0.20)');
-  grad.addColorStop(0.84, 'rgba(125, 211, 252, 0.06)');
-  grad.addColorStop(1.0, 'rgba(56, 189, 248, 0.0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
  * Generates a dual-beam forward headlight road illumination pool CanvasTexture
  * cast onto the asphalt ahead of Car 1.
  */
@@ -42380,7 +42330,6 @@ export function createProceduralCityTramConsist(
   const frontCabGlowTex = createTramFrontGlowTexture();
   const rearCabGlowTex = createTramRearGlowTexture();
   const headlightCoronaTex = createTramHeadlightCoronaTexture();
-  const headlightBeamTex = createTramHeadlightBeamTexture();
   const headlightGroundPoolTex = createTramHeadlightGroundPoolTexture();
   const windowSideGroundPoolTex = createTramWindowSideGroundPoolTexture();
 
@@ -42472,6 +42421,10 @@ export function createProceduralCityTramConsist(
     });
     return { bogiePivot, wheelAxles };
   };
+
+  // Window side ground-pool materials of both cars, collected so update()
+  // can gate the spill by the shared night factor.
+  const tramSidePoolMats: THREE.MeshBasicMaterial[] = [];
 
   const buildCarRooftopAndArticulationDrum = (
     bodyStaticGroup: THREE.Group,
@@ -42650,6 +42603,7 @@ export function createProceduralCityTramConsist(
       toneMapped: false,
     });
     disposableExtraMats.push(sidePoolMat);
+    tramSidePoolMats.push(sidePoolMat);
 
     for (const zSide of [-1, 1] as const) {
       const sidePoolMesh = new THREE.Mesh(sidePoolGeo, sidePoolMat);
@@ -42707,7 +42661,7 @@ export function createProceduralCityTramConsist(
   car1Group.add(car1StaticBody);
   buildCarRooftopAndArticulationDrum(car1StaticBody, car1Group, true);
 
-  // 1D. 3D Front Headlight Corona Flares, Volumetric Forward Beam Cones & Road Light Pool on Car 1
+  // 1D. 3D Front Headlight Corona Flares & Road Light Pool on Car 1 (no beam cones; spill is night-gated)
   const car1LightingGroup = new THREE.Group();
   car1LightingGroup.name = 'CityTramCar1_FrontHeadlights';
   car1Group.add(car1LightingGroup);
@@ -42728,37 +42682,9 @@ export function createProceduralCityTramConsist(
   });
   disposableExtraMats.push(coronaMat);
 
-  // Volumetric headlight beam cone geometries (tip at headlight x = 0, flaring forward along +X)
-  const beamLen = 8.6;
-  const outerBeamGeo = new THREE.CylinderGeometry(0.24, 1.48, beamLen, 20, 1, true);
-  outerBeamGeo.translate(0, -beamLen * 0.5, 0);
-  outerBeamGeo.rotateZ(Math.PI / 2);
-  const innerBeamGeo = new THREE.CylinderGeometry(0.13, 0.78, beamLen * 0.78, 16, 1, true);
-  innerBeamGeo.translate(0, -(beamLen * 0.78) * 0.5, 0);
-  innerBeamGeo.rotateZ(Math.PI / 2);
-  disposableExtraGeos.push(outerBeamGeo, innerBeamGeo);
-
-  const outerBeamMat = new THREE.MeshBasicMaterial({
-    map: headlightBeamTex,
-    color: '#bae6fd',
-    transparent: true,
-    opacity: 0.34,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const innerBeamMat = new THREE.MeshBasicMaterial({
-    map: headlightBeamTex,
-    color: '#ffffff',
-    transparent: true,
-    opacity: 0.48,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  disposableExtraMats.push(outerBeamMat, innerBeamMat);
+  // (Owner direction 1 Des: NO volumetric beam cones on the tram — the
+  // night effect is the headlight corona plus the ground light pools, and
+  // the whole spill is gated by the shared night factor in update() below.)
 
   const hlX = halfCarLen - 0.14;
   const hlY = 1.15 * scaleH;
@@ -42773,20 +42699,6 @@ export function createProceduralCityTramConsist(
     coronaMesh.rotation.y = -zSide * 0.22;
     coronaMesh.renderOrder = 4;
     car1LightingGroup.add(coronaMesh);
-
-    // Volumetric forward light beam cones (angled slightly downward onto the track ahead)
-    const beamPivot = new THREE.Group();
-    beamPivot.position.set(hlX + 0.10, hlY - 0.02, hlZ);
-    beamPivot.rotation.set(0, -zSide * 0.04, -0.135);
-    car1LightingGroup.add(beamPivot);
-
-    const outerCone = new THREE.Mesh(outerBeamGeo, outerBeamMat);
-    outerCone.renderOrder = 3;
-    beamPivot.add(outerCone);
-
-    const innerCone = new THREE.Mesh(innerBeamGeo, innerBeamMat);
-    innerCone.renderOrder = 3;
-    beamPivot.add(innerCone);
   }
 
   // Forward Road Surface Headlight Pool illuminating the asphalt ahead of Car 1
@@ -43024,6 +42936,23 @@ export function createProceduralCityTramConsist(
       );
     }
 
+    // 4. Headlight spill is a NIGHT effect (owner direction 1 Des: the tram
+    // must not beam light across the road in daytime). Scale the corona,
+    // the forward road pool and the window side pools by the shared weather
+    // night factor; the lit-window glow shells stay (interior light).
+    const nightFactor01 = Math.max(
+      0,
+      Math.min(
+        1,
+        (scene.userData.weatherEnvState as { nightFactor01?: number } | undefined)
+          ?.nightFactor01 ?? 0,
+      ),
+    );
+    car1LightingGroup.visible = nightFactor01 > 0.02;
+    coronaMat.opacity = 0.96 * nightFactor01;
+    frontPoolMat.opacity = 0.72 * nightFactor01;
+    for (const m of tramSidePoolMats) m.opacity = 0.4 * nightFactor01;
+
     return currentState;
   };
 
@@ -43048,7 +42977,6 @@ export function createProceduralCityTramConsist(
       frontCabGlowTex.dispose();
       rearCabGlowTex.dispose();
       headlightCoronaTex.dispose();
-      headlightBeamTex.dispose();
       headlightGroundPoolTex.dispose();
       windowSideGroundPoolTex.dispose();
       for (const g of pleatGeos) g.dispose();

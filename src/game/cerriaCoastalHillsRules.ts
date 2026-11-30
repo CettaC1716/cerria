@@ -269,15 +269,9 @@ export const COASTAL_HILL_EVAL_SEGMENTS: readonly CoastalHillWaypoint[] = (() =>
   for (let i = 0; i < HIGH_RES_SOUTH_HALF_POLYLINE.length; i++) {
     const p = HIGH_RES_SOUTH_HALF_POLYLINE[i];
     const isLast = i === HIGH_RES_SOUTH_HALF_POLYLINE.length - 1;
-    // Keep dense points (stride 2 on 16-step arcs = every 22.5 deg) on switchback curves, sparser on flat straight spans
-    const stride =
-      p.segIdx <= 5
-        ? p.segIdx === 0 || p.segIdx === 2 || p.segIdx === 4
-          ? 2
-          : 2
-        : p.segIdx === SUMMIT_CTRL_IDX
-          ? 2
-          : 3;
+    // Keep full spline resolution (stride 1) around the sweeping NW/SW ridge turns (segIdx 14..17)
+    // and stride 2 on switchbacks & ridge spans so evalCoastalHillRoad tracks the 3D road ribbon tightly
+    const stride = p.segIdx >= 14 && p.segIdx <= 17 ? 1 : 2;
     if (
       isLast ||
       i === 0 ||
@@ -447,13 +441,21 @@ export function evaluateCoastalHillRoadSample(
   const dist = Math.sqrt(minDistSq);
   const roadSdf = dist - COASTAL_HILL_ROAD_HALF_WIDTH;
   const seawallFade = 1.0 - smoothstep01((worldX - 99.6) / 2.2);
+  // Keep Pass 1 West (az = 117.92, x in [40..91.5]) cut-and-fill shoulder from lifting the flat Rear Collector Road
+  // (|z| = 108 ± 3.9, x in [35..91.5]), without affecting the West Twin-Peaks Ridge at x = -126.5
+  const rearFlatRoadGuard =
+    1.0 -
+    smoothstep01((worldX - 35.0) / 5.0) *
+      (1.0 - smoothstep01((worldX - 91.5) / 2.5)) *
+      (1.0 - smoothstep01((az - 112.1) / 1.4));
   const cutAlpha =
     (1.0 -
       smoothstep01(
         (dist - COASTAL_HILL_CUT_INNER_M) /
           (COASTAL_HILL_CUT_OUTER_M - COASTAL_HILL_CUT_INNER_M),
       )) *
-    seawallFade;
+    seawallFade *
+    rearFlatRoadGuard;
   return {
     distToCenterM: dist,
     roadSdfM: roadSdf,
@@ -515,7 +517,8 @@ export function buildCoastalHillGlslSnippet(): string {
     }
     float dist = sqrt(minDistSq);
     float seawallFade = 1.0 - smoothstep(99.6, 101.8, p.x);
-    float cutAlpha = (1.0 - smoothstep(${COASTAL_HILL_CUT_INNER_M.toFixed(2)}, ${COASTAL_HILL_CUT_OUTER_M.toFixed(2)}, dist)) * seawallFade;
+    float rearFlatRoadGuard = 1.0 - smoothstep(35.0, 40.0, p.x) * (1.0 - smoothstep(91.5, 94.0, p.x)) * (1.0 - smoothstep(112.1, 113.5, az));
+    float cutAlpha = (1.0 - smoothstep(${COASTAL_HILL_CUT_INNER_M.toFixed(2)}, ${COASTAL_HILL_CUT_OUTER_M.toFixed(2)}, dist)) * seawallFade * rearFlatRoadGuard;
     return vec3(dist, bestY, cutAlpha);
   }
 `;

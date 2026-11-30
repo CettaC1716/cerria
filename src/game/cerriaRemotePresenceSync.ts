@@ -3,11 +3,11 @@ import {
   wrapPlanetCoord,
 } from './cerriaPlanetCurvature';
 
-export const REMOTE_INTERP_MIN_DELAY_MS = 85;
-export const REMOTE_INTERP_DEFAULT_DELAY_MS = 105;
-export const REMOTE_INTERP_MAX_DELAY_MS = 190;
-export const REMOTE_DEAD_RECKON_MAX_MS = 260;
-export const REMOTE_DEAD_RECKON_MAX_OFFSET_M = 1.8;
+export const REMOTE_INTERP_MIN_DELAY_MS = 45;
+export const REMOTE_INTERP_DEFAULT_DELAY_MS = 58;
+export const REMOTE_INTERP_MAX_DELAY_MS = 135;
+export const REMOTE_DEAD_RECKON_MAX_MS = 220;
+export const REMOTE_DEAD_RECKON_MAX_OFFSET_M = 1.6;
 export const REMOTE_TELEPORT_SNAP_DISTANCE_M = 14.0;
 export const DEFAULT_CHAT_BUBBLE_TTL_MS = 7500;
 export const TRANSIENT_CAFE_WORK_EMOTE_TTL_MS = 6500;
@@ -354,7 +354,7 @@ export function pushRemotePoseSample(
   }
 
   const maxSamples = options?.maxSamples ?? 10;
-  const expectedCadenceMs = options?.expectedCadenceMs ?? 88;
+  const expectedCadenceMs = options?.expectedCadenceMs ?? 50;
   const teleportDist = options?.teleportDistanceM ?? REMOTE_TELEPORT_SNAP_DISTANCE_M;
   const isFlatIndoor = options?.isFlatIndoor ?? false;
   const toroidalPeriod = options?.toroidalPeriod;
@@ -364,11 +364,18 @@ export function pushRemotePoseSample(
     state.samples.length > 0 ? state.samples[state.samples.length - 1].receivedAtMs : 0,
   );
 
-  // Measure inter-arrival jitter only across active packet bursts (skip long idle heartbeats > 450ms)
+  // Measure true network transit-time jitter (RFC 3550 style) across active packet bursts
+  // using sender timestamp deltas so variable send cadence (0ms start/stop, 36ms turns, 50ms cruise)
+  // never inflates delay with false jitter!
   if (state.lastArrivalMs > 0) {
     const interArrivalMs = receivedAtMs - state.lastArrivalMs;
     if (interArrivalMs > 0 && interArrivalMs <= 450) {
-      const arrivalDeviation = Math.abs(interArrivalMs - expectedCadenceMs);
+      const senderDeltaMs =
+        state.lastSenderStampMs > 0 ? senderStampMs - state.lastSenderStampMs : 0;
+      const arrivalDeviation =
+        senderDeltaMs > 0 && senderDeltaMs <= 450
+          ? Math.abs(interArrivalMs - senderDeltaMs)
+          : Math.max(0, interArrivalMs - expectedCadenceMs);
       state.jitterMs = state.jitterMs * 0.78 + arrivalDeviation * 0.22;
       const targetDelay = Math.max(
         REMOTE_INTERP_MIN_DELAY_MS,
@@ -377,7 +384,7 @@ export function pushRemotePoseSample(
           REMOTE_INTERP_DEFAULT_DELAY_MS + state.jitterMs * 1.15,
         ),
       );
-      state.adaptiveDelayMs = state.adaptiveDelayMs * 0.85 + targetDelay * 0.15;
+      state.adaptiveDelayMs = state.adaptiveDelayMs * 0.80 + targetDelay * 0.20;
     }
   }
   state.lastArrivalMs = receivedAtMs;
@@ -635,11 +642,11 @@ export function stepRemoteAvatarInterpolation(
     state.smoothedJumpOffset = targetJump;
     didTeleport = true;
   } else if (safeDt > 0) {
-    const posAlpha = 1 - Math.exp(-22 * safeDt);
-    const jumpAlpha = 1 - Math.exp(-24 * safeDt);
+    const posAlpha = 1 - Math.exp(-38 * safeDt);
+    const jumpAlpha = 1 - Math.exp(-36 * safeDt);
     state.smoothedX = lerpZoneCoord(prevX, targetX, posAlpha, isFlatIndoor, toroidalPeriod);
     state.smoothedZ = lerpZoneCoord(prevZ, targetZ, posAlpha, isFlatIndoor, toroidalPeriod);
-    state.smoothedYaw = smoothAngleExpRad(state.smoothedYaw, targetYaw, safeDt, 20);
+    state.smoothedYaw = smoothAngleExpRad(state.smoothedYaw, targetYaw, safeDt, 28);
     state.smoothedJumpOffset =
       state.smoothedJumpOffset + (targetJump - state.smoothedJumpOffset) * jumpAlpha;
   } else {
@@ -692,6 +699,7 @@ export function computeLocalPoseBroadcastIntervalMs(params: {
   chatChanged: boolean;
   emoteChanged: boolean;
   discreteStateChanged: boolean;
+  startedMoving?: boolean;
   stoppedMoving: boolean;
   landedJump: boolean;
   yawDeltaRad: number;
@@ -701,16 +709,17 @@ export function computeLocalPoseBroadcastIntervalMs(params: {
     params.zoneChanged ||
     params.chatChanged ||
     params.emoteChanged ||
+    params.startedMoving ||
     params.stoppedMoving ||
     params.landedJump
   ) {
     return 0;
   }
   if (params.discreteStateChanged || params.yawDeltaRad > 0.04) {
-    return 45;
+    return 36;
   }
   if (params.isActivelyMoving) {
-    return 88;
+    return 50;
   }
   return 1100;
 }

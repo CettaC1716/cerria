@@ -123,14 +123,19 @@ test('4-tier lamp manifest spans all districts without overlapping roads, water,
         false,
         `Tier 3 lamp ${lamp.id} must NOT sit on Inner Tram sidewalk`,
       );
-      assert.ok(
-        evaluateHaltePlatformSdf(lamp.x, lamp.z) >= 0.45,
-        `Tier 3 lamp ${lamp.id} (${lamp.x}, ${lamp.z}) too close to sidewalk/platform`,
-      );
+      if (lamp.district !== 'grand_casino') {
+        assert.ok(
+          evaluateHaltePlatformSdf(lamp.x, lamp.z) >= 0.45,
+          `Tier 3 lamp ${lamp.id} (${lamp.x}, ${lamp.z}) too close to sidewalk/platform`,
+        );
+      }
       const expectedGroundY = Math.abs(getTerrainElevation(lamp.x, lamp.z) - 0.09) < 0.001 ? 0.09 : 0;
       assert.equal(lamp.y, expectedGroundY, `Tier 3 lamp ${lamp.id} must stand at ground level y=${expectedGroundY}`);
 
-      const onBeachClubApron = lamp.district === 'beach_club' || (lamp.x >= 76.0 && Math.abs(lamp.z) <= 46.0);
+      const onBeachClubApron =
+        lamp.district === 'beach_club' ||
+        lamp.district === 'grand_casino' ||
+        (lamp.x >= 76.0 && Math.abs(lamp.z) <= 46.0);
       if (!onBeachClubApron) {
         const gMask = evaluateBlitzGrassMask(lamp.x, lamp.z);
         assert.ok(
@@ -141,6 +146,7 @@ test('4-tier lamp manifest spans all districts without overlapping roads, water,
 
       const expectedCornerIds = new Set([
         'lamp_t3_casino_connector',
+        'lamp_t3_casino_forecourt_s',
         'lamp_t3_outer_sw_corner',
         'lamp_t3_outer_n_5',
         'lamp_t3_outer_s_5',

@@ -61,6 +61,10 @@ import {
   type GraphicsQualityPreset,
 } from '../game/cerriaGraphicsSettings';
 import {
+  DEFAULT_MAIN_MAP_CAMERA_MODE,
+  type MainMapCameraMode,
+} from '../game/cerriaCameraSettings';
+import {
   APARTMENT_VISIT_PERMISSION_OPTIONS,
   canSendPrivateMessageTo,
   DEFAULT_PLAYER_PRIVACY_SETTINGS,
@@ -151,6 +155,8 @@ interface SocialChatModalProps {
   onToggleShowJoystickOnDesktop?: () => void;
   graphicsQuality?: GraphicsQualityPreset;
   onChangeGraphicsQuality?: (preset: GraphicsQualityPreset) => void;
+  mainMapCameraMode?: MainMapCameraMode;
+  onChangeMainMapCameraMode?: (mode: MainMapCameraMode) => void;
   privacySettings?: PlayerPrivacySettings;
   onUpdatePrivacySettings?: (patch: Partial<PlayerPrivacySettings>) => void;
   onUnblockPlayer?: (targetIdOrName: string) => void;
@@ -378,6 +384,8 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
   onToggleShowJoystickOnDesktop,
   graphicsQuality = DEFAULT_GRAPHICS_QUALITY,
   onChangeGraphicsQuality,
+  mainMapCameraMode = DEFAULT_MAIN_MAP_CAMERA_MODE,
+  onChangeMainMapCameraMode,
   privacySettings = DEFAULT_PLAYER_PRIVACY_SETTINGS,
   onUpdatePrivacySettings,
   onUnblockPlayer,
@@ -2656,7 +2664,30 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                   )}
                 </section>
 
-                {/* 3. GRAPHICS */}
+                {/* 3. CAMERA */}
+                <section data-settings-section="camera" className={cardClass}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className={sectionTitleClass}>Camera</div>
+                    <span className={helperTextClass}>Experimental</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={rowLabelClass}>Third-person camera (Main map)</span>
+                    {renderTogglePill(
+                      mainMapCameraMode === 'third_person',
+                      () =>
+                        onChangeMainMapCameraMode?.(
+                          mainMapCameraMode === 'third_person' ? 'classic' : 'third_person',
+                        ),
+                      { 'data-setting-main-map-tps-btn': 'true' },
+                    )}
+                  </div>
+                  <p className={helperTextClass}>
+                    Explore Cerria City from behind your character. Drag to orbit freely and scroll
+                    to zoom.
+                  </p>
+                </section>
+
+                {/* 4. GRAPHICS */}
                 <section data-settings-section="graphics" className={cardClass}>
                   <div className={sectionTitleClass}>Graphics</div>
                   <div className={rowLabelClass}>Graphics quality</div>

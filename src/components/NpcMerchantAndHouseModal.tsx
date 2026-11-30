@@ -46,6 +46,10 @@ import {
   type NpcChatTransactionIntent,
 } from '../game/cerriaMerchantPricing';
 import { soundEngine } from '../game/audio';
+import type {
+  ApartmentBuildingModelId,
+  HouseStudioFloorView,
+} from '../game/cerriaHouseSceneBuilder';
 import {
   canLongConversation,
   canPairPose,
@@ -646,6 +650,8 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
   const ownedItemCounts = countOwnedMerchantItems(ownedItemIds);
   const placedItemCounts = countOwnedMerchantItems(placed3dItems.map((it) => it.catalogId));
   const [selected3dInstanceId, setSelected3dInstanceId] = useState<string | null>(null);
+  const [activeHouseModelId, setActiveHouseModelId] = useState<ApartmentBuildingModelId>('glass_modern');
+  const [studioFloorView, setStudioFloorView] = useState<HouseStudioFloorView>('1f');
 
   useEffect(() => {
     const onHouseStateUpdated = (ev: Event) => {
@@ -653,6 +659,8 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
         ev as CustomEvent<{
           placedItems?: PlacedHouseFurnitureItem[];
           selectedInstanceId?: string | null;
+          activeModelId?: ApartmentBuildingModelId;
+          studioFloorView?: HouseStudioFloorView;
         }>
       ).detail;
       if (!detail) return;
@@ -661,6 +669,12 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       }
       if (detail.selectedInstanceId !== undefined) {
         setSelected3dInstanceId(detail.selectedInstanceId);
+      }
+      if (detail.activeModelId) {
+        setActiveHouseModelId(detail.activeModelId);
+      }
+      if (detail.studioFloorView) {
+        setStudioFloorView(detail.studioFloorView);
       }
     };
     window.addEventListener('house-interior-state-updated', onHouseStateUpdated);
@@ -674,6 +688,11 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       }),
     );
   };
+
+  useEffect(() => {
+    if (activeModalMode !== 'house_interior') return;
+    dispatchHouseStudioPatch({ requestHouseStudioState: true });
+  }, [activeModalMode, isSampleHouseView]);
 
   const npcDisplayName =
     merchantLocation === 'beach_house'
@@ -1968,7 +1987,50 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100/90 border border-slate-200/80 text-[10.5px] font-medium">
+            {/* Floor View Switcher (1F · 2F · Full for 2-story Villa; 1F · Full for 1-story) */}
+            <div
+              role="radiogroup"
+              aria-label="Floor view"
+              data-house-floor-switcher="true"
+              className="flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100/95 border border-slate-200/90"
+            >
+              {(activeHouseModelId === 'spring_courtyard_villa'
+                ? ([
+                    { id: '1f', label: '1F' },
+                    { id: '2f', label: '2F' },
+                    { id: 'full', label: 'Full' },
+                  ] as const)
+                : ([
+                    { id: '1f', label: '1F' },
+                    { id: 'full', label: 'Full' },
+                  ] as const)
+              ).map((opt) => {
+                const isSelected = studioFloorView === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    data-house-floor-btn={opt.id}
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setStudioFloorView(opt.id);
+                      dispatchHouseStudioPatch({ studioFloorView: opt.id });
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                      isSelected
+                        ? 'bg-slate-900 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100/90 border border-slate-200/80 text-[10.5px] font-medium">
               <span className="text-slate-500">Mood:</span>
               <span className="text-emerald-700 font-semibold capitalize">{moodEval.dominantMood}</span>
               <span className="text-slate-300">|</span>
@@ -1982,7 +2044,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                 soundEngine.playUiClick();
                 dispatchHouseStudioPatch({ resetCamera: true });
               }}
-              className="px-3 py-1.5 rounded-full bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/90 shadow-xs text-[11px] font-semibold cursor-pointer transition-colors"
+              className="px-3 py-1.5 rounded-full bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/90 shadow-xs text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
             >
               Reset camera
             </button>
