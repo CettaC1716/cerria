@@ -1869,6 +1869,7 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
       shadowTex.dispose();
       Object.values(mats).forEach((m) => m.dispose());
       renderer.dispose();
+      renderer.forceContextLoss();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
@@ -2745,6 +2746,7 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
       lampBulbMat.dispose();
       for (const d of clonedDisposables) d.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       requestRenderRef.current = null;
       syncPoseTargetRef.current = null;
       billboardMatsRef.current = [];
