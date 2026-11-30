@@ -2140,7 +2140,7 @@ export const BUILT_IN_WARDROBE_PRESETS: readonly WardrobeSavedPreset[] = [
   },
   {
     id: 'preset_builtin_f_city_chic',
-    name: 'Nadia Studio 02',
+    name: 'Azure Blue 02',
     createdAtMs: 2,
     isBuiltIn: true,
     gender: 'female',
@@ -2153,7 +2153,7 @@ export const BUILT_IN_WARDROBE_PRESETS: readonly WardrobeSavedPreset[] = [
   },
   {
     id: 'preset_builtin_f_academy_street',
-    name: 'Mira Street 03',
+    name: 'Sunny Yellow 03',
     createdAtMs: 3,
     isBuiltIn: true,
     gender: 'female',
