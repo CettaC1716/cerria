@@ -1936,6 +1936,7 @@ export default function App() {
     };
   }, [dailyMissionsAccountKey, loadOwnedScootersFromStorage]);
 
+
   const loadOwnedApparelFromStorage = useCallback((acctKey: string): string[] => {
     let stored: string[] = [];
     if (typeof window !== 'undefined') {
@@ -2378,6 +2379,32 @@ export default function App() {
     QA_UNLOCK_ALL_PURCHASABLE_ITEMS ? [...QA_ALL_UNLOCKED_MERCHANT_IDS] : [],
   );
   const [qaPurchasedMerchantIds, setQaPurchasedMerchantIds] = useState<string[]>([]);
+
+  // Heal: storefront purchases record every bought item in
+  // ownedMerchantItemIds, and the tablet's owned check reads that list — but
+  // My Things / ride systems read ownedScooterIds. Scooter ids that landed
+  // only in the merchant list (the purchase handler used to filter on two
+  // ids that do not exist in the scooter catalog) are merged here so an
+  // already-bought scooter becomes rideable without buying it again.
+  useEffect(() => {
+    const scooterIds = ownedMerchantItemIds.filter((id) =>
+      URBAN_SCOOTER_CATALOG_ITEMS.some((s) => s.id === id),
+    );
+    if (scooterIds.length === 0) return;
+    setOwnedScooterIds((prev) => {
+      const next = Array.from(new Set([...prev, ...scooterIds]));
+      if (next.length === prev.length) return prev;
+      try {
+        window.localStorage.setItem(
+          `bb_owned_scooters_v1:${dailyMissionsAccountKey}`,
+          JSON.stringify(next),
+        );
+      } catch {
+        // ignore storage failures
+      }
+      return next;
+    });
+  }, [ownedMerchantItemIds, dailyMissionsAccountKey]);
 
   // Non-destructive QA Director effective ownership & virtual wallet overrides.
   const effectiveOwnedApparelIds = useMemo(
@@ -17215,8 +17242,8 @@ export default function App() {
                 if (purchasedInventoryItemIds.includes('private_house_deed')) {
                   setHasHouseOwnership(true);
                 }
-                const purchasedScooters = purchasedInventoryItemIds.filter(
-                  (id) => id === 'scooter_electric_bike' || id === 'scooter_push_kick',
+                const purchasedScooters = purchasedInventoryItemIds.filter((id) =>
+                  URBAN_SCOOTER_CATALOG_ITEMS.some((s) => s.id === id),
                 );
                 if (purchasedScooters.length > 0) {
                   setOwnedScooterIds((prev) => {
@@ -17328,8 +17355,8 @@ export default function App() {
                 if (purchasedInventoryItemIds.includes('private_house_deed')) {
                   setHasHouseOwnership(true);
                 }
-                const purchasedScooters = purchasedInventoryItemIds.filter(
-                  (id) => id === 'scooter_electric_bike' || id === 'scooter_push_kick',
+                const purchasedScooters = purchasedInventoryItemIds.filter((id) =>
+                  URBAN_SCOOTER_CATALOG_ITEMS.some((s) => s.id === id),
                 );
                 if (purchasedScooters.length > 0) {
                   setOwnedScooterIds((prev) => {
