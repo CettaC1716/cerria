@@ -21,7 +21,8 @@ export const BALANCE_PEEK_DURATION_MS = 10_000;
 
 export interface WalletBalanceRowData {
   id: WalletCurrencyId;
-  label: WalletCurrencyId;
+  /** Player-facing currency name (ids stay LUL/CYON internally). */
+  label: string;
   formattedAmount: string;
 }
 
@@ -53,7 +54,7 @@ export function buildOrderedWalletBalances(params: {
     },
     {
       id: 'LUL',
-      label: 'LUL',
+      label: 'CerBucks',
       formattedAmount: Math.floor(safeLul).toLocaleString(),
     },
   ];
@@ -61,7 +62,7 @@ export function buildOrderedWalletBalances(params: {
   if (params.includeCyon) {
     rows.push({
       id: 'CYON',
-      label: 'CYON',
+      label: 'CerCoins',
       formattedAmount: Math.floor(safeCyon).toLocaleString(),
     });
   }

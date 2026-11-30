@@ -1109,7 +1109,7 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                 </div>
                 <p className="text-[11px] text-white/75 leading-snug">
                   Claim your one-time starter balance: <strong>+0.30 NEAR</strong>,{' '}
-                  <strong>+100 CerBucks</strong>, and <strong>+20 CYON</strong>.
+                  <strong>+100 CerBucks</strong>, and <strong>+20 CerCoins</strong>.
                 </p>
                 <button
                   type="button"
@@ -1368,7 +1368,11 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                         : 'bg-white/[0.08] hover:bg-white/[0.16] text-white/75 border border-white/12'
                     }`}
                   >
-                    {filterKey}
+                    {filterKey === 'LUL'
+                      ? 'CerBucks'
+                      : filterKey === 'CYON'
+                        ? 'CerCoins'
+                        : filterKey}
                   </button>
                 ))}
               </div>

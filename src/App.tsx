@@ -7296,7 +7296,13 @@ export default function App() {
         ),
         fetchMarketTransactionsFromSupabase(normalizedWallet, 30).catch(() => []),
       ]);
-      setHanaWelcomeNearClaimed(Boolean(hanaStatus.callerAlreadyClaimed));
+      // Only a VERIFIED treasury read may move the claimed flag: the
+      // status helper falls back to callerAlreadyClaimed=false when the
+      // RPC view fails, and trusting that fallback resurrected the
+      // starter-bonus card for players who had already claimed.
+      if (hanaStatus.verified) {
+        setHanaWelcomeNearClaimed(Boolean(hanaStatus.callerAlreadyClaimed));
+      }
       const hasAuthoritativeOnChainBalance =
         Boolean(accountView) || onChainRespiteRaw !== null || onChainEstate !== null;
       const estateRespite = Number(onChainEstate?.respite_balance || '0') || 0;
@@ -8341,7 +8347,9 @@ export default function App() {
       setHasHouseOwnership(false);
       setOwnedHouseStyle(null);
       setIsOnChainHouseStyleLocked(false);
-      setHanaWelcomeNearClaimed(Boolean(hanaStatus.callerAlreadyClaimed));
+      if (hanaStatus.verified) {
+        setHanaWelcomeNearClaimed(Boolean(hanaStatus.callerAlreadyClaimed));
+      }
 
       window.setTimeout(() => {
         void refreshOnChainBalances(walletId);
@@ -8502,7 +8510,26 @@ export default function App() {
 
     const preClaimNear = nearTestnetBalanceRef.current;
 
-    const claimRes = await claimHanaWelcomeNearOnChain(actorAccount);
+    // Bound the wait: the wallet/RPC signing path can hang indefinitely,
+    // which left the claim button stuck on "Claiming..." forever. On
+    // timeout the player gets a clear message and the button frees up;
+    // if the transaction did land, the next verified sync shows the
+    // pack as claimed.
+    const claimRes = await Promise.race([
+      claimHanaWelcomeNearOnChain(actorAccount),
+      new Promise<Awaited<ReturnType<typeof claimHanaWelcomeNearOnChain>>>((resolve) => {
+        window.setTimeout(() => {
+          resolve({
+            ok: false,
+            txHash: '',
+            explorerUrl: '',
+            amountNear: 0,
+            error:
+              'The claim took too long to answer. If your wallet completed it, the bonus will show as claimed shortly — please reopen this panel in a moment.',
+          });
+        }, 90000);
+      }),
+    ]);
     if (!claimRes.ok) {
       return claimRes;
     }
@@ -8564,6 +8591,77 @@ export default function App() {
 
     return claimRes;
   }, [playerUid, connectedGoogleEmail, refreshOnChainBalances]);
+
+  // Starter-seed repair (30 Nov 2026): the on-chain Hana claim is
+  // permanent, but its off-chain seed (+100 CerBucks, +20 CerCoins) is
+  // credited in the browser at claim time and could be lost (session
+  // closed mid-claim, balances later overwritten by an empty sync).
+  // When the chain VERIFIES an account as already claimed yet neither
+  // the original claim log nor a repair log exists for it, credit the
+  // seed exactly once and record the repair in the market log.
+  const starterSeedRepairAccountRef = useRef<string>('');
+  useEffect(() => {
+    if (!hanaWelcomeNearClaimed) return;
+    const account = (hudRef.current.nearWalletId || playerUid || '').trim().toLowerCase();
+    if (!account) return;
+    if (starterSeedRepairAccountRef.current === account) return;
+    const markerKey = `bb_starter_seed_repair_v1:${account}`;
+    try {
+      if (window.localStorage.getItem(markerKey)) {
+        starterSeedRepairAccountRef.current = account;
+        return;
+      }
+    } catch {
+      /* storage unavailable — the market log check below still gates */
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const rows = await fetchMarketTransactionsFromSupabase(account, 50).catch(
+          () => null,
+        );
+        if (cancelled || rows === null) return;
+        if ((hudRef.current.nearWalletId || '').trim().toLowerCase() !== account) return;
+        starterSeedRepairAccountRef.current = account;
+        const alreadySeeded = rows.some(
+          (tx) =>
+            tx.action_type === 'starter_seed_repair' ||
+            tx.action_type === 'claim_starter_near',
+        );
+        try {
+          window.localStorage.setItem(markerKey, '1');
+        } catch {
+          /* ignore — the repair log in the market table is the durable gate */
+        }
+        if (alreadySeeded) return;
+        const starterLul = 100;
+        const starterCyon = 20;
+        setHud((prev) => ({ ...prev, gold: prev.gold + starterLul }));
+        setCyonBalance((prev) => prev + starterCyon);
+        void syncPlayerBalancesToSupabase({
+          nearAccountId: account,
+          lulBalance: hudRef.current.gold + starterLul,
+          cyonBalance: cyonBalanceRef.current + starterCyon,
+          respiteBalance: respiteBalanceRef.current,
+        });
+        void logMarketTransactionToSupabase({
+          merchant_id: 'lobby_cafe',
+          actor_near_account: account,
+          action_type: 'starter_seed_repair',
+          item_id: 'hana_welcome_seed_repair',
+          currency: 'CYON',
+          amount: starterCyon,
+          unit_price: 1,
+          reasoning_summary:
+            'Starter seed repair: on-chain claim verified but the +100 CerBucks + 20 CerCoins seed was never recorded; credited once.',
+        });
+      })();
+    }, 2500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [hanaWelcomeNearClaimed, playerUid]);
 
   useEffect(() => {
     if (onboardingStep !== 'entering_lobby') return;
