@@ -497,9 +497,7 @@ import {
   NEAR_CONFIG,
   checkCitizenSubAccountAvailability,
   claimHanaWelcomeNearOnChain,
-  claimHanaWelcomeNearAttestedOnChain,
   connectWithNearConnectorModal,
-  fetchHanaClaimAttestation,
   disconnectNearWallet,
   executeMarketContractCallOnChain,
   executeNearTestnetAndRespiteSwap,
@@ -529,7 +527,6 @@ import {
   resolveApiUrl,
   resolvePostClaimNearBalance,
   setLocalTxConfirmHandler,
-  shouldAttemptAttestedHanaClaim,
 } from './lib/nearClient';
 import {
   mirrorRecipientOnChainRespiteCacheInSupabase,
@@ -8238,38 +8235,7 @@ export default function App() {
 
     const preClaimNear = nearTestnetBalanceRef.current;
 
-    // Contract v1.5.0 enforces one welcome NEAR grant per Google email hash
-    // when attested claim is enabled; non-Google wallets use legacy 1x-per-account claim.
-    let claimRes: Awaited<ReturnType<typeof claimHanaWelcomeNearOnChain>> | null = null;
-    const claimEmail = (connectedGoogleEmail || '').trim().toLowerCase();
-    if (shouldAttemptAttestedHanaClaim(claimEmail)) {
-      const att = await fetchHanaClaimAttestation(actorAccount, claimEmail);
-      if (att.ok) {
-        const attestedRes = await claimHanaWelcomeNearAttestedOnChain(
-          actorAccount,
-          att.attestation,
-        );
-        if (attestedRes.ok) {
-          claimRes = attestedRes;
-        } else if (
-          attestedRes.error &&
-          /already claimed/i.test(attestedRes.error)
-        ) {
-          return attestedRes;
-        }
-      } else if (att.code === 'ALREADY_CLAIMED') {
-        return {
-          ok: false,
-          txHash: '',
-          explorerUrl: '',
-          amountNear: 0,
-          error: att.error,
-        };
-      }
-    }
-    if (!claimRes) {
-      claimRes = await claimHanaWelcomeNearOnChain(actorAccount);
-    }
+    const claimRes = await claimHanaWelcomeNearOnChain(actorAccount);
     if (!claimRes.ok) {
       return claimRes;
     }

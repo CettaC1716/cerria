@@ -18,7 +18,6 @@ import {
   provisionUniqueCitizenSubAccount,
   resolveNearRpcUrl,
   resolvePostClaimNearBalance,
-  shouldAttemptAttestedHanaClaim,
   extractHouseStyleFromNftMetadata,
   verifyNep171GamepassOwnership,
 } from './nearClient';
@@ -624,7 +623,7 @@ test('Shoreline fishing enforces realistic calm-float + nibble wait and multi-se
   );
 });
 
-test('resolvePostClaimNearBalance & shouldAttemptAttestedHanaClaim protect new players from post-claim balance lag and double prompts', () => {
+test('resolvePostClaimNearBalance protects new players from post-claim balance lag', () => {
   // 1. Pre-receipt RPC read (~0.0794 NEAR right after Claim): projects 0.38 NEAR so Swap unlocks at once
   const laggingReceipt = resolvePostClaimNearBalance({
     previousNearBalance: 0.08,
@@ -661,12 +660,6 @@ test('resolvePostClaimNearBalance & shouldAttemptAttestedHanaClaim protect new p
   });
   assert.equal(rpcMiss.nextNearBalance, 0.38);
   assert.equal(rpcMiss.receiptConfirmedOnChain, false);
-
-  // 5. Attested claim defaults ON in v1.5.0+ unless opted out via 'false'
-  assert.equal(shouldAttemptAttestedHanaClaim('player@gmail.com', undefined), true);
-  assert.equal(shouldAttemptAttestedHanaClaim('player@gmail.com', 'false'), false);
-  assert.equal(shouldAttemptAttestedHanaClaim('', 'true'), false);
-  assert.equal(shouldAttemptAttestedHanaClaim('player@gmail.com', 'true'), true);
 });
 
 test('NEAR balance and Hana treasury view helpers forward optimistic finality and report RPC verification status', async () => {

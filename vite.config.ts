@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { handleFishAttestRequest } from './api/fish-attest.ts';
-import { handleHanaClaimAttestRequest } from './api/hana-claim-attest.ts';
 import { handleNearRelayerRequest } from './api/near-relayer.ts';
 import { handleNpcAgentRequest } from './api/npc-agent.ts';
 import { handleNpcChatRequest } from './api/npc-chat.ts';
@@ -143,7 +142,6 @@ function nearSubAccountRelayerDevPlugin(): Plugin {
         'NPC chat',
       );
       mountJsonPostRoute('/api/fish-attest', handleFishAttestRequest, 'Fish attest');
-      mountJsonPostRoute('/api/hana-claim-attest', handleHanaClaimAttestRequest, 'Hana claim attest');
       mountJsonPostRoute('/api/npc-trade', handleNpcTradeRequest, 'NPC trade');
       mountJsonPostRoute('/api/wardrobe-purchase', handleWardrobePurchaseRequest, 'Wardrobe purchase');
       server.middlewares.use('/api/shop-rent-quote', (req, res, next) => {
