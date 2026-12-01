@@ -21738,6 +21738,20 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           : '2 AI Pure Harvesters spawned at Base in STANDBY (WAIT CONTRACT) mode!';
         kioskStatusTimer = 4.5;
         emitHudImmediately();
+      } else if (act.startsWith('adjustPlayerCerbuck:')) {
+        const delta = Math.trunc(Number(act.slice('adjustPlayerCerbuck:'.length)));
+        if (Number.isFinite(delta) && delta !== 0) {
+          gold = Math.max(0, Math.min(1_000_000, Math.floor(gold + delta)));
+          winCerbuckStore.__bb_earned_warzone_cerbuck = gold;
+          emitHudImmediately();
+        }
+      } else if (act.startsWith('setPlayerCerbuck:')) {
+        const target = Math.trunc(Number(act.slice('setPlayerCerbuck:'.length)));
+        if (Number.isFinite(target)) {
+          gold = Math.max(0, Math.min(1_000_000, Math.floor(target)));
+          winCerbuckStore.__bb_earned_warzone_cerbuck = gold;
+          emitHudImmediately();
+        }
       } else if (act.startsWith('redeemLobbyGoldItem:')) {
         const itemId = act.slice('redeemLobbyGoldItem:'.length) as LobbyGoldExchangeItemId;
         const redeemRes = redeemLobbyGoldExchangeItem(gold, lobbyGoldExchangeOwnedItems, itemId);

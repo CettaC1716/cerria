@@ -5255,14 +5255,18 @@ export default function App() {
     ],
   );
 
-  // CERBUCK lives in the Arena as gold and can only be adjusted by delta, so a
-  // stored profile balance is restored by dispatching the difference once.
+  // CERBUCK lives in CerriaArena as `gold` (persisted via `winCerbuckStore.__bb_earned_warzone_cerbuck`
+  // across remounts), so restoring a profile sets both the shared store and dispatches `setPlayerCerbuck`.
   const restoreCerbuckFromProfile = useCallback(
     (storedCerbuck: number) => {
       const target = Math.max(0, Math.min(1_000_000, Math.floor(storedCerbuck || 0)));
-      const current = Math.max(0, Math.floor(hudRef.current?.gold ?? 0));
-      const delta = target - current;
-      if (delta !== 0) dispatchBuddyAction(`adjustPlayerCerbuck:${delta}`);
+      if (typeof window !== 'undefined') {
+        (window as unknown as { __bb_earned_warzone_cerbuck?: number }).__bb_earned_warzone_cerbuck =
+          target;
+      }
+      hudRef.current = { ...hudRef.current, gold: target };
+      setHud((prev) => ({ ...prev, gold: target }));
+      dispatchBuddyAction(`setPlayerCerbuck:${target}`);
     },
     [dispatchBuddyAction],
   );
@@ -9444,13 +9448,7 @@ export default function App() {
       prevCerbuck + starterCerbuck,
       typeof claimRes.cerbuckBalance === 'number' ? Math.floor(claimRes.cerbuckBalance) : 0,
     );
-    const cerbuckDelta = nextCerbuck - prevCerbuck;
-    if (cerbuckDelta !== 0) {
-      // Sync Phaser engine gold state so periodic HUD ticks never overwrite CerBucks back to 0.
-      dispatchBuddyAction(`adjustPlayerCerbuck:${cerbuckDelta}`);
-    }
-    hudRef.current = { ...hudRef.current, gold: nextCerbuck };
-    setHud((prev) => ({ ...prev, gold: nextCerbuck }));
+    restoreCerbuckFromProfile(nextCerbuck);
 
     const nextCercoin = Math.max(
       cercoinBalanceRef.current + starterCercoin,
@@ -9468,7 +9466,7 @@ export default function App() {
     });
 
     return claimRes;
-  }, [playerUid, connectedGoogleEmail, refreshOnChainBalances, dispatchBuddyAction]);
+  }, [playerUid, connectedGoogleEmail, refreshOnChainBalances, restoreCerbuckFromProfile]);
 
   // Starter-seed repair (30 Nov 2026): the on-chain Hana claim is
   // permanent, but its off-chain seed (+100 CerBucks, +20 CerCoins) is
@@ -11379,6 +11377,8 @@ export default function App() {
     setConnectedGoogleEmail("");
     setNearTestnetBalance(0);
     setRespiteBalance(0);
+    setCercoinBalance(0);
+    restoreCerbuckFromProfile(0);
     setHasHouseOwnership(false);
     setOwnedHouseStyle(null);
     setIsOnChainHouseStyleLocked(false);
