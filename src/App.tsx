@@ -1157,6 +1157,7 @@ export default function App() {
   const [, setWalletUsernameDraft] = useState<string>('Cerria Citizen');
   const [respiteTransferRecipient, setRespiteTransferRecipient] = useState<string>('');
   const [respiteTransferAmount, setRespiteTransferAmount] = useState<string>('10');
+  const [respiteTransferNote, setRespiteTransferNote] = useState<string>('');
   const [respiteTransferStatus, setRespiteTransferStatus] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -11445,6 +11446,11 @@ export default function App() {
         setRespiteTransferAmount(val);
         setRespiteTransferStatus(null);
       }}
+      respiteTransferNote={respiteTransferNote}
+      onChangeRespiteTransferNote={(val) => {
+        setRespiteTransferNote(val.slice(0, 140));
+        setRespiteTransferStatus(null);
+      }}
       respiteTransferStatus={respiteTransferStatus}
       onSendRespite={async () => {
         const senderId = hud.nearWalletId || playerUid;
@@ -11481,11 +11487,12 @@ export default function App() {
           });
           return;
         }
+        const cleanNote = respiteTransferNote.trim().slice(0, 140);
         const res = await transferRespiteOnChain({
           signerAccountId: senderId,
           receiverId: targetWallet,
           amountRespite: amt,
-          memo: "Cerria P2P RESPITE Transfer",
+          memo: cleanNote || "Cerria P2P RESPITE Transfer",
         });
         if (!res.ok || !res.txHash) {
           setRespiteTransferStatus({
@@ -11520,6 +11527,7 @@ export default function App() {
           cercoinBalance,
           respiteBalance: nextRespite,
         });
+        const senderDisplay = simplifyDisplayName(playerDisplayName || senderId.split(".")[0] || "Citizen") || "Citizen";
         void logMarketTransactionToSupabase({
           actorNearAccount: senderId,
           actionType: "SEND_RESPITE",
@@ -11527,15 +11535,53 @@ export default function App() {
           currency: "RESPITE",
           amount: amt,
           unitPrice: 1,
-          reasoningSummary: `Sent ${amt} RESPITE to ${targetWallet}`,
+          reasoningSummary: cleanNote
+            ? `Sent ${amt} RESPITE to ${targetWallet} · "${cleanNote}"`
+            : `Sent ${amt} RESPITE to ${targetWallet}`,
           nearTxHash: res.txHash,
         });
+        if (targetWallet !== senderId.trim().toLowerCase()) {
+          void logMarketTransactionToSupabase({
+            actorNearAccount: targetWallet,
+            actionType: "RECEIVE_RESPITE",
+            itemId: senderId,
+            currency: "RESPITE",
+            amount: amt,
+            unitPrice: 1,
+            reasoningSummary: cleanNote
+              ? `Received +${amt} RESPITE from ${senderDisplay} (${senderId}) · "${cleanNote}"`
+              : `Received +${amt} RESPITE from ${senderDisplay} (${senderId})`,
+            nearTxHash: res.txHash,
+          });
+          void createLetterForAccount({
+            recipientAccount: targetWallet,
+            kind: "certificate",
+            title: `Received +${amt.toLocaleString()} RESPITE`,
+            txHash: res.txHash,
+            payload: {
+              documentType: "respite_transfer_invoice",
+              senderName: senderDisplay,
+              senderAccount: senderId,
+              sellerName: senderDisplay,
+              sellerAccount: senderId,
+              buyerAccount: targetWallet,
+              itemName: `+${amt.toLocaleString()} RESPITE Transfer`,
+              priceAmount: amt,
+              priceCurrency: "RESPITE",
+              transferNote: cleanNote || undefined,
+              body: cleanNote
+                ? `${senderDisplay} sent you +${amt.toLocaleString()} RESPITE on-chain with note: "${cleanNote}"`
+                : `${senderDisplay} sent you +${amt.toLocaleString()} RESPITE on-chain.`,
+            },
+          });
+        }
         setRespiteTransferStatus({
           type: "success",
           text: `Sent ${amt} RESPITE to ${targetWallet}`,
           txHash: res.txHash,
         });
         setRespiteTransferRecipient("");
+        setRespiteTransferNote("");
       }}
       historyFilter={walletHistoryFilter}
       onChangeHistoryFilter={(f) => setWalletHistoryFilter(f)}

@@ -550,6 +550,8 @@ export function formatWalletHistoryActionLabel(actionType?: string | null): stri
   if (clean === 'EXCHANGE_CERBUCK_CERCOIN' || clean === 'EXCHANGE') {
     return 'EXCHANGE';
   }
+  if (clean === 'SEND_RESPITE') return 'SENT RESPITE';
+  if (clean === 'RECEIVE_RESPITE') return 'RECEIVED RESPITE';
   return clean.replace(/_/g, ' ');
 }
 

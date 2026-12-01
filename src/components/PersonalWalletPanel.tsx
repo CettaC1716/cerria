@@ -86,6 +86,8 @@ export interface PersonalWalletPanelProps {
   onChangeRespiteTransferRecipient: (value: string) => void;
   respiteTransferAmount: string;
   onChangeRespiteTransferAmount: (value: string) => void;
+  respiteTransferNote?: string;
+  onChangeRespiteTransferNote?: (value: string) => void;
   respiteTransferStatus: {
     type: 'success' | 'error';
     text: string;
@@ -156,6 +158,8 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
   onChangeRespiteTransferRecipient,
   respiteTransferAmount,
   onChangeRespiteTransferAmount,
+  respiteTransferNote = '',
+  onChangeRespiteTransferNote,
   respiteTransferStatus,
   onSendRespite,
   historyFilter,
@@ -958,8 +962,8 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                 <CurrencyEmbossedEmblem currency="RESPITE" className="w-12 h-12" />
               </div>
 
-              <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-black/25 border border-white/15">
-                <span className="text-[10.5px] font-bold text-white/65 shrink-0">To</span>
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-black/25 border border-white/15">
+                <span className="text-[10px] font-bold text-white/65 shrink-0 w-7">To</span>
                 <input
                   type="text"
                   value={respiteTransferRecipient}
@@ -968,6 +972,20 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                   className="w-full bg-transparent text-xs font-mono text-white placeholder:text-white/45 focus:outline-none"
                 />
               </div>
+
+              {onChangeRespiteTransferNote && (
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-black/25 border border-white/15">
+                  <span className="text-[10px] font-bold text-white/65 shrink-0 w-7">Note</span>
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={respiteTransferNote}
+                    onChange={(e) => onChangeRespiteTransferNote(e.target.value)}
+                    placeholder="Optional note for recipient..."
+                    className="w-full bg-transparent text-[11.5px] text-white placeholder:text-white/45 focus:outline-none"
+                  />
+                </div>
+              )}
 
               <div className="flex items-center gap-1.5">
                 {[10, 25, 50].map((preset) => {

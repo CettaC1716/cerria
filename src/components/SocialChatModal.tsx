@@ -1367,6 +1367,14 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                 </button>
 
                 {openLetter.kind === 'certificate' ? (
+                  (() => {
+                    const isTransferInvoice =
+                      openLetter.payload.documentType === 'respite_transfer_invoice';
+                    const transferNote = String(openLetter.payload.transferNote || '').trim();
+                    const shortTxRef = openLetter.txHash
+                      ? `TX #${openLetter.txHash.slice(0, 4).toUpperCase()}…${openLetter.txHash.slice(-4).toUpperCase()}`
+                      : 'OFFICIAL RECEIPT';
+                    return (
                   <div
                     data-letter-paper="true"
                     style={{
@@ -1379,16 +1387,22 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                       {/* Header Crest */}
                       <div className="text-center border-b border-amber-800/15 pb-2.5">
                         <div className="text-[8.5px] font-extrabold uppercase tracking-[0.22em] text-amber-800/75">
-                          {CERRIA_CITY_NAME} Land &amp; Asset Registry
+                          {isTransferInvoice
+                            ? `${CERRIA_CITY_NAME} · Official Transfer Receipt`
+                            : `${CERRIA_CITY_NAME} Land & Asset Registry`}
                         </div>
                         <div
                           className="text-[15px] font-black tracking-tight text-slate-900 mt-0.5"
                           style={{ fontFamily: 'Georgia, serif' }}
                         >
-                          Certificate of Ownership
+                          {isTransferInvoice
+                            ? 'RESPITE Transfer Invoice'
+                            : 'Certificate of Ownership'}
                         </div>
                         <div className="inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-full bg-amber-100/90 border border-amber-300/80 text-[9.5px] font-mono font-bold text-amber-900">
-                          {openLetter.payload.deedTokenId ? (
+                          {isTransferInvoice ? (
+                            <span>{shortTxRef}</span>
+                          ) : openLetter.payload.deedTokenId ? (
                             <span>
                               DEED #{String(openLetter.payload.deedTokenId).replace(/^.*-0*/, '')}
                             </span>
@@ -1403,41 +1417,92 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                       </div>
 
                       {/* Structured Official Invoice / Deed Ledger */}
-                      <div className="rounded-xl bg-white/85 border border-stone-200/90 px-3 py-2.5 space-y-1.5 text-[11px]">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-stone-500 font-medium">Property / Asset</span>
-                          <span className="font-extrabold text-slate-900 text-right">
-                            {openLetter.payload.itemName || openLetter.title || 'Purchased Asset'}
-                          </span>
-                        </div>
-                        <div className="border-t border-dashed border-stone-200" />
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-stone-500 font-medium">Registered Owner</span>
-                          <span className="font-bold text-slate-800 text-right">
-                            {openLetter.payload.buyerName || openLetter.payload.buyerAccount || 'Owner'}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-stone-500 font-medium">Issued By</span>
-                          <span className="font-semibold text-slate-700 text-right">
-                            {openLetter.payload.sellerName || openLetter.payload.sellerAccount || senderName}
-                          </span>
-                        </div>
-                        {typeof openLetter.payload.priceAmount === 'number' && (
-                          <>
-                            <div className="border-t border-dashed border-stone-200" />
-                            <div className="flex items-center justify-between gap-2 pt-0.5">
-                              <span className="text-stone-600 font-bold uppercase text-[9.5px] tracking-wider">
-                                Amount Settled
-                              </span>
-                              <span className="px-2 py-0.5 rounded-full bg-violet-100 border border-violet-300 text-violet-900 font-mono font-black text-[11px]">
-                                {openLetter.payload.priceAmount}{' '}
-                                {openLetter.payload.priceCurrency || 'RESPITE'}
+                      {isTransferInvoice ? (
+                        <div className="rounded-xl bg-white/85 border border-stone-200/90 px-3 py-2.5 space-y-1.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-stone-500 font-medium">From</span>
+                            <span className="font-extrabold text-slate-900 text-right">
+                              {senderName}
+                            </span>
+                          </div>
+                          {openLetter.payload.senderAccount && (
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-stone-500 font-medium">Sender Wallet</span>
+                              <span className="font-mono text-[10px] font-semibold text-slate-700 text-right truncate max-w-[168px]">
+                                {openLetter.payload.senderAccount}
                               </span>
                             </div>
-                          </>
-                        )}
-                      </div>
+                          )}
+                          <div className="border-t border-dashed border-stone-200" />
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-stone-500 font-medium">Recipient</span>
+                            <span className="font-mono text-[10px] font-semibold text-slate-700 text-right truncate max-w-[168px]">
+                              {openLetter.payload.buyerAccount || openLetter.recipientAccount}
+                            </span>
+                          </div>
+                          {typeof openLetter.payload.priceAmount === 'number' && (
+                            <>
+                              <div className="border-t border-dashed border-stone-200" />
+                              <div className="flex items-center justify-between gap-2 pt-0.5">
+                                <span className="text-stone-600 font-bold uppercase text-[9.5px] tracking-wider">
+                                  Amount Received
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-violet-100 border border-violet-300 text-violet-900 font-mono font-black text-[11px]">
+                                  +{openLetter.payload.priceAmount.toLocaleString()}{' '}
+                                  {openLetter.payload.priceCurrency || 'RESPITE'}
+                                </span>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="rounded-xl bg-white/85 border border-stone-200/90 px-3 py-2.5 space-y-1.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-stone-500 font-medium">Property / Asset</span>
+                            <span className="font-extrabold text-slate-900 text-right">
+                              {openLetter.payload.itemName || openLetter.title || 'Purchased Asset'}
+                            </span>
+                          </div>
+                          <div className="border-t border-dashed border-stone-200" />
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-stone-500 font-medium">Registered Owner</span>
+                            <span className="font-bold text-slate-800 text-right">
+                              {openLetter.payload.buyerName || openLetter.payload.buyerAccount || 'Owner'}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-stone-500 font-medium">Issued By</span>
+                            <span className="font-semibold text-slate-700 text-right">
+                              {openLetter.payload.sellerName || openLetter.payload.sellerAccount || senderName}
+                            </span>
+                          </div>
+                          {typeof openLetter.payload.priceAmount === 'number' && (
+                            <>
+                              <div className="border-t border-dashed border-stone-200" />
+                              <div className="flex items-center justify-between gap-2 pt-0.5">
+                                <span className="text-stone-600 font-bold uppercase text-[9.5px] tracking-wider">
+                                  Amount Settled
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-violet-100 border border-violet-300 text-violet-900 font-mono font-black text-[11px]">
+                                  {openLetter.payload.priceAmount}{' '}
+                                  {openLetter.payload.priceCurrency || 'RESPITE'}
+                                </span>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )}
+
+                      {isTransferInvoice && transferNote && (
+                        <div className="rounded-xl bg-amber-50/90 border border-amber-200 border-l-[3px] border-l-violet-600 px-3 py-2">
+                          <div className="text-[8.5px] font-extrabold uppercase tracking-[0.14em] text-violet-700 mb-0.5">
+                            Note from Sender
+                          </div>
+                          <div className="text-[11px] italic text-slate-800 leading-relaxed break-words">
+                            &ldquo;{transferNote}&rdquo;
+                          </div>
+                        </div>
+                      )}
 
                       {/* Signature, On-Chain Receipt & Embossed Gold Sakura Wax Seal */}
                       <div className="flex items-end justify-between gap-2 pt-0.5">
@@ -1446,10 +1511,10 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                             className="text-[12.5px] italic font-bold text-slate-800 leading-none"
                             style={{ fontFamily: 'Georgia, serif' }}
                           >
-                            Hana · Cerria Registrar
+                            {isTransferInvoice ? 'Cerria Treasury' : 'Hana · Cerria Registrar'}
                           </div>
                           <div className="w-28 border-t border-stone-400/70 pt-0.5 text-[8.5px] uppercase tracking-wider text-stone-500 font-semibold">
-                            Verified Proof of Title
+                            {isTransferInvoice ? 'Verified On-Chain Transfer' : 'Verified Proof of Title'}
                           </div>
                           <div className="flex items-center gap-2 flex-wrap">
                             {openLetter.txHash && (
@@ -1517,8 +1582,68 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                           </g>
                         </svg>
                       </div>
+
+                      {isTransferInvoice && replyAllowed && replyRecipientAccount && (
+                        <div className="pt-2 border-t border-amber-800/15">
+                          {!isReplyComposerOpen ? (
+                            <div className="flex flex-col gap-1.5">
+                              <button
+                                type="button"
+                                data-letter-reply-open="true"
+                                onClick={() => {
+                                  soundEngine.playUiClick();
+                                  setReplyStatus('idle');
+                                  setIsReplyComposerOpen(true);
+                                }}
+                                className="w-full py-2 px-3 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                              >
+                                Reply / Say Thanks to {senderName}
+                              </button>
+                              {replyStatus === 'sent' && (
+                                <span className="text-center text-[10.5px] font-semibold text-emerald-700">
+                                  Reply sent to {senderName}.
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <textarea
+                                rows={2}
+                                value={replyDraft}
+                                onChange={(e) => setReplyDraft(e.target.value)}
+                                placeholder={`Write a thank-you note to ${senderName}...`}
+                                className="w-full rounded-xl bg-white border border-stone-300 focus:border-slate-500 focus:outline-none px-3 py-2 text-xs text-slate-900 placeholder:text-stone-400 resize-none"
+                              />
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    soundEngine.playUiClick();
+                                    setIsReplyComposerOpen(false);
+                                    setReplyStatus('idle');
+                                  }}
+                                  className="px-3 py-1 rounded-full bg-stone-200/80 hover:bg-stone-300 text-slate-700 text-[10.5px] font-semibold cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={replyStatus === 'sending' || !replyDraft.trim()}
+                                  data-letter-reply-send="true"
+                                  onClick={() => void handleSendLetterReply()}
+                                  className="px-3.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 disabled:opacity-45 text-white text-[10.5px] font-bold cursor-pointer"
+                                >
+                                  {replyStatus === 'sending' ? 'Sending...' : 'Send Reply'}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
+                    );
+                  })()
                 ) : (
                 <div
                   data-letter-paper="true"
@@ -3229,6 +3354,20 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                           >
                             {letter.title}
                           </span>
+
+                          {letter.payload.transferNote && (
+                            <span
+                              className={`block truncate text-[10.5px] italic mt-0.5 ${
+                                isWarmEnvelope
+                                  ? 'text-stone-600'
+                                  : isPhoneGlassMode
+                                    ? 'text-white/50'
+                                    : 'text-slate-500'
+                              }`}
+                            >
+                              &ldquo;{letter.payload.transferNote}&rdquo;
+                            </span>
+                          )}
 
                           <span className="mt-1.5 flex items-center flex-wrap gap-1.5">
                             <span

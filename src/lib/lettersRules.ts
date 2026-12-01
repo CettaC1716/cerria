@@ -65,6 +65,10 @@ export interface CerriaLetterPayload {
   priceCurrency?: string;
   settlementContract?: string;
   paymentTx?: string;
+
+  // P2P RESPITE transfer invoice fields
+  documentType?: 'ownership_deed' | 'respite_transfer_invoice';
+  transferNote?: string;
 }
 
 export interface CerriaLetter {
@@ -161,6 +165,13 @@ export function letterNeedsAnswer(
 export function canReplyToLetter(
   letter: Pick<CerriaLetter, 'kind' | 'payload'>,
 ): boolean {
+  if (
+    letter.kind === 'certificate' &&
+    letter.payload?.documentType === 'respite_transfer_invoice' &&
+    Boolean(getLetterReplyRecipientAccount(letter))
+  ) {
+    return true;
+  }
   return !isLetterReadOnly(letter.kind);
 }
 
