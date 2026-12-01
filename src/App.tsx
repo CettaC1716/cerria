@@ -3410,6 +3410,26 @@ export default function App() {
   const [floatingFriendAcceptedToast, setFloatingFriendAcceptedToast] = useState<string | null>(
     null,
   );
+  const [localSystemToast, setLocalSystemToast] = useState<{
+    text: string;
+    tone: 'info' | 'success' | 'error';
+  } | null>(null);
+  const localSystemToastTimerRef = useRef<number | null>(null);
+  const showLocalSystemToast = useCallback(
+    (text: string, tone: 'info' | 'success' | 'error' = 'info') => {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      setLocalSystemToast({ text: clean, tone });
+      if (localSystemToastTimerRef.current !== null) {
+        window.clearTimeout(localSystemToastTimerRef.current);
+      }
+      localSystemToastTimerRef.current = window.setTimeout(() => {
+        setLocalSystemToast(null);
+        localSystemToastTimerRef.current = null;
+      }, 4000);
+    },
+    [],
+  );
   const [respondingFriendRequestAccount, setRespondingFriendRequestAccount] = useState<
     string | null
   >(null);
@@ -6587,10 +6607,10 @@ export default function App() {
       saveDailyMissions(res.nextState);
       if (res.newlyCompleted) {
         soundEngine.playPickup();
-        dispatchBuddyAction(`socialTalk:Daily Mission Ready: ${res.definition.title}!`);
+        showLocalSystemToast(`Daily Mission Ready: ${res.definition.title}!`, 'success');
       }
     },
-    [dispatchBuddyAction, saveDailyMissions],
+    [showLocalSystemToast, saveDailyMissions],
   );
 
   const [apartmentCerbuckLedger, setApartmentCerbuckLedger] =
@@ -6662,11 +6682,12 @@ export default function App() {
       saveDailyMissions(res.nextState);
       const coinCap = grantPlayerCerbucks(res.rewardCerbuck);
       grantPlayerXp(res.rewardXp, `${res.definition.title} (+${coinCap.grantedCerbucks} CerBucks)`);
-      dispatchBuddyAction(
-        `socialTalk:Claimed ${res.definition.title}! +${coinCap.grantedCerbucks} CerBucks & +${res.rewardXp} XP`,
+      showLocalSystemToast(
+        `Claimed ${res.definition.title}! +${coinCap.grantedCerbucks} CerBucks & +${res.rewardXp} XP`,
+        'success',
       );
     },
-    [dispatchBuddyAction, grantPlayerCerbucks, grantPlayerXp, saveDailyMissions],
+    [showLocalSystemToast, grantPlayerCerbucks, grantPlayerXp, saveDailyMissions],
   );
 
   const handleClaimDailyAllClearBonus = useCallback(() => {
@@ -6677,10 +6698,11 @@ export default function App() {
     saveDailyMissions(res.nextState);
     const coinCap = grantPlayerCerbucks(res.rewardCerbuck);
     grantPlayerXp(res.rewardXp, `ALL-CLEAR DAILY BONUS (+${coinCap.grantedCerbucks} CerBucks)`);
-    dispatchBuddyAction(
-      `socialTalk:Claimed Daily All-Clear Bonus! +${coinCap.grantedCerbucks} CerBucks & +${res.rewardXp} XP`,
+    showLocalSystemToast(
+      `Claimed Daily All-Clear Bonus! +${coinCap.grantedCerbucks} CerBucks & +${res.rewardXp} XP`,
+      'success',
     );
-  }, [dispatchBuddyAction, grantPlayerCerbucks, grantPlayerXp, saveDailyMissions]);
+  }, [showLocalSystemToast, grantPlayerCerbucks, grantPlayerXp, saveDailyMissions]);
 
   const handleClaimAllDailyMissions = useCallback(
     (scope: DailyMissionCategory) => {
@@ -6693,11 +6715,12 @@ export default function App() {
       const label =
         scope === 'daily' ? 'Daily Missions' : 'City Milestones';
       grantPlayerXp(res.totalRewardXp, `${label} (+${coinCap.grantedCerbucks} CerBucks)`);
-      dispatchBuddyAction(
-        `socialTalk:Claimed ${res.claimedCount} rewards! +${coinCap.grantedCerbucks} CerBucks & +${res.totalRewardXp} XP`,
+      showLocalSystemToast(
+        `Claimed ${res.claimedCount} rewards! +${coinCap.grantedCerbucks} CerBucks & +${res.totalRewardXp} XP`,
+        'success',
       );
     },
-    [dispatchBuddyAction, grantPlayerCerbucks, grantPlayerXp, saveDailyMissions],
+    [showLocalSystemToast, grantPlayerCerbucks, grantPlayerXp, saveDailyMissions],
   );
 
   const prevCafeOrdersServedRef = useRef<number>(cafeShiftState.totalOrdersServedEver);
@@ -6719,8 +6742,9 @@ export default function App() {
         setCitizenFriendshipStore(talkRes.store);
         saveCitizenFriendshipStore(talkRes.store);
         dispatchNpcEmotionReaction('tari', 'happy');
-        dispatchBuddyAction(
-          "socialTalk:Tari: Great job on your first shift! Now that we're shift buddies, come chat with me anytime!",
+        showLocalSystemToast(
+          "Tari: Great job on your first shift! Now that we're shift buddies, come chat with me anytime!",
+          'success',
         );
       }
     }
@@ -6728,7 +6752,7 @@ export default function App() {
   }, [
     cafeShiftState.totalOrdersServedEver,
     completeDailyMission,
-    dispatchBuddyAction,
+    showLocalSystemToast,
     persistTariCafeOnboarding,
   ]);
 
@@ -6827,16 +6851,17 @@ export default function App() {
     setCafeShiftState((prev) => {
       const res = joinCafeWorkShiftQueue(prev, playerDisplayName || 'YOU', Date.now());
       if (res.startedImmediately && res.nextState.activeOrder) {
-        dispatchBuddyAction(
-          `socialTalk:Started barista shift (3 serves)! Order: ${res.nextState.activeOrder.item.name}`,
+        showLocalSystemToast(
+          `Started barista shift (3 serves)! Order: ${res.nextState.activeOrder.item.name}`,
+          'info',
         );
       } else if (!res.startedImmediately && res.queuePosition > 0) {
-        dispatchBuddyAction(`socialTalk:Joined work shift queue #${res.queuePosition}!`);
+        showLocalSystemToast(`Joined work shift queue #${res.queuePosition}!`, 'info');
       }
       return res.nextState;
     });
   }, [
-    dispatchBuddyAction,
+    showLocalSystemToast,
     openCitizenDialogueForId,
     persistTariCafeOnboarding,
     playerDisplayName,
@@ -6845,8 +6870,8 @@ export default function App() {
   const handleLeaveCafeWorkShiftQueue = useCallback(() => {
     soundEngine.playUiClick();
     setCafeShiftState((prev) => leaveCafeWorkShiftQueue(prev));
-    dispatchBuddyAction('socialTalk:Left the work shift queue.');
-  }, [dispatchBuddyAction]);
+    showLocalSystemToast('Left the work shift queue.', 'info');
+  }, [showLocalSystemToast]);
 
   const handleToggleSimulatedCafeWorker = useCallback(() => {
     soundEngine.playUiClick();
@@ -6875,8 +6900,8 @@ export default function App() {
         shiftQueue: remainingQueue,
       };
     });
-    dispatchBuddyAction('socialTalk:Barista shift ended. Register again at the rota board!');
-  }, [dispatchBuddyAction]);
+    showLocalSystemToast('Barista shift ended. Register again at the rota board!', 'info');
+  }, [showLocalSystemToast]);
 
   // While another worker holds the shift, their serves tick on a timer; when
   // they finish, a queued player is promoted into the apron automatically.
@@ -6891,8 +6916,9 @@ export default function App() {
           soundEngine.playPickup();
           setActiveCafeModal('none');
           setIsCafeRotaMenuExpanded(false);
-          dispatchBuddyAction(
-            `socialTalk:Work shift started! Order: ${stepped.nextState.activeOrder.item.name}`,
+          showLocalSystemToast(
+            `Work shift started! Order: ${stepped.nextState.activeOrder.item.name}`,
+            'success',
           );
         }
         return stepped.nextState;
@@ -6903,7 +6929,7 @@ export default function App() {
     isInsideGlasshouseCafe,
     cafeShiftState.isWorking,
     cafeShiftState.otherActiveWorker,
-    dispatchBuddyAction,
+    showLocalSystemToast,
   ]);
 
   // A fresh order rings the bell, raises the slide banner + unread dot, and
@@ -6947,14 +6973,14 @@ export default function App() {
           soundEngine.playHit();
           setActiveCafeModal('none');
           handleStopCafeWorkShift();
-          dispatchBuddyAction('socialTalk:2-minute timer expired! Shift forfeited.');
+          showLocalSystemToast('2-minute timer expired! Shift forfeited.', 'error');
           return 120;
         }
         return prevSec - 1;
       });
     }, 1000);
     return () => window.clearInterval(countdownTimer);
-  }, [isInsideGlasshouseCafe, cafeShiftState.isWorking, handleStopCafeWorkShift, dispatchBuddyAction]);
+  }, [isInsideGlasshouseCafe, cafeShiftState.isWorking, handleStopCafeWorkShift, showLocalSystemToast]);
 
   const handleOpenCafeOrderNotificationModal = useCallback(() => {
     soundEngine.playUiClick();
@@ -7157,7 +7183,7 @@ export default function App() {
         res.items.length > 1
           ? `Enjoying a ${res.items.length}-item order (${res.items[0].name}...) +${res.xpGained} XP!`
           : `Enjoying ${res.items[0].name} (+${res.xpGained} XP!)`;
-      dispatchBuddyAction(`socialTalk:${talkLabel}`);
+      showLocalSystemToast(talkLabel, 'success');
       window.dispatchEvent(
         new CustomEvent('cafe-tari-serve-purchase', {
           detail: {
@@ -7176,7 +7202,7 @@ export default function App() {
             : `Ordered ${res.items[0].name}! +${res.xpGained} XP`,
       };
     },
-    [dispatchBuddyAction, grantPlayerXp, respiteBalance],
+    [showLocalSystemToast, grantPlayerXp, respiteBalance],
   );
 
   const handlePurchaseCafeItem = useCallback(
@@ -7271,14 +7297,14 @@ export default function App() {
           });
         }
         if (evaluation.outcomeKind === 'jackpot' || evaluation.outcomeKind === 'triple') {
-          dispatchBuddyAction(`socialTalk:${evaluation.headline}!`);
+          showLocalSystemToast(`${evaluation.headline}!`, 'success');
         }
       }
       if (evaluation.xpGained > 0) {
         grantPlayerXp(evaluation.xpGained, 'ARCADE SLOTS');
       }
     },
-    [dispatchBuddyAction, grantPlayerXp, cercoinBalance, respiteBalance],
+    [dispatchBuddyAction, showLocalSystemToast, grantPlayerXp, cercoinBalance, respiteBalance],
   );
 
   const handleOrderCasinoLoungeDrink = useCallback(
@@ -7308,10 +7334,10 @@ export default function App() {
       if (xpReward > 0) {
         grantPlayerXp(xpReward, `LOUNGE BAR: ${drinkName.toUpperCase()}`);
       }
-      dispatchBuddyAction(`socialTalk:Ordered ${drinkName} (+${xpReward} XP)!`);
+      showLocalSystemToast(`Ordered ${drinkName} (+${xpReward} XP)!`, 'success');
       return { ok: true, message: `Served ${drinkName}! +${xpReward} XP` };
     },
-    [dispatchBuddyAction, grantPlayerXp, cercoinBalance, respiteBalance],
+    [dispatchBuddyAction, showLocalSystemToast, grantPlayerXp, cercoinBalance, respiteBalance],
   );
 
   const handleCasinoSettleTableGame = useCallback(
@@ -7330,14 +7356,14 @@ export default function App() {
           });
         }
         if (announceHeadline) {
-          dispatchBuddyAction(`socialTalk:${announceHeadline}`);
+          showLocalSystemToast(announceHeadline, 'success');
         }
       }
       if (xpGained > 0) {
         grantPlayerXp(xpGained, 'GRAND CASINO');
       }
     },
-    [dispatchBuddyAction, grantPlayerXp, cercoinBalance],
+    [dispatchBuddyAction, showLocalSystemToast, grantPlayerXp, cercoinBalance],
   );
 
   useEffect(() => {
@@ -17819,6 +17845,31 @@ export default function App() {
                 </span>
               </div>
             )}
+            {localSystemToast && !floatingFriendRequestToast && !floatingFriendAcceptedToast && (
+              <div
+                data-local-system-toast="true"
+                className={`fixed top-20 left-1/2 -translate-x-1/2 z-[150] pointer-events-none flex items-center gap-2 px-4 py-2 rounded-full bg-[#111622]/92 backdrop-blur-xl text-white shadow-[0_12px_32px_rgba(0,0,0,0.48)] max-w-[92vw] border ${
+                  localSystemToast.tone === 'error'
+                    ? 'border-rose-400/45'
+                    : localSystemToast.tone === 'success'
+                      ? 'border-emerald-400/45'
+                      : 'border-sky-400/40'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    localSystemToast.tone === 'error'
+                      ? 'bg-rose-400'
+                      : localSystemToast.tone === 'success'
+                        ? 'bg-emerald-400'
+                        : 'bg-sky-400'
+                  }`}
+                />
+                <span className="text-xs font-semibold text-white/95 truncate">
+                  {localSystemToast.text}
+                </span>
+              </div>
+            )}
             {!isDockBlockedByModal && incomingPlayerPillionInvite && (
               <div
                 data-player-pillion-invite="true"
@@ -18307,8 +18358,9 @@ export default function App() {
               const buyerAccount = hud.nearWalletId || '';
               if (purchase.grossRespite > 0) {
                 if (!buyerAccount) {
-                  dispatchBuddyAction(
-                    'socialTalk:Connect your NEAR wallet first to purchase with RESPITE.',
+                  showLocalSystemToast(
+                    'Connect your NEAR wallet first to purchase with RESPITE.',
+                    'error',
                   );
                   return false;
                 }
@@ -18323,8 +18375,9 @@ export default function App() {
                     confirmedInCatalog: true,
                   });
                   if (!txRes.ok) {
-                    dispatchBuddyAction(
-                      `socialTalk:Purchase failed: ${txRes.error || 'Transaction rejected'}`,
+                    showLocalSystemToast(
+                      `Purchase failed: ${txRes.error || 'Transaction rejected'}`,
+                      'error',
                     );
                     return false;
                   }
