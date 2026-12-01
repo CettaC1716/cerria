@@ -13210,9 +13210,22 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         playerUnit.isSitting = false;
         playerUnit.vx = 0;
         playerUnit.vz = 0;
+        playerUnit.teamRing.visible = true;
+        if (playerUnit.rig.activeSocialClipName === 'sitting.001') {
+          playerUnit.rig.activeSocialClipName = undefined;
+        }
         playerUnit.bodyGroup.rotation.order = 'XYZ';
         playerUnit.bodyGroup.position.set(0, 0, 0);
         playerUnit.bodyGroup.rotation.set(0, playerUnit.yaw + Math.PI / 2, 0);
+      }
+      if (prev.role === 'driver') {
+        const paxAv = remotePlayerAvatars.get(prev.passengerSessionId);
+        if (paxAv) {
+          paxAv.teamRing.visible = true;
+          if (paxAv.rig.activeSocialClipName === 'sitting.001') {
+            paxAv.rig.activeSocialClipName = undefined;
+          }
+        }
       }
       if (broadcastDismount) {
         const targetSessionId =
@@ -27841,6 +27854,25 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   window.dispatchEvent(new CustomEvent('complete-cafe-work-order'));
                 }
               }
+            } else if (
+              activePlayerPillion?.role === 'passenger' &&
+              !(inputLen > 0.01 && Date.now() - activePlayerPillion.startedAtMs > 450)
+            ) {
+              // Skip ground locomotion & collision push-out while seated on another player's bike,
+              // and pre-sync position BEFORE camera/planetPivot runs so passenger stays welded with zero lag.
+              const earlyPillionTf = resolveDriverPillionTransform(
+                activePlayerPillion.driverSessionId,
+              );
+              if (earlyPillionTf) {
+                playerUnit.x = earlyPillionTf.worldX;
+                playerUnit.z = earlyPillionTf.worldZ;
+                playerUnit.vx = 0;
+                playerUnit.vz = 0;
+                playerUnit.jumpOffset = 0;
+                playerUnit.yaw = earlyPillionTf.yaw;
+                playerUnit.visualYaw = earlyPillionTf.yaw;
+                playerUnit.isSitting = true;
+              }
             } else if (inputLen > 0.01) {
               if (activeQuickPoseState) {
                 activeQuickPoseState = null;
@@ -29630,6 +29662,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 const isPlayerPillionPassenger = Boolean(
                   b.isPlayer && activePlayerPillion?.role === 'passenger',
                 );
+                // Force standard side-saddle `sitting.001` clip (matching NPC pillion) so custom Anim Set
+                // crossed-leg chair overrides never misalign the passenger on the scooter saddle.
+                if (isPlayerPillionPassenger) {
+                  if (b.rig.customGlbController?.clips.has('sitting.001')) {
+                    b.rig.activeSocialClipName = 'sitting.001';
+                  }
+                } else if (b.isPlayer && b.rig.activeSocialClipName === 'sitting.001') {
+                  b.rig.activeSocialClipName = undefined;
+                }
                 const suppressStance = isPlayerInPairedPose || isPlayerPillionPassenger;
                 updateCharacterWeaponStance(
                   b.rig,
@@ -34555,6 +34596,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             ? resolveDriverPillionTransform(avPillionDriverId)
             : null;
           const isRemotePillionPassenger = Boolean(avPillionTf);
+          if (isRemotePillionPassenger) {
+            if (av.rig.customGlbController?.clips.has('sitting.001')) {
+              av.rig.activeSocialClipName = 'sitting.001';
+            }
+          } else if (av.rig.activeSocialClipName === 'sitting.001') {
+            av.rig.activeSocialClipName = undefined;
+          }
           const suppressPeerStance = isPairedRemotePeer || isRemotePillionPassenger;
           if (distToPeer <= 44.0) {
             const peerSeed =
@@ -35970,6 +36018,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             b.yaw = localPillionTf.yaw;
             b.visualYaw = localPillionTf.yaw;
             b.isSitting = true;
+            b.teamRing.visible = false;
             b.bodyGroup.rotation.order = 'YXZ';
             b.bodyGroup.rotation.set(
               localPillionTf.rollZ,
@@ -35991,6 +36040,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             stopActivePlayerPillion(false);
           }
         } else {
+          if (b.isPlayer && !b.teamRing.visible) {
+            b.teamRing.visible = true;
+          }
           const seatLift =
             b.isPlayer && b.isSitting && activeSeatedSpot
               ? resolveOutdoorSeatLiftY(activeSeatedSpot)
@@ -36055,6 +36107,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             av.renderX = avAlignPillionTf.worldX;
             av.renderZ = avAlignPillionTf.worldZ;
             av.renderYaw = avAlignPillionTf.yaw;
+            av.teamRing.visible = false;
+            av.friendRing.visible = false;
+            av.root.scale.setScalar(1.0);
             av.bodyGroup.rotation.order = 'YXZ';
             av.bodyGroup.rotation.set(
               avAlignPillionTf.rollZ,
@@ -36074,6 +36129,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             );
             continue;
           }
+          av.teamRing.visible = true;
           const avTerrainY = getTerrainElevation(av.renderX, av.renderZ);
           const avScooterContact =
             av.peer.scooterKind && av.scooterPose
