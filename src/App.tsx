@@ -17180,7 +17180,16 @@ export default function App() {
                 onSelect: () => {
                   setIsPinTargetPopupOpen(false);
                   if (!isEntityRequestPending) {
-                    void handleSendFriendRequest(dockEntity);
+                    void handleSendFriendRequest(dockEntity).then((res) => {
+                      if (res.ok) {
+                        soundEngine.playUiConfirm();
+                        setFloatingFriendAcceptedToast(
+                          `Friend request sent to ${simplifyDisplayName(dockEntity.name)}!`,
+                        );
+                      } else if (res.reason) {
+                        setFloatingFriendAcceptedToast(res.reason);
+                      }
+                    });
                   }
                 },
               });
