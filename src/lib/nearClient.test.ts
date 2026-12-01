@@ -11,15 +11,18 @@ import {
   fetchNep141Balance,
   fetchOwnedFishNftsFromChain,
   fetchOwnedNep245CatalogCounts,
+  formatRawRespiteUnitsToWhole,
   getMyNearWalletLoginUrl,
   getNearBlocksAccountUrl,
   getNearBlocksTxUrl,
   getOrCreateCitizenSessionPublicKey,
+  getRespiteContractDecimals,
   isCitizenSubAccountId,
   provisionUniqueCitizenSubAccount,
   resolveNearRpcUrl,
   resolvePostClaimNearBalance,
   signAndSendNearTransaction,
+  toRawRespiteUnits,
   extractHouseStyleFromNftMetadata,
   verifyNep171GamepassOwnership,
 } from './nearClient';
@@ -1381,4 +1384,13 @@ test('signAndSendNearTransaction keeps Google citizen sub-accounts in-game and n
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('Cerria respite.cerria-social.testnet uses 8-decimal base units while legacy buddiesblitz uses 0 decimals', () => {
+  assert.equal(getRespiteContractDecimals('respite.cerria-social.testnet'), 8);
+  assert.equal(getRespiteContractDecimals('market.buddiesblitz.testnet'), 0);
+  assert.equal(formatRawRespiteUnitsToWhole('3000000000', 'respite.cerria-social.testnet'), '30');
+  assert.equal(formatRawRespiteUnitsToWhole('125000000', 'respite.cerria-social.testnet'), '1.25');
+  assert.equal(toRawRespiteUnits(30, 'respite.cerria-social.testnet'), '3000000000');
+  assert.equal(toRawRespiteUnits(30, 'market.buddiesblitz.testnet'), '30');
 });

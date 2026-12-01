@@ -557,6 +557,7 @@ import {
   isActiveWalletReadOnlyObserver,
   onNearSigningWalletConnected,
   provisionUniqueCitizenSubAccount,
+  transferRespiteOnChain,
   restoreConnectedNearSigningWallet,
   spawnSubAccountOnChainViaMaster,
   verifyNep171GamepassOwnership,
@@ -11379,14 +11380,11 @@ export default function App() {
           });
           return;
         }
-        const res = await executeMarketContractCallOnChain({
+        const res = await transferRespiteOnChain({
           signerAccountId: senderId,
-          methodName: "ft_transfer",
-          args: {
-            receiver_id: targetWallet,
-            amount: String(amt),
-            memo: "Cerria P2P RESPITE Transfer",
-          },
+          receiverId: targetWallet,
+          amountRespite: amt,
+          memo: "Cerria P2P RESPITE Transfer",
         });
         if (!res.ok || !res.txHash) {
           setRespiteTransferStatus({

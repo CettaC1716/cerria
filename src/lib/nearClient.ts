@@ -61,7 +61,8 @@ export const NEAR_CONFIG = {
   gamepassContractId: metaEnv.VITE_NEAR_GAMEPASS_CONTRACT_ID || 'market.buddiesblitz.testnet',
   nep245MultiTokenContractId:
     metaEnv.VITE_NEAR_NEP245_CONTRACT_ID || 'market.buddiesblitz.testnet',
-  nep141RespiteContractId: 'market.buddiesblitz.testnet',
+  nep141RespiteContractId:
+    metaEnv.VITE_NEAR_RESPITE_CONTRACT_ID || 'market.buddiesblitz.testnet',
 };
 
 export function getMyNearWalletLoginUrl(network: NearNetworkId = NEAR_CONFIG.network): string {
@@ -831,6 +832,38 @@ export async function fetchOwnedNep245CatalogCounts(
 /**
  * Queries NEP-141 fungible token balance (`ft_balance_of`) on NEAR RPC.
  */
+export function getRespiteContractDecimals(contractId: string): number {
+  const clean = (contractId || '').trim().toLowerCase();
+  return clean.endsWith('.cerria-social.testnet') || clean === 'respite.cerria-social.testnet'
+    ? 8
+    : 0;
+}
+
+export function formatRawRespiteUnitsToWhole(rawUnits: string | number, contractId: string): string {
+  const rawStr = typeof rawUnits === 'number' ? Math.trunc(rawUnits).toString() : rawUnits.trim();
+  const decimals = getRespiteContractDecimals(contractId);
+  if (decimals === 0) return rawStr;
+  try {
+    const scale = 10n ** BigInt(decimals);
+    const bi = BigInt(rawStr || '0');
+    const whole = bi / scale;
+    const frac = bi % scale;
+    if (frac === 0n) return whole.toString();
+    const frac2 = Number((frac * 100n) / scale);
+    return frac2 > 0 ? `${whole}.${String(frac2).padStart(2, '0').replace(/0+$/, '')}` : whole.toString();
+  } catch {
+    return rawStr;
+  }
+}
+
+export function toRawRespiteUnits(wholeRespite: number, contractId: string): string {
+  const safe = Math.max(0, Number(wholeRespite) || 0);
+  const decimals = getRespiteContractDecimals(contractId);
+  if (decimals === 0) return String(Math.round(safe));
+  const scaled = BigInt(Math.round(safe * 100)) * 10n ** BigInt(decimals - 2);
+  return scaled.toString();
+}
+
 export async function fetchNep141Balance(
   contractId: string,
   accountId: string,
@@ -845,8 +878,8 @@ export async function fetchNep141Balance(
     networkOrAccount: cleanAccount,
     finality,
   });
-  if (typeof res === 'string') return res;
-  if (typeof res === 'number') return String(res);
+  if (typeof res === 'string') return formatRawRespiteUnitsToWhole(res, contractId);
+  if (typeof res === 'number') return formatRawRespiteUnitsToWhole(res, contractId);
   return null;
 }
 
@@ -1559,17 +1592,20 @@ export async function connectNearWalletSelector(
   };
 }
 
+const ACTIVE_RESPITE_DECIMALS = getRespiteContractDecimals(NEAR_CONFIG.nep141RespiteContractId);
+
 /**
- * NEP-141 `RESPITE` Token Metadata & Smart Contract Constants (`1 NEAR = 100 RESPITE`)
- * Unified 1:1 with `contracts/buddies-market/src/lib.rs` and `README.md`.
+ * NEP-141 `RESPITE` Token Metadata & Smart Contract Constants
+ * - On `respite.cerria-social.testnet`: 8 decimals (`10^8`), `1 NEAR = 100 RESPITE`
+ * - On legacy `market.buddiesblitz.testnet`: 0 decimals, `1 NEAR = 400 RESPITE`
  */
 export const RESPITE_NEP141_METADATA = {
   spec: 'ft-1.0.0',
   name: 'Cerria Respite',
   symbol: 'RESPITE',
-  decimals: 0,
+  decimals: ACTIVE_RESPITE_DECIMALS,
   contractId: NEAR_CONFIG.nep141RespiteContractId,
-  rateRespitePerNear: 400,
+  rateRespitePerNear: ACTIVE_RESPITE_DECIMALS === 8 ? 100 : 400,
 } as const;
 
 export const HOUSE_OWNERSHIP_PRICE_RESPITE = 100;
@@ -2219,9 +2255,50 @@ export async function executeMarketContractCallOnChain(params: {
 }
 
 export const CERRIA_RESPITE_CONTRACT_ID =
-  metaEnv.VITE_CERRIA_RESPITE_CONTRACT_ID || 'respite.cerria-social.testnet';
+  metaEnv.VITE_NEAR_RESPITE_CONTRACT_ID ||
+  metaEnv.VITE_CERRIA_RESPITE_CONTRACT_ID ||
+  'respite.cerria-social.testnet';
 export const CERRIA_ASSETS_CONTRACT_ID =
-  metaEnv.VITE_CERRIA_ASSETS_CONTRACT_ID || 'assets.cerria-social.testnet';
+  metaEnv.VITE_NEAR_ASSETS_CONTRACT_ID ||
+  metaEnv.VITE_CERRIA_ASSETS_CONTRACT_ID ||
+  'assets.cerria-social.testnet';
+
+export async function transferRespiteOnChain(params: {
+  signerAccountId?: string;
+  receiverId: string;
+  amountRespite: number;
+  memo?: string;
+}): Promise<{
+  ok: boolean;
+  txHash: string;
+  signerAccountId?: string;
+  explorerUrl: string;
+  contractId: string;
+  error?: string;
+}> {
+  const contractId = NEAR_CONFIG.nep141RespiteContractId;
+  const rawAmount = toRawRespiteUnits(params.amountRespite, contractId);
+  const res = await signAndSendNearTransaction({
+    signerAccountId: params.signerAccountId,
+    receiverId: contractId,
+    methodName: 'ft_transfer',
+    args: {
+      receiver_id: params.receiverId.trim().toLowerCase(),
+      amount: rawAmount,
+      memo: params.memo || 'Cerria P2P RESPITE Transfer',
+    },
+    gas: '50000000000000',
+    depositYocto: '1',
+  });
+  return {
+    ok: res.ok,
+    txHash: res.txHash,
+    signerAccountId: res.signerAccountId,
+    explorerUrl: res.txHash ? getNearBlocksTxUrl(res.txHash, NEAR_CONFIG.network) : '',
+    contractId,
+    error: res.error,
+  };
+}
 
 export async function purchaseCatalogItemOnChain(params: {
   skuId: string;
@@ -2236,15 +2313,14 @@ export async function purchaseCatalogItemOnChain(params: {
   error?: string;
 }> {
   const safeQty = Math.max(1, Math.floor(params.quantity));
-  const safeRespite = Math.max(1, Math.round(params.amountRespite));
-  const amountYocto = (BigInt(safeRespite) * 10n ** 18n).toString();
+  const amountRaw = toRawRespiteUnits(Math.max(1, Math.round(params.amountRespite)), CERRIA_RESPITE_CONTRACT_ID);
   const res = await signAndSendNearTransaction({
     signerAccountId: params.signerAccountId,
     receiverId: CERRIA_RESPITE_CONTRACT_ID,
     methodName: 'ft_transfer_call',
     args: {
       receiver_id: CERRIA_ASSETS_CONTRACT_ID,
-      amount: amountYocto,
+      amount: amountRaw,
       msg: JSON.stringify({ sku_id: params.skuId, quantity: safeQty }),
     },
     gas: '100000000000000',
