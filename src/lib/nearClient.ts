@@ -2361,6 +2361,11 @@ export async function transferRespiteOnChain(params: {
   };
 }
 
+export const CERRIA_TREASURY_ACCOUNT_ID =
+  metaEnv.VITE_NEAR_TREASURY_ACCOUNT_ID ||
+  metaEnv.VITE_CERRIA_TREASURY_ACCOUNT_ID ||
+  'treasury.cerria-social.testnet';
+
 export async function purchaseCatalogItemOnChain(params: {
   skuId: string;
   quantity: number;
@@ -2375,20 +2380,75 @@ export async function purchaseCatalogItemOnChain(params: {
   error?: string;
 }> {
   const safeQty = Math.max(1, Math.floor(params.quantity));
-  const amountRaw = toRawRespiteUnits(Math.max(1, Math.round(params.amountRespite)), CERRIA_RESPITE_CONTRACT_ID);
-  const res = await signAndSendNearTransaction({
-    signerAccountId: params.signerAccountId,
-    receiverId: CERRIA_RESPITE_CONTRACT_ID,
-    methodName: 'ft_transfer_call',
-    args: {
-      receiver_id: CERRIA_ASSETS_CONTRACT_ID,
-      amount: amountRaw,
-      msg: JSON.stringify({ sku_id: params.skuId, quantity: safeQty }),
-    },
-    gas: '100000000000000',
-    depositYocto: '1',
-    skipLocalConfirm: Boolean(params.confirmedInCatalog),
-  });
+  const wholeRespite = Math.max(1, Math.round(params.amountRespite));
+  const amountRaw = toRawRespiteUnits(wholeRespite, CERRIA_RESPITE_CONTRACT_ID);
+
+  // Check if this SKU is an individually registered on-chain Deed / Atelier Drop
+  // inside `assets.cerria-social.testnet`. If yes, use `ft_transfer_call` so the
+  // assets contract mints the on-chain token + forwards RESPITE to Treasury.
+  // For standard boutique/catalog items not pre-listed in `assets.skus`, settle
+  // RESPITE directly to `treasury.cerria-social.testnet` via `ft_transfer`.
+  let useAssetsContractMint = false;
+  try {
+    const sku = await callNearContractViewMethod<{
+      sku_id?: string;
+      price_respite?: string;
+      active?: boolean;
+      drop_start_ms?: number;
+      drop_end_ms?: number;
+      max_supply?: number;
+      minted_count?: number;
+    } | null>({
+      contractId: CERRIA_ASSETS_CONTRACT_ID,
+      methodName: 'get_sku',
+      args: { sku_id: params.skuId },
+      networkOrAccount: CERRIA_ASSETS_CONTRACT_ID,
+      finality: 'optimistic',
+    });
+    if (sku && sku.active && sku.price_respite) {
+      const expectedTotal = BigInt(sku.price_respite) * BigInt(safeQty);
+      const nowMs = Date.now();
+      const withinWindow =
+        (!sku.drop_start_ms || nowMs >= sku.drop_start_ms) &&
+        (!sku.drop_end_ms || nowMs < sku.drop_end_ms);
+      const hasSupply =
+        !sku.max_supply || sku.max_supply <= 0 || (sku.minted_count ?? 0) + safeQty <= sku.max_supply;
+      if (expectedTotal === BigInt(amountRaw) && withinWindow && hasSupply) {
+        useAssetsContractMint = true;
+      }
+    }
+  } catch {
+    useAssetsContractMint = false;
+  }
+
+  const res = useAssetsContractMint
+    ? await signAndSendNearTransaction({
+        signerAccountId: params.signerAccountId,
+        receiverId: CERRIA_RESPITE_CONTRACT_ID,
+        methodName: 'ft_transfer_call',
+        args: {
+          receiver_id: CERRIA_ASSETS_CONTRACT_ID,
+          amount: amountRaw,
+          msg: JSON.stringify({ sku_id: params.skuId, quantity: safeQty }),
+        },
+        gas: '100000000000000',
+        depositYocto: '1',
+        skipLocalConfirm: Boolean(params.confirmedInCatalog),
+      })
+    : await signAndSendNearTransaction({
+        signerAccountId: params.signerAccountId,
+        receiverId: CERRIA_RESPITE_CONTRACT_ID,
+        methodName: 'ft_transfer',
+        args: {
+          receiver_id: CERRIA_TREASURY_ACCOUNT_ID,
+          amount: amountRaw,
+          memo: JSON.stringify({ catalog_purchase: params.skuId, quantity: safeQty }),
+        },
+        gas: '50000000000000',
+        depositYocto: '1',
+        skipLocalConfirm: Boolean(params.confirmedInCatalog),
+      });
+
   return {
     ok: res.ok,
     txHash: res.txHash,

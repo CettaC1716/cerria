@@ -18356,13 +18356,14 @@ export default function App() {
             onRemoveBuilding={() => {}}
             onAtomicPurchase={async (purchase) => {
               const buyerAccount = hud.nearWalletId || '';
+              let confirmedTxHash = '';
+              let confirmedExplorerUrl = '';
               if (purchase.grossRespite > 0) {
                 if (!buyerAccount) {
-                  showLocalSystemToast(
-                    'Connect your NEAR wallet first to purchase with RESPITE.',
-                    'error',
-                  );
-                  return false;
+                  return {
+                    ok: false,
+                    error: 'Please sign in first to pay with RESPITE.',
+                  };
                 }
                 for (const line of purchase.items) {
                   const lineRespite = line.unitPriceRespite * line.quantity;
@@ -18375,11 +18376,16 @@ export default function App() {
                     confirmedInCatalog: true,
                   });
                   if (!txRes.ok) {
-                    showLocalSystemToast(
-                      `Purchase failed: ${txRes.error || 'Transaction rejected'}`,
-                      'error',
-                    );
-                    return false;
+                    return {
+                      ok: false,
+                      error:
+                        txRes.error ||
+                        'Something went wrong while confirming your order. Your RESPITE was not charged.',
+                    };
+                  }
+                  if (txRes.txHash) {
+                    confirmedTxHash = txRes.txHash;
+                    confirmedExplorerUrl = txRes.explorerUrl;
                   }
                 }
               }
@@ -18430,11 +18436,32 @@ export default function App() {
               setRespiteBalance(nextRespite);
               const respiteBuyerAccount = hud.nearWalletId || '';
               if (respiteBuyerAccount) {
+                if (purchase.grossRespite > 0) {
+                  const itemSummary = purchase.items
+                    .map((l) => `${l.quantity > 1 ? `${l.quantity}× ` : ''}${l.item.title}`)
+                    .join(', ');
+                  void logMarketTransactionToSupabase({
+                    actorNearAccount: respiteBuyerAccount,
+                    actionType: 'BUY_ITEM',
+                    itemId: purchase.items[0]?.item.id || 'catalog_item',
+                    currency: 'RESPITE',
+                    amount: purchase.grossRespite,
+                    unitPrice: 1,
+                    reasoningSummary: `Purchased ${itemSummary} (${purchase.grossRespite} RESPITE)`,
+                    nearTxHash: confirmedTxHash || undefined,
+                  });
+                }
                 void syncPlayerBalancesToSupabase({
                   nearAccountId: respiteBuyerAccount,
                   cerbuckBalance: hudRef.current.gold,
                   cercoinBalance: cercoinBalanceRef.current,
                   respiteBalance: nextRespite,
+                  ownedTokenIds:
+                    purchasedInventoryItemIds.length > 0
+                      ? Array.from(
+                          new Set([...ownedMerchantItemIdsRef.current, ...purchasedInventoryItemIds]),
+                        )
+                      : undefined,
                 });
               }
               if (purchasedGiftBagUnits.length > 0) {
@@ -18500,6 +18527,11 @@ export default function App() {
                   });
                 }
               }
+              return {
+                ok: true,
+                txHash: confirmedTxHash || undefined,
+                explorerUrl: confirmedExplorerUrl || undefined,
+              };
             }}
             onCercoinPurchase={(purchase) => {
               handleRecordMerchantPurchaseCloseness(
@@ -18644,6 +18676,9 @@ export default function App() {
                   });
                 }
               }
+              return {
+                ok: true,
+              };
             }}
             onOpenSwapRespiteGuide={
               plazaId === 'WEST-PLAZA'

@@ -1372,8 +1372,22 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                       openLetter.payload.documentType === 'respite_transfer_invoice';
                     const transferNote = String(openLetter.payload.transferNote || '').trim();
                     const shortTxRef = openLetter.txHash
-                      ? `TX #${openLetter.txHash.slice(0, 4).toUpperCase()}…${openLetter.txHash.slice(-4).toUpperCase()}`
+                      ? `RECEIPT #${openLetter.txHash.slice(0, 4).toUpperCase()}…${openLetter.txHash.slice(-4).toUpperCase()}`
                       : 'OFFICIAL RECEIPT';
+                    const formatFriendlyHandle = (raw?: string | null): string => {
+                      const clean = String(raw || '').trim();
+                      if (!clean) return '';
+                      const lower = clean.toLowerCase();
+                      if (
+                        lower.endsWith('.cerria-social.testnet') ||
+                        lower.endsWith('.buddiesblitz.testnet')
+                      ) {
+                        return `@${clean.split('.')[0]}`;
+                      }
+                      if (lower === 'cerria-social.testnet') return 'Cerria City';
+                      if (lower === 'treasury.cerria-social.testnet') return 'Cerria City Bank';
+                      return clean;
+                    };
                     return (
                   <div
                     data-letter-paper="true"
@@ -1427,17 +1441,19 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                           </div>
                           {openLetter.payload.senderAccount && (
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-stone-500 font-medium">Sender Wallet</span>
-                              <span className="font-mono text-[10px] font-semibold text-slate-700 text-right truncate max-w-[168px]">
-                                {openLetter.payload.senderAccount}
+                              <span className="text-stone-500 font-medium">Account</span>
+                              <span className="font-semibold text-slate-700 text-right truncate max-w-[168px]">
+                                {formatFriendlyHandle(openLetter.payload.senderAccount)}
                               </span>
                             </div>
                           )}
                           <div className="border-t border-dashed border-stone-200" />
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-stone-500 font-medium">Recipient</span>
-                            <span className="font-mono text-[10px] font-semibold text-slate-700 text-right truncate max-w-[168px]">
-                              {openLetter.payload.buyerAccount || openLetter.recipientAccount}
+                            <span className="text-stone-500 font-medium">To</span>
+                            <span className="font-semibold text-slate-700 text-right truncate max-w-[168px]">
+                              {formatFriendlyHandle(
+                                openLetter.payload.buyerAccount || openLetter.recipientAccount,
+                              )}
                             </span>
                           </div>
                           {typeof openLetter.payload.priceAmount === 'number' && (
@@ -1467,13 +1483,17 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-stone-500 font-medium">Registered Owner</span>
                             <span className="font-bold text-slate-800 text-right">
-                              {openLetter.payload.buyerName || openLetter.payload.buyerAccount || 'Owner'}
+                              {openLetter.payload.buyerName ||
+                                formatFriendlyHandle(openLetter.payload.buyerAccount) ||
+                                'Owner'}
                             </span>
                           </div>
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-stone-500 font-medium">Issued By</span>
                             <span className="font-semibold text-slate-700 text-right">
-                              {openLetter.payload.sellerName || openLetter.payload.sellerAccount || senderName}
+                              {openLetter.payload.sellerName ||
+                                formatFriendlyHandle(openLetter.payload.sellerAccount) ||
+                                senderName}
                             </span>
                           </div>
                           {typeof openLetter.payload.priceAmount === 'number' && (
@@ -1504,17 +1524,17 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                         </div>
                       )}
 
-                      {/* Signature, On-Chain Receipt & Embossed Gold Sakura Wax Seal */}
+                      {/* Signature, Receipt Link & Embossed Gold Sakura Wax Seal */}
                       <div className="flex items-end justify-between gap-2 pt-0.5">
                         <div className="space-y-1 min-w-0">
                           <div
                             className="text-[12.5px] italic font-bold text-slate-800 leading-none"
                             style={{ fontFamily: 'Georgia, serif' }}
                           >
-                            {isTransferInvoice ? 'Cerria Treasury' : 'Hana · Cerria Registrar'}
+                            {isTransferInvoice ? 'Cerria City Bank' : 'Hana · Cerria Registrar'}
                           </div>
                           <div className="w-28 border-t border-stone-400/70 pt-0.5 text-[8.5px] uppercase tracking-wider text-stone-500 font-semibold">
-                            {isTransferInvoice ? 'Verified On-Chain Transfer' : 'Verified Proof of Title'}
+                            {isTransferInvoice ? 'Verified Transfer' : 'Verified Proof of Title'}
                           </div>
                           <div className="flex items-center gap-2 flex-wrap">
                             {openLetter.txHash && (
@@ -1522,9 +1542,9 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                                 href={getNearBlocksTxUrl(openLetter.txHash, 'testnet')}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[9.5px] font-mono font-bold text-sky-700 hover:underline"
+                                className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-violet-700 hover:underline"
                               >
-                                On-Chain Receipt ↗
+                                View Receipt ↗
                               </a>
                             )}
                             {openLetter.payload.paymentTx && (
@@ -1532,7 +1552,7 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                                 href={getNearBlocksTxUrl(openLetter.payload.paymentTx, 'testnet')}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[9.5px] font-mono font-bold text-sky-700 hover:underline"
+                                className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-violet-700 hover:underline"
                               >
                                 Payment Receipt ↗
                               </a>
