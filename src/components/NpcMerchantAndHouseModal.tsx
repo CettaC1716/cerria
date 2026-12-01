@@ -45,6 +45,7 @@ import {
   type NpcChatTransactionIntent,
 } from '../game/cerriaMerchantPricing';
 import { soundEngine } from '../game/audio';
+import { HanaTesterPassCard } from './HanaTesterPassCard';
 import type {
   ApartmentBuildingModelId,
   HouseStudioFloorView,
@@ -738,15 +739,11 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       }
       return `Welcome to Central Plaza, ${displayCitizen} \u2014 Nadia here, your Central Plaza Manager. Glow Face Studio, Cerria Bites & Sips gifts & treats, and Red Studio animations are all unified in our Central Plaza Catalog right from my dock. What are you in the mood for today?`;
     }
+    if (merchantLocation === 'lobby_cafe' && !hanaWelcomeNearClaimed) {
+      return `Welcome to Cerria, ${displayCitizen}! I'm Hana, your West Plaza Host. Here is a welcome gift from me to thank you for testing the game — claim your Tester Pass right below and it goes straight into your Wallet!`;
+    }
     if (merchantLocation === 'lobby_cafe' && hanaPitchOrigin && !hasHouseOwnership) {
       return `Hey! Welcome to West Plaza — let me know if you want to check out the catalog or tour the city.`;
-    }
-    if (
-      merchantLocation === 'lobby_cafe' &&
-      walletConnected &&
-      !hanaWelcomeNearClaimed
-    ) {
-      return `Hey! Good to see you at ${locLabel} — browsing the West Plaza Catalog today?`;
     }
     if (!walletConnected && merchantLocation === 'beach_house') {
       return `Hey! Welcome to East Beach — enjoying the ocean breeze today?`;
@@ -760,7 +757,10 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
     return `Hey! Welcome back to West Plaza — what's up today?`;
   };
 
+  const [showTesterPassJustClaimed, setShowTesterPassJustClaimed] = useState(false);
+
   const resetChatToGreeting = () => {
+    setShowTesterPassJustClaimed(false);
     setNpcFullText(buildInitialNpcGreeting());
     setNpcTypedText('');
     setActivePropertyOfferBoth(
@@ -2865,6 +2865,38 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                               setActivePropertyOfferBoth(null),
                             )}
                         </div>
+                        {merchantLocation === 'lobby_cafe' &&
+                          !isNpcThinking &&
+                          (!hanaWelcomeNearClaimed || showTesterPassJustClaimed) && (
+                            <div className="mt-2 w-full">
+                              <HanaTesterPassCard
+                                walletConnected={walletConnected}
+                                claimed={hanaWelcomeNearClaimed || showTesterPassJustClaimed}
+                                onConnectWallet={onConnectWallet}
+                                onClaim={onClaimHanaWelcomeNear}
+                                onAfterClaimSuccess={() => {
+                                  setShowTesterPassJustClaimed(true);
+                                  const prevGreeting = npcFullText;
+                                  if (prevGreeting) {
+                                    setChatHistory((prev) => [
+                                      ...prev,
+                                      {
+                                        id: `hana-welcome-prev-${Date.now()}`,
+                                        role: 'npc',
+                                        text: prevGreeting,
+                                      },
+                                    ]);
+                                  }
+                                  const followUp =
+                                    'Sent! Check your Wallet — your +1.50 NEAR, +350 CerCoins & +1,000 CerBucks are ready to spend! Open my West Plaza Catalog to pick up your Glass Modern Apartment (200 CerCoins) & Outfits, or tap Swap → RESPITE below so I can guide you on swapping NEAR into RESPITE for Electric Scooters & Spring Villas.';
+                                  setNpcFullText(followUp);
+                                  setNpcTypedText(followUp);
+                                }}
+                                onOpenCatalog={onOpenWestPlazaCatalog}
+                                onOpenSwapGuide={onOpenSmartphoneWalletExchange}
+                              />
+                            </div>
+                          )}
                       </div>
                     </>
                   );

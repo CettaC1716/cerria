@@ -17,7 +17,6 @@ import {
   shouldFlipWardrobeThumbY,
   type WardrobeCatalogItem,
 } from './cerriaWardrobeStudioRules';
-import { HOUSE_OWNERSHIP_PRICE_RESPITE } from '../lib/nearClient';
 
 /**
  * ============================================================================
@@ -463,10 +462,12 @@ export function buildWestPlazaDepartments(): Record<
       id: 'wp_apt_glass_modern_house',
       slotIndex: 0,
       title: 'Glass Modern House',
-      categoryLabel: 'NFT PROPERTY DEED · PRIVATE RESIDENCE',
+      categoryLabel: 'STARTER APARTMENT · CERCOINS',
       description:
         'Glass-walled modern apartment wrapped around a private zen garden with lotus pond, bamboo grove, and maple shade, plus a full private cutaway studio inside.',
-      basePriceRespite: HOUSE_OWNERSHIP_PRICE_RESPITE,
+      basePriceRespite: 0,
+      priceCurrency: 'CERCOIN',
+      basePriceCercoin: 200,
       escrowStockCount: 20,
       linkedInventoryItemId: 'private_house_deed',
       archetype3d: 'apartment_deed',

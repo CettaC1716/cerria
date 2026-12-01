@@ -4,7 +4,6 @@ import {
   Check,
   Coins,
   Eye,
-  Gift,
   Home,
   LogIn,
   MapPin,
@@ -29,6 +28,7 @@ import {
   evaluateMerchantItemQuote,
 } from '../game/cerriaMerchantPricing';
 import { soundEngine } from '../game/audio';
+import { HanaTesterPassCard } from './HanaTesterPassCard';
 import {
   HOUSE_OWNERSHIP_PRICE_RESPITE,
   RESPITE_NEP141_METADATA,
@@ -1045,8 +1045,6 @@ export const ChatActionCard: React.FC<
   }
 > = (props) => {
   const { intent, onChangeIntent, onOpenQuickModal } = props;
-  const [claimingBonus, setClaimingBonus] = useState(false);
-  const [bonusResult, setBonusResult] = useState<string | null>(null);
 
   const matchedItem =
     intent.kind === 'buy_catalog_item'
@@ -1265,46 +1263,16 @@ export const ChatActionCard: React.FC<
       )}
 
       {intent.kind === 'claim_welcome' && (
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-600">
-            <span>Starter Pack: 100 RESPITE + 100 CerBucks + 20 CerCoins</span>
-            {props.hanaWelcomeNearClaimed && (
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[10px] font-semibold">
-                Claimed
-              </span>
-            )}
-          </div>
-          {!props.walletConnected ? (
-            <GuestSignInStrip onConnectWallet={props.onConnectWallet} />
-          ) : !props.hanaWelcomeNearClaimed && props.onClaimHanaWelcomeNear ? (
-            <button
-              type="button"
-              disabled={claimingBonus}
-              onClick={async () => {
-                if (claimingBonus) return;
-                soundEngine.playUiClick();
-                setClaimingBonus(true);
-                try {
-                  const res = await props.onClaimHanaWelcomeNear!();
-                  const msg = res.ok
-                    ? `${res.amountNear.toFixed(2)} NEAR + 100 CerBucks + 20 CerCoins added!`
-                    : res.error || 'Could not claim starter pack right now.';
-                  setBonusResult(msg);
-                  props.onNotifySpeech(msg);
-                } finally {
-                  setClaimingBonus(false);
-                }
-              }}
-              className="px-3.5 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors"
-            >
-              <Gift className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{claimingBonus ? 'Claiming...' : 'Claim starter pack'}</span>
-            </button>
-          ) : null}
-          {bonusResult && (
-            <div className="text-[11px] font-medium text-emerald-700">{bonusResult}</div>
-          )}
-        </div>
+        <HanaTesterPassCard
+          walletConnected={props.walletConnected}
+          claimed={props.hanaWelcomeNearClaimed}
+          onConnectWallet={props.onConnectWallet}
+          onClaim={props.onClaimHanaWelcomeNear}
+          onAfterClaimSuccess={({ amountNear }) => {
+            const msg = `Sent! Check your Wallet — +${amountNear.toFixed(2)} NEAR, +350 CerCoins & +1,000 CerBucks are ready to spend!`;
+            props.onNotifySpeech(msg);
+          }}
+        />
       )}
 
       {intent.kind === 'teleport_places' && (

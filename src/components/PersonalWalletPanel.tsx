@@ -1,18 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeftRight,
   Clock,
   Coins,
+  Copy,
+  Check,
   Delete,
   Eye,
   EyeOff,
   History,
   Lock,
   Send,
-  Sparkles,
   Wallet,
   X,
 } from 'lucide-react';
+import { HanaSvgPortrait } from './HanaSvgPortrait';
 import { soundEngine } from '../game/audio';
 import {
   BALANCE_PEEK_DURATION_MS,
@@ -112,7 +115,18 @@ export interface PersonalWalletPanelProps {
     txHash?: string;
     error?: string;
   }>;
+  showSwapGuide?: boolean;
+  onDismissSwapGuide?: () => void;
 }
+
+const CURRENCY_ROLE_SUBTITLE: Record<WalletCurrencyId, string> = {
+  RESPITE: 'Scooters & Villas',
+  NEAR: 'Gas & Swap',
+  CERBUCK: 'Exchange -> Coins',
+  CERCOIN: 'Apt & Outfits',
+};
+
+const NEAR_TO_RESPITE_RATE = 100;
 
 const CURRENCY_BADGE_STYLE: Record<
   WalletCurrencyId,
@@ -174,8 +188,10 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
   cerbuckCostFor10Cercoin = 100,
   onExchangeCerbuckToCercoin,
   onSwapNearAndRespite,
-  hanaWelcomeNearClaimed = false,
-  onClaimHanaWelcomeNear,
+  hanaWelcomeNearClaimed: _hanaWelcomeNearClaimed = false,
+  onClaimHanaWelcomeNear: _onClaimHanaWelcomeNear,
+  showSwapGuide = false,
+  onDismissSwapGuide,
 }) => {
   const [hasPin, setHasPin] = useState<boolean>(() => hasWalletPinConfigured(walletId));
   const [pinStep, setPinStep] = useState<'enter' | 'create' | 'confirm'>(() =>
@@ -193,20 +209,36 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
   const [isBalanceVisible, setIsBalanceVisible] = useState<boolean>(() => !hideBalancesDefault);
   const [copiedAddress, setCopiedAddress] = useState<boolean>(false);
   const [activeReviewTxId, setActiveReviewTxId] = useState<string | null>(null);
+  const [isSendDrawerOpen, setIsSendDrawerOpen] = useState<boolean>(false);
 
   // Smartphone Wallet Exchange & Swap state
+  const [exchangeMode, setExchangeMode] = useState<'near_respite' | 'cerbuck_cercoin'>(
+    'near_respite',
+  );
   const [swapDirection, setSwapDirection] = useState<'near_to_respite' | 'respite_to_near'>(
     'near_to_respite',
   );
-  const [swapAmountStr, setSwapAmountStr] = useState<string>('0.20');
+  const [swapAmountStr, setSwapAmountStr] = useState<string>('0.30');
   const [isSwappingNear, setIsSwappingNear] = useState<boolean>(false);
-  const [ isClaimingGrant, setIsClaimingGrant] = useState<boolean>(false);
   const [cercoinPackets, setCercoinPackets] = useState<number>(1);
+  const [swapGuideDismissed, setSwapGuideDismissed] = useState<boolean>(false);
   const [exchangeFeedback, setExchangeFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
     txHash?: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (showSwapGuide) {
+      setExchangeMode('near_respite');
+      setSwapDirection('near_to_respite');
+      setSwapGuideDismissed(false);
+    }
+  }, [showSwapGuide]);
+
+  const shouldShowHanaSwapGuide =
+    !swapGuideDismissed &&
+    (showSwapGuide || (activeTab === 'exchange' && nearBalance >= 0.15 && respiteBalance === 0));
 
   const peekTimerRef = useRef<number | null>(null);
   const prevPendingIdsRef = useRef<Set<string>>(new Set());
@@ -844,118 +876,61 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
               </div>
             )}
 
-            {/* BALANCES (clean dark-glass rows, RESPITE -> NEAR -> CERBUCK -> CERCOIN, masked by default) */}
-            <div data-wallet-balances-section="true" className="space-y-2">
-              <div className="flex items-center justify-between px-0.5">
-                <span className="text-xs font-semibold text-white/85">Balances</span>
-                <button
-                  type="button"
-                  data-wallet-balance-visibility-toggle="true"
-                  onClick={toggleBalancePeek}
-                  aria-label={isBalanceVisible ? 'Hide balances' : 'Show balances briefly'}
-                  title={isBalanceVisible ? 'Hide balances' : 'Peek balances'}
-                  className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-[11px] font-medium text-white/80 hover:text-white transition-colors cursor-pointer"
-                >
-                  {isBalanceVisible ? (
-                    <>
-                      <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Hide</span>
-                    </>
-                  ) : (
-                    <>
-                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Peek</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              <div className="rounded-2xl bg-white/[0.06] border border-white/12 divide-y divide-white/10 overflow-hidden">
-                {orderedBalances.map((row) => {
-                  const style = CURRENCY_BADGE_STYLE[row.id];
-                  return (
-                    <div
-                      key={row.id}
-                      data-wallet-balance-row={row.id}
-                      className="px-3.5 py-2.5 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className={`w-8 h-8 rounded-xl bg-gradient-to-br ${style.gradient} text-white shadow-sm flex items-center justify-center shrink-0`}
-                        >
-                          {row.id === 'RESPITE' ? (
-                            <img src="/assets/currency/respite_icon_sm.png" alt="RESPITE" className="w-5 h-5 object-contain" />
-                          ) : row.id === 'CERBUCK' ? (
-                            <img src="/assets/currency/cerbuck_icon_sm.png" alt="CerBucks" className="w-5 h-5 object-contain" />
-                          ) : row.id === 'CERCOIN' ? (
-                            <img src="/assets/currency/cercoin_icon_sm.png" alt="CerCoins" className="w-5 h-5 object-contain" />
-                          ) : (
-                            style.glyph
-                          )}
-                        </div>
-                        <span className="text-xs font-semibold text-white/95 tracking-wide">
-                          {row.label}
-                        </span>
-                      </div>
-                      <span
-                        data-wallet-balance-amount={row.id}
-                        className="text-sm font-bold font-mono tabular-nums text-white shrink-0"
-                      >
-                        {isBalanceVisible ? row.formattedAmount : MASKED_BALANCE_TEXT}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* WALLET CONNECTION (Account session & Log Out moved to Settings -> Account) */}
+            {/* COMPACT WALLET HEADER CARD */}
             <div
               data-wallet-uid-and-username-card="true"
-              className="rounded-2xl bg-white/[0.06] border border-white/12 p-3.5 space-y-2"
+              className="rounded-2xl bg-gradient-to-br from-white/[0.10] to-white/[0.04] border border-white/14 px-3.5 py-2.5 flex items-center justify-between gap-2"
             >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10.5px] font-medium text-white/55">Wallet</span>
-                  {walletConnected && walletId && (
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                        isReadOnlyWallet
-                          ? 'bg-amber-500/15 text-amber-200 border-amber-300/30'
-                          : 'bg-emerald-500/15 text-emerald-200 border-emerald-300/30'
-                      }`}
-                    >
-                      {isReadOnlyWallet ? 'View Only' : 'Connected'}
-                    </span>
-                  )}
+              <div className="min-w-0 flex items-center gap-2">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    walletConnected && walletId
+                      ? isReadOnlyWallet
+                        ? 'bg-amber-400'
+                        : 'bg-emerald-400'
+                      : 'bg-slate-400'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <div
+                    data-wallet-active-uid="true"
+                    className="text-[11px] font-mono font-semibold text-white/95 truncate"
+                  >
+                    {walletConnected && walletId ? walletId : 'Not connected'}
+                  </div>
+                  <div className="text-[9.5px] text-white/55">
+                    {walletConnected && walletId
+                      ? isReadOnlyWallet
+                        ? 'View Only Wallet'
+                        : 'NEAR Testnet · Connected'
+                      : 'Connect wallet to unlock on-chain swaps'}
+                  </div>
                 </div>
-
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
                 {walletConnected && walletId ? (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div
-                        data-wallet-active-uid="true"
-                        className="text-[11px] font-mono text-sky-300 break-all"
-                      >
-                        {walletId}
-                      </div>
-                      <button
-                        type="button"
-                        data-copy-wallet-address-btn="true"
-                        onClick={() => {
-                          soundEngine.playUiClick();
-                          const addr = walletId || playerUid;
-                          if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                            void navigator.clipboard.writeText(addr);
-                          }
-                          setCopiedAddress(true);
-                          window.setTimeout(() => setCopiedAddress(false), 1800);
-                        }}
-                        className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white/90 border border-white/15 font-semibold text-[10.5px] transition-colors cursor-pointer shrink-0"
-                      >
-                        {copiedAddress ? 'Copied' : 'Copy'}
-                      </button>
-                    </div>
+                  <>
+                    <button
+                      type="button"
+                      data-copy-wallet-address-btn="true"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        const addr = walletId || playerUid;
+                        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                          void navigator.clipboard.writeText(addr);
+                        }
+                        setCopiedAddress(true);
+                        window.setTimeout(() => setCopiedAddress(false), 1800);
+                      }}
+                      title="Copy wallet address"
+                      className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white/90 border border-white/15 flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      {copiedAddress ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                    </button>
                     <button
                       type="button"
                       data-personal-wallet-switch-signer-btn="true"
@@ -963,119 +938,292 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                         soundEngine.playUiClick();
                         onOpenWalletSelector();
                       }}
-                      className="w-full py-2 px-3 rounded-full bg-white/12 hover:bg-white/20 text-white border border-white/18 font-semibold text-xs transition-colors cursor-pointer"
+                      className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white/90 border border-white/15 font-semibold text-[10px] transition-colors cursor-pointer"
                     >
-                      {isReadOnlyWallet ? 'Connect Wallet' : 'Manage Wallet'}
+                      {isReadOnlyWallet ? 'Connect' : 'Manage'}
                     </button>
-                  </div>
+                  </>
                 ) : (
-                  <div className="flex items-center justify-between gap-2">
-                    <span data-wallet-active-uid="true" className="text-xs text-white/60">
-                      Not connected
-                    </span>
-                    <button
-                      type="button"
-                      data-personal-wallet-open-selector-btn="true"
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        onOpenWalletSelector();
-                      }}
-                      className="px-3.5 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition-colors cursor-pointer shrink-0"
-                    >
-                      Connect Wallet
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    data-personal-wallet-open-selector-btn="true"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      onOpenWalletSelector();
+                    }}
+                    className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[10.5px] transition-colors cursor-pointer"
+                  >
+                    Connect
+                  </button>
                 )}
               </div>
             </div>
 
-            {/* SEND RESPITE (dark glass) */}
-            <div
-              data-wallet-send-respite-card="true"
-              className="rounded-2xl bg-white/[0.06] border border-white/12 p-3.5 space-y-2.5"
-            >
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-white/90">
-                <Send className="w-3.5 h-3.5 text-violet-300" aria-hidden="true" />
-                <span>Send RESPITE</span>
-              </div>
-              <input
-                type="text"
-                value={respiteTransferRecipient}
-                onChange={(e) => onChangeRespiteTransferRecipient(e.target.value)}
-                placeholder="Recipient username or wallet"
-                className="w-full px-3 py-2 rounded-xl bg-white/[0.08] border border-white/15 text-white placeholder:text-white/40 font-mono text-xs focus:bg-white/[0.12] focus:outline-none focus:ring-2 focus:ring-violet-400/45 focus:border-violet-300/60"
-              />
-              <div className="flex gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  value={respiteTransferAmount}
-                  onChange={(e) => onChangeRespiteTransferAmount(e.target.value)}
-                  placeholder="Amount"
-                  className="w-28 px-3 py-2 rounded-xl bg-white/[0.08] border border-white/15 text-white placeholder:text-white/40 font-mono tabular-nums font-semibold text-xs focus:bg-white/[0.12] focus:outline-none focus:ring-2 focus:ring-violet-400/45 focus:border-violet-300/60"
-                />
+            {/* 2x2 MODERN FINTECH BALANCE GRID */}
+            <div data-wallet-balances-section="true" className="space-y-2">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-white/60">
+                  Balances
+                </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    void onSendRespite();
-                  }}
-                  className="flex-1 px-4 py-2 rounded-full bg-violet-500 hover:bg-violet-400 text-white font-semibold text-xs transition-colors cursor-pointer"
+                  data-wallet-balance-visibility-toggle="true"
+                  onClick={toggleBalancePeek}
+                  aria-label={isBalanceVisible ? 'Hide balances' : 'Show balances briefly'}
+                  className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/12 text-[10.5px] font-medium text-white/80 hover:text-white transition-colors cursor-pointer"
                 >
-                  Send
+                  {isBalanceVisible ? (
+                    <>
+                      <EyeOff className="w-3 h-3" aria-hidden="true" />
+                      <span>Hide</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-3 h-3" aria-hidden="true" />
+                      <span>Show</span>
+                    </>
+                  )}
                 </button>
               </div>
-              {respiteTransferStatus && (
-                <div
-                  className={`px-3 py-2 rounded-xl border text-xs font-medium ${
-                    respiteTransferStatus.type === 'success'
-                      ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
-                      : 'bg-rose-500/15 border-rose-400/35 text-rose-200'
-                  }`}
-                >
-                  <div>{respiteTransferStatus.text}</div>
-                  {respiteTransferStatus.txHash && (
-                    <a
-                      href={`https://testnet.nearblocks.io/txns/${respiteTransferStatus.txHash}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="underline text-sky-300 break-all"
+
+              <div className="grid grid-cols-2 gap-2">
+                {orderedBalances.map((row) => {
+                  const style = CURRENCY_BADGE_STYLE[row.id];
+                  return (
+                    <div
+                      key={row.id}
+                      data-wallet-balance-row={row.id}
+                      className="rounded-2xl bg-white/[0.06] hover:bg-white/[0.09] border border-white/12 p-3 transition-colors flex flex-col justify-between gap-2"
                     >
-                      Receipt
-                    </a>
-                  )}
-                </div>
-              )}
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div
+                          className={`w-7 h-7 rounded-xl bg-gradient-to-br ${style.gradient} text-white shadow-sm flex items-center justify-center shrink-0`}
+                        >
+                          {row.id === 'RESPITE' ? (
+                            <img
+                              src="/assets/currency/respite_icon_sm.png"
+                              alt="RESPITE"
+                              className="w-4 h-4 object-contain"
+                            />
+                          ) : row.id === 'CERBUCK' ? (
+                            <img
+                              src="/assets/currency/cerbuck_icon_sm.png"
+                              alt="CerBucks"
+                              className="w-4 h-4 object-contain"
+                            />
+                          ) : row.id === 'CERCOIN' ? (
+                            <img
+                              src="/assets/currency/cercoin_icon_sm.png"
+                              alt="CerCoins"
+                              className="w-4 h-4 object-contain"
+                            />
+                          ) : (
+                            style.glyph
+                          )}
+                        </div>
+                        <span className="text-[10.5px] font-semibold text-white/75 truncate">
+                          {row.label}
+                        </span>
+                      </div>
+                      <div>
+                        <div
+                          data-wallet-balance-amount={row.id}
+                          className="text-base font-bold font-mono tabular-nums text-white leading-tight truncate"
+                        >
+                          {isBalanceVisible ? row.formattedAmount : MASKED_BALANCE_TEXT}
+                        </div>
+                        <div className="text-[9.5px] text-white/50 truncate mt-0.5">
+                          {CURRENCY_ROLE_SUBTITLE[row.id]}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
+
+            {/* 3 FINTECH QUICK ACTION BUTTONS */}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiTabSwitch(1);
+                  onSelectTab('exchange');
+                }}
+                className="py-2.5 px-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex flex-col items-center justify-center gap-1 shadow-sm transition-colors cursor-pointer"
+              >
+                <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
+                <span>Swap</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setIsSendDrawerOpen((prev) => !prev);
+                }}
+                className={`py-2.5 px-2 rounded-2xl border font-semibold text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+                  isSendDrawerOpen
+                    ? 'bg-violet-500 text-white border-violet-300/60'
+                    : 'bg-white/[0.08] hover:bg-white/[0.15] text-white border-white/14'
+                }`}
+              >
+                <Send className="w-4 h-4" aria-hidden="true" />
+                <span>Send</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiTabSwitch(1);
+                  onSelectTab('history');
+                }}
+                className="py-2.5 px-2 rounded-2xl bg-white/[0.08] hover:bg-white/[0.15] text-white border border-white/14 font-semibold text-xs flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer"
+              >
+                <History className="w-4 h-4" aria-hidden="true" />
+                <span>History</span>
+              </button>
+            </div>
+
+            {/* COLLAPSIBLE SEND RESPITE DRAWER */}
+            {isSendDrawerOpen && (
+              <div
+                data-wallet-send-respite-card="true"
+                className="rounded-2xl bg-white/[0.07] border border-violet-300/30 p-3.5 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                    <Send className="w-3.5 h-3.5 text-violet-300" aria-hidden="true" />
+                    <span>Send RESPITE</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsSendDrawerOpen(false)}
+                    className="text-white/55 hover:text-white cursor-pointer"
+                    aria-label="Close Send"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={respiteTransferRecipient}
+                  onChange={(e) => onChangeRespiteTransferRecipient(e.target.value)}
+                  placeholder="Recipient username or wallet"
+                  className="w-full px-3 py-2 rounded-xl bg-white/[0.08] border border-white/15 text-white placeholder:text-white/40 font-mono text-xs focus:bg-white/[0.12] focus:outline-none focus:ring-2 focus:ring-violet-400/45"
+                />
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    value={respiteTransferAmount}
+                    onChange={(e) => onChangeRespiteTransferAmount(e.target.value)}
+                    placeholder="Amount"
+                    className="w-28 px-3 py-2 rounded-xl bg-white/[0.08] border border-white/15 text-white placeholder:text-white/40 font-mono tabular-nums font-semibold text-xs focus:bg-white/[0.12] focus:outline-none focus:ring-2 focus:ring-violet-400/45"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      void onSendRespite();
+                    }}
+                    className="flex-1 px-4 py-2 rounded-full bg-violet-500 hover:bg-violet-400 text-white font-semibold text-xs transition-colors cursor-pointer"
+                  >
+                    Send Now
+                  </button>
+                </div>
+                {respiteTransferStatus && (
+                  <div
+                    className={`px-3 py-2 rounded-xl border text-xs font-medium ${
+                      respiteTransferStatus.type === 'success'
+                        ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                        : 'bg-rose-500/15 border-rose-400/35 text-rose-200'
+                    }`}
+                  >
+                    <div>{respiteTransferStatus.text}</div>
+                    {respiteTransferStatus.txHash && (
+                      <a
+                        href={`https://testnet.nearblocks.io/txns/${respiteTransferStatus.txHash}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="underline text-sky-300 break-all"
+                      >
+                        View Receipt ↗
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </>
         ) : activeTab === 'exchange' ? (
           <div data-wallet-exchange-panel="true" className="space-y-3">
-            {/* LIVE BALANCES COMPACT BAR */}
-            <div className="rounded-2xl bg-white/[0.06] border border-white/12 p-3 grid grid-cols-2 gap-2">
-              <div className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-violet-300">RESPITE</span>
-                <span className="text-xs font-bold font-mono tabular-nums text-white">
-                  {respiteBalance.toLocaleString()}
-                </span>
+            {/* HANA 2-STEP NEAR -> RESPITE SWAP GUIDE */}
+            {shouldShowHanaSwapGuide && (
+              <div
+                data-wallet-hana-swap-guide="true"
+                className="rounded-2xl bg-gradient-to-br from-emerald-500/20 via-sky-500/15 to-violet-500/15 border border-emerald-300/40 p-3 flex items-start gap-2.5"
+              >
+                <HanaSvgPortrait className="w-10 h-10 shrink-0 drop-shadow" />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-emerald-200">
+                      Hana&apos;s Quick Swap Guide
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setSwapGuideDismissed(true);
+                        onDismissSwapGuide?.();
+                      }}
+                      className="text-[10px] font-semibold text-white/70 hover:text-white cursor-pointer"
+                    >
+                      Got it
+                    </button>
+                  </div>
+                  <p className="text-[10.5px] text-white/90 leading-relaxed">
+                    <strong>1.</strong> Pick how much <strong>NEAR</strong> to swap below (keep ~
+                    <strong>0.05 NEAR</strong> for gas). <strong>2.</strong> Tap{' '}
+                    <strong>Swap Now</strong> to get <strong>RESPITE</strong> for Electric Scooters
+                    &amp; Spring Villas!
+                  </p>
+                </div>
               </div>
-              <div className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-emerald-300">NEAR</span>
-                <span className="text-xs font-bold font-mono tabular-nums text-white">
-                  {nearBalance.toFixed(2)}
-                </span>
-              </div>
-              <div className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-amber-300">CerBucks</span>
-                <span className="text-xs font-bold font-mono tabular-nums text-white">
-                  {cerbuckBalance.toLocaleString()}
-                </span>
-              </div>
-              <div className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-sky-300">CerCoins</span>
-                <span className="text-xs font-bold font-mono tabular-nums text-white">
-                  {cercoinBalance.toLocaleString()}
-                </span>
-              </div>
+            )}
+
+            {/* CLEAN 2-MODE SWAP SWITCHER (1 CARD AT A TIME) */}
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-white/[0.08] border border-white/12">
+              <button
+                type="button"
+                data-wallet-exchange-mode="near_respite"
+                onClick={() => {
+                  soundEngine.playUiTabSwitch(1);
+                  setExchangeMode('near_respite');
+                  setExchangeFeedback(null);
+                }}
+                className={`py-2 px-2 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
+                  exchangeMode === 'near_respite'
+                    ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                    : 'text-white/75 hover:text-white'
+                }`}
+              >
+                NEAR ↔ RESPITE
+              </button>
+              <button
+                type="button"
+                data-wallet-exchange-mode="cerbuck_cercoin"
+                onClick={() => {
+                  soundEngine.playUiTabSwitch(1);
+                  setExchangeMode('cerbuck_cercoin');
+                  setExchangeFeedback(null);
+                }}
+                className={`py-2 px-2 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
+                  exchangeMode === 'cerbuck_cercoin'
+                    ? 'bg-amber-400 text-slate-950 shadow-xs'
+                    : 'text-white/75 hover:text-white'
+                }`}
+              >
+                CerBucks → CerCoins
+              </button>
             </div>
 
             {exchangeFeedback && (
@@ -1100,138 +1248,130 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
               </div>
             )}
 
-            {/* 1. STARTER WELCOME GRANT (IF UNCLAIMED) */}
-            {!hanaWelcomeNearClaimed && onClaimHanaWelcomeNear && (
+            {exchangeMode === 'near_respite' ? (
+              /* MODERN UNISWAP-STYLE NEAR <-> RESPITE SWAP CARD */
               <div
-                data-wallet-starter-grant-card="true"
-                className="rounded-2xl bg-gradient-to-br from-emerald-500/20 to-teal-500/10 border border-emerald-400/35 p-3.5 space-y-2"
+                data-wallet-near-respite-swap-card="true"
+                className="rounded-2xl bg-white/[0.06] border border-white/12 p-3.5 space-y-2.5"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-200">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
-                    <span>Starter Pack (1 NEAR)</span>
+                {/* YOU PAY BOX */}
+                <div className="rounded-xl bg-black/25 border border-white/10 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[10.5px]">
+                    <span className="text-white/55 font-medium">You Pay</span>
+                    <span className="text-white/65 font-mono">
+                      Balance:{' '}
+                      {swapDirection === 'near_to_respite'
+                        ? `${nearBalance.toFixed(2)} NEAR`
+                        : `${respiteBalance.toLocaleString()} RESPITE`}
+                    </span>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 text-[10px] font-bold">
-                    1× / Account
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <input
+                      type="number"
+                      step={swapDirection === 'near_to_respite' ? '0.10' : '10'}
+                      min={swapDirection === 'near_to_respite' ? 0.05 : 10}
+                      value={swapAmountStr}
+                      onChange={(e) => setSwapAmountStr(e.target.value)}
+                      className="w-full bg-transparent text-white font-mono tabular-nums font-bold text-xl focus:outline-none"
+                    />
+                    <span className="px-2.5 py-1 rounded-full bg-white/12 border border-white/15 text-xs font-bold text-white shrink-0">
+                      {swapDirection === 'near_to_respite' ? 'NEAR' : 'RESPITE'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 pt-0.5">
+                    {(swapDirection === 'near_to_respite'
+                      ? ['0.30', '0.50', '1.00']
+                      : ['30', '50', '100']
+                    ).map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          setSwapAmountStr(preset);
+                        }}
+                        className={`flex-1 py-1 rounded-lg text-[10px] font-mono font-semibold border cursor-pointer transition-colors ${
+                          swapAmountStr === preset
+                            ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-100'
+                            : 'bg-white/[0.05] border-white/10 text-white/70 hover:text-white'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                    {swapDirection === 'near_to_respite' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          const safeMax = Math.max(0.05, Math.floor((nearBalance - 0.05) * 100) / 100);
+                          setSwapAmountStr(safeMax.toFixed(2));
+                        }}
+                        className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-white/[0.08] hover:bg-white/[0.16] border border-white/12 text-emerald-200 cursor-pointer transition-colors"
+                      >
+                        Safe Max
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <p className="text-[11px] text-white/75 leading-snug">
-                  Pay <strong>1 NEAR</strong> once per account to receive{' '}
-                  <strong>+100 RESPITE</strong> plus bonus <strong>+100 CerBucks</strong> and{' '}
-                  <strong>+20 CerCoins</strong>.
-                </p>
-                <button
-                  type="button"
-                  disabled={isClaimingGrant}
-                  onClick={async () => {
-                    soundEngine.playUiClick();
-                    setIsClaimingGrant(true);
-                    setExchangeFeedback(null);
-                    try {
-                      const res = await onClaimHanaWelcomeNear();
-                      if (res.ok) {
-                        setExchangeFeedback({
-                          type: 'success',
-                          text: 'Starter Pack purchased (+100 RESPITE, +100 CerBucks, +20 CerCoins)!',
-                          txHash: res.txHash,
-                        });
-                      } else {
-                        setExchangeFeedback({
-                          type: 'error',
-                          text: res.error || 'Could not purchase starter pack right now.',
-                        });
-                      }
-                    } finally {
-                      setIsClaimingGrant(false);
-                    }
-                  }}
-                  className="w-full py-2 px-3 rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs transition-colors cursor-pointer"
-                >
-                  {isClaimingGrant ? 'Signing Wallet...' : 'Buy Starter Pack · 1 NEAR'}
-                </button>
-              </div>
-            )}
 
-            {/* 2. NEAR <-> RESPITE INSTANT SWAP */}
-            <div
-              data-wallet-near-respite-swap-card="true"
-              className="rounded-2xl bg-white/[0.06] border border-white/12 p-3.5 space-y-2.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                  <ArrowLeftRight className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
-                  <span>Swap NEAR ↔ RESPITE</span>
-                </div>
-                <span className="text-[10.5px] font-mono text-white/60">1 NEAR = 250 RS</span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-white/[0.06] border border-white/10">
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    setSwapDirection('near_to_respite');
-                    setSwapAmountStr('0.20');
-                  }}
-                  className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
-                    swapDirection === 'near_to_respite'
-                      ? 'bg-emerald-500 text-slate-950 font-bold'
-                      : 'text-white/70 hover:text-white'
-                  }`}
-                >
-                  NEAR → RESPITE
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    setSwapDirection('respite_to_near');
-                    setSwapAmountStr('50');
-                  }}
-                  className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
-                    swapDirection === 'respite_to_near'
-                      ? 'bg-violet-500 text-white font-bold'
-                      : 'text-white/70 hover:text-white'
-                  }`}
-                >
-                  RESPITE → NEAR
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                {(swapDirection === 'near_to_respite'
-                  ? ['0.10', '0.20', '0.50', '1.00']
-                  : ['25', '50', '100', '250']
-                ).map((preset) => (
+                {/* DIRECTION FLIP + LIVE RATE */}
+                <div className="flex items-center justify-between px-1">
                   <button
-                    key={preset}
                     type="button"
                     onClick={() => {
                       soundEngine.playUiClick();
-                      setSwapAmountStr(preset);
+                      if (swapDirection === 'near_to_respite') {
+                        setSwapDirection('respite_to_near');
+                        setSwapAmountStr('50');
+                      } else {
+                        setSwapDirection('near_to_respite');
+                        setSwapAmountStr('0.30');
+                      }
                     }}
-                    className={`flex-1 py-1 rounded-lg text-[10.5px] font-mono font-semibold border cursor-pointer transition-colors ${
-                      swapAmountStr === preset
-                        ? 'bg-white/20 border-white/40 text-white'
-                        : 'bg-white/[0.05] border-white/10 text-white/70 hover:text-white'
-                    }`}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-[10px] font-semibold text-white/85 cursor-pointer transition-colors"
                   >
-                    {preset}
+                    <ArrowDown className="w-3 h-3 text-emerald-300" aria-hidden="true" />
+                    <span>Flip</span>
                   </button>
-                ))}
-              </div>
+                  <span className="text-[10.5px] font-mono text-white/65">
+                    1 NEAR = {NEAR_TO_RESPITE_RATE} RESPITE
+                  </span>
+                </div>
 
-              <div className="flex gap-2">
-                <input
-                  type="number"
-                  step={swapDirection === 'near_to_respite' ? '0.05' : '5'}
-                  min={swapDirection === 'near_to_respite' ? 0.01 : 1}
-                  value={swapAmountStr}
-                  onChange={(e) => setSwapAmountStr(e.target.value)}
-                  className="w-28 px-3 py-2 rounded-xl bg-white/[0.08] border border-white/15 text-white font-mono tabular-nums font-semibold text-xs focus:outline-none focus:ring-2 focus:ring-emerald-400/45"
-                />
+                {/* YOU RECEIVE BOX */}
+                <div className="rounded-xl bg-black/25 border border-white/10 p-3 space-y-1">
+                  <div className="flex items-center justify-between text-[10.5px]">
+                    <span className="text-white/55 font-medium">You Receive</span>
+                    <span className="text-white/65 font-mono">
+                      Balance:{' '}
+                      {swapDirection === 'near_to_respite'
+                        ? `${respiteBalance.toLocaleString()} RESPITE`
+                        : `${nearBalance.toFixed(2)} NEAR`}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xl font-bold font-mono tabular-nums text-emerald-300 truncate">
+                      {swapDirection === 'near_to_respite'
+                        ? `+${Math.max(0, Math.round((Number(swapAmountStr) || 0) * NEAR_TO_RESPITE_RATE))}`
+                        : `+${Math.max(0, (Number(swapAmountStr) || 0) / NEAR_TO_RESPITE_RATE).toFixed(2)}`}
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-violet-500/25 border border-violet-300/35 text-xs font-bold text-violet-100 shrink-0">
+                      {swapDirection === 'near_to_respite' ? 'RESPITE' : 'NEAR'}
+                    </span>
+                  </div>
+                </div>
+
+                {swapDirection === 'near_to_respite' && (
+                  <div className="text-[10px] text-white/55 px-1">
+                    Keep at least <span className="text-emerald-300 font-mono">0.05 NEAR</span> for
+                    network gas fees.
+                  </div>
+                )}
+
                 <button
                   type="button"
+                  data-wallet-swap-submit-btn="true"
                   disabled={isSwappingNear || !onSwapNearAndRespite}
                   onClick={async () => {
                     if (!onSwapNearAndRespite) return;
@@ -1249,11 +1389,13 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                     try {
                       const res = await onSwapNearAndRespite(swapDirection, amt);
                       if (res.ok) {
+                        setSwapGuideDismissed(true);
+                        onDismissSwapGuide?.();
                         setExchangeFeedback({
                           type: 'success',
                           text:
                             swapDirection === 'near_to_respite'
-                              ? `Swapped ${amt} NEAR for +${res.amountOut} RESPITE.`
+                              ? `Swapped ${amt} NEAR for +${res.amountOut} RESPITE!`
                               : `Swapped ${amt} RESPITE for +${res.amountOut.toFixed(3)} NEAR.`,
                           txHash: res.txHash,
                         });
@@ -1267,75 +1409,109 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                       setIsSwappingNear(false);
                     }
                   }}
-                  className="flex-1 px-4 py-2 rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-slate-950 font-bold text-xs transition-colors cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-slate-950 font-bold text-xs shadow-sm transition-colors cursor-pointer"
                 >
                   {isSwappingNear
-                    ? 'Swapping...'
+                    ? 'Swapping on NEAR...'
                     : swapDirection === 'near_to_respite'
-                      ? `Get +${Math.max(0, Math.round((Number(swapAmountStr) || 0) * 250))} RESPITE`
-                      : `Get +${Math.max(0, (Number(swapAmountStr) || 0) / 250).toFixed(2)} NEAR`}
+                      ? `Swap Now · Get +${Math.max(0, Math.round((Number(swapAmountStr) || 0) * NEAR_TO_RESPITE_RATE))} RESPITE`
+                      : `Swap Now · Get +${Math.max(0, (Number(swapAmountStr) || 0) / NEAR_TO_RESPITE_RATE).toFixed(2)} NEAR`}
                 </button>
               </div>
-            </div>
-
-            {/* 3. CERBUCK -> CERCOIN CURRENCY EXCHANGE */}
-            <div
-              data-wallet-cerbuck-cercoin-exchange-card="true"
-              className="rounded-2xl bg-white/[0.06] border border-white/12 p-3.5 space-y-2.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                  <Coins className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                  <span>Exchange CerBucks → CerCoins</span>
-                </div>
-                <span className="text-[10.5px] font-mono text-amber-200">
-                  {cerbuckCostFor10Cercoin} CerBucks = +10 CerCoins
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                {[1, 2, 5, 10].map((pkt) => (
-                  <button
-                    key={pkt}
-                    type="button"
-                    onClick={() => {
-                      soundEngine.playUiClick();
-                      setCercoinPackets(pkt);
-                    }}
-                    className={`flex-1 py-1.5 rounded-lg text-[11px] font-mono font-semibold border cursor-pointer transition-colors ${
-                      cercoinPackets === pkt
-                        ? 'bg-amber-400/25 border-amber-300/60 text-amber-100'
-                        : 'bg-white/[0.05] border-white/10 text-white/70 hover:text-white'
-                    }`}
-                  >
-                    +{pkt * 10} CY
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                disabled={
-                  !onExchangeCerbuckToCercoin || cerbuckBalance < cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin)
-                }
-                onClick={() => {
-                  if (!onExchangeCerbuckToCercoin) return;
-                  soundEngine.playUiClick();
-                  const cerbuckCost = cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin);
-                  const cercoinOut = cercoinPackets * 10;
-                  onExchangeCerbuckToCercoin(cerbuckCost, cercoinOut);
-                  setExchangeFeedback({
-                    type: 'success',
-                    text: `Exchanged ${cerbuckCost} CerBucks for +${cercoinOut} CerCoins.`,
-                  });
-                }}
-                className="w-full py-2 px-4 rounded-full bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-bold text-xs transition-colors cursor-pointer"
+            ) : (
+              /* MODERN CERBUCKS -> CERCOINS EXCHANGE CARD (AVAKIN LOOP) */
+              <div
+                data-wallet-cerbuck-cercoin-exchange-card="true"
+                className="rounded-2xl bg-white/[0.06] border border-white/12 p-3.5 space-y-2.5"
               >
-                {cerbuckBalance < cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin)
-                  ? `Need ${cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin)} CerBucks (Have ${cerbuckBalance})`
-                  : `Exchange ${cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin)} CerBucks → +${cercoinPackets * 10} CerCoins`}
-              </button>
-            </div>
+                <div className="rounded-xl bg-black/25 border border-white/10 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[10.5px]">
+                    <span className="text-white/55 font-medium">You Exchange</span>
+                    <span className="text-amber-200 font-mono">
+                      Have: {cerbuckBalance.toLocaleString()} CerBucks
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xl font-bold font-mono tabular-nums text-white">
+                      {(cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin)).toLocaleString()}
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-300/35 text-xs font-bold text-amber-200">
+                      CerBucks
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+                    {[1, 2, 5, 10].map((pkt) => (
+                      <button
+                        key={pkt}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          setCercoinPackets(pkt);
+                        }}
+                        className={`py-1 rounded-lg text-[10.5px] font-mono font-semibold border cursor-pointer transition-colors ${
+                          cercoinPackets === pkt
+                            ? 'bg-amber-400/25 border-amber-300/60 text-amber-100'
+                            : 'bg-white/[0.05] border-white/10 text-white/70 hover:text-white'
+                        }`}
+                      >
+                        +{pkt * 10}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between px-1 text-[10.5px] text-white/60">
+                  <span className="inline-flex items-center gap-1">
+                    <Coins className="w-3 h-3 text-amber-300" aria-hidden="true" />
+                    Rate
+                  </span>
+                  <span className="font-mono text-amber-200">
+                    {cerbuckCostFor10Cercoin} CerBucks = +10 CerCoins
+                  </span>
+                </div>
+
+                <div className="rounded-xl bg-black/25 border border-white/10 p-3 flex items-center justify-between">
+                  <div>
+                    <div className="text-[10.5px] text-white/55">You Receive</div>
+                    <div className="text-xl font-bold font-mono tabular-nums text-sky-300">
+                      +{(cercoinPackets * 10).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span className="px-2.5 py-1 rounded-full bg-sky-500/20 border border-sky-300/35 text-xs font-bold text-sky-200">
+                      CerCoins
+                    </span>
+                    <div className="text-[10px] text-white/50 mt-1 font-mono">
+                      Now: {cercoinBalance.toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={
+                    !onExchangeCerbuckToCercoin ||
+                    cerbuckBalance < cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin)
+                  }
+                  onClick={() => {
+                    if (!onExchangeCerbuckToCercoin) return;
+                    soundEngine.playUiClick();
+                    const cerbuckCost = cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin);
+                    const cercoinOut = cercoinPackets * 10;
+                    onExchangeCerbuckToCercoin(cerbuckCost, cercoinOut);
+                    setExchangeFeedback({
+                      type: 'success',
+                      text: `Exchanged ${cerbuckCost.toLocaleString()} CerBucks for +${cercoinOut} CerCoins!`,
+                    });
+                  }}
+                  className="w-full py-2.5 px-4 rounded-full bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 font-bold text-xs shadow-sm transition-colors cursor-pointer"
+                >
+                  {cerbuckBalance < cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin)
+                    ? `Need ${(cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin)).toLocaleString()} CerBucks`
+                    : `Exchange Now · Get +${cercoinPackets * 10} CerCoins`}
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div data-wallet-history-panel="true" className="space-y-3">

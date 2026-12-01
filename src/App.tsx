@@ -697,6 +697,14 @@ import {
 } from './game/cerriaUrbanScooterRules';
 import { HudAudioVolumeControl } from './components/HudAudioVolumeControl';
 import { HudBottomAvatarDock } from './components/HudBottomAvatarDock';
+import {
+  HANA_BOTTOM_DOCK_TOUR_STEPS,
+  HANA_SMARTPHONE_TOUR_STEPS,
+  HanaOnboardingTourOverlay,
+  hasCompletedHanaOnboardingTour,
+  markHanaOnboardingTourCompleted,
+  type HanaOnboardingTourPhase,
+} from './components/HanaOnboardingTourOverlay';
 import { HudWeatherAndTimeControl } from './components/HudWeatherAndTimeControl';
 const CitySelfieCameraOverlay = lazyDeferredModal(
   () => import('./components/CitySelfieCameraOverlay'),
@@ -1027,6 +1035,9 @@ export default function App() {
   );
   const [tutorialStage, setTutorialStage] = useState<'none' | 'go_to_hana'>('none');
   const [hanaWelcomeNearClaimed, setHanaWelcomeNearClaimed] = useState<boolean>(false);
+  const [showWalletSwapGuide, setShowWalletSwapGuide] = useState<boolean>(false);
+  const [hanaTourPhase, setHanaTourPhase] = useState<HanaOnboardingTourPhase>('none');
+  const [hanaTourStepIdx, setHanaTourStepIdx] = useState<number>(0);
   // Onboarding spotlight: after the starter claim AND the first NEAR -> RESPITE
   // swap, the MISSIONS button pulses until the player opens Daily Missions
   // once — Hana covers claim + exchange, the missions carry the rest.
@@ -7910,8 +7921,16 @@ export default function App() {
       // status helper falls back to callerAlreadyClaimed=false when the
       // RPC view fails, and trusting that fallback resurrected the
       // starter-bonus card for players who had already claimed.
-      if (hanaStatus.verified) {
-        setHanaWelcomeNearClaimed(Boolean(hanaStatus.callerAlreadyClaimed));
+      const hasOffChainTesterClaim = loginMarketTxs.some(
+        (tx) =>
+          tx.action_type === 'claim_tester_welcome_pass' ||
+          tx.action_type === 'claim_starter_pack' ||
+          tx.action_type === 'claim_starter_near',
+      );
+      if (hanaStatus.verified || hasOffChainTesterClaim) {
+        setHanaWelcomeNearClaimed(
+          Boolean(hanaStatus.callerAlreadyClaimed || hasOffChainTesterClaim),
+        );
       }
       const hasAuthoritativeOnChainBalance =
         Boolean(accountView) || onChainRespiteRaw !== null || onChainEstate !== null;
@@ -7926,7 +7945,14 @@ export default function App() {
         setRespiteBalance(adjustedOnChainRespite);
       }
 
-      const ownsHouseVerified = Boolean(gamepassVerify.verified || onChainEstate?.owns_house);
+      const ownsCercoinGlassHouse = Boolean(
+        remoteProfile?.owned_token_ids?.includes('private_house_deed') ||
+          remoteProfile?.unlocked_skins?.includes('house_style:glass_modern') ||
+          loginMarketTxs.some((tx) => tx.item_id === 'private_house_deed'),
+      );
+      const ownsHouseVerified = Boolean(
+        gamepassVerify.verified || onChainEstate?.owns_house || ownsCercoinGlassHouse,
+      );
       const verifiedTokenId =
         gamepassVerify.token?.tokenId ?? onChainEstate?.house_deed?.deed_token_id ?? null;
       setIsVerifyingNearWallet(false);
@@ -9143,7 +9169,13 @@ export default function App() {
       soundEngine.playPickup();
       setOnboardingStep('completed');
       setGameState('playing');
-      setTutorialStage('go_to_hana');
+      if (!hasCompletedHanaOnboardingTour(walletId)) {
+        setHanaTourPhase('smartphone');
+        setHanaTourStepIdx(0);
+        openSmartphoneApp('home');
+      } else {
+        setTutorialStage('go_to_hana');
+      }
     },
     [
       buildProfileUnlockedSkins,
@@ -9277,6 +9309,10 @@ export default function App() {
     }
 
     setHanaWelcomeNearClaimed(true);
+    if (claimRes.alreadyClaimed) {
+      return claimRes;
+    }
+
     const updatedView = await fetchNearAccountView(actorAccount, 'optimistic');
     const observedNear =
       updatedView && Number.isFinite(Number(updatedView.amount) / 1e24)
@@ -9287,7 +9323,7 @@ export default function App() {
       observedNearBalance: observedNear,
       grantAmountNear: claimRes.amountNear,
     });
-    if (!reconciled.receiptConfirmedOnChain) {
+    if (!reconciled.receiptConfirmedOnChain && claimRes.amountNear > 0) {
       pendingPostClaimFloorRef.current = {
         accountId: actorAccount,
         expectedMinNear: reconciled.pendingFloorNear,
@@ -9304,30 +9340,30 @@ export default function App() {
     nearTestnetBalanceRef.current = reconciled.nextNearBalance;
     setNearTestnetBalance(reconciled.nextNearBalance);
 
+    // Gasless Cerria Tester Welcome Pass: +1.50 NEAR on-chain + 1,000 CerBucks + 350 CerCoins (1x per account).
+    const starterCerbuck = claimRes.amountCerbuck ?? 1000;
+    const starterCercoin = claimRes.amountCercoin ?? 350;
+    const nextCerbuck = hudRef.current.gold + starterCerbuck;
+    const nextCercoin = cercoinBalanceRef.current + starterCercoin;
+    setHud((prev) => ({ ...prev, gold: prev.gold + starterCerbuck }));
+    setCercoinBalance(nextCercoin);
+
     void logMarketTransactionToSupabase({
       merchant_id: 'lobby_cafe',
       actor_near_account: actorAccount,
-      action_type: 'claim_starter_pack',
-      item_id: 'cerria_starter_pack_100_respite',
-      currency: 'RESPITE',
-      amount: 100,
+      action_type: 'claim_tester_welcome_pass',
+      item_id: 'cerria_tester_welcome_pass',
+      currency: 'NEAR',
+      amount: claimRes.amountNear || 1.5,
       unit_price: 1,
-      reasoning_summary: `Starter pack from Hana · +100 RESPITE + 100 CerBucks + 20 CerCoins.`,
-      near_tx_hash: claimRes.txHash,
+      reasoning_summary: `Cerria Tester Welcome Pass from Hana · +${claimRes.amountNear.toFixed(2)} NEAR + ${starterCerbuck.toLocaleString()} CerBucks + ${starterCercoin} CerCoins.`,
+      near_tx_hash: claimRes.txHash || undefined,
     });
-
-    // Starter pack: +100 RESPITE on-chain + 100 CerBucks + 20 CerCoins off-chain (1x per account).
-    const starterRespite = claimRes.amountRespite ?? 100;
-    const starterCerbuck = 100;
-    const starterCercoin = 20;
-    setRespiteBalance((prev) => prev + starterRespite);
-    setHud((prev) => ({ ...prev, gold: prev.gold + starterCerbuck }));
-    setCercoinBalance((prev) => prev + starterCercoin);
     void syncPlayerBalancesToSupabase({
       nearAccountId: actorAccount,
-      cerbuckBalance: hudRef.current.gold + starterCerbuck,
-      cercoinBalance: cercoinBalanceRef.current + starterCercoin,
-      respiteBalance: respiteBalanceRef.current + starterRespite,
+      cerbuckBalance: nextCerbuck,
+      cercoinBalance: nextCercoin,
+      respiteBalance: respiteBalanceRef.current,
     });
 
     return claimRes;
@@ -9366,6 +9402,8 @@ export default function App() {
         starterSeedRepairAccountRef.current = account;
         const alreadySeeded = rows.some(
           (tx) =>
+            tx.action_type === 'claim_tester_welcome_pass' ||
+            tx.action_type === 'claim_starter_pack' ||
             tx.action_type === 'starter_seed_repair' ||
             tx.action_type === 'claim_starter_near',
         );
@@ -9415,7 +9453,14 @@ export default function App() {
     const doneTimer = window.setTimeout(() => {
       setOnboardingLoadingProgress(100);
       setOnboardingStep('completed');
-      setTutorialStage('go_to_hana');
+      const tourAcct = (hudRef.current.nearWalletId || playerUid || '').trim().toLowerCase();
+      if (tourAcct && !hasCompletedHanaOnboardingTour(tourAcct) && !hanaWelcomeNearClaimed) {
+        setHanaTourPhase('smartphone');
+        setHanaTourStepIdx(0);
+        openSmartphoneApp('home');
+      } else {
+        setTutorialStage('go_to_hana');
+      }
     }, 1150);
     return () => {
       window.clearInterval(interval);
@@ -11497,6 +11542,8 @@ export default function App() {
       }}
       hanaWelcomeNearClaimed={hanaWelcomeNearClaimed}
       onClaimHanaWelcomeNear={handleClaimHanaWelcomeNear}
+      showSwapGuide={showWalletSwapGuide}
+      onDismissSwapGuide={() => setShowWalletSwapGuide(false)}
     />
   );
 
@@ -14770,7 +14817,7 @@ export default function App() {
           {/* =================================================================
               3F. BOTTOM-LEFT: FROSTED SOCIAL CHAT BAR (Adaptive Desktop / Tablet / Phone)
              ================================================================= */}
-          {playMode !== 'editor' && (
+          {playMode !== 'editor' && hanaTourPhase !== 'smartphone' && (
             <div
               data-cerria-chat-bar="true"
               style={{
@@ -14783,6 +14830,12 @@ export default function App() {
                   : undefined,
               }}
               className={`fixed z-30 pointer-events-auto flex flex-col items-start gap-2 ${
+                hanaTourPhase === 'bottom_dock' &&
+                (HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'chat_bar' ||
+                  HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'action_buttons')
+                  ? 'rounded-full ring-[3px] ring-amber-300 shadow-[0_0_26px_rgba(251,191,36,0.65)]'
+                  : ''
+              } ${
                 adaptiveViewport.isPhonePortrait
                   ? 'w-auto'
                   : adaptiveViewport.isCompactHeight
@@ -15119,6 +15172,7 @@ export default function App() {
               3F-2. BOTTOM-CENTER: inZOI MINI AVATAR CARD + QUICK SLOTS HERO DOCK
              ================================================================= */}
           {playMode !== 'editor' &&
+            hanaTourPhase !== 'smartphone' &&
             hud.worldMode !== 'warzone' &&
             (!isAnyNpcChatBarMode || isCitizenDialogueOpen || activeSpecialModal === 'npc_merchant') &&
             fishingPhase === 'idle' &&
@@ -15546,9 +15600,17 @@ export default function App() {
               3G. BOTTOM-RIGHT: UNIFIED TIME, WEATHER & AUDIO CONTROL PILL (Desktop only; Phone/Tablet mounts in Top-Right)
              ================================================================= */}
           {playMode !== 'editor' &&
+            hanaTourPhase !== 'smartphone' &&
             !isCompactHudLayout &&
             !peacefulUiState.bottomRightWeaponAndHpHudVisible && (
-              <div className="fixed bottom-3.5 right-4 z-30 pointer-events-auto select-none flex flex-col items-end gap-2">
+              <div
+                className={`fixed bottom-3.5 right-4 z-30 pointer-events-auto select-none flex flex-col items-end gap-2 ${
+                  hanaTourPhase === 'bottom_dock' &&
+                  HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'clock_weather'
+                    ? 'rounded-full ring-[3px] ring-amber-300 shadow-[0_0_26px_rgba(251,191,36,0.65)]'
+                    : ''
+                }`}
+              >
               <HudWeatherAndTimeControl
                 contextId="city"
                 popoverPlacement="top"
@@ -15699,6 +15761,7 @@ export default function App() {
         onOpenSmartphoneWalletExchange={() => {
           soundEngine.playUiClick();
           setActiveSpecialModal('none');
+          setShowWalletSwapGuide(true);
           setPersonalWalletTab('exchange');
           openSmartphoneApp('wallet');
         }}
@@ -16502,6 +16565,46 @@ export default function App() {
         onOpenWardrobe={() => {
           closeSmartphone();
           setIsWardrobeStudioOpen(true);
+        }}
+        highlightedTourAppId={
+          hanaTourPhase === 'smartphone'
+            ? (HANA_SMARTPHONE_TOUR_STEPS[hanaTourStepIdx]?.targetId ?? null)
+            : null
+        }
+      />
+
+      {/* Hana Onboarding Tour Overlay: Smartphone Tour (bottom HUD hidden) -> Bottom Dock Spotlight -> Waypoint to Hana */}
+      <HanaOnboardingTourOverlay
+        phase={hanaTourPhase}
+        stepIndex={hanaTourStepIdx}
+        onNext={() => {
+          if (hanaTourPhase === 'smartphone') {
+            if (hanaTourStepIdx + 1 < HANA_SMARTPHONE_TOUR_STEPS.length) {
+              setHanaTourStepIdx((prev) => prev + 1);
+            } else {
+              closeSmartphone();
+              setHanaTourPhase('bottom_dock');
+              setHanaTourStepIdx(0);
+            }
+          } else if (hanaTourPhase === 'bottom_dock') {
+            if (hanaTourStepIdx + 1 < HANA_BOTTOM_DOCK_TOUR_STEPS.length) {
+              setHanaTourStepIdx((prev) => prev + 1);
+            } else {
+              const acct = (hudRef.current.nearWalletId || playerUid || '').trim().toLowerCase();
+              if (acct) markHanaOnboardingTourCompleted(acct);
+              setHanaTourPhase('none');
+              setHanaTourStepIdx(0);
+              setTutorialStage('go_to_hana');
+            }
+          }
+        }}
+        onSkip={() => {
+          const acct = (hudRef.current.nearWalletId || playerUid || '').trim().toLowerCase();
+          if (acct) markHanaOnboardingTourCompleted(acct);
+          closeSmartphone();
+          setHanaTourPhase('none');
+          setHanaTourStepIdx(0);
+          setTutorialStage('go_to_hana');
         }}
       />
 
@@ -18149,8 +18252,12 @@ export default function App() {
                 setOwnedMerchantItemIds((prev) =>
                   Array.from(new Set([...prev, ...purchasedInventoryItemIds])),
                 );
-                if (purchasedInventoryItemIds.includes('private_house_deed')) {
+                if (
+                  purchasedInventoryItemIds.includes('private_house_deed') ||
+                  purchasedInventoryItemIds.includes('spring_courtyard_villa_deed')
+                ) {
                   setHasHouseOwnership(true);
+                  completeDailyMission('buy_house');
                 }
                 const purchasedScooters = purchasedInventoryItemIds.filter((id) =>
                   URBAN_SCOOTER_CATALOG_ITEMS.some((s) => s.id === id),
@@ -18264,6 +18371,37 @@ export default function App() {
                 );
                 if (purchasedInventoryItemIds.includes('private_house_deed')) {
                   setHasHouseOwnership(true);
+                  setOwnedHouseStyle('glass_modern');
+                  setHouseArchitectureStyle('glass_modern');
+                  completeDailyMission('buy_house');
+                  const aptBuyerAccount = hud.nearWalletId || playerUid || '';
+                  if (aptBuyerAccount) {
+                    persistHouseStyleLocally(aptBuyerAccount, 'glass_modern');
+                    void syncPlayerBalancesToSupabase({
+                      nearAccountId: aptBuyerAccount,
+                      cerbuckBalance: hudRef.current.gold,
+                      cercoinBalance: Math.max(0, cercoinBalanceRef.current - purchase.grossCercoin),
+                      respiteBalance,
+                      ownedTokenIds: Array.from(
+                        new Set([...ownedMerchantItemIds, ...purchasedInventoryItemIds]),
+                      ),
+                      unlockedSkins: buildProfileUnlockedSkins(
+                        characterGender,
+                        'glass_modern',
+                        undefined,
+                      ),
+                    });
+                    void logMarketTransactionToSupabase({
+                      merchant_id: 'lobby_cafe',
+                      actor_near_account: aptBuyerAccount,
+                      action_type: 'buy_glass_modern_apartment',
+                      item_id: 'private_house_deed',
+                      currency: 'CERCOIN',
+                      amount: purchase.grossCercoin,
+                      unit_price: purchase.grossCercoin,
+                      reasoning_summary: `Purchased Glass Modern House for ${purchase.grossCercoin} CerCoins at Hana's West Plaza Catalog.`,
+                    });
+                  }
                 }
                 const purchasedScooters = purchasedInventoryItemIds.filter((id) =>
                   URBAN_SCOOTER_CATALOG_ITEMS.some((s) => s.id === id),
@@ -18304,6 +18442,16 @@ export default function App() {
                 }
               }
             }}
+            onOpenSwapRespiteGuide={
+              plazaId === 'WEST-PLAZA'
+                ? () => {
+                    setActiveDistrictPlazaCatalog(null);
+                    setShowWalletSwapGuide(true);
+                    setPersonalWalletTab('exchange');
+                    openSmartphoneApp('wallet');
+                  }
+                : undefined
+            }
           />
         );
       })()}

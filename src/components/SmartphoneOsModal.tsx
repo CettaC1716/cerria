@@ -70,6 +70,7 @@ export interface SmartphoneOsModalProps {
   onOpenWardrobe: () => void;
   isGuestMode?: boolean;
   onGuestSignIn?: () => void;
+  highlightedTourAppId?: 'my_things' | 'wallet' | 'missions' | 'contacts' | null;
 }
 
 const WEATHER_DISPLAY: Record<WeatherConditionKey, { icon: string; label: string }> = {
@@ -166,6 +167,7 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
   onOpenWardrobe,
   isGuestMode = false,
   onGuestSignIn,
+  highlightedTourAppId = null,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [hasEntered, setHasEntered] = useState(false);
@@ -542,7 +544,13 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
                       className="group flex flex-col items-center gap-1.5 cursor-pointer"
                     >
                       <span
-                        className={`relative w-12 h-12 rounded-[14px] bg-gradient-to-br ${app.gradient} shadow-[0_6px_16px_rgba(0,0,0,0.28)] flex items-center justify-center transition-transform group-hover:scale-105 group-active:scale-95`}
+                        className={`relative w-12 h-12 rounded-[14px] bg-gradient-to-br ${app.gradient} shadow-[0_6px_16px_rgba(0,0,0,0.28)] flex items-center justify-center transition-all group-hover:scale-105 group-active:scale-95 ${
+                          highlightedTourAppId === app.id
+                            ? 'ring-[3px] ring-amber-300 ring-offset-2 ring-offset-[#121826] scale-110 shadow-[0_0_24px_rgba(251,191,36,0.75)] animate-pulse'
+                            : highlightedTourAppId
+                              ? 'opacity-45'
+                              : ''
+                        }`}
                       >
                         {app.icon}
                         {app.badge !== undefined && (
@@ -613,7 +621,15 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
                       onClick={() => openInPhone('contacts')}
                       className="group flex flex-col items-center gap-1 cursor-pointer"
                     >
-                      <span className="relative w-11 h-11 rounded-[13px] bg-gradient-to-br from-lime-400 to-emerald-500 shadow-md flex items-center justify-center transition-transform group-hover:scale-105 group-active:scale-95">
+                      <span
+                        className={`relative w-11 h-11 rounded-[13px] bg-gradient-to-br from-lime-400 to-emerald-500 shadow-md flex items-center justify-center transition-all group-hover:scale-105 group-active:scale-95 ${
+                          highlightedTourAppId === 'contacts'
+                            ? 'ring-[3px] ring-amber-300 ring-offset-2 ring-offset-[#121826] scale-110 shadow-[0_0_24px_rgba(251,191,36,0.75)] animate-pulse'
+                            : highlightedTourAppId
+                              ? 'opacity-45'
+                              : ''
+                        }`}
+                      >
                         <Users className="w-5 h-5 text-white stroke-[2]" />
                         {pendingFriendRequestsCount > 0 ? (
                           <span

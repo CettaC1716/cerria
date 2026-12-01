@@ -2265,24 +2265,67 @@ export async function claimHanaWelcomeNearOnChain(signerAccountId: string): Prom
   explorerUrl: string;
   amountNear: number;
   amountRespite?: number;
+  amountCerbuck?: number;
+  amountCercoin?: number;
+  alreadyClaimed?: boolean;
   error?: string;
 }> {
-  const res = await signAndSendNearTransaction({
-    signerAccountId,
-    receiverId: CERRIA_RESPITE_CONTRACT_ID,
-    methodName: 'buy_starter_pack',
-    args: {},
-    depositYocto: '1000000000000000000000000',
-    gas: '100000000000000',
-  });
-  return {
-    ok: res.ok,
-    txHash: res.txHash,
-    explorerUrl: res.txHash ? getNearBlocksTxUrl(res.txHash, NEAR_CONFIG.network) : '',
-    amountNear: 0,
-    amountRespite: 100,
-    error: res.error,
-  };
+  const cleanAccount = String(signerAccountId || '').trim().toLowerCase();
+  if (cleanAccount.length < 3) {
+    return {
+      ok: false,
+      txHash: '',
+      explorerUrl: '',
+      amountNear: 0,
+      error: 'Sign in first so Hana can send your Welcome Pass directly to your wallet.',
+    };
+  }
+  try {
+    const resp = await fetch('/api/near-relayer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'claim_welcome_gift',
+        accountId: cleanAccount,
+      }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      alreadyClaimed?: boolean;
+      txHash?: string;
+      amountNear?: number;
+      amountCerbuck?: number;
+      amountCercoin?: number;
+      error?: string;
+    };
+    if (!resp.ok || !data.ok) {
+      return {
+        ok: false,
+        txHash: '',
+        explorerUrl: '',
+        amountNear: 0,
+        error: data.error || 'Could not claim Welcome Pass right now. Please try again.',
+      };
+    }
+    const txHash = typeof data.txHash === 'string' ? data.txHash : '';
+    return {
+      ok: true,
+      alreadyClaimed: Boolean(data.alreadyClaimed),
+      txHash,
+      explorerUrl: txHash ? getNearBlocksTxUrl(txHash, NEAR_CONFIG.network) : '',
+      amountNear: typeof data.amountNear === 'number' ? data.amountNear : 0,
+      amountCerbuck: typeof data.amountCerbuck === 'number' ? data.amountCerbuck : 1000,
+      amountCercoin: typeof data.amountCercoin === 'number' ? data.amountCercoin : 350,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      txHash: '',
+      explorerUrl: '',
+      amountNear: 0,
+      error: err instanceof Error ? err.message : 'Network error while claiming Welcome Pass.',
+    };
+  }
 }
 
 export interface OnChainNftSubAccountLedger {

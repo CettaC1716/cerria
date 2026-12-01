@@ -124,9 +124,9 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
   {
     id: 'buy_house',
     category: 'milestone',
-    title: 'Buy Your Apartment Deed',
-    description: 'Talk to Hana at West Plaza Catalog (Apartments) to purchase your private Apartment Deed.',
-    hintText: 'Apartment Deeds cost 100 RESPITE in Hana’s West Plaza Catalog. Get RESPITE via Smartphone → Wallet → Exchange or the optional 1 NEAR Starter Pack.',
+    title: 'Buy Your First Apartment',
+    description: 'Visit Hana at West Plaza Catalog (Apartments) to unlock your Glass Modern House (200 CerCoins) or Spring Courtyard Villa (RESPITE).',
+    hintText: 'Glass Modern House costs 200 CerCoins in Hana’s West Plaza Catalog! Claim Hana’s Welcome Pass or exchange CerBucks -> CerCoins in Wallet/Cafe ATM.',
     targetCount: 1,
     rewardCerbuck: 35,
     rewardXp: 40,

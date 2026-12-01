@@ -607,6 +607,151 @@ export async function handleNearRelayerRequest(
     }
   }
 
+  if (action === 'claim_welcome_gift') {
+    const recipientAccount = String(body.accountId || '')
+      .trim()
+      .toLowerCase();
+    if (
+      recipientAccount.length < 3 ||
+      recipientAccount.length > 64 ||
+      !/^[a-z0-9._-]+$/.test(recipientAccount)
+    ) {
+      return {
+        status: 400,
+        payload: { ok: false, error: 'Valid NEAR accountId is required to claim Welcome Pass.' },
+      };
+    }
+
+    // 1x-per-account guard via Supabase market transactions table
+    const cfg = relayerSupabaseConfig();
+    if (cfg) {
+      try {
+        const checkResp = await fetch(
+          `${cfg.url}/rest/v1/cerria_market_transactions?select=id,near_tx_hash&actor_near_account=eq.${encodeURIComponent(
+            recipientAccount,
+          )}&action_type=eq.claim_tester_welcome_pass&limit=1`,
+          {
+            headers: {
+              apikey: cfg.key,
+              Authorization: `Bearer ${cfg.key}`,
+            },
+          },
+        );
+        if (checkResp.ok) {
+          const rows = (await checkResp.json().catch(() => [])) as Array<{
+            id?: string;
+            near_tx_hash?: string | null;
+          }>;
+          if (Array.isArray(rows) && rows.length > 0) {
+            return {
+              status: 200,
+              payload: {
+                ok: true,
+                alreadyClaimed: true,
+                txHash: rows[0]?.near_tx_hash || '',
+                amountNear: 0,
+                amountCerbuck: 0,
+                amountCercoin: 0,
+              },
+            };
+          }
+        }
+      } catch {
+        // fail open on transient read failure; client also enforces claimed state
+      }
+    }
+
+    const GIFT_NEAR_AMOUNT = 1.5;
+    const GIFT_NEAR_YOCTO = 1_500_000_000_000_000_000_000_000n;
+    const GIFT_CERBUCK = 1000;
+    const GIFT_CERCOIN = 350;
+
+    if (!masterSecret || recipientAccount === masterAccountId) {
+      return {
+        status: 200,
+        payload: {
+          ok: true,
+          alreadyClaimed: false,
+          txHash: '',
+          amountNear: 0,
+          amountCerbuck: GIFT_CERBUCK,
+          amountCercoin: GIFT_CERCOIN,
+          note: 'Welcome Pass off-chain rewards granted (relayer NEAR key not configured).',
+        },
+      };
+    }
+
+    try {
+      const { keyObject, pubKeyBytes, pubKeyFormatted } = parseMasterEd25519KeyPair(masterSecret);
+      const accessKeyView = await nearRpcCall(rpcUrl, 'query', {
+        request_type: 'view_access_key',
+        finality: 'final',
+        account_id: masterAccountId,
+        public_key: pubKeyFormatted,
+      });
+      const nextNonce = BigInt(accessKeyView.nonce) + 1n;
+      const blockHashBytes = base58Decode(String(accessKeyView.block_hash));
+      if (blockHashBytes.length !== 32) {
+        return {
+          status: 500,
+          payload: { ok: false, error: 'Invalid NEAR RPC block hash length.' },
+        };
+      }
+
+      // Action::Transfer = 3 (1.50 NEAR gasless gift directly to player wallet)
+      const transferAction = Buffer.concat([Buffer.from([3]), borshU128(GIFT_NEAR_YOCTO)]);
+      const txBytes = Buffer.concat([
+        borshString(masterAccountId),
+        borshPubKeyEd25519(pubKeyBytes),
+        borshU64(nextNonce),
+        borshString(recipientAccount),
+        Buffer.from(blockHashBytes),
+        borshU32(1),
+        transferAction,
+      ]);
+      const txHash = crypto.createHash('sha256').update(txBytes).digest();
+      const signature = crypto.sign(null, txHash, keyObject);
+      const signedTxBytes = Buffer.concat([txBytes, Buffer.from([0]), signature]);
+
+      const broadcast = await nearRpcCall(rpcUrl, 'broadcast_tx_commit', [
+        signedTxBytes.toString('base64'),
+      ]);
+      if (
+        broadcast?.status &&
+        typeof broadcast.status === 'object' &&
+        'Failure' in broadcast.status
+      ) {
+        throw new Error(`NEAR transfer failed: ${JSON.stringify(broadcast.status.Failure)}`);
+      }
+      const confirmedHash = String(broadcast?.transaction?.hash || base58Encode(txHash));
+      return {
+        status: 200,
+        payload: {
+          ok: true,
+          alreadyClaimed: false,
+          txHash: confirmedHash,
+          amountNear: GIFT_NEAR_AMOUNT,
+          amountCerbuck: GIFT_CERBUCK,
+          amountCercoin: GIFT_CERCOIN,
+        },
+      };
+    } catch (err) {
+      // Do not block off-chain tester rewards if testnet relayer faucet runs dry
+      return {
+        status: 200,
+        payload: {
+          ok: true,
+          alreadyClaimed: false,
+          txHash: '',
+          amountNear: 0,
+          amountCerbuck: GIFT_CERBUCK,
+          amountCercoin: GIFT_CERCOIN,
+          note: err instanceof Error ? err.message : 'On-chain NEAR transfer skipped.',
+        },
+      };
+    }
+  }
+
   return {
     status: 400,
     payload: { ok: false, error: `Unsupported relayer action: ${action}` },
@@ -614,6 +759,7 @@ export async function handleNearRelayerRequest(
 }
 
 const RELAYER_ALLOWED_ORIGINS = [
+  'https://cerria-social-games.vercel.app',
   'https://cettac1716.github.io',
   'https://buddies-rouge.vercel.app',
   'http://localhost:3000',
