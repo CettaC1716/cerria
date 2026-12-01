@@ -583,6 +583,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       text: string;
       visual?: NpcChatVisualPayload;
       propertyOffer?: { lang: 'en' | 'id'; dismissed?: boolean } | null;
+      testerPassCard?: boolean;
     }>
   >([]);
   const chatScrollEndRef = useRef<HTMLDivElement | null>(null);
@@ -740,7 +741,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       return `Welcome to Central Plaza, ${displayCitizen} \u2014 Nadia here, your Central Plaza Manager. Glow Face Studio, Cerria Bites & Sips gifts & treats, and Red Studio animations are all unified in our Central Plaza Catalog right from my dock. What are you in the mood for today?`;
     }
     if (merchantLocation === 'lobby_cafe' && !hanaWelcomeNearClaimed) {
-      return `Welcome to Cerria, ${displayCitizen}! I'm Hana, your West Plaza Host. Here is a welcome gift from me to thank you for testing the game — claim your Tester Pass right below and it goes straight into your Wallet!`;
+      return `Welcome to Cerria, ${displayCitizen}! I'm Hana, your West Plaza Host. Whenever you're looking for an Apartment, Electric Scooter, Outfits, or Furniture, I'm right here to help!`;
     }
     if (merchantLocation === 'lobby_cafe' && hanaPitchOrigin && !hasHouseOwnership) {
       return `Hey! Welcome to West Plaza — let me know if you want to check out the catalog or tour the city.`;
@@ -758,11 +759,26 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
   };
 
   const [showTesterPassJustClaimed, setShowTesterPassJustClaimed] = useState(false);
+  const [hanaWelcomeBeat, setHanaWelcomeBeat] = useState<
+    'idle' | 'intro_typing' | 'gift_waiting' | 'gift_typing' | 'gift_ready' | 'done'
+  >('idle');
+  const hanaWelcomeTimersRef = useRef<number[]>([]);
+  const clearHanaWelcomeTimers = () => {
+    for (const id of hanaWelcomeTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    hanaWelcomeTimersRef.current = [];
+  };
+  useEffect(() => () => clearHanaWelcomeTimers(), []);
 
   const resetChatToGreeting = () => {
+    clearHanaWelcomeTimers();
     setShowTesterPassJustClaimed(false);
     setNpcFullText(buildInitialNpcGreeting());
     setNpcTypedText('');
+    setHanaWelcomeBeat(
+      merchantLocation === 'lobby_cafe' && !hanaWelcomeNearClaimed ? 'intro_typing' : 'idle',
+    );
     setActivePropertyOfferBoth(
       merchantLocation === 'lobby_cafe' && Boolean(hanaPitchOrigin) && !hasHouseOwnership
         ? { lang: 'en' }
@@ -832,6 +848,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       setActiveTab('sesi_chat');
       const savedTranscript = loadNpcChatTranscript(chatAccountKey, activeMerchantNpcId);
       if (savedTranscript.length > 0) {
+        clearHanaWelcomeTimers();
         const { history, latestNpcText } = splitTranscriptForDialogueUi(savedTranscript);
         setChatHistory(history);
         setNpcFullText(latestNpcText);
@@ -845,6 +862,12 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
         setQuickTeleportFocusId(null);
         setIsNpcThinking(false);
         activeNpcRequestIdRef.current += 1;
+        if (merchantLocation === 'lobby_cafe' && !hanaWelcomeNearClaimed) {
+          setShowTesterPassJustClaimed(false);
+          setHanaWelcomeBeat('intro_typing');
+        } else {
+          setHanaWelcomeBeat('idle');
+        }
         window.setTimeout(() => {
           chatScrollEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
         }, 30);
@@ -872,9 +895,60 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
     if (npcTypedText.length >= npcFullText.length) return;
     const timer = window.setTimeout(() => {
       setNpcTypedText(npcFullText.slice(0, npcTypedText.length + 2));
-    }, 16);
+    }, 18);
     return () => window.clearTimeout(timer);
   }, [activeModalMode, npcFullText, npcTypedText]);
+
+  // Natural 2-bubble staged typing sequence for Hana's Tester Welcome Gift:
+  // Bubble #1 finishes typing -> short natural pause -> Bubble #2 shows "Typing..." ->
+  // types gift intro -> smoothly reveals the Cerria Sakura Gift Card inside Bubble #2.
+  useEffect(() => {
+    if (activeModalMode !== 'npc_merchant' || merchantLocation !== 'lobby_cafe') return;
+    if (hanaWelcomeNearClaimed) return;
+    if (hanaWelcomeBeat === 'intro_typing' && npcFullText && npcTypedText.length >= npcFullText.length) {
+      setHanaWelcomeBeat('gift_waiting');
+      const prevLine = npcFullText;
+      const t1 = window.setTimeout(() => {
+        setChatHistory((prev) => [
+          ...prev,
+          { id: `hana-intro-${Date.now()}`, role: 'npc', text: prevLine },
+        ]);
+        setIsNpcThinking(true);
+        setNpcFullText('');
+        setNpcTypedText('');
+        chatScrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+
+        const t2 = window.setTimeout(() => {
+          setIsNpcThinking(false);
+          const giftLine =
+            "Oh—before you explore the city, here's a little welcome gift from me for testing Cerria:";
+          setNpcFullText(giftLine);
+          setNpcTypedText('');
+          setHanaWelcomeBeat('gift_typing');
+          chatScrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        }, 560);
+        hanaWelcomeTimersRef.current.push(t2);
+      }, 420);
+      hanaWelcomeTimersRef.current.push(t1);
+    } else if (
+      hanaWelcomeBeat === 'gift_typing' &&
+      npcFullText &&
+      npcTypedText.length >= npcFullText.length
+    ) {
+      const t3 = window.setTimeout(() => {
+        setHanaWelcomeBeat('gift_ready');
+        chatScrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      }, 180);
+      hanaWelcomeTimersRef.current.push(t3);
+    }
+  }, [
+    activeModalMode,
+    merchantLocation,
+    hanaWelcomeNearClaimed,
+    hanaWelcomeBeat,
+    npcFullText,
+    npcTypedText,
+  ]);
 
   const triggerNpcSpeech = (text: string) => {
     setNpcFullText(text);
@@ -1218,6 +1292,13 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
     setLastPlayerMessage(text);
     setActiveTab('sesi_chat');
 
+    const activeHasTesterPass =
+      merchantLocation === 'lobby_cafe' && hanaWelcomeBeat === 'gift_ready';
+    clearHanaWelcomeTimers();
+    if (hanaWelcomeBeat !== 'idle' && hanaWelcomeBeat !== 'done') {
+      setHanaWelcomeBeat('done');
+    }
+
     const priorTurns = prevNpcMsg
       ? [
           ...chatHistory,
@@ -1226,6 +1307,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
             role: 'npc' as const,
             text: prevNpcMsg,
             ...(prevPropertyOffer ? { propertyOffer: prevPropertyOffer } : {}),
+            ...(activeHasTesterPass ? { testerPassCard: true } : {}),
           },
         ]
       : [...chatHistory];
@@ -2775,6 +2857,45 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                     npcFullText.length > 0 &&
                     Boolean(activePropertyOffer);
 
+                  const showActiveTesterPassInBubble =
+                    merchantLocation === 'lobby_cafe' &&
+                    !isNpcThinking &&
+                    hanaWelcomeBeat === 'gift_ready' &&
+                    (!hanaWelcomeNearClaimed || showTesterPassJustClaimed);
+
+                  const handleAfterTesterPassClaimed = (fromActiveBubble: boolean) => {
+                    setShowTesterPassJustClaimed(true);
+                    setHanaWelcomeBeat('done');
+                    clearHanaWelcomeTimers();
+                    const prevGiftText = npcFullText;
+                    if (fromActiveBubble && prevGiftText) {
+                      setChatHistory((prev) => [
+                        ...prev,
+                        {
+                          id: `hana-welcome-gift-${Date.now()}`,
+                          role: 'npc',
+                          text: prevGiftText,
+                          testerPassCard: true,
+                        },
+                      ]);
+                    }
+                    setIsNpcThinking(true);
+                    setNpcFullText('');
+                    setNpcTypedText('');
+                    window.setTimeout(() => {
+                      chatScrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                    }, 30);
+                    const tClaim = window.setTimeout(() => {
+                      setIsNpcThinking(false);
+                      const followUp =
+                        'Sent! Check your Wallet — your +1.50 NEAR, +350 CerCoins & +1,000 CerBucks are ready to spend! Open my West Plaza Catalog for your Glass Modern Apartment (200 CerCoins) & Outfits, or tap Swap → RESPITE so I can guide you on getting RESPITE for Electric Scooters & Spring Villas.';
+                      setNpcFullText(followUp);
+                      setNpcTypedText('');
+                      chatScrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                    }, 460);
+                    hanaWelcomeTimersRef.current.push(tClaim);
+                  };
+
                   return (
                     <>
                       {chatHistory.map((entry) =>
@@ -2810,17 +2931,29 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                             </div>
                             <div
                               className={`${
-                                entry.propertyOffer &&
-                                !entry.propertyOffer.dismissed &&
-                                merchantLocation === 'lobby_cafe' &&
-                                !hasHouseOwnership
-                                  ? 'max-w-[92%]'
+                                entry.testerPassCard ||
+                                (entry.propertyOffer &&
+                                  !entry.propertyOffer.dismissed &&
+                                  merchantLocation === 'lobby_cafe' &&
+                                  !hasHouseOwnership)
+                                  ? 'w-full max-w-[94%]'
                                   : 'max-w-[85%]'
                               } px-3.5 py-2.5 rounded-2xl rounded-tl-sm bg-[#eef0f4]/92 text-slate-900 border border-white/80 shadow-sm`}
                             >
                               <p className="text-xs font-medium leading-relaxed text-slate-900">
                                 {entry.text}
                               </p>
+                              {entry.testerPassCard && merchantLocation === 'lobby_cafe' && (
+                                <HanaTesterPassCard
+                                  walletConnected={walletConnected}
+                                  claimed={hanaWelcomeNearClaimed || showTesterPassJustClaimed}
+                                  onConnectWallet={onConnectWallet}
+                                  onClaim={onClaimHanaWelcomeNear}
+                                  onAfterClaimSuccess={() => handleAfterTesterPassClaimed(false)}
+                                  onOpenCatalog={onOpenWestPlazaCatalog}
+                                  onOpenSwapGuide={onOpenSmartphoneWalletExchange}
+                                />
+                              )}
                               {merchantLocation === 'lobby_cafe' &&
                                 !hasHouseOwnership &&
                                 entry.propertyOffer &&
@@ -2844,7 +2977,9 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                         <div
                           data-npc-chat-bubble="true"
                           className={`${
-                            showActivePropertyOffer ? 'max-w-[92%]' : 'max-w-[85%]'
+                            showActivePropertyOffer || showActiveTesterPassInBubble
+                              ? 'w-full max-w-[94%]'
+                              : 'max-w-[85%]'
                           } px-3.5 py-2.5 rounded-2xl rounded-tl-sm bg-[#eef0f4]/92 text-slate-900 border border-white/80 shadow-sm`}
                         >
                           <p className="text-xs font-medium leading-relaxed text-slate-900">
@@ -2859,44 +2994,23 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                               </>
                             )}
                           </p>
+                          {showActiveTesterPassInBubble && (
+                            <HanaTesterPassCard
+                              walletConnected={walletConnected}
+                              claimed={hanaWelcomeNearClaimed || showTesterPassJustClaimed}
+                              onConnectWallet={onConnectWallet}
+                              onClaim={onClaimHanaWelcomeNear}
+                              onAfterClaimSuccess={() => handleAfterTesterPassClaimed(true)}
+                              onOpenCatalog={onOpenWestPlazaCatalog}
+                              onOpenSwapGuide={onOpenSmartphoneWalletExchange}
+                            />
+                          )}
                           {showActivePropertyOffer &&
                             activePropertyOffer &&
                             renderInBubblePropertyOffer(activePropertyOffer.lang, () =>
                               setActivePropertyOfferBoth(null),
                             )}
                         </div>
-                        {merchantLocation === 'lobby_cafe' &&
-                          !isNpcThinking &&
-                          (!hanaWelcomeNearClaimed || showTesterPassJustClaimed) && (
-                            <div className="mt-2 w-full">
-                              <HanaTesterPassCard
-                                walletConnected={walletConnected}
-                                claimed={hanaWelcomeNearClaimed || showTesterPassJustClaimed}
-                                onConnectWallet={onConnectWallet}
-                                onClaim={onClaimHanaWelcomeNear}
-                                onAfterClaimSuccess={() => {
-                                  setShowTesterPassJustClaimed(true);
-                                  const prevGreeting = npcFullText;
-                                  if (prevGreeting) {
-                                    setChatHistory((prev) => [
-                                      ...prev,
-                                      {
-                                        id: `hana-welcome-prev-${Date.now()}`,
-                                        role: 'npc',
-                                        text: prevGreeting,
-                                      },
-                                    ]);
-                                  }
-                                  const followUp =
-                                    'Sent! Check your Wallet — your +1.50 NEAR, +350 CerCoins & +1,000 CerBucks are ready to spend! Open my West Plaza Catalog to pick up your Glass Modern Apartment (200 CerCoins) & Outfits, or tap Swap → RESPITE below so I can guide you on swapping NEAR into RESPITE for Electric Scooters & Spring Villas.';
-                                  setNpcFullText(followUp);
-                                  setNpcTypedText(followUp);
-                                }}
-                                onOpenCatalog={onOpenWestPlazaCatalog}
-                                onOpenSwapGuide={onOpenSmartphoneWalletExchange}
-                              />
-                            </div>
-                          )}
                       </div>
                     </>
                   );

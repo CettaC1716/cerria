@@ -20,9 +20,10 @@ export interface HanaTesterPassCardProps {
 }
 
 /**
- * Boutique illustrated physical Gift Card (`Thank you for testing Cerria`)
- * rendered as a crisp split-panel botanical SVG card with a vibrant yellow
- * emblem band — matching physical designer gift card aesthetics.
+ * Original Cerria Sakura Blossom physical Gift Card (`Thank you for testing Cerria`)
+ * featuring 5-petal notched Sakura blossoms and a monochrome black-ink rubber stamp
+ * of the hexagonal Respite Sakura-Tree coin. Designed to sit cleanly inside Hana's
+ * chat bubble.
  */
 export const HanaTesterPassCard: React.FC<HanaTesterPassCardProps> = ({
   walletConnected,
@@ -62,8 +63,8 @@ export const HanaTesterPassCard: React.FC<HanaTesterPassCardProps> = ({
   };
 
   return (
-    <div data-hana-tester-pass-card="true" className="w-full max-w-[332px] space-y-2">
-      {/* Physical Boutique Gift Card Artwork (1.62:1 Credit/Gift Card Proportion) */}
+    <div data-hana-tester-pass-card="true" className="w-full space-y-2 pt-2">
+      {/* Original Cerria Sakura Physical Gift Card (1.62:1 proportion) */}
       <div
         role={!claimed && walletConnected && onClaim ? 'button' : undefined}
         tabIndex={!claimed && walletConnected && onClaim ? 0 : undefined}
@@ -73,12 +74,18 @@ export const HanaTesterPassCard: React.FC<HanaTesterPassCardProps> = ({
           }
         }}
         onKeyDown={(e) => {
-          if ((e.key === 'Enter' || e.key === ' ') && !claimed && walletConnected && onClaim && !busy) {
+          if (
+            (e.key === 'Enter' || e.key === ' ') &&
+            !claimed &&
+            walletConnected &&
+            onClaim &&
+            !busy
+          ) {
             e.preventDefault();
             void handleClaimClick();
           }
         }}
-        className={`group relative w-full aspect-[1.62/1] rounded-[16px] overflow-hidden shadow-[0_14px_30px_rgba(15,23,42,0.38),0_2px_6px_rgba(15,23,42,0.22)] ring-1 ring-white/30 transition-transform duration-200 ${
+        className={`group relative w-full aspect-[1.62/1] rounded-[14px] overflow-hidden shadow-[0_8px_20px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/10 transition-transform duration-200 ${
           !claimed && walletConnected && onClaim && !busy
             ? 'cursor-pointer hover:-translate-y-0.5 active:scale-[0.99]'
             : ''
@@ -92,103 +99,182 @@ export const HanaTesterPassCard: React.FC<HanaTesterPassCardProps> = ({
           aria-label="Cerria Tester Welcome Gift Card — Thank you for testing Cerria"
         >
           <defs>
-            <clipPath id="cerriaGiftCardClip">
-              <rect width="360" height="222" rx="16" />
+            <clipPath id="cerriaSakuraGiftClip">
+              <rect width="360" height="222" rx="14" />
             </clipPath>
-            <linearGradient id="cerriaCardSheen" x1="0" y1="0" x2="360" y2="222" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.22" />
-              <stop offset="38%" stopColor="#ffffff" stopOpacity="0.0" />
-              <stop offset="100%" stopColor="#052e25" stopOpacity="0.14" />
+            <linearGradient
+              id="cerriaSakuraSkyGrad"
+              x1="0"
+              y1="0"
+              x2="244"
+              y2="222"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#3b2c66" />
+              <stop offset="55%" stopColor="#6b4588" />
+              <stop offset="100%" stopColor="#c86d9b" />
             </linearGradient>
-            <filter id="botanicalGrain" x="0%" y="0%" width="100%" height="100%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" result="noise" />
-              <feColorMatrix type="saturate" values="0" in="noise" result="grayNoise" />
-              <feComponentTransfer in="grayNoise" result="softNoise">
-                <feFuncA type="linear" slope="0.065" />
-              </feComponentTransfer>
-              <feBlend mode="multiply" in="SourceGraphic" in2="softNoise" />
-            </filter>
+            <linearGradient
+              id="cerriaSakuraPetalGrad"
+              x1="0"
+              y1="-22"
+              x2="0"
+              y2="0"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#fff1f5" />
+              <stop offset="65%" stopColor="#fbcfe8" />
+              <stop offset="100%" stopColor="#f472b6" />
+            </linearGradient>
+            <linearGradient
+              id="cerriaSakuraSheen"
+              x1="0"
+              y1="0"
+              x2="360"
+              y2="222"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.2" />
+              <stop offset="40%" stopColor="#ffffff" stopOpacity="0" />
+              <stop offset="100%" stopColor="#1e1338" stopOpacity="0.16" />
+            </linearGradient>
+            <path
+              id="cerriaSakuraPetalShape"
+              d="M0 0 C-7.5 -6 -11 -16 -6.2 -22.5 C-3.2 -25.8 -1.2 -23.4 0 -19.6 C1.2 -23.4 3.2 -25.8 6.2 -22.5 C11 -16 7.5 -6 0 0 Z"
+            />
           </defs>
 
-          <g clipPath="url(#cerriaGiftCardClip)">
-            {/* LEFT BOTANICAL CANVAS (~67% width: 0..242) */}
-            <rect x="0" y="0" width="244" height="222" fill="#0bb5a3" />
+          <g clipPath="url(#cerriaSakuraGiftClip)">
+            {/* LEFT EDITORIAL SAKURA CANVAS (0..242) */}
+            <rect x="0" y="0" width="244" height="222" fill="url(#cerriaSakuraSkyGrad)" />
 
-            {/* Diagonal warm cream / sand paper swath */}
-            <path d="M18 0 L76 0 L176 222 L54 222 Z" fill="#f3e7d2" />
-            <path d="M196 0 L244 0 L244 134 L162 222 L124 222 Z" fill="#17c7b2" fillOpacity="0.55" />
-
-            {/* Warm golden top-center & bottom-left editorial accents */}
-            <path d="M110 0 Q138 30 162 0 Z" fill="#ffb800" />
-            <path d="M0 164 L44 222 L0 222 Z" fill="#f59e0b" />
-
-            {/* Subtle painted teal stripe texture lines on right botanical edge */}
-            <g stroke="#e6fff9" strokeOpacity="0.42" strokeWidth="2.2" strokeLinecap="round">
-              <line x1="176" y1="12" x2="236" y2="92" />
-              <line x1="188" y1="8" x2="240" y2="76" />
-              <line x1="202" y1="6" x2="242" y2="60" />
-            </g>
-
-            {/* Top-left deep emerald tropical fan palm fronds */}
-            <g fill="#084c3d">
-              <path d="M0 0 L42 0 C34 26 20 48 0 64 Z" />
-              <path d="M62 0 C54 34 62 70 86 92 C78 60 82 28 96 0 Z" />
-              <path d="M100 0 C96 36 108 66 124 88 C120 56 122 26 130 0 Z" />
-              <path d="M150 0 C140 34 148 74 166 106 C166 72 174 34 194 0 Z" />
-              <path d="M196 0 C190 28 202 58 232 82 C226 48 228 22 238 0 Z" />
-            </g>
-
-            {/* Bottom-right large diagonal emerald leaf */}
+            {/* Soft Ivory Blossom Arch & Twilight Depth */}
+            <circle cx="52" cy="184" r="96" fill="#fff5f7" fillOpacity="0.92" />
+            <circle cx="216" cy="40" r="68" fill="#f9a8d4" fillOpacity="0.22" />
             <path
-              d="M112 222 C118 168 152 114 212 72 C226 118 214 176 176 222 Z"
-              fill="#074437"
+              d="M138 222 C156 174 198 150 244 148 L244 222 Z"
+              fill="#271942"
+              fillOpacity="0.45"
             />
-            {/* Leaf midrib & veins */}
+
+            {/* Dark-Plum Sakura Branch */}
             <path
-              d="M138 218 C154 172 178 130 206 84"
-              stroke="#0fb8a5"
-              strokeOpacity="0.45"
-              strokeWidth="2"
+              d="M-8 106 C38 114 78 134 128 132 C164 130 198 104 242 74"
+              stroke="#2c1738"
+              strokeWidth="5.5"
               strokeLinecap="round"
+              fill="none"
             />
-            <g stroke="#0fb8a5" strokeOpacity="0.38" strokeWidth="1.5" strokeLinecap="round">
-              <line x1="158" y1="172" x2="188" y2="164" />
-              <line x1="170" y1="146" x2="202" y2="138" />
-              <line x1="184" y1="122" x2="210" y2="114" />
+            <path
+              d="M84 128 C102 150 112 178 118 206"
+              stroke="#2c1738"
+              strokeWidth="3.6"
+              strokeLinecap="round"
+              fill="none"
+            />
+            <path
+              d="M162 118 C184 126 206 144 228 164"
+              stroke="#2c1738"
+              strokeWidth="3"
+              strokeLinecap="round"
+              fill="none"
+            />
+
+            {/* Subtle Sakura Leaf Buds */}
+            <ellipse cx="144" cy="122" rx="9" ry="4" fill="#3f625a" transform="rotate(-24 144 122)" />
+            <ellipse cx="182" cy="134" rx="8.5" ry="3.8" fill="#3f625a" transform="rotate(32 182 134)" />
+            <ellipse cx="26" cy="120" rx="8" ry="3.5" fill="#3f625a" transform="rotate(18 26 120)" />
+
+            {/* HERO 5-PETAL NOTCHED SAKURA BLOSSOM */}
+            <g transform="translate(74, 146) scale(1.18)">
+              {[0, 72, 144, 216, 288].map((deg) => (
+                <use
+                  key={deg}
+                  href="#cerriaSakuraPetalShape"
+                  fill="url(#cerriaSakuraPetalGrad)"
+                  stroke="#f472b6"
+                  strokeWidth="0.6"
+                  transform={`rotate(${deg})`}
+                />
+              ))}
+              <g stroke="#be185d" strokeWidth="0.9" strokeLinecap="round">
+                <line x1="0" y1="0" x2="0" y2="-8.5" />
+                <line x1="0" y1="0" x2="7.5" y2="-3.2" />
+                <line x1="0" y1="0" x2="5" y2="6.8" />
+                <line x1="0" y1="0" x2="-5.5" y2="6.4" />
+                <line x1="0" y1="0" x2="-7.5" y2="-2.8" />
+              </g>
+              <circle cx="0" cy="-9" r="1.4" fill="#fbbf24" />
+              <circle cx="8" cy="-3.4" r="1.4" fill="#fbbf24" />
+              <circle cx="5.4" cy="7.2" r="1.4" fill="#fbbf24" />
+              <circle cx="-5.8" cy="6.8" r="1.4" fill="#fbbf24" />
+              <circle cx="-8" cy="-3" r="1.4" fill="#fbbf24" />
+              <circle cx="0" cy="0" r="3" fill="#be185d" />
             </g>
 
-            {/* Small dark leaves behind blossom */}
-            <path d="M52 132 C34 114 28 90 36 74 C56 80 70 100 72 126 Z" fill="#094538" />
-            <path d="M78 124 C74 100 88 80 106 72 C110 92 102 116 86 130 Z" fill="#0d5c4b" />
-            <path d="M36 174 C52 162 78 164 102 184 C84 202 54 202 36 174 Z" fill="#084c3d" />
-
-            {/* Crisp White 5-Petal Tropical Blossom (hero floral motif) */}
-            <g transform="translate(66, 134)">
-              <ellipse cx="0" cy="-21" rx="10.5" ry="18" fill="#fffdf9" transform="rotate(-8)" />
-              <ellipse cx="20" cy="-6" rx="10.5" ry="18" fill="#fdfaf2" transform="rotate(64)" />
-              <ellipse cx="13" cy="18" rx="10.5" ry="18" fill="#fffdf9" transform="rotate(138)" />
-              <ellipse cx="-14" cy="17" rx="10.5" ry="18" fill="#faf5e8" transform="rotate(-142)" />
-              <ellipse cx="-20" cy="-7" rx="10.5" ry="18" fill="#fffdf9" transform="rotate(-70)" />
-              <circle cx="0" cy="0" r="6.5" fill="#fbbf24" />
-              <circle cx="0" cy="0" r="3" fill="#d97706" />
+            {/* SECOND MEDIUM SAKURA BLOSSOM */}
+            <g transform="translate(182, 114) scale(0.84) rotate(22)">
+              {[0, 72, 144, 216, 288].map((deg) => (
+                <use
+                  key={deg}
+                  href="#cerriaSakuraPetalShape"
+                  fill="url(#cerriaSakuraPetalGrad)"
+                  stroke="#f472b6"
+                  strokeWidth="0.6"
+                  transform={`rotate(${deg})`}
+                />
+              ))}
+              <circle cx="0" cy="0" r="3.2" fill="#be185d" />
+              <circle cx="0" cy="0" r="1.5" fill="#fde047" />
             </g>
 
-            {/* Crisp Editorial Ribbon Label inside left card: "Thank you for testing Cerria" */}
-            <g transform="translate(14, 16)">
-              <rect
-                x="0"
-                y="0"
-                width="196"
-                height="46"
-                rx="10"
-                fill="#fffdf8"
-                fillOpacity="0.92"
-              />
+            {/* THIRD SMALL SAKURA BLOSSOM */}
+            <g transform="translate(126, 186) scale(0.58) rotate(-16)">
+              {[0, 72, 144, 216, 288].map((deg) => (
+                <use
+                  key={deg}
+                  href="#cerriaSakuraPetalShape"
+                  fill="#ffe4ef"
+                  transform={`rotate(${deg})`}
+                />
+              ))}
+              <circle cx="0" cy="0" r="3" fill="#db2777" />
+            </g>
+
+            {/* Drifting Loose Sakura Petals */}
+            <use
+              href="#cerriaSakuraPetalShape"
+              fill="#fbcfe8"
+              fillOpacity="0.9"
+              transform="translate(148, 86) scale(0.42) rotate(52)"
+            />
+            <use
+              href="#cerriaSakuraPetalShape"
+              fill="#fff1f5"
+              fillOpacity="0.85"
+              transform="translate(216, 168) scale(0.38) rotate(-38)"
+            />
+            <use
+              href="#cerriaSakuraPetalShape"
+              fill="#f9a8d4"
+              fillOpacity="0.8"
+              transform="translate(32, 92) scale(0.34) rotate(118)"
+            />
+            <use
+              href="#cerriaSakuraPetalShape"
+              fill="#fff1f5"
+              fillOpacity="0.75"
+              transform="translate(212, 54) scale(0.32) rotate(28)"
+            />
+
+            {/* Clean Editorial Ribbon Title (Top-Left) */}
+            <g transform="translate(14, 15)">
+              <rect x="0" y="0" width="198" height="46" rx="10" fill="#fffafc" fillOpacity="0.94" />
               <text
                 x="11"
                 y="17"
-                fill="#074437"
-                fontSize="8.5"
+                fill="#9d174d"
+                fontSize="8.2"
                 fontWeight="800"
                 letterSpacing="1.3"
                 fontFamily="system-ui, -apple-system, sans-serif"
@@ -198,7 +284,7 @@ export const HanaTesterPassCard: React.FC<HanaTesterPassCardProps> = ({
               <text
                 x="11"
                 y="34.5"
-                fill="#0f172a"
+                fill="#1e1338"
                 fontSize="12.5"
                 fontWeight="800"
                 fontFamily="system-ui, -apple-system, sans-serif"
@@ -207,50 +293,97 @@ export const HanaTesterPassCard: React.FC<HanaTesterPassCardProps> = ({
               </text>
             </g>
 
-            {/* RIGHT SUNSHINE-YELLOW STAMP BAND (242..360) */}
-            <rect x="242" y="0" width="118" height="222" fill="#ffc914" />
-            <line x1="242" y1="0" x2="242" y2="222" stroke="#084c3d" strokeOpacity="0.14" strokeWidth="1" />
+            {/* RIGHT WARM GOLD BAND (242..360) */}
+            <rect x="242" y="0" width="118" height="222" fill="#ffd23f" />
+            <line
+              x1="242"
+              y1="0"
+              x2="242"
+              y2="222"
+              stroke="#18181b"
+              strokeOpacity="0.12"
+              strokeWidth="1"
+            />
 
-            {/* Circular Boutique Stamp Emblem (top-right, matching reference style) */}
-            <g transform="translate(301, 60)">
-              <circle cx="0" cy="0" r="36" stroke="#18181b" strokeWidth="2" fill="none" />
-              <circle cx="0" cy="0" r="31.5" stroke="#18181b" strokeWidth="1" strokeDasharray="2 2" fill="none" />
-              {/* Top spark / crown emblem */}
-              <path
-                d="M0 -24 L2.6 -17.5 L9 -15 L2.6 -12.5 L0 -6 L-2.6 -12.5 L-9 -15 L-2.6 -17.5 Z"
-                fill="#18181b"
+            {/* MONOCHROME BLACK-INK RUBBER STAMP: Cerria Respite Hexagon Sakura-Tree Coin */}
+            <g transform="translate(301, 62)">
+              <circle cx="0" cy="0" r="39" stroke="#18181b" strokeWidth="2" fill="none" />
+              <circle
+                cx="0"
+                cy="0"
+                r="34.5"
+                stroke="#18181b"
+                strokeWidth="1"
+                strokeDasharray="2.2 2"
+                fill="none"
               />
+              <g transform="translate(0, -10) scale(0.84)">
+                <polygon
+                  points="0,-24 21,-12 21,12 0,24 -21,12 -21,-12"
+                  fill="none"
+                  stroke="#18181b"
+                  strokeWidth="2.4"
+                  strokeLinejoin="round"
+                />
+                <polygon
+                  points="0,-18.5 16,-9.2 16,9.2 0,18.5 -16,9.2 -16,-9.2"
+                  fill="#18181b"
+                />
+                <line x1="0" y1="-24" x2="0" y2="-18.5" stroke="#18181b" strokeWidth="1.3" />
+                <line x1="21" y1="-12" x2="16" y2="-9.2" stroke="#18181b" strokeWidth="1.3" />
+                <line x1="21" y1="12" x2="16" y2="9.2" stroke="#18181b" strokeWidth="1.3" />
+                <line x1="0" y1="24" x2="0" y2="18.5" stroke="#18181b" strokeWidth="1.3" />
+                <line x1="-21" y1="12" x2="-16" y2="9.2" stroke="#18181b" strokeWidth="1.3" />
+                <line x1="-21" y1="-12" x2="-16" y2="-9.2" stroke="#18181b" strokeWidth="1.3" />
+                {/* Carved Sakura Tree inside Hexagon */}
+                <path
+                  d="M-11.5 -1 C-13.5 -4.5 -11 -9 -7 -9.5 C-5.5 -13.5 0 -14.8 4 -12.5 C8 -13.5 12.2 -10 11.5 -5.5 C13.5 -2.5 11.8 2.2 8.2 2.8 L-8 2.8 C-11.5 2.4 -13.2 0.8 -11.5 -1 Z"
+                  fill="#ffd23f"
+                />
+                <path
+                  d="M-2.2 13.5 C-1 8.5 -0.8 4.8 -1.5 1.5 L-5.2 -2.2 M0.6 13.5 C1.2 8.8 1.5 5 2.4 1.8 L5.8 -1.8 M0 3 L0 -3.5"
+                  stroke="#ffd23f"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+                <path
+                  d="M-3.4 13.5 L3.8 13.5"
+                  stroke="#ffd23f"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+                <circle cx="0" cy="-7.2" r="2.2" fill="#18181b" />
+                <circle cx="-6.2" cy="-2.2" r="1.8" fill="#18181b" />
+                <circle cx="6.2" cy="-2.6" r="1.8" fill="#18181b" />
+              </g>
               <text
                 x="0"
-                y="4"
+                y="18.5"
                 textAnchor="middle"
                 fill="#18181b"
-                fontSize="11.5"
+                fontSize="9.5"
                 fontWeight="900"
-                letterSpacing="1"
+                letterSpacing="1.2"
                 fontFamily="system-ui, -apple-system, sans-serif"
               >
                 CERRIA
               </text>
               <text
                 x="0"
-                y="14"
+                y="26.5"
                 textAnchor="middle"
                 fill="#18181b"
-                fontSize="6.2"
+                fontSize="5"
                 fontWeight="800"
-                letterSpacing="1.4"
+                letterSpacing="1"
                 fontFamily="system-ui, -apple-system, sans-serif"
               >
                 TESTER PASS
               </text>
-              {/* Small bottom blossom dot */}
-              <circle cx="-8" cy="22" r="1.4" fill="#18181b" />
-              <circle cx="0" cy="23.5" r="1.8" fill="#18181b" />
-              <circle cx="8" cy="22" r="1.4" fill="#18181b" />
             </g>
 
-            {/* Bottom-right Bold Ink Value Display (clean, iconic like "$25" on reference) */}
+            {/* Bottom-Right Bold Ink Gift Value */}
             <g transform="translate(254, 134)">
               <text
                 x="0"
@@ -301,21 +434,19 @@ export const HanaTesterPassCard: React.FC<HanaTesterPassCardProps> = ({
               </text>
             </g>
 
-            {/* Subtle paper grain & glossy card highlight */}
-            <rect width="360" height="222" fill="url(#cerriaCardSheen)" />
+            <rect width="360" height="222" fill="url(#cerriaSakuraSheen)" />
           </g>
         </svg>
 
-        {/* Embossed Claimed Seal Overlay (only once claimed) */}
         {claimed && (
-          <div className="absolute bottom-2.5 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#074437]/92 text-emerald-100 border border-emerald-200/50 text-[10px] font-extrabold tracking-wide shadow-md">
+          <div className="absolute bottom-2 left-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#3b2c66]/92 text-pink-100 border border-pink-200/50 text-[10px] font-extrabold tracking-wide shadow-md">
             <Check className="w-3 h-3 stroke-[3]" aria-hidden="true" />
             <span>SENT TO WALLET</span>
           </div>
         )}
       </div>
 
-      {/* Clean Action Bar Below the Physical Card (never clutters the artwork!) */}
+      {/* Compact CTA Inside Hana's Bubble */}
       {!walletConnected ? (
         <button
           type="button"
@@ -323,20 +454,20 @@ export const HanaTesterPassCard: React.FC<HanaTesterPassCardProps> = ({
             soundEngine.playUiClick();
             onConnectWallet?.();
           }}
-          className="w-full py-2 px-4 rounded-full bg-white hover:bg-amber-50 text-slate-950 font-bold text-xs shadow-sm transition-colors cursor-pointer"
+          className="w-full py-2 px-4 rounded-full bg-[#3b2c66] hover:bg-[#4c3882] text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
         >
           Sign in to Claim Gift Card
         </button>
       ) : claimed ? (
         <div className="space-y-1.5">
           {receiptUrl && (
-            <div className="flex items-center justify-between px-1 text-[10.5px] text-white/80">
+            <div className="flex items-center justify-between px-1 text-[10.5px] text-slate-600">
               <span>Gasless transfer confirmed</span>
               <a
                 href={receiptUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="underline text-amber-200 hover:text-amber-100 font-semibold"
+                className="underline text-[#3b2c66] font-semibold"
               >
                 View Receipt ↗
               </a>
@@ -352,7 +483,7 @@ export const HanaTesterPassCard: React.FC<HanaTesterPassCardProps> = ({
                     soundEngine.playUiClick();
                     onOpenCatalog();
                   }}
-                  className="flex-1 min-w-[110px] py-1.5 px-3 rounded-full bg-[#ffc914] hover:bg-amber-300 text-slate-950 font-extrabold text-[11px] inline-flex items-center justify-center gap-1 shadow-xs transition-colors cursor-pointer"
+                  className="flex-1 min-w-[110px] py-1.5 px-3 rounded-full bg-[#ffd23f] hover:bg-amber-300 text-slate-950 font-extrabold text-[11px] inline-flex items-center justify-center gap-1 shadow-xs transition-colors cursor-pointer"
                 >
                   <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Open Catalog</span>
@@ -366,7 +497,7 @@ export const HanaTesterPassCard: React.FC<HanaTesterPassCardProps> = ({
                     soundEngine.playUiClick();
                     onOpenSwapGuide();
                   }}
-                  className="flex-1 min-w-[125px] py-1.5 px-3 rounded-full bg-[#0bb5a3] hover:bg-teal-400 text-slate-950 font-extrabold text-[11px] inline-flex items-center justify-center gap-1 shadow-xs transition-colors cursor-pointer"
+                  className="flex-1 min-w-[125px] py-1.5 px-3 rounded-full bg-[#3b2c66] hover:bg-[#4c3882] text-white font-bold text-[11px] inline-flex items-center justify-center gap-1 shadow-xs transition-colors cursor-pointer"
                 >
                   <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Swap → RESPITE</span>
@@ -379,7 +510,7 @@ export const HanaTesterPassCard: React.FC<HanaTesterPassCardProps> = ({
                     soundEngine.playUiClick();
                     onOpenWallet();
                   }}
-                  className="py-1.5 px-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 font-semibold text-[10.5px] inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                  className="py-1.5 px-2.5 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold text-[10.5px] inline-flex items-center justify-center gap-1 transition-colors cursor-pointer"
                 >
                   <Wallet className="w-3 h-3" aria-hidden="true" />
                   <span>Wallet</span>
@@ -396,14 +527,14 @@ export const HanaTesterPassCard: React.FC<HanaTesterPassCardProps> = ({
           onClick={() => {
             void handleClaimClick();
           }}
-          className="w-full py-2 px-4 rounded-full bg-[#ffc914] hover:bg-amber-300 disabled:opacity-60 text-slate-950 font-extrabold text-xs shadow-md transition-colors cursor-pointer"
+          className="w-full py-2 px-4 rounded-full bg-[#3b2c66] hover:bg-[#4c3882] disabled:opacity-60 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
         >
           {busy ? 'Sending to Your Wallet...' : 'Claim Gift Card (Gasless)'}
         </button>
       )}
 
       {errorMsg && (
-        <div className="text-[10.5px] font-medium text-rose-200 bg-rose-500/20 border border-rose-300/35 rounded-xl px-2.5 py-1.5">
+        <div className="text-[10.5px] font-medium text-rose-700 bg-rose-100 border border-rose-200 rounded-xl px-2.5 py-1.5">
           {errorMsg}
         </div>
       )}
