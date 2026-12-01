@@ -18320,6 +18320,7 @@ export default function App() {
                     quantity: line.quantity,
                     amountRespite: lineRespite,
                     signerAccountId: buyerAccount,
+                    confirmedInCatalog: true,
                   });
                   if (!txRes.ok) {
                     dispatchBuddyAction(

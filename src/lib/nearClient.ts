@@ -1753,6 +1753,7 @@ async function trySignAndBroadcastWithLocalSessionKey(params: {
   args: Record<string, unknown>;
   gas: string;
   depositYocto: string;
+  skipLocalConfirm?: boolean;
 }): Promise<{ ok: boolean; txHash: string; error?: string } | null> {
   const cleanSigner = params.signerAccountId.trim().toLowerCase();
   if (!cleanSigner) return null;
@@ -1781,9 +1782,10 @@ async function trySignAndBroadcastWithLocalSessionKey(params: {
     }
 
     // The in-game wallet reviews the transaction before signing, exactly
-    // like an external wallet popup. Rejection aborts here and never falls
-    // through to the external selector.
-    if (localTxConfirmHandler) {
+    // like an external wallet popup. Callers that already completed an explicit
+    // in-catalog confirmation + Wallet PIN check pass `skipLocalConfirm: true`
+    // so the player is never prompted twice.
+    if (localTxConfirmHandler && !params.skipLocalConfirm) {
       let approved = false;
       try {
         approved = await localTxConfirmHandler({
@@ -1905,6 +1907,7 @@ export async function signAndSendNearTransaction(params: {
   args: Record<string, unknown>;
   gas: string;
   depositYocto: string;
+  skipLocalConfirm?: boolean;
 }): Promise<{ ok: boolean; txHash: string; signerAccountId?: string; error?: string }> {
   lastNearTransactionError = null;
   const network = resolveNearRpcUrl(params.receiverId).network;
@@ -1923,6 +1926,7 @@ export async function signAndSendNearTransaction(params: {
       args: params.args,
       gas: params.gas,
       depositYocto: params.depositYocto,
+      skipLocalConfirm: params.skipLocalConfirm,
     });
 
     // Auto self-heal: if this is an in-game Google citizen sub-account whose
@@ -1951,6 +1955,7 @@ export async function signAndSendNearTransaction(params: {
             args: params.args,
             gas: params.gas,
             depositYocto: params.depositYocto,
+            skipLocalConfirm: params.skipLocalConfirm,
           });
         }
       }
@@ -2361,6 +2366,7 @@ export async function purchaseCatalogItemOnChain(params: {
   quantity: number;
   amountRespite: number;
   signerAccountId?: string;
+  confirmedInCatalog?: boolean;
 }): Promise<{
   ok: boolean;
   txHash: string;
@@ -2381,6 +2387,7 @@ export async function purchaseCatalogItemOnChain(params: {
     },
     gas: '100000000000000',
     depositYocto: '1',
+    skipLocalConfirm: Boolean(params.confirmedInCatalog),
   });
   return {
     ok: res.ok,

@@ -1970,7 +1970,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     showToast(`Added ${quantity}× ${activeItem.title} (${activeColor?.label ?? ''}) to My Bag.`);
   };
 
-  const handleInstantBuyDropItem = (item: StoreCatalogItem) => {
+  const handleInstantBuyDropItem = async (item: StoreCatalogItem) => {
     if (atelierDropCountdown.status === 'ended') {
       showToast('This Atelier Drop window has ended.');
       return;
@@ -2022,20 +2022,31 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       );
       return;
     }
-    soundEngine.playUiSuccess();
-    onAtomicPurchase({
-      items: [
-        {
-          item,
-          colorLabel: color?.label ?? 'Standard',
-          tierLabel: tier?.label ?? 'Standard',
-          unitPriceRespite: unitPrice,
-          quantity: 1,
-        },
-      ],
-      ...settlement,
-    });
-    showToast(`Minted Atelier Drop "${item.title}" for ${unitPrice} RESPITE.`);
+    setIsPurchasing(true);
+    try {
+      const ok = await onAtomicPurchase({
+        items: [
+          {
+            item,
+            colorLabel: color?.label ?? 'Standard',
+            tierLabel: tier?.label ?? 'Standard',
+            unitPriceRespite: unitPrice,
+            quantity: 1,
+          },
+        ],
+        ...settlement,
+      });
+      if (ok === false) {
+        showToast('Purchase cancelled or failed.');
+        return;
+      }
+      soundEngine.playUiSuccess();
+      showToast(`Minted Atelier Drop "${item.title}" for ${unitPrice} RESPITE.`);
+    } catch {
+      showToast('Purchase failed. Please try again.');
+    } finally {
+      setIsPurchasing(false);
+    }
   };
 
   const handleInstantAtomicBuySingle = async () => {
@@ -2638,7 +2649,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
             const remainingCercoin = cercoinBalance - reqCercoin;
 
             const handleExecuteConfirmedPurchase = async () => {
-              if (!hasSufficientBalance || isVerifyingConfirmPin) return;
+              if (!hasSufficientBalance || isVerifyingConfirmPin || isPurchasing) return;
               if (walletHasPin && !isPinSessionUnlocked) {
                 if (confirmPinInput.length < WALLET_PIN_MIN_LENGTH) {
                   setConfirmPinError(
@@ -2667,8 +2678,11 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                 }
               }
               const action = pendingConfirmPurchase.onConfirm;
-              setPendingConfirmPurchase(null);
-              action();
+              try {
+                await action();
+              } finally {
+                setPendingConfirmPurchase(null);
+              }
             };
 
             return (
@@ -3003,11 +3017,12 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                   <div className="pt-1 flex items-center gap-2.5">
                     <button
                       type="button"
+                      disabled={isPurchasing}
                       onClick={() => {
                         soundEngine.playUiClick();
                         setPendingConfirmPurchase(null);
                       }}
-                      className="flex-1 py-2.5 px-4 rounded-full text-xs font-bold border cursor-pointer hover:bg-black/5 transition-colors"
+                      className="flex-1 py-2.5 px-4 rounded-full text-xs font-bold border cursor-pointer hover:bg-black/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                       style={{ borderColor: theme.borderHex, color: '#231812' }}
                     >
                       Cancel
@@ -3017,6 +3032,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       disabled={
                         !hasSufficientBalance ||
                         isVerifyingConfirmPin ||
+                        isPurchasing ||
                         (walletHasPin &&
                           !isPinSessionUnlocked &&
                           confirmPinInput.length < WALLET_PIN_MIN_LENGTH)
@@ -4818,7 +4834,30 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                         <button
                           type="button"
                           disabled={isDropEnded || isSoldOut}
-                          onClick={() => handleInstantBuyDropItem(dropItem)}
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            const dropCurrency = storeItemCurrency(dropItem);
+                            const dropTier = dropItem.optionTiers[0];
+                            const dropColor = dropItem.colorVariants[0];
+                            const dropPrice = storeItemUnitPrice(dropItem, dropTier);
+                            const dropSettlement =
+                              dropCurrency === 'RESPITE'
+                                ? computeAtomicSaleSettlement(dropPrice)
+                                : null;
+                            setPendingConfirmPurchase({
+                              title: dropItem.title,
+                              subtitle: `${dropColor?.label ?? 'Standard'} · ${dropTier?.label ?? 'Limited Edition'}`,
+                              totalLabel: `${dropPrice.toLocaleString()} ${dropCurrency === 'CERCOIN' ? 'CerCoins' : 'RESPITE'}`,
+                              requiredRespite:
+                                dropCurrency === 'RESPITE'
+                                  ? (dropSettlement?.grossRespite ?? dropPrice)
+                                  : 0,
+                              requiredCercoin: dropCurrency === 'CERCOIN' ? dropPrice : 0,
+                              ownerSettledRespite: dropSettlement?.ownerSettledRespite,
+                              cityFeeRespite: dropSettlement?.cityFeeRespite,
+                              onConfirm: () => handleInstantBuyDropItem(dropItem),
+                            });
+                          }}
                           className="w-full py-3 px-6 rounded-xl text-xs font-bold tracking-wide text-white shadow-sm hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap tabular-nums"
                           style={{ backgroundColor: theme.darkButtonHex }}
                         >
