@@ -1163,6 +1163,47 @@ export function computeScooterPassengerTransform(
 export const NPC_TOGETHERNESS_COMMAND_EVENT = 'npc-togetherness-command';
 export const NPC_TOGETHERNESS_STATE_EVENT = 'npc-togetherness-state';
 
+export type NpcLeadDestinationId =
+  | 'glasshouse_cafe'
+  | 'west_plaza'
+  | 'central_plaza'
+  | 'beach_club'
+  | 'grand_casino';
+
+export function resolveLeadDestinationStationId(
+  destination: NpcLeadDestinationId,
+): 'central_plaza' | 'central_park' | 'glasshouse_cafe' | 'grand_casino' | 'beach_club' {
+  switch (destination) {
+    case 'glasshouse_cafe':
+      return 'glasshouse_cafe';
+    case 'grand_casino':
+      return 'grand_casino';
+    case 'beach_club':
+      return 'beach_club';
+    case 'central_plaza':
+      return 'central_park';
+    case 'west_plaza':
+    default:
+      return 'central_plaza';
+  }
+}
+
+export function resolveLeadDestinationAnchor(destination: NpcLeadDestinationId): CityLifeAnchor {
+  switch (destination) {
+    case 'glasshouse_cafe':
+      return CITY_LIFE_ANCHORS.glasshouse_cafe_door;
+    case 'west_plaza':
+      return CITY_LIFE_ANCHORS.fashion_boutique_front;
+    case 'beach_club':
+      return CITY_LIFE_ANCHORS.beach_club_promenade_mid;
+    case 'grand_casino':
+      return CITY_LIFE_ANCHORS.grand_casino_foyer;
+    case 'central_plaza':
+    default:
+      return CITY_LIFE_ANCHORS.central_plaza_north_walk;
+  }
+}
+
 export type NpcTogethernessCommand =
   | { type: 'start_walk'; npcId: NpcId }
   | { type: 'end_walk' }
@@ -1171,7 +1212,9 @@ export type NpcTogethernessCommand =
   | { type: 'start_ride'; npcId: NpcId }
   | { type: 'end_ride' }
   | { type: 'start_sit'; npcId: NpcId; preferNearPlayer?: boolean }
-  | { type: 'end_sit' };
+  | { type: 'end_sit' }
+  | { type: 'walk_away'; npcId: NpcId }
+  | { type: 'lead_to_place'; npcId: NpcId; destination: NpcLeadDestinationId };
 
 export interface NpcTogethernessStateSnapshot {
   walkingNpcId: NpcId | null;

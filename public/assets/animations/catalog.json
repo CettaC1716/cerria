@@ -1,11 +1,11 @@
 {
  "version": 3,
- "total": 145,
+ "total": 148,
  "counts": {
   "action": 20,
   "anim_set": 60,
   "dance": 20,
-  "paired": 25,
+  "paired": 28,
   "pose": 20
  },
  "items": [
@@ -591,7 +591,7 @@
    "category": "paired",
    "subKind": "pose",
    "gender": "unisex",
-   "label": "Buddies Dance / Pose — Hangout Duo",
+   "label": "Cerria Dance / Pose — Hangout Duo",
    "styleTag": "Pose Duo",
    "glbPath": "/assets/animations/paired/73F0362A__interpose_buddies03_initiate.glb",
    "initiateGlbPath": "/assets/animations/paired/73F0362A__interpose_buddies03_initiate.glb",
@@ -1662,6 +1662,48 @@
    "kb": 88,
    "tier": "RESPITE",
    "priceRespite": 4
+  },
+  {
+   "id": "anim_paired_2597cce7_interdance_swing02",
+   "sourceId": "2597CCE7",
+   "category": "paired",
+   "subKind": "dance",
+   "gender": "unisex",
+   "label": "Swing Dance — Energetic Swing",
+   "styleTag": "Dance Duo",
+   "glbPath": "/assets/animations/paired/2597CCE7__interdance_swing02_initiate.glb",
+   "initiateGlbPath": "/assets/animations/paired/2597CCE7__interdance_swing02_initiate.glb",
+   "receiveGlbPath": "/assets/animations/paired/2597CCE7__interdance_swing02_receive.glb",
+   "priceLul": 18,
+   "priceCerbuck": 18
+  },
+  {
+   "id": "anim_paired_79549142_interdance_bachata02",
+   "sourceId": "79549142",
+   "category": "paired",
+   "subKind": "dance",
+   "gender": "unisex",
+   "label": "Bachata Dance — Latin Partner Groove",
+   "styleTag": "Dance Duo",
+   "glbPath": "/assets/animations/paired/79549142__interdance_bachata02_initiate.glb",
+   "initiateGlbPath": "/assets/animations/paired/79549142__interdance_bachata02_initiate.glb",
+   "receiveGlbPath": "/assets/animations/paired/79549142__interdance_bachata02_receive.glb",
+   "priceLul": 22,
+   "priceCerbuck": 22
+  },
+  {
+   "id": "anim_paired_4b1e57bf_interdance_meme01_p2",
+   "sourceId": "4B1E57BF",
+   "category": "paired",
+   "subKind": "dance",
+   "gender": "unisex",
+   "label": "Fun Meme Dance — Playful Duo Groove",
+   "styleTag": "Dance Duo",
+   "glbPath": "/assets/animations/paired/4B1E57BF__interdance_meme01_p2_initiate.glb",
+   "initiateGlbPath": "/assets/animations/paired/4B1E57BF__interdance_meme01_p2_initiate.glb",
+   "receiveGlbPath": "/assets/animations/paired/4B1E57BF__interdance_meme01_p2_receive.glb",
+   "priceLul": 15,
+   "priceCerbuck": 15
   }
  ]
 }

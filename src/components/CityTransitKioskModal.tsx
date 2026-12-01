@@ -960,8 +960,11 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="w-full md:w-[70%] h-[280px] md:h-[430px] flex items-center justify-center text-white/60 text-sm font-semibold">
-                Select a public apartment to preview.
+              <div className="w-full md:w-[70%] h-[280px] md:h-[430px] flex flex-col items-center justify-center text-center px-8 gap-2 text-white/60">
+                <p className="text-sm font-bold text-white/80">No Public Player Apartments Open</p>
+                <p className="text-xs text-white/55 max-w-sm leading-relaxed">
+                  Only apartments owned by players with Visitor Access set to Public appear here. Manage your apartment privacy in Smartphone → My Apartment.
+                </p>
               </div>
             )}
           </div>

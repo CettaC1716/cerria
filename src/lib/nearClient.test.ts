@@ -724,6 +724,7 @@ test('NEAR balance and Hana treasury view helpers forward optimistic finality an
     assert.deepEqual(recordedFinalities, [
       { requestType: 'view_account', methodName: undefined, finality: 'optimistic' },
       { requestType: 'call_function', methodName: 'ft_balance_of', finality: 'optimistic' },
+      { requestType: 'call_function', methodName: 'has_claimed_starter_pack', finality: 'optimistic' },
       { requestType: 'call_function', methodName: 'get_hana_treasury_status', finality: 'optimistic' },
     ]);
 

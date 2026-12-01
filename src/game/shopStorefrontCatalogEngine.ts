@@ -426,8 +426,10 @@ export function buildWestPlazaDepartments(): Record<
     slotIndex: idx,
   }));
 
-  // 2. VEHICLES — Exact real Urban Scooter Showroom catalog (2 NFT vehicles)
-  const vehicleItems: StoreCatalogItem[] = URBAN_SCOOTER_CATALOG_ITEMS.map((veh, idx) => ({
+  // 2. VEHICLES — Electric Scooter Bike only in catalog (Push Kick Scooter is starter-owned for all new players)
+  const vehicleItems: StoreCatalogItem[] = URBAN_SCOOTER_CATALOG_ITEMS.filter(
+    (veh) => veh.kind !== 'push_kick_scooter',
+  ).map((veh, idx) => ({
     id: `wp_vehicle_${veh.id}`,
     slotIndex: idx,
     title: veh.name,

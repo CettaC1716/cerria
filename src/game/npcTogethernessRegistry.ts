@@ -323,6 +323,9 @@ export function getLastCompletedCategoryForNpc(
  * ("lagi", "ayo lagi", "lanjut", "sekali lagi", "again", "let's go again") resolve
  * to `context.lastCompletedCategory` so intent turns never fall through to free LLM prose.
  */
+const NEGATED_POSE_STATEMENT_RE =
+  /\b(ga|gak|nggak|enggak|tidak|tdk|belum|blm|bukan|jangan|tanpa|no|not|don'?t|never|haven'?t)\s+(punya|ada|mau|usah|perlu|bisa|have|got|want|need|do)?\s*(dance|dansa|joget|menari|hug|peluk|kiss|cium|pose|foto|selfie|pegang\s+tangan|hold\s+hands)\b/i;
+
 export function detectProgressiveChatIntent(
   rawText: string,
   context?: ReinviteDetectionContext,
@@ -339,9 +342,11 @@ export function detectProgressiveChatIntent(
   if (SIT_COMMAND_PATTERNS.some((re) => re.test(clean))) {
     return 'sit';
   }
-  for (const group of POSE_INTENT_PATTERNS) {
-    if (group.patterns.some((re) => re.test(clean))) {
-      return group.category;
+  if (!NEGATED_POSE_STATEMENT_RE.test(clean)) {
+    for (const group of POSE_INTENT_PATTERNS) {
+      if (group.patterns.some((re) => re.test(clean))) {
+        return group.category;
+      }
     }
   }
   if (
@@ -473,6 +478,69 @@ const COOLDOWN_LINES: Readonly<Record<TogethernessActionCategory, string>> = {
   fun_pose: "Let's save the next photoshoot for a little later—my smile needs a rest!",
 };
 
+const ACCEPT_LINES_ID: Readonly<Record<PairedPoseCategory, string>> = {
+  hold_hands: 'Boleh, ayo. Ketuk ikonnya ya kalau udah siap.',
+  hug: 'Sini, aku juga lagi butuh pelukan hangat. Ketuk ikonnya kalau udah siap ya.',
+  kiss: 'Ih bikin salah tingkah aja... oke deh, ketuk ikonnya kalau udah siap.',
+  dance: 'Ayo! Aku selalu siap buat dansa. Ketuk ikon dansa terus pilih gerakannya ya.',
+  sit_together: 'Boleh banget—yuk duduk santai bareng. Ketuk ikonnya kalau siap.',
+  fun_pose: 'Ayo foto bareng! Ketuk ikon kamera terus pilih posenya ya.',
+};
+
+const DECLINE_LINES_ID: Readonly<Record<PairedPoseCategory, string>> = {
+  hold_hands: 'Santai dulu dong—kita nongkrong lebih sering dulu ya sebelum sedekat itu.',
+  hug: 'Manis sih, tapi aku pengen kenal kamu lebih dekat dulu ya.',
+  kiss: 'Wah, pelan-pelan dong! Kita bangun rasa nyaman dulu ya berdua.',
+  dance: 'Nanti ya kalau kita udah lebih sering main bareng—aku masih malu-malu nih!',
+  sit_together: 'Ngobrol dulu aja bentar, nanti baru kita duduk santai bareng.',
+  fun_pose: 'Aku masih agak malu difoto sama yang baru kenal—kita ngobrol lagi dulu ya!',
+};
+
+const NO_OWNED_POSE_LINES: Readonly<Record<PairedPoseCategory, string>> = {
+  hold_hands: "Looks like you don't have a hold-hands pose yet—go pick one up at Red Studio in Central Plaza or Wardrobe first!",
+  hug: "Looks like you don't have a hug pose yet—go grab one at Red Studio in Central Plaza or Wardrobe first!",
+  kiss: "Looks like you don't have that romantic pose yet—go pick one up at Red Studio in Central Plaza first!",
+  dance: "Looks like you don't have a duo dance pose yet—go buy one at Red Studio in Central Plaza or Wardrobe, then let's dance!",
+  sit_together: "Looks like you don't have a sit-together pose yet—go grab one at Red Studio in Central Plaza or Wardrobe first!",
+  fun_pose: "Looks like you don't have a duo photo pose yet—go buy one at Red Studio in Central Plaza or Wardrobe first!",
+};
+
+const NO_OWNED_POSE_LINES_ID: Readonly<Record<PairedPoseCategory, string>> = {
+  hold_hands: 'Kayaknya kamu belum punya pose gandengan tangan deh—beli dulu gih di Red Studio (Central Plaza) atau Wardrobe!',
+  hug: 'Kayaknya kamu belum punya pose peluk deh—beli dulu gih di Red Studio (Central Plaza) atau Wardrobe!',
+  kiss: 'Kayaknya kamu belum punya pose romantis itu deh—beli dulu gih di Red Studio (Central Plaza)!',
+  dance: 'Kayaknya kamu belum punya pose dance duo deh—beli dulu gih di Red Studio (Central Plaza) atau Wardrobe, nanti kita langsung dansa bareng!',
+  sit_together: 'Kayaknya kamu belum punya pose duduk bareng deh—beli dulu gih di Red Studio (Central Plaza) atau Wardrobe!',
+  fun_pose: 'Kayaknya kamu belum punya pose foto duo deh—beli dulu gih di Red Studio (Central Plaza) atau Wardrobe!',
+};
+
+const COOLDOWN_LINES_ID: Readonly<Record<TogethernessActionCategory, string>> = {
+  ride: 'Seru tadi boncengannya—istirahat sebentar dulu ya sebelum jalan lagi!',
+  walk: 'Lumayan juga jalan barusan—kita ngobrol sebentar di sini dulu ya.',
+  hold_hands: 'Barusan kan udah pegangan tangan—kasih jeda sebentar ya.',
+  hug: 'Haha, bentar dulu ya, ngobrol santai dulu yuk.',
+  kiss: 'Pelan-pelan, jantungku masih deg-degan nih—nikmati dulu momennya.',
+  dance: 'Fuh, capek juga habis dansa barusan! Ajak aku lagi sebentar lagi ya.',
+  sit_together: 'Tadi kan udah duduk bareng—gerak-gerak dulu bentar yuk.',
+  fun_pose: 'Nanti lagi ya sesi fotonya—senyumku butuh istirahat dulu!',
+};
+
+const CLIENT_INDONESIAN_HINT_RE =
+  /\b(hai|halo|kamu|aku|gue|lo|gak|ga|nggak|lagi|apa|yuk|ayo|boleh|bisa|sini|bareng|sama|jalan|duduk|naik|turun|peluk|cium|foto|dansa|joget|pegang|gandeng|istirahat|sebelahku|berdiri|bangun|sekali\s+lagi|gas\s+lagi|lanjut)\b/i;
+
+export function isLikelyIndonesianChatInput(
+  text: string,
+  recentPlayerTexts?: readonly string[],
+): boolean {
+  if (CLIENT_INDONESIAN_HINT_RE.test(text || '')) return true;
+  if (Array.isArray(recentPlayerTexts)) {
+    for (let i = recentPlayerTexts.length - 1; i >= 0; i -= 1) {
+      if (CLIENT_INDONESIAN_HINT_RE.test(recentPlayerTexts[i] || '')) return true;
+    }
+  }
+  return false;
+}
+
 export interface SitCommandVerdictResult {
   accepted: boolean;
   reason: 'accepted' | 'phone_chat_blocked' | 'no_seat_nearby';
@@ -488,28 +556,38 @@ export function evaluateSitCommandVerdict(params: {
   isInPerson: boolean;
   hasFreeSeatNearby: boolean;
   nearestSeatLabel?: string | null;
+  preferIndonesian?: boolean;
 }): SitCommandVerdictResult {
+  const preferId = Boolean(params.preferIndonesian);
   if (!params.isInPerson) {
     return {
       accepted: false,
       reason: 'phone_chat_blocked',
-      replyLine: "We'll have to meet up in person first before grabbing a bench together!",
+      replyLine: preferId
+        ? 'Kita ketemu langsung dulu ya kalau mau duduk santai bareng!'
+        : "We'll have to meet up in person first before grabbing a bench together!",
     };
   }
   if (!params.hasFreeSeatNearby) {
     return {
       accepted: false,
       reason: 'no_seat_nearby',
-      replyLine: "I don't see an open bench or seat nearby—let's head over by some benches first.",
+      replyLine: preferId
+        ? 'Belum kelihatan kursi kosong di dekat sini—kita geser ke dekat bangku dulu yuk.'
+        : "I don't see an open bench or seat nearby—let's head over by some benches first.",
     };
   }
   const label = (params.nearestSeatLabel || '').trim();
   return {
     accepted: true,
     reason: 'accepted',
-    replyLine: label
-      ? `Sure, I'll go take a seat at ${label}.`
-      : "Sure, I'll grab a seat right here and rest for a bit.",
+    replyLine: preferId
+      ? label
+        ? `Oke, aku duduk di ${label} dulu ya.`
+        : 'Oke, aku duduk santai di sini dulu ya.'
+      : label
+        ? `Sure, I'll go take a seat at ${label}.`
+        : "Sure, I'll grab a seat right here and rest for a bit.",
   };
 }
 
@@ -521,6 +599,7 @@ export interface CategoryVerdictResult {
     | 'phone_chat_blocked'
     | 'cooldown'
     | 'closeness_too_low'
+    | 'no_owned_pose'
     | 'wrong_vehicle'
     | 'merchant_role_restricted';
   replyLine: string;
@@ -531,7 +610,8 @@ export interface CategoryVerdictResult {
  * - Phone chat NEVER accepts or surfaces chips.
  * - Cooldown deflects warmly in character with NO chip.
  * - Ride/Walk route through existing `evaluateTogethernessInvitation`.
- * - Paired pose categories check their individual `minBand` from `PAIRED_CATEGORY_SPECS`.
+ * - Paired pose categories check their individual `minBand` from `PAIRED_CATEGORY_SPECS`
+ *   and (when `ownedPairedIds` is provided) verify the player owns at least one pose in that category.
  */
 export function evaluateProgressiveCategoryVerdict(params: {
   store: NpcClosenessStore;
@@ -541,14 +621,19 @@ export function evaluateProgressiveCategoryVerdict(params: {
   isInPerson: boolean;
   playerScooterKind: UrbanScooterKind | null;
   nowMs?: number;
+  preferIndonesian?: boolean;
+  ownedPairedIds?: readonly string[];
 }): CategoryVerdictResult {
+  const preferId = Boolean(params.preferIndonesian);
   const nowMs = params.nowMs ?? Date.now();
   if (!params.isInPerson) {
     return {
       accepted: false,
       category: params.category,
       reason: 'phone_chat_blocked',
-      replyLine: "We'll have to meet up in person for that—come find me in town!",
+      replyLine: preferId
+        ? 'Kita ketemu langsung di kota dulu ya buat itu!'
+        : "We'll have to meet up in person for that—come find me in town!",
     };
   }
 
@@ -562,6 +647,7 @@ export function evaluateProgressiveCategoryVerdict(params: {
       kind: params.category,
       playerScooterKind: params.playerScooterKind,
       nowMs,
+      preferIndonesian: preferId,
     });
     if (!decision.accepted) {
       return {
@@ -596,7 +682,7 @@ export function evaluateProgressiveCategoryVerdict(params: {
       accepted: false,
       category: params.category,
       reason: 'cooldown',
-      replyLine: COOLDOWN_LINES[params.category],
+      replyLine: preferId ? COOLDOWN_LINES_ID[params.category] : COOLDOWN_LINES[params.category],
     };
   }
 
@@ -614,15 +700,31 @@ export function evaluateProgressiveCategoryVerdict(params: {
       accepted: false,
       category: params.category,
       reason: 'closeness_too_low',
-      replyLine: DECLINE_LINES[params.category],
+      replyLine: preferId ? DECLINE_LINES_ID[params.category] : DECLINE_LINES[params.category],
     };
+  }
+
+  if (Array.isArray(params.ownedPairedIds)) {
+    const hasOwnedPoseInCategory = params.ownedPairedIds.some(
+      (id) => resolvePairedAnimationCategory(id).category === params.category,
+    );
+    if (!hasOwnedPoseInCategory) {
+      return {
+        accepted: false,
+        category: params.category,
+        reason: 'no_owned_pose',
+        replyLine: preferId
+          ? NO_OWNED_POSE_LINES_ID[params.category]
+          : NO_OWNED_POSE_LINES[params.category],
+      };
+    }
   }
 
   return {
     accepted: true,
     category: params.category,
     reason: 'accepted',
-    replyLine: ACCEPT_LINES[params.category],
+    replyLine: preferId ? ACCEPT_LINES_ID[params.category] : ACCEPT_LINES[params.category],
   };
 }
 

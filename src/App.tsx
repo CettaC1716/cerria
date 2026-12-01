@@ -475,6 +475,7 @@ import {
   advancePendingChipOtherTurn,
   createEmptyNpcPacingStore,
   createPendingDockChip,
+  isLikelyIndonesianChatInput,
   isPairedTargetStillInProximity,
   isPendingDockChipExpired,
   recordCompletedCategorySession,
@@ -484,7 +485,7 @@ import {
   type PendingDockChip,
   type TogethernessActionCategory,
 } from './game/npcTogethernessRegistry';
-import { appendNpcChatTurns } from './game/npcChatHistoryStore';
+import { appendNpcChatTurns, loadNpcChatTranscript } from './game/npcChatHistoryStore';
 import {
   EMPTY_NPC_TOGETHERNESS_STATE,
   NPC_TOGETHERNESS_STATE_EVENT,
@@ -611,6 +612,7 @@ import {
 import {
   canConfirmPendingTx,
   createPendingWalletTxItem,
+  formatPendingTxSummary,
   isPendingTxExpired,
   type PendingWalletTxItem,
 } from './lib/pendingWalletTxQueue';
@@ -978,7 +980,7 @@ export default function App() {
     sessionId: number;
     nextStep: 'guest_character_select' | 'completed';
   } | null>(null);
-  const [playerDisplayName, setPlayerDisplayName] = useState<string>('Buddy Male');
+  const [playerDisplayName, setPlayerDisplayName] = useState<string>('Cerria Citizen');
   const [playerUid, setPlayerUid] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       const savedWallet = window.localStorage.getItem('bb_last_connected_wallet_id_v2');
@@ -1130,7 +1132,7 @@ export default function App() {
   const [isOpeningExternalNearWallet, setIsOpeningExternalNearWallet] = useState<boolean>(false);
   const [walletConnectError, setWalletConnectError] = useState<string | null>(null);
   const [, setNearOnChainAccountView] = useState<NearAccountView | null>(null);
-  const [, setWalletUsernameDraft] = useState<string>('Buddy Male');
+  const [, setWalletUsernameDraft] = useState<string>('Cerria Citizen');
   const [respiteTransferRecipient, setRespiteTransferRecipient] = useState<string>('');
   const [respiteTransferAmount, setRespiteTransferAmount] = useState<string>('10');
   const [respiteTransferStatus, setRespiteTransferStatus] = useState<{
@@ -1895,6 +1897,10 @@ export default function App() {
       } catch {
         stored = [];
       }
+    }
+    // Every logged-in new citizen starts with the standard Push Kick Scooter by default.
+    if (acctKey && acctKey !== 'guest' && !stored.includes('nft_urban_push_kick_scooter')) {
+      stored = ['nft_urban_push_kick_scooter', ...stored];
     }
     return stored;
   }, []);
@@ -3216,7 +3222,18 @@ export default function App() {
   const [isPersonalWalletModalOpen, setIsPersonalWalletModalOpen] = useState<boolean>(false);
   const [isPersonalBagModalOpen, setIsPersonalBagModalOpen] = useState<boolean>(false);
   const [isGearModalOpen, setIsGearModalOpen] = useState<boolean>(false);
-  const isWalletModalVisible = isPersonalWalletModalOpen || isPhoneAppActive('wallet');
+  const isGuestTourMode = onboardingAuthMode !== 'wallet' && !hud.nearWalletId;
+  const [guestLockedPrompt, setGuestLockedPrompt] = useState<string | null>(null);
+  const [controlHintIdx, setControlHintIdx] = useState<number>(0);
+  useEffect(() => {
+    if (gameState !== 'playing' || onboardingStep !== 'completed') return;
+    const timer = window.setInterval(() => {
+      setControlHintIdx((prev) => (prev + 1) % 4);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [gameState, onboardingStep]);
+  const isWalletModalVisible =
+    !isGuestTourMode && (isPersonalWalletModalOpen || isPhoneAppActive('wallet'));
   const isBagModalVisible =
     isPersonalBagModalOpen || isGearModalOpen || isPhoneAppActive('my_things');
   const isMissionsModalVisible = isDailyMissionsModalOpen || isPhoneAppActive('missions');
@@ -4049,7 +4066,7 @@ export default function App() {
       // WS30: Chip tap is start-only (idempotent); never toggles off an active walk session.
       handleNpcWalkTogetherToggle(npcId, 'start_only');
     } else {
-      recordNpcTogethernessSession(npcId, category);
+      // Paired poses record session & cooldown only once the player actually picks and launches an animation.
       setIsCitizenDialogueOpen(false);
       openCategoryPosePickerForNpc(npcId, category);
     }
@@ -4351,6 +4368,46 @@ export default function App() {
     }
     return 'lobby';
   });
+
+  // Enforce Guest Mode = City Tour + Talk to NPCs ONLY (no Tutorial, Cafe shift/order, Casino, Catalog, Wardrobe, or Warzone)
+  useEffect(() => {
+    if (!isGuestTourMode) {
+      if (guestLockedPrompt) setGuestLockedPrompt(null);
+      return;
+    }
+    if (tutorialStage !== 'none') {
+      setTutorialStage('none');
+    }
+    if (isGrandCasinoModalOpen) {
+      setIsGrandCasinoModalOpen(false);
+      setGuestLockedPrompt('Sign in with Google or a NEAR Wallet to play at Grand Casino.');
+    }
+    if (activeCafeModal !== 'none') {
+      setActiveCafeModal('none');
+      setGuestLockedPrompt('Sign in with Google or a NEAR Wallet to work a shift or order at Glasshouse Cafe.');
+    }
+    if (activeDistrictPlazaCatalog !== null) {
+      setActiveDistrictPlazaCatalog(null);
+      setGuestLockedPrompt('Sign in with Google or a NEAR Wallet to shop and own items in the City Catalog.');
+    }
+    if (isWardrobeStudioOpen) {
+      setIsWardrobeStudioOpen(false);
+      setGuestLockedPrompt('Sign in with Google or a NEAR Wallet to customize and save your Wardrobe.');
+    }
+    if (worldMode === 'warzone') {
+      setWorldMode('safezone');
+      setGuestLockedPrompt('Sign in with Google or a NEAR Wallet to enter the Warzone arena.');
+    }
+  }, [
+    isGuestTourMode,
+    tutorialStage,
+    isGrandCasinoModalOpen,
+    activeCafeModal,
+    activeDistrictPlazaCatalog,
+    isWardrobeStudioOpen,
+    worldMode,
+    guestLockedPrompt,
+  ]);
 
   const handleCancelClickToWalk = useCallback((e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -5301,8 +5358,29 @@ export default function App() {
       openMerchantInChatSession(loc);
     };
     const onOpenCitizenDialogue = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ citizenId?: string }>).detail;
-      openCitizenDialogueForId(detail?.citizenId);
+      const detail = (
+        ev as CustomEvent<{ citizenId?: string; arrivalPlaceLabel?: string }>
+      ).detail;
+      const rawCid = detail?.citizenId;
+      const arrivalLabel = detail?.arrivalPlaceLabel?.trim();
+      if (rawCid && arrivalLabel) {
+        const canonical = resolveCanonicalCitizenId(rawCid);
+        if (canonical) {
+          const prevTranscript = loadNpcChatTranscript(dailyMissionsAccountRef.current, canonical);
+          const recentPlayerTexts = prevTranscript
+            .filter((t) => t.role === 'player')
+            .slice(-3)
+            .map((t) => t.text);
+          const useIndo = isLikelyIndonesianChatInput('', recentPlayerTexts);
+          const arrivalLine = useIndo
+            ? `Nah, kita udah sampai di ${arrivalLabel}! Mau lanjut ngapain nih?`
+            : `Here we are at ${arrivalLabel}! What do you feel like doing next?`;
+          appendNpcChatTurns(dailyMissionsAccountRef.current, canonical, [
+            { role: 'npc', text: arrivalLine },
+          ]);
+        }
+      }
+      openCitizenDialogueForId(rawCid);
     };
     const onCloseCitizenDialogue = () => {
       setIsCitizenDialogueOpen(false);
@@ -6900,7 +6978,7 @@ export default function App() {
       characterGender,
       playerDisplayName: playerDisplayName.trim() || 'CITIZEN',
       characterSelectPreviewName:
-        playerDisplayName.trim() || (characterGender === 'male' ? 'Buddy Male' : 'Buddy Female'),
+        playerDisplayName.trim() || (characterGender === 'male' ? 'Cerria Citizen' : 'Cerria Citizen'),
       nearWalletId: hud.nearWalletConnected ? hud.nearWalletId : null,
       houseOwnerKey: isSampleHouseView
         ? 'sample'
@@ -7197,6 +7275,14 @@ export default function App() {
     ) => {
       if (options?.toggleIfActive && isSmartphoneOsOpen && activeSmartphoneApp === app) {
         closeSmartphone();
+        return;
+      }
+
+      // Guest Mode = City Tour + Talk to NPCs only: hide/lock Wallet, My Things, Missions, Social Chat, etc.
+      if (isGuestTourMode && app !== 'home' && app !== 'settings') {
+        soundEngine.playUiClick();
+        closeSmartphone();
+        setOnboardingStep('auth_choice');
         return;
       }
 
@@ -8444,7 +8530,7 @@ export default function App() {
       const isAutoProvision = Boolean(options?.autoFromDisplayName);
       const cleanCitizenName =
         (options?.displayNameOverride ?? playerDisplayName).trim() ||
-        (characterGender === 'male' ? 'Buddy Male' : 'Buddy Female');
+        (characterGender === 'male' ? 'Cerria Citizen' : 'Cerria Citizen');
       const activeEmail = connectedGoogleEmail.trim().toLowerCase();
 
       let cleanHandle = subWalletHandleDraft
@@ -8588,7 +8674,7 @@ export default function App() {
     soundEngine.playUiClick();
     setWalletConnectError(null);
     const cleanGuestName =
-      playerDisplayName.trim() || (characterGender === 'male' ? 'Buddy Male' : 'Buddy Female');
+      playerDisplayName.trim() || (characterGender === 'male' ? 'Cerria Citizen' : 'Cerria Citizen');
     setPlayerDisplayName(cleanGuestName);
     setWalletUsernameDraft(cleanGuestName);
 
@@ -8734,28 +8820,27 @@ export default function App() {
     void logMarketTransactionToSupabase({
       merchant_id: 'lobby_cafe',
       actor_near_account: actorAccount,
-      action_type: 'claim_starter_near',
-      item_id: 'hana_welcome_near_0_30',
-      currency: 'NEAR',
-      amount: 0.3,
+      action_type: 'claim_starter_pack',
+      item_id: 'cerria_starter_pack_100_respite',
+      currency: 'RESPITE',
+      amount: 100,
       unit_price: 1,
-      reasoning_summary: `Starter pack from Hana · +0.30 NEAR.`,
+      reasoning_summary: `Starter pack from Hana · +100 RESPITE + 100 CerBucks + 20 CerCoins.`,
       near_tx_hash: claimRes.txHash,
     });
 
-    // Starter pack: the Hana welcome claim also seeds the off-chain city
-    // currencies, so a new citizen can immediately eat at the cafe (CERBUCK)
-    // and use CERCOIN services. The claim itself is once-per-account on-chain,
-    // so this grant can only ever run once for the same account.
+    // Starter pack: +100 RESPITE on-chain + 100 CerBucks + 20 CerCoins off-chain (1x per account).
+    const starterRespite = claimRes.amountRespite ?? 100;
     const starterCerbuck = 100;
     const starterCercoin = 20;
+    setRespiteBalance((prev) => prev + starterRespite);
     setHud((prev) => ({ ...prev, gold: prev.gold + starterCerbuck }));
     setCercoinBalance((prev) => prev + starterCercoin);
     void syncPlayerBalancesToSupabase({
       nearAccountId: actorAccount,
       cerbuckBalance: hudRef.current.gold + starterCerbuck,
       cercoinBalance: cercoinBalanceRef.current + starterCercoin,
-      respiteBalance: respiteBalanceRef.current,
+      respiteBalance: respiteBalanceRef.current + starterRespite,
     });
 
     return claimRes;
@@ -11463,22 +11548,9 @@ export default function App() {
     activeOwnApartmentAccessKey,
   );
   const publicApartmentsList = useMemo<PublicApartmentEntry[]>(() => {
-    const list: PublicApartmentEntry[] = [
-      {
-        id: 'public_city_model_residence',
-        title: 'City Model Residence · Glass Modern',
-        shortTitle: 'City Model Residence',
-        ownerName: 'Cerria City Showcase',
-        styleLabel: 'Glass Modern',
-        tag: 'CITY SHOWCASE',
-        description:
-          'Open-house city model apartment featuring full Glass Modern architecture and interior layout preview.',
-        imageUrl: '/assets/kiosk/glass_modern_exterior.jpg',
-        architectureStyle: 'glass_modern',
-        isModelShowcase: true,
-      },
-    ];
-    if (ownHouseAvailable && activeOwnApartmentVisitPermission === 'everyone') {
+    const list: PublicApartmentEntry[] = [];
+    // Only show real player-owned apartments whose Visitor Access privacy is set to Public ('everyone').
+    if (!isGuestTourMode && ownHouseAvailable && activeOwnApartmentVisitPermission === 'everyone') {
       list.push({
         id: 'public_own_apartment',
         title: `${playerDisplayName || 'My'}'s Residence`,
@@ -11493,36 +11565,9 @@ export default function App() {
         isOwnApartment: true,
       });
     }
-    list.push(
-      {
-        id: 'public_hana_west_penthouse',
-        title: "Hana's West Plaza Studio Loft",
-        shortTitle: "Hana's Studio Loft",
-        ownerName: 'Hana · West Plaza Manager',
-        styleLabel: 'Glass Modern',
-        tag: 'OPEN HOUSE',
-        description:
-          'Warm minimalist residence curated by Hana with collector furniture and architectural accents.',
-        imageUrl: '/assets/kiosk/glass_modern_interior.jpg',
-        architectureStyle: 'glass_modern',
-        isModelShowcase: true,
-      },
-      {
-        id: 'public_nadia_central_garden',
-        title: "Nadia's Botanical Garden Flat",
-        shortTitle: "Nadia's Botanical Flat",
-        ownerName: 'Nadia · Central Plaza Manager',
-        styleLabel: 'Glass Modern',
-        tag: 'OPEN HOUSE',
-        description:
-          'Sunlit open-door apartment hosted by Nadia near Central Plaza with warm tea table and bonsai decor.',
-        imageUrl: '/assets/kiosk/glass_modern_exterior.jpg',
-        architectureStyle: 'glass_modern',
-        isModelShowcase: true,
-      },
-    );
     return list;
   }, [
+    isGuestTourMode,
     ownHouseAvailable,
     activeOwnApartmentVisitPermission,
     playerDisplayName,
@@ -12131,7 +12176,7 @@ export default function App() {
                               setConnectedGoogleEmail('');
                               setCharacterGender('male');
                               setIsCustomGuestNameEdited(false);
-                              setPlayerDisplayName('Buddy Male');
+                              setPlayerDisplayName('Cerria Citizen');
                               dispatchBuddyAction('setCharacterGender:male');
                               beginPlazaFlyToOnboarding('character_select', 'guest_character_select');
                             }}
@@ -12221,7 +12266,7 @@ export default function App() {
                               dispatchBuddyAction(`setCharacterGender:${nextGender}`);
                               if (!isCustomGuestNameEdited) {
                                 setPlayerDisplayName(
-                                  nextGender === 'male' ? 'Buddy Male' : 'Buddy Female',
+                                  nextGender === 'male' ? 'Cerria Citizen' : 'Cerria Citizen',
                                 );
                               }
                             }}
@@ -12246,7 +12291,7 @@ export default function App() {
                               dispatchBuddyAction(`setCharacterGender:${nextGender}`);
                               if (!isCustomGuestNameEdited) {
                                 setPlayerDisplayName(
-                                  nextGender === 'male' ? 'Buddy Male' : 'Buddy Female',
+                                  nextGender === 'male' ? 'Cerria Citizen' : 'Cerria Citizen',
                                 );
                               }
                             }}
@@ -12272,7 +12317,7 @@ export default function App() {
                               setCharacterGender('male');
                               dispatchBuddyAction('setCharacterGender:male');
                               if (!isCustomGuestNameEdited) {
-                                setPlayerDisplayName('Buddy Male');
+                                setPlayerDisplayName('Cerria Citizen');
                               }
                             }}
                             className={`py-1.5 sm:py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer ${
@@ -12292,7 +12337,7 @@ export default function App() {
                               setCharacterGender('female');
                               dispatchBuddyAction('setCharacterGender:female');
                               if (!isCustomGuestNameEdited) {
-                                setPlayerDisplayName('Buddy Female');
+                                setPlayerDisplayName('Cerria Citizen');
                               }
                             }}
                             className={`py-1.5 sm:py-2 rounded-full text-xs tracking-wide transition-all cursor-pointer ${
@@ -12325,7 +12370,7 @@ export default function App() {
                             setIsCustomGuestNameEdited(true);
                             setPlayerDisplayName(e.target.value);
                           }}
-                          placeholder={characterGender === 'male' ? 'Buddy Male' : 'Buddy Female'}
+                          placeholder={characterGender === 'male' ? 'Cerria Citizen' : 'Cerria Citizen'}
                           className="w-full rounded-xl bg-white/[0.08] border border-white/18 px-3.5 py-2.5 text-sm font-semibold text-white placeholder:text-white/35 focus:outline-none focus:border-[#b8ff3c] focus:ring-2 focus:ring-[#b8ff3c]/55 transition-all"
                         />
                         <p className="text-[11px] text-white/50">
@@ -13725,16 +13770,49 @@ export default function App() {
           )}
 
           {/* =================================================================
-              3D. TOP-RIGHT: WARZONE HP/LIVES CAPSULE OR ADAPTIVE MOBILE/TABLET WEATHER & AUDIO PILL
+              3D. TOP-RIGHT: FRAMELESS CONTROL HINT (LOGGED-IN) + WARZONE HP/LIVES OR COMPACT WEATHER PILL
              ================================================================= */}
           <div
             style={{
               top: 'max(0.65rem, var(--safe-top))',
               right: 'max(0.75rem, var(--safe-right))',
             }}
-            className="fixed z-30 flex flex-col items-end gap-2 pointer-events-auto select-none"
+            className="fixed z-30 flex flex-col items-end gap-2 pointer-events-none select-none"
           >
-            <div className="flex items-center gap-2">
+            {!isGuestTourMode &&
+              playMode !== 'editor' &&
+              (() => {
+                const isWarzoneActive =
+                  worldMode === 'warzone' || hud.worldMode === 'warzone';
+                const hints = isWarzoneActive
+                  ? [
+                      'WASD Move · Shift Sprint',
+                      'LMB Shoot · RMB Aim',
+                      'Space Jump · R Reload',
+                      'E Grab Crate · F Craft',
+                    ]
+                  : [
+                      'WASD / Click Ground · Move',
+                      'Press E · Interact',
+                      'Shift Sprint · Space Jump',
+                      'Drag · Rotate Camera',
+                    ];
+                const activeHint = hints[controlHintIdx % hints.length];
+                return (
+                  <div
+                    data-control-hint-frameless="true"
+                    className="flex items-center justify-end text-white/95 drop-shadow-[0_1px_5px_rgba(0,0,0,0.85)]"
+                  >
+                    <span
+                      key={`${isWarzoneActive ? 'wz' : 'city'}-${controlHintIdx}`}
+                      className="text-xs font-medium tracking-tight whitespace-nowrap control-hint-fade"
+                    >
+                      {activeHint}
+                    </span>
+                  </div>
+                );
+              })()}
+            <div className="flex items-center gap-2 pointer-events-auto">
               {/* Compact Weather/Time/Audio Pill pinned Top-Right on Phone & Tablet so bottom-right stays 100% clear for Jump/Cast/Dock */}
               {isCompactHudLayout &&
                 playMode !== 'editor' &&
@@ -14544,8 +14622,11 @@ export default function App() {
 
               return (
                 <HudBottomAvatarDock
-                  playerDisplayName={playerDisplayName || 'Buddy'}
+                  playerDisplayName={
+                    isGuestTourMode ? 'Guest' : playerDisplayName || 'Cerria Citizen'
+                  }
                   characterGender={characterGender}
+                  isGuestMode={isGuestTourMode}
                   statusLabel={
                     equippedScooterKind
                       ? 'Riding'
@@ -14571,8 +14652,8 @@ export default function App() {
                           : 'emerald'
                   }
                   isFishingRodEquipped={hud.equippedWeapon === 'Joran Fishing'}
-                  equippedScooterKind={equippedScooterKind}
-                  ownedScooterIds={effectiveOwnedScooterIds}
+                  equippedScooterKind={isGuestTourMode ? null : equippedScooterKind}
+                  ownedScooterIds={isGuestTourMode ? [] : effectiveOwnedScooterIds}
                   canMountScooterOutdoors={
                     worldMode !== 'warzone' &&
                     !isInsidePrivateHouse &&
@@ -15369,6 +15450,18 @@ export default function App() {
         onToggleNpcWalkTogether={handleNpcWalkTogetherToggle}
         onTriggerNpcPairPose={handleNpcPairPoseTrigger}
         onToggleNpcRideTogether={handleNpcRideTogetherToggle}
+        onStartNpcSit={(npcId: NpcId, preferNearPlayer: boolean) => {
+          dispatchNpcTogethernessCommand({ type: 'start_sit', npcId, preferNearPlayer });
+        }}
+        onEndNpcSit={() => {
+          dispatchNpcTogethernessCommand({ type: 'end_sit' });
+        }}
+        onWalkAwayNpc={(npcId: NpcId) => {
+          dispatchNpcTogethernessCommand({ type: 'walk_away', npcId });
+        }}
+        onLeadToPlaceNpc={(npcId, destination) => {
+          dispatchNpcTogethernessCommand({ type: 'lead_to_place', npcId, destination });
+        }}
       />
 
       {/* =====================================================================
@@ -15577,7 +15670,7 @@ export default function App() {
       {/* =====================================================================
           9B-2. LEFT-SLIDE PERSONAL WALLET MODAL (Standalone fallback when not in Smartphone)
          ===================================================================== */}
-      {isPersonalWalletModalOpen && !isPhoneAppActive('wallet') && (
+      {!isGuestTourMode && isPersonalWalletModalOpen && !isPhoneAppActive('wallet') && (
         <aside
           role="dialog"
           aria-modal="false"
@@ -15592,7 +15685,7 @@ export default function App() {
       {/* =====================================================================
           9B-3. LEFT-SLIDE MY THINGS MODAL (Standalone fallback when not in Smartphone)
          ===================================================================== */}
-      {(isPersonalBagModalOpen || isGearModalOpen) && !isPhoneAppActive('my_things') && (
+      {!isGuestTourMode && (isPersonalBagModalOpen || isGearModalOpen) && !isPhoneAppActive('my_things') && (
         <aside
           role="dialog"
           aria-modal="false"
@@ -15635,6 +15728,11 @@ export default function App() {
       <SmartphoneOsModal
         isOpen={isSmartphoneOsOpen}
         onClose={closeSmartphone}
+        isGuestMode={isGuestTourMode}
+        onGuestSignIn={() => {
+          closeSmartphone();
+          setOnboardingStep('auth_choice');
+        }}
         activeApp={activeSmartphoneApp}
         canGoBack={smartphoneNavStack.length > 1}
         onNavigateApp={(app) => openSmartphoneApp(app)}
@@ -16736,6 +16834,12 @@ export default function App() {
                   setPairedInteractTarget(null);
                   return;
                 }
+                if (entity.isNpc && lockedPairedCategory) {
+                  const targetNpcId = resolveNpcId(String(entity.id));
+                  if (targetNpcId) {
+                    recordNpcTogethernessSession(targetNpcId, lockedPairedCategory);
+                  }
+                }
                 dispatchBuddyAction(
                   `requestPairedPose:${JSON.stringify({
                     targetId: entity.id,
@@ -17545,6 +17649,7 @@ export default function App() {
         ownedApparelIds={effectiveOwnedApparelIds}
         ownedMerchantItemIds={effectiveOwnedMerchantItemIds}
         ownedCafeFoodIds={effectiveOwnedCafeFoodIds}
+        ownedPairedIds={ownedPairedItems.map((it) => it.id)}
         playerName={playerDisplayName}
         onNpcConversationTurn={handleNpcConversationTurn}
         onGiveNpcOwnedGift={handleGiveNpcOwnedGift}
@@ -17577,6 +17682,16 @@ export default function App() {
         }}
         onEndNpcSit={() => {
           dispatchNpcTogethernessCommand({ type: 'end_sit' });
+        }}
+        onWalkAwayNpc={(npcId: NpcId) => {
+          dispatchNpcTogethernessCommand({ type: 'walk_away', npcId });
+        }}
+        onLeadToPlaceNpc={(npcId, destination) => {
+          dispatchNpcTogethernessCommand({ type: 'lead_to_place', npcId, destination });
+        }}
+        isInsideGlasshouseCafe={isInsideGlasshouseCafe}
+        onOpenCafeOrderMenu={() => {
+          window.dispatchEvent(new CustomEvent('open-cafe-order-modal'));
         }}
         isRaining={weatherCondition === 'hujan'}
         currentPlaceLabel={
@@ -18465,6 +18580,150 @@ export default function App() {
             }}
           />
         )}
+
+      {/* Guest Tour Top-Center Pill (Auto-Rotating Control Hint + Sign In CTA; Logged-in players use frameless top-right hint) */}
+      {isGuestTourMode &&
+        gameState === 'playing' &&
+        onboardingStep === 'completed' &&
+        !isSelfieCameraOpen &&
+        (() => {
+          const hints = [
+            'WASD / Click Ground · Move',
+            'Press E · Interact',
+            'Shift Sprint · Space Jump',
+            'Drag · Rotate Camera',
+          ];
+          const activeHint = hints[controlHintIdx % hints.length];
+          return (
+            <div
+              data-guest-city-tour-pill="true"
+              data-control-hint-pill="true"
+              className="fixed top-3 left-1/2 -translate-x-1/2 z-40 pointer-events-auto flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-slate-950/75 backdrop-blur-md border border-white/15 shadow-lg text-white"
+            >
+              <span
+                key={`guest-${controlHintIdx}`}
+                className="text-[11px] font-medium text-white/85 tracking-wide whitespace-nowrap control-hint-fade"
+              >
+                {activeHint}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  closeSmartphone();
+                  setOnboardingStep('auth_choice');
+                }}
+                className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold tracking-wide cursor-pointer transition-colors"
+              >
+                Sign In
+              </button>
+            </div>
+          );
+        })()}
+
+      {/* Guest Feature Lock Prompt Modal */}
+      {isGuestTourMode && guestLockedPrompt && (
+        <div
+          data-guest-locked-prompt="true"
+          className="fixed inset-0 z-[135] flex items-center justify-center bg-black/55 backdrop-blur-xs p-4 pointer-events-auto"
+        >
+          <div className="w-full max-w-sm rounded-3xl bg-[#121622] text-white border border-white/15 shadow-2xl p-6 space-y-4">
+            <div className="space-y-1">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-sky-300">
+                City Tour · Guest Mode
+              </span>
+              <h3 className="text-base font-extrabold text-white">Sign In Required</h3>
+              <p className="text-xs text-white/75 leading-relaxed">{guestLockedPrompt}</p>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setGuestLockedPrompt(null);
+                }}
+                className="flex-1 py-2.5 px-4 rounded-full text-xs font-bold border border-white/20 text-white/85 hover:bg-white/10 cursor-pointer transition-colors"
+              >
+                Continue Tour
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setGuestLockedPrompt(null);
+                  closeSmartphone();
+                  setOnboardingStep('auth_choice');
+                }}
+                className="flex-1 py-2.5 px-4 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-sm cursor-pointer transition-colors"
+              >
+                Sign In
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Global Top-Layer Wallet Transaction Confirmation Modal (pops directly above Chat/Shop/Any Modal) */}
+      {!isWalletModalVisible &&
+        (() => {
+          const activeTx = pendingWalletTxs.find((tx) => canConfirmPendingTx(tx, pendingTxNowMs));
+          if (!activeTx) return null;
+          const summary = formatPendingTxSummary(activeTx.request);
+          return (
+            <div
+              className="fixed inset-0 z-[140] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+              data-global-wallet-tx-confirm="true"
+            >
+              <div className="w-full max-w-sm rounded-3xl bg-[#121622] text-white border border-white/15 shadow-2xl p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-emerald-300">
+                    Confirm Wallet Transaction
+                  </span>
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-white/75">
+                    NEAR
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-base font-extrabold text-white">{summary.actionLabel}</h3>
+                  {summary.itemLabel && (
+                    <p className="text-xs text-white/70">{summary.itemLabel}</p>
+                  )}
+                </div>
+                <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-3 space-y-1.5 text-xs">
+                  {summary.amountLabel && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-white/60">Amount</span>
+                      <span className="font-bold text-emerald-300">{summary.amountLabel}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-white/60">To</span>
+                    <span className="font-mono text-[11px] text-white/85 truncate">
+                      {summary.recipientLabel}
+                    </span>
+                  </div>
+                  <p className="text-[10.5px] text-white/50 pt-1">{summary.feeNote}</p>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleRejectPendingWalletTx(activeTx.id)}
+                    className="flex-1 py-2.5 px-4 rounded-full text-xs font-bold border border-white/20 text-white/85 hover:bg-white/10 cursor-pointer transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleConfirmPendingWalletTx(activeTx.id)}
+                    className="flex-1 py-2.5 px-4 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-sm cursor-pointer transition-colors"
+                  >
+                    Confirm & Sign
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
     </main>
   );
 }

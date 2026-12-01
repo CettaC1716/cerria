@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Coins,
   Eye,
-  Gift,
   Home,
   LogIn,
   MapPin,
@@ -62,9 +61,6 @@ import {
   EMPTY_NPC_TOGETHERNESS_STATE,
   type NpcTogethernessStateSnapshot,
 } from '../game/npcTogetherness';
-import {
-  detectChatTogethernessIntent,
-} from '../game/npcTogethernessSession';
 import type { UrbanScooterKind } from '../game/cerriaUrbanScooterRules';
 import {
   buildNpcPairPoseDecisionReply,
@@ -75,10 +71,12 @@ import {
 } from '../game/npcGiftEngine';
 import type { NpcEmotionTag } from '../game/npcPersonaRegistry';
 import {
+  buildNpcChatCapabilities,
   buildNpcChatSituation,
   extractRecentNpcReplyOpenings,
   requestNpcProactiveTopic,
   sendNpcChatMessage,
+  type NpcWorldDestination,
 } from '../game/npcTextChat';
 import { NPC_PROACTIVE_TOPIC_EVENT } from '../game/qaDirectorMode';
 import {
@@ -299,6 +297,7 @@ interface NpcMerchantAndHouseModalProps {
   playerScooterKind?: UrbanScooterKind | null;
   onToggleNpcWalkTogether?: (
     npcId: NpcId,
+    mode?: 'toggle' | 'start_only',
   ) => void | { accepted: boolean; replyLine?: string; ended?: boolean };
   onTriggerNpcPairPose?: (
     npcId: NpcId,
@@ -307,6 +306,10 @@ interface NpcMerchantAndHouseModalProps {
   onToggleNpcRideTogether?: (
     npcId: NpcId,
   ) => void | { accepted: boolean; replyLine?: string; ended?: boolean };
+  onStartNpcSit?: (npcId: NpcId, preferNearPlayer: boolean) => void;
+  onEndNpcSit?: (npcId: NpcId) => void;
+  onWalkAwayNpc?: (npcId: NpcId) => void;
+  onLeadToPlaceNpc?: (npcId: NpcId, destination: NpcWorldDestination) => void;
 }
 
 /* Kai chat-trade language pack: the card and Kai's short scripted lines
@@ -534,11 +537,23 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
   onNpcConversationTurn,
   onGiveNpcOwnedGift,
   npcTogethernessState = EMPTY_NPC_TOGETHERNESS_STATE,
-  playerScooterKind: _playerScooterKind = null,
+  playerScooterKind = null,
   onToggleNpcWalkTogether,
   onTriggerNpcPairPose,
   onToggleNpcRideTogether,
+  onStartNpcSit,
+  onEndNpcSit,
+  onWalkAwayNpc,
+  onLeadToPlaceNpc,
 }) => {
+  const worldActionTimerRef = useRef<number | null>(null);
+  const clearPendingWorldActionTimer = () => {
+    if (worldActionTimerRef.current !== null) {
+      window.clearTimeout(worldActionTimerRef.current);
+      worldActionTimerRef.current = null;
+    }
+  };
+  useEffect(() => () => clearPendingWorldActionTimer(), []);
   const [activeTab, setActiveTab] = useState<'sesi_chat' | 'transaksi' | 'katalog' | 'fish_market' | 'gift'>(
     'sesi_chat',
   );
@@ -547,7 +562,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
     reactionLine: string;
     giftLabel: string;
   } | null>(null);
-  const [isClaimingHanaNear, setIsClaimingHanaNear] = useState<boolean>(false);
+  // Starter pack claim moved to Personal Wallet Exchange (Opsi A).
   const [hanaClaimResult, setHanaClaimResult] = useState<{
     ok: boolean;
     txHash: string;
@@ -604,6 +619,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
   );
 
   useEffect(() => {
+    clearPendingWorldActionTimer();
     setActiveTab('sesi_chat');
     setExchangeQuickMode(null);
     setQuickSwapNearOverride(null);
@@ -723,25 +739,25 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       return `Welcome to Central Plaza, ${displayCitizen} \u2014 Nadia here, your Central Plaza Manager. Glow Face Studio, Cerria Bites & Sips gifts & treats, and Red Studio animations are all unified in our Central Plaza Catalog right from my dock. What are you in the mood for today?`;
     }
     if (merchantLocation === 'lobby_cafe' && hanaPitchOrigin && !hasHouseOwnership) {
-      return `Hi ${displayCitizen}, I'm Hana \u2014 the West Plaza Commercial & Lifestyle Manager. I oversee our West Plaza Flagship Catalog (Fashion Boutique, Real Estate & Commercial Lots N-01..S-08, and Urban Mobility Scooters). It looks like you don't own a home yet \u2014 you can tour our Model House for free or open the West Plaza Catalog anytime. For currency exchange (CerBucks \u2192 CerCoins or NEAR \u2194 RESPITE), open your Smartphone Wallet's Exchange tab!`;
+      return `Hey! Welcome to West Plaza — let me know if you want to check out the catalog or tour the city.`;
     }
     if (
       merchantLocation === 'lobby_cafe' &&
       walletConnected &&
       !hanaWelcomeNearClaimed
     ) {
-      return `Welcome to ${locLabel}, ${displayCitizen}! I'm Hana \u2014 your West Plaza Commercial & Lifestyle Manager. I curate the West Plaza Flagship Catalog covering Fashion, Real Estate & Commercial Shop Lots, and Urban Scooters. You can also claim your Citizen Starter Grant (+0.30 NEAR + 100 CerBucks + 20 CerCoins) and swap tokens anytime inside your Smartphone Wallet's Exchange tab!`;
+      return `Hey! Good to see you at ${locLabel} — browsing the West Plaza Catalog today?`;
     }
     if (!walletConnected && merchantLocation === 'beach_house') {
-      return `Ahoy! I'm Kai \u2014 a fisherman and the keeper of this beach. I run the fish market here at ${locLabel}: I buy your catches, sell tackle, and trade Fish NFTs. You are in Guest Mode, but you can still sell me your raw catches for CerBucks right here in chat \u2014 and ask me anything at all, whether about fishing or anything else!`;
+      return `Hey! Welcome to East Beach — enjoying the ocean breeze today?`;
     }
     if (!walletConnected) {
-      return `Hi there, I'm Hana \u2014 the West Plaza Commercial & Lifestyle Manager. I manage West Plaza's Fashion Boutique, Real Estate & Commercial Shop Lots (N-01..S-08), and Urban Mobility Scooters. Tap "West Plaza Catalog" above to browse our 3D collections, or ask me anything about business lots, homes, or city life!`;
+      return `Hey! Welcome to West Plaza — feel free to look around or chat anytime.`;
     }
     if (merchantLocation === 'beach_house') {
-      return `Ahoy, ${displayCitizen}! I'm Kai \u2014 a fisherman and the keeper of this beach. I run the fish market here at ${locLabel}: I buy your catches, sell tackle, and trade Fish NFTs. Show me what you caught \u2014 and feel free to ask me anything at all, about the ocean, the market, or anything on your mind!`;
+      return `Hey! Good to see you at ${locLabel} — caught anything good today?`;
     }
-    return `Welcome back to West Plaza, ${displayCitizen} \u2014 Hana here, your West Plaza Commercial & Lifestyle Manager. Fashion collections, Private Houses, Commercial Shop Lots (N-01..S-08), and Urban Scooters are all unified in our West Plaza Catalog, while currency exchange lives in your Smartphone Wallet. What can I help you with today?`;
+    return `Hey! Welcome back to West Plaza — what's up today?`;
   };
 
   const resetChatToGreeting = () => {
@@ -1485,48 +1501,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
           ? 'nadia'
           : 'hana';
 
-    // Natural typed togetherness invitation (walk / ride / get off) routed through WS12 engine
-    const typedIntent = detectChatTogethernessIntent(text);
-    if (typedIntent === 'end') {
-      if (npcTogethernessState.ridingNpcId === activeNpcId && onToggleNpcRideTogether) {
-        onToggleNpcRideTogether(activeNpcId);
-        return;
-      }
-      if (npcTogethernessState.walkingNpcId === activeNpcId && onToggleNpcWalkTogether) {
-        onToggleNpcWalkTogether(activeNpcId);
-        return;
-      }
-    } else if (
-      typedIntent === 'ride' &&
-      npcTogethernessState.ridingNpcId !== activeNpcId &&
-      onToggleNpcRideTogether
-    ) {
-      const res = onToggleNpcRideTogether(activeNpcId);
-      if (res && !res.ended && res.replyLine) {
-        setIsNpcThinking(false);
-        appendNpcChatTurns(chatAccountKey, activeNpcId, [{ role: 'npc', text: res.replyLine }]);
-        triggerNpcSpeech(res.replyLine);
-        window.setTimeout(() => {
-          chatScrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-        }, 40);
-        return;
-      }
-    } else if (
-      typedIntent === 'walk' &&
-      npcTogethernessState.walkingNpcId !== activeNpcId &&
-      onToggleNpcWalkTogether
-    ) {
-      const res = onToggleNpcWalkTogether(activeNpcId);
-      if (res && !res.ended && res.replyLine) {
-        setIsNpcThinking(false);
-        appendNpcChatTurns(chatAccountKey, activeNpcId, [{ role: 'npc', text: res.replyLine }]);
-        triggerNpcSpeech(res.replyLine);
-        window.setTimeout(() => {
-          chatScrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-        }, 40);
-        return;
-      }
-    }
+    clearPendingWorldActionTimer();
     const isKaiTradeNegotiating =
       merchantLocation === 'beach_house' &&
       tradePhaseRef.current === 'offering' &&
@@ -1549,6 +1524,13 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
           timePhase: 'day',
           isRaining: false,
         });
+        const capabilities = buildNpcChatCapabilities({
+          npcId: activeNpcId,
+          closenessStore,
+          togethernessState: npcTogethernessState,
+          playerScooterKind,
+          inPerson: true,
+        });
         const recentOpenings = extractRecentNpcReplyOpenings(historyTurns, 3);
         const chatResult = await sendNpcChatMessage({
           npcId: activeNpcId,
@@ -1558,6 +1540,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
           canLongConversation: canLongConversation(closenessStore, activeNpcId),
           playerName: citizenDisplayName || undefined,
           situation,
+          capabilities,
           recentOpenings,
         });
         if (activeNpcRequestIdRef.current !== reqId) return;
@@ -1570,6 +1553,53 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
         window.setTimeout(() => {
           chatScrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
         }, 40);
+
+        const worldAction = chatResult.worldAction ?? 'none';
+        if (worldAction === 'lead_to_place') {
+          const dest = chatResult.worldDestination ?? 'glasshouse_cafe';
+          worldActionTimerRef.current = window.setTimeout(() => {
+            worldActionTimerRef.current = null;
+            onLeadToPlaceNpc?.(activeNpcId, dest);
+            onClose();
+          }, 1350);
+        } else if (worldAction === 'walk_away') {
+          worldActionTimerRef.current = window.setTimeout(() => {
+            worldActionTimerRef.current = null;
+            onWalkAwayNpc?.(activeNpcId);
+            onClose();
+          }, 1800);
+        } else if (worldAction === 'end_chat') {
+          worldActionTimerRef.current = window.setTimeout(() => {
+            worldActionTimerRef.current = null;
+            onClose();
+          }, 1800);
+        } else if (worldAction === 'start_walk') {
+          worldActionTimerRef.current = window.setTimeout(() => {
+            worldActionTimerRef.current = null;
+            onToggleNpcWalkTogether?.(activeNpcId, 'start_only');
+          }, 1350);
+        } else if (worldAction === 'start_ride') {
+          worldActionTimerRef.current = window.setTimeout(() => {
+            worldActionTimerRef.current = null;
+            onToggleNpcRideTogether?.(activeNpcId);
+          }, 1350);
+        } else if (worldAction === 'sit_nearby') {
+          worldActionTimerRef.current = window.setTimeout(() => {
+            worldActionTimerRef.current = null;
+            onStartNpcSit?.(activeNpcId, false);
+          }, 1100);
+        } else if (worldAction === 'stop_together') {
+          worldActionTimerRef.current = window.setTimeout(() => {
+            worldActionTimerRef.current = null;
+            if (npcTogethernessState.ridingNpcId === activeNpcId && onToggleNpcRideTogether) {
+              onToggleNpcRideTogether(activeNpcId);
+            } else if (npcTogethernessState.walkingNpcId === activeNpcId && onToggleNpcWalkTogether) {
+              onToggleNpcWalkTogether(activeNpcId);
+            } else if (npcTogethernessState.sittingNpcId === activeNpcId && onEndNpcSit) {
+              onEndNpcSit(activeNpcId);
+            }
+          }, 1200);
+        }
         return;
       }
 
@@ -3106,86 +3136,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                     </div>
                   )}
 
-                {/* Hana Welcome Bonus Card */}
-                {merchantLocation === 'lobby_cafe' &&
-                  walletConnected &&
-                  (!hanaWelcomeNearClaimed || hanaClaimResult?.ok) && (
-                    <div
-                      data-hana-onboarding-tutorial-box="true"
-                      className="p-3 rounded-2xl bg-emerald-500/18 text-white border border-emerald-300/35 space-y-2.5"
-                    >
-                      {!hanaWelcomeNearClaimed && !hanaClaimResult?.ok ? (
-                        <>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-200">
-                              <Gift className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
-                              <span>Starter Bonus</span>
-                            </span>
-                            <span className="text-[10.5px] font-semibold text-emerald-200">
-                              0.30 NEAR
-                            </span>
-                          </div>
-                          {hanaClaimResult?.error && (
-                            <div className="p-2 rounded-xl bg-rose-500/20 text-rose-200 border border-rose-400/35 text-[11px] font-medium">
-                              {hanaClaimResult.error}
-                            </div>
-                          )}
-                          <button
-                            type="button"
-                            data-hana-claim-near-btn="true"
-                            disabled={isClaimingHanaNear || !onClaimHanaWelcomeNear}
-                            onClick={async () => {
-                              if (!onClaimHanaWelcomeNear || isClaimingHanaNear) return;
-                              soundEngine.playUiClick();
-                              setIsClaimingHanaNear(true);
-                              setHanaClaimResult(null);
-                              try {
-                                const res = await onClaimHanaWelcomeNear();
-                                setHanaClaimResult(res);
-                                if (res.ok) {
-                                  soundEngine.playPickup();
-                                  triggerNpcSpeech(
-                                    `${res.amountNear.toFixed(2)} NEAR + 100 CerBucks + 20 CerCoins added! Feel free to explore the city or ask me anything.`,
-                                  );
-                                } else {
-                                  soundEngine.playHit();
-                                }
-                              } finally {
-                                setIsClaimingHanaNear(false);
-                              }
-                            }}
-                            className={`w-full py-2 rounded-full font-semibold text-xs shadow-xs transition-all ${
-                              isClaimingHanaNear
-                                ? 'bg-white/15 text-white/55 cursor-wait'
-                                : 'bg-emerald-500 hover:bg-emerald-400 text-white cursor-pointer active:scale-[0.99]'
-                            }`}
-                          >
-                            {isClaimingHanaNear ? 'Claiming...' : 'Claim Starter Pack'}
-                          </button>
-                        </>
-                      ) : (
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2 text-xs font-medium text-emerald-200">
-                            <span>Starter pack added: 0.30 NEAR + 100 CerBucks + 20 CerCoins.</span>
-                            {hanaClaimResult?.txHash && (
-                              <a
-                                href={
-                                  hanaClaimResult.explorerUrl ||
-                                  getNearBlocksTxUrl(hanaClaimResult.txHash, 'testnet')
-                                }
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-sky-300 hover:text-sky-200 underline font-mono text-[11px]"
-                              >
-                                Receipt
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
+                {/* Opsi A: Welcome off-chain balance (100 CerBucks + 20 CerCoins) is granted automatically on registration; paid Starter Pack (1 NEAR) & NEAR -> RESPITE swap live in Personal Wallet Exchange. */}
                 <div ref={chatScrollEndRef} />
               </div>
 

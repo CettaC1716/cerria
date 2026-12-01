@@ -52,6 +52,7 @@ export interface HudBottomAvatarDockProps {
   isFishingRodEquipped: boolean;
   equippedScooterKind: UrbanScooterKind | null;
   ownedScooterIds: readonly string[];
+  isGuestMode?: boolean;
   canMountScooterOutdoors: boolean;
   targetEntity?: NearbyEntityUser | null;
   isTargetLocked?: boolean;
@@ -229,6 +230,7 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
   isFishingRodEquipped,
   equippedScooterKind,
   ownedScooterIds,
+  isGuestMode = false,
   canMountScooterOutdoors,
   targetEntity = null,
   isTargetLocked = false,
@@ -808,8 +810,8 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
               )}
             </div>
 
-            {/* Pill 2: Vibrant Color-Coded Bag & Motor Mode Switcher */}
-            {(() => {
+            {/* Pill 2: Vibrant Color-Coded Bag & Motor Mode Switcher (hidden in Guest City Tour mode) */}
+            {!isGuestMode && (() => {
               const isModeSwitcherDisabled = isPairedModeActive || isNpcChatSessionActive;
               const disabledLabel = isNpcChatSessionActive
                 ? 'Disabled during NPC chat'
@@ -1012,14 +1014,16 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
                 </div>
               )}
             </div>
-          ) : dockCategory === 'scooter' ? (
+          ) : isGuestMode ? null : dockCategory === 'scooter' ? (
             <div
               data-dock-scooter-bar="true"
               className="w-full h-[52px] px-2.5 rounded-2xl bg-[#111622]/86 border border-white/22 shadow-[0_10px_30px_rgba(0,0,0,0.45)] flex items-center justify-between gap-2"
             >
               <div className="flex items-center gap-2">
-                {URBAN_SCOOTER_CATALOG_ITEMS.map((scooter) => {
-                  const isOwned = ownedScooterIds.includes(scooter.id);
+                {URBAN_SCOOTER_CATALOG_ITEMS.filter((scooter) =>
+                  ownedScooterIds.includes(scooter.id),
+                ).map((scooter) => {
+                  const isOwned = true;
                   const isRiding = equippedScooterKind === scooter.kind;
                   const isElectric = scooter.kind === 'electric_scooter_bike';
                   return (

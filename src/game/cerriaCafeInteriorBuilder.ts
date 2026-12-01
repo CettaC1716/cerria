@@ -1500,17 +1500,8 @@ uniform float uCafeBotanicalPhase;`,
     exitPad.chevronArrow.position.y = 0.65 + Math.sin(timeSec * 3.5) * 0.12;
     exitPad.chevronArrow.rotation.y = timeSec * 1.4;
 
-    workShiftExitPad.group.visible = isWorking;
-    if (isWorking) {
-      const isNearWorkExit = activeStationKind === 'rota_board';
-      workShiftExitPad.pulseMat.color.set(isNearWorkExit ? '#b8ff3c' : '#38bdf8');
-      workShiftExitPad.innerDiscMat.color.set(isNearWorkExit ? '#84cc16' : '#0ea5e9');
-      workShiftExitPad.arrowMat.color.set(isNearWorkExit ? '#b8ff3c' : '#38bdf8');
-      workShiftExitPad.chevronArrow.scale.setScalar(isNearWorkExit ? 1.14 : 1.0);
-      workShiftExitPad.pulseMat.opacity = 0.55 + Math.sin(timeSec * 3.8) * 0.25;
-      workShiftExitPad.chevronArrow.position.y = 0.65 + Math.sin(timeSec * 3.5) * 0.12;
-      workShiftExitPad.chevronArrow.rotation.y = timeSec * 1.4;
-    }
+    // Replaced floor ring + diamond pad with the radial End Shift pin at the counter exit.
+    workShiftExitPad.group.visible = false;
 
     baristaReadyGlow.visible = false;
 

@@ -30056,6 +30056,12 @@ export function createCurvedPlanetEnvironment(
     CENTRAL_PARK_TRANSIT_KIOSK_SPEC.kioskZ,
     CENTRAL_PARK_TRANSIT_KIOSK_SPEC.kioskRotY,
   );
+  // 9) GLASSHOUSE CAFE Standalone Black Transit Kiosk (-86.6, 2.50, 22.15, West Plaza patio edge beside cafe entrance)
+  buildStandaloneCityTransitKioskEndpoint('glasshouse_cafe', -86.6, 2.5, 22.15, -Math.PI / 2);
+  // 10) GRAND CASINO Standalone Black Transit Kiosk (-75.8, 0.02, -68.5, Grand Casino foyer promenade)
+  buildStandaloneCityTransitKioskEndpoint('grand_casino', -75.8, 0.02, -68.5, -Math.PI / 2);
+  // 11) BEACH CLUB Standalone Black Transit Kiosk (84.85, 0.02, -14.0, Beach Club palm promenade)
+  buildStandaloneCityTransitKioskEndpoint('beach_club', 84.85, 0.02, -14.0, Math.PI / 2);
 
   // =========================================================================
   // 2A-EAST. 3D CONSTRUCTION EQUIPMENT & MATERIAL YARDS ("AREA TANAH ALAT-ALAT KONSTRUKSI")

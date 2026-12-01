@@ -30,8 +30,10 @@ export interface PendingTxDisplaySummary {
 
 const PLAIN_ENGLISH_METHOD_LABELS: Record<string, string> = {
   swap_near_for_respite: 'Exchange NEAR for RESPITE',
-  claim_hana_welcome_near: 'Claim Starter Pack from Hana',
-  claim_hana_welcome_near_attested: 'Claim Starter Pack from Hana',
+  buy_starter_pack: 'Buy Starter Pack (1 NEAR → 100 RESPITE)',
+  ft_transfer_call: 'Pay with RESPITE',
+  claim_hana_welcome_near: 'Buy Starter Pack',
+  claim_hana_welcome_near_attested: 'Buy Starter Pack',
   buy_merchant_item: 'Buy item from Shop',
   sell_merchant_item: 'Sell item to Shop',
   purchase_citizen_asset: 'Buy House or Companion',

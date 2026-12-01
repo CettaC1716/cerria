@@ -393,8 +393,9 @@ export async function fetchOrCreatePlayerProfile(params: {
       auth_mode: params.authMode,
       display_name: sanitizeDisplayName(params.displayName),
       email: params.email ? params.email.trim().toLowerCase().slice(0, 120) : null,
-      cerbuck_balance: 0,
-      cercoin_balance: 0,
+      // Auto welcome off-chain balance for new citizens (zero free RESPITE on-chain)
+      cerbuck_balance: 100,
+      cercoin_balance: 20,
       respite_balance: 0,
       warzone_gold: 0,
       owned_token_ids: [],

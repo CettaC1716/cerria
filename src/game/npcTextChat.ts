@@ -1,6 +1,8 @@
 import {
+  isHighTierMerchantNpc,
   resolveNpcId,
   type ClosenessBand,
+  type NpcClosenessStore,
   type NpcId,
 } from './npcClosenessEngine';
 import {
@@ -9,6 +11,8 @@ import {
   type NpcEmotionTag,
 } from './npcPersonaRegistry';
 import type { NpcTogethernessStateSnapshot } from './npcTogetherness';
+import { evaluateTogethernessInvitation } from './npcTogethernessSession';
+import type { UrbanScooterKind } from './cerriaUrbanScooterRules';
 import {
   TOGETHERNESS_ACTION_LABELS,
   getLastCompletedCategoryForNpc,
@@ -158,6 +162,163 @@ export function extractRecentNpcReplyOpenings(
   return openings.reverse();
 }
 
+export type NpcWorldAction =
+  | 'none'
+  | 'end_chat'
+  | 'walk_away'
+  | 'start_walk'
+  | 'start_ride'
+  | 'sit_nearby'
+  | 'stop_together'
+  | 'lead_to_place'
+  | 'open_cafe_menu';
+
+export type NpcWorldDestination =
+  | 'glasshouse_cafe'
+  | 'west_plaza'
+  | 'central_plaza'
+  | 'beach_club'
+  | 'grand_casino';
+
+const VALID_NPC_WORLD_ACTIONS: ReadonlySet<string> = new Set([
+  'none',
+  'end_chat',
+  'walk_away',
+  'start_walk',
+  'start_ride',
+  'sit_nearby',
+  'stop_together',
+  'lead_to_place',
+  'open_cafe_menu',
+]);
+
+const VALID_NPC_WORLD_DESTINATIONS: ReadonlySet<string> = new Set([
+  'glasshouse_cafe',
+  'west_plaza',
+  'central_plaza',
+  'beach_club',
+  'grand_casino',
+]);
+
+export function normalizeNpcWorldAction(raw: unknown): NpcWorldAction {
+  if (typeof raw === 'string') {
+    const clean = raw.trim().toLowerCase();
+    if (VALID_NPC_WORLD_ACTIONS.has(clean)) {
+      return clean as NpcWorldAction;
+    }
+  }
+  return 'none';
+}
+
+export function normalizeNpcWorldDestination(raw: unknown): NpcWorldDestination | null {
+  if (typeof raw === 'string') {
+    const clean = raw.trim().toLowerCase();
+    if (VALID_NPC_WORLD_DESTINATIONS.has(clean)) {
+      return clean as NpcWorldDestination;
+    }
+  }
+  return null;
+}
+
+export interface NpcChatCapabilities {
+  inPerson: boolean;
+  isMerchantOnDuty: boolean;
+  canWalkNow: boolean;
+  walkBlockedReason?: 'not_close_enough' | 'merchant_duty' | 'phone_chat' | 'already_active' | null;
+  canRideNow: boolean;
+  rideBlockedReason?:
+    | 'no_scooter_bike'
+    | 'not_close_enough'
+    | 'merchant_duty'
+    | 'phone_chat'
+    | 'already_active'
+    | null;
+  canSitNow: boolean;
+  nearestSeatLabel?: string | null;
+  isWalkingWithPlayer?: boolean;
+  isRidingWithPlayer?: boolean;
+  isSittingNow?: boolean;
+  isInsideGlasshouseCafe?: boolean;
+}
+
+/**
+ * Computes live physical-action eligibility flags for an NPC so `/api/npc-chat`
+ * can let the NPC decide freely (`worldAction`) while staying 100% grounded in
+ * Cerria's real closeness, vehicle, seat, and merchant-duty rules.
+ */
+export function buildNpcChatCapabilities(params: {
+  npcId: NpcId;
+  closenessStore: NpcClosenessStore;
+  togethernessState: NpcTogethernessStateSnapshot;
+  playerScooterKind: UrbanScooterKind | null;
+  inPerson: boolean;
+  isInsideGlasshouseCafe?: boolean;
+}): NpcChatCapabilities {
+  const {
+    npcId,
+    closenessStore,
+    togethernessState,
+    playerScooterKind,
+    inPerson,
+    isInsideGlasshouseCafe = false,
+  } = params;
+  const isMerchantOnDuty = isHighTierMerchantNpc(npcId);
+  const isWalkingWithPlayer = togethernessState.walkingNpcId === npcId;
+  const isRidingWithPlayer = togethernessState.ridingNpcId === npcId;
+  const isSittingNow = togethernessState.sittingNpcId === npcId;
+
+  const walkDecision = inPerson
+    ? evaluateTogethernessInvitation({
+        store: closenessStore,
+        npcId,
+        kind: 'walk',
+        playerScooterKind,
+      })
+    : null;
+  const rideDecision = inPerson
+    ? evaluateTogethernessInvitation({
+        store: closenessStore,
+        npcId,
+        kind: 'ride',
+        playerScooterKind,
+      })
+    : null;
+
+  return {
+    inPerson,
+    isMerchantOnDuty,
+    canWalkNow:
+      Boolean(walkDecision?.accepted) && !isWalkingWithPlayer && !isRidingWithPlayer,
+    walkBlockedReason: !inPerson
+      ? 'phone_chat'
+      : isWalkingWithPlayer || isRidingWithPlayer
+        ? 'already_active'
+        : walkDecision?.reason === 'merchant_role_restricted'
+          ? 'merchant_duty'
+          : walkDecision?.reason === 'closeness_too_low'
+            ? 'not_close_enough'
+            : null,
+    canRideNow: Boolean(rideDecision?.accepted) && !isRidingWithPlayer,
+    rideBlockedReason: !inPerson
+      ? 'phone_chat'
+      : isRidingWithPlayer
+        ? 'already_active'
+        : rideDecision?.reason === 'requires_electric_scooter_bike'
+          ? 'no_scooter_bike'
+          : rideDecision?.reason === 'merchant_role_restricted'
+            ? 'merchant_duty'
+            : rideDecision?.reason === 'closeness_too_low'
+              ? 'not_close_enough'
+              : null,
+    canSitNow: inPerson && Boolean(togethernessState.hasFreeSeatNearby) && !isSittingNow,
+    nearestSeatLabel: togethernessState.nearestFreeSeatLabel ?? null,
+    isWalkingWithPlayer,
+    isRidingWithPlayer,
+    isSittingNow,
+    isInsideGlasshouseCafe,
+  };
+}
+
 export interface SendNpcChatParams {
   npcId: string;
   message: string;
@@ -166,6 +327,7 @@ export interface SendNpcChatParams {
   canLongConversation: boolean;
   playerName?: string;
   situation?: NpcChatSituation;
+  capabilities?: NpcChatCapabilities;
   recentOpenings?: string[];
   fetchImpl?: typeof fetch;
 }
@@ -188,6 +350,10 @@ export interface NpcChatClientResult {
   fallback: boolean;
   /** Optional togetherness verdict action returned by `/api/npc-chat`. */
   action?: NpcChatActionVerdict | null;
+  /** Autonomous 3D world action chosen by the NPC and validated by the server. */
+  worldAction?: NpcWorldAction;
+  /** Verified public city destination when worldAction === 'lead_to_place'. */
+  worldDestination?: NpcWorldDestination | null;
 }
 
 function buildClientFallback(
@@ -270,6 +436,7 @@ export async function sendNpcChatMessage(
         canLongConversation: params.canLongConversation,
         ...(params.playerName ? { playerName: params.playerName } : {}),
         ...(params.situation ? { situation: params.situation } : {}),
+        ...(params.capabilities ? { capabilities: params.capabilities } : {}),
         ...(recentOpenings.length > 0 ? { recentOpenings } : {}),
       }),
     });
@@ -281,6 +448,8 @@ export async function sendNpcChatMessage(
       closenessDelta?: unknown;
       fallback?: boolean;
       action?: unknown;
+      worldAction?: unknown;
+      worldDestination?: unknown;
     };
 
     if (res.ok && data?.ok && typeof data.reply === 'string' && data.reply.trim()) {
@@ -292,6 +461,8 @@ export async function sendNpcChatMessage(
         closenessDelta: clampClientDelta(data.closenessDelta),
         fallback: Boolean(data.fallback),
         action: normalizeNpcChatAction(data.action),
+        worldAction: normalizeNpcWorldAction(data.worldAction),
+        worldDestination: normalizeNpcWorldDestination(data.worldDestination),
       };
     }
     return buildClientFallback(npcId, params.closenessBand, `http_${res.status}`, recentOpenings);

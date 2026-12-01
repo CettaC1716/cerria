@@ -67,6 +67,8 @@ export interface SmartphoneOsModalProps {
   isRidingScooter: boolean;
   onOpenCityMap: () => void;
   onOpenWardrobe: () => void;
+  isGuestMode?: boolean;
+  onGuestSignIn?: () => void;
 }
 
 const WEATHER_DISPLAY: Record<WeatherConditionKey, { icon: string; label: string }> = {
@@ -160,6 +162,8 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
   isRidingScooter,
   onOpenCityMap,
   onOpenWardrobe,
+  isGuestMode = false,
+  onGuestSignIn,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [hasEntered, setHasEntered] = useState(false);
@@ -434,8 +438,39 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
                   </div>
                 </div>
 
-                {/* 2 White Bento Widgets (Missions + Wallet Balance) */}
-                <div className="grid grid-cols-2 gap-2.5 mb-3.5">
+                {/* 2 White Bento Widgets (hidden in Guest City Tour mode) */}
+                {isGuestMode ? (
+                  <div
+                    data-smartphone-guest-tour-card="true"
+                    className="mb-4 rounded-2xl bg-white/[0.12] border border-white/20 p-3.5 text-white space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                        City Tour · Guest Mode
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-white/15 text-[9.5px] font-semibold">
+                        Tour + NPC Chat
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-white/80 leading-relaxed">
+                      Sign in with Google or a NEAR Wallet to unlock Wallet, Wardrobe, Apartment, Mini-Games, and Social Chat.
+                    </p>
+                    {onGuestSignIn && (
+                      <button
+                        type="button"
+                        data-smartphone-guest-signin-btn="true"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          onGuestSignIn();
+                        }}
+                        className="w-full py-2 px-3 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-sm cursor-pointer transition-colors"
+                      >
+                        Sign In to Unlock Full City
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2.5 mb-3.5">
                   {/* Widget 1: Daily Mission Notes */}
                   <button
                     type="button"
@@ -489,10 +524,14 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
                     </div>
                   </button>
                 </div>
+                )}
 
                 {/* 4-Column Squircle App Icon Grid */}
                 <div className="grid grid-cols-4 gap-x-2.5 gap-y-3 px-0.5 flex-1 content-start">
-                  {gridApps.map((app) => (
+                  {(isGuestMode
+                    ? gridApps.filter((app) => app.id === 'city_map' || app.id === 'settings')
+                    : gridApps
+                  ).map((app) => (
                     <button
                       key={app.id}
                       type="button"
@@ -521,9 +560,10 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
                   ))}
                 </div>
 
-                {/* Home Screen 4-App Dock (Public · City Feed · Messages · Contacts) */}
-                <div className="mt-auto pt-3">
-                  <div className="grid grid-cols-4 gap-2 px-2 py-2 rounded-2xl bg-white/[0.12] border border-white/15">
+                {/* Home Screen 4-App Dock (hidden in Guest City Tour mode) */}
+                {!isGuestMode && (
+                  <div className="mt-auto pt-3">
+                    <div className="grid grid-cols-4 gap-2 px-2 py-2 rounded-2xl bg-white/[0.12] border border-white/15">
                     <button
                       type="button"
                       data-smartphone-dock="public"
@@ -583,6 +623,7 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
                     </button>
                   </div>
                 </div>
+                )}
               </div>
             ) : (
               <div className="flex-1 min-h-0 flex flex-col overflow-hidden">

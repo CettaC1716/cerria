@@ -61,6 +61,8 @@ import {
   dispatchNpcTogethernessState,
   getCuratedNpcPairPose,
   queryNearbySeats,
+  resolveLeadDestinationAnchor,
+  resolveLeadDestinationStationId,
   resolveNpcScheduledPatrolWaypoints,
   resolveScooterBrakeOverride,
   selectBestFreeSeat,
@@ -2631,7 +2633,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       'CITIZEN';
     let characterSelectPreviewName =
       initialMpAppSync?.characterSelectPreviewName?.trim() ||
-      (initialMpAppSync?.characterGender === 'female' ? 'Buddy Female' : 'Buddy Male');
+      (initialMpAppSync?.characterGender === 'female' ? 'Cerria Citizen' : 'Cerria Citizen');
     let lastCharacterSelectNameplateText = '';
     let wasInCharacterSelectShowcase = false;
     const characterSelectViewOffsetState = {
@@ -5379,6 +5381,26 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     // + Pre-interaction 5.5s attention pause when the player presses/holds an NPC trigger
     const npcLingerStates = new Map<string, NpcPostInteractionLingerState>();
     const npcWasTalkingMap = new Map<string, boolean>();
+    const npcLeadToGoals = new Map<
+      string,
+      {
+        startX: number;
+        startZ: number;
+        finalX: number;
+        finalZ: number;
+        finalYaw: number;
+        label: string;
+        phase: 'walk_direct' | 'walk_to_kiosk' | 'riding_transit' | 'arrived';
+        kioskX: number;
+        kioskZ: number;
+        originStationId: CityTransitStationId;
+        destinationStationId: CityTransitStationId;
+        waitingForPlayer: boolean;
+        arrivalChatOpened: boolean;
+        startedAtMs: number;
+        arrivedAtMs: number | null;
+      }
+    >();
     let hanaLingerState: NpcPostInteractionLingerState = createIdleNpcLingerState();
     let hanaWasTalking = false;
     let cafeMiraAttentionRemainingSec = 0;
@@ -6332,7 +6354,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           waypoints: scheduledPatrolForLinger,
           dt,
           suppressedByActivity:
-            isWalkingWithPlayer || isRidingWithPlayer || isPairedWithPlayer || isSittingInSession,
+            isWalkingWithPlayer ||
+            isRidingWithPlayer ||
+            isPairedWithPlayer ||
+            isSittingInSession ||
+            npcLeadToGoals.has(npc.preset.id),
         });
         npcLingerStates.set(npc.preset.id, lingerStep.state);
         if (lingerStep.endedThisFrame && lingerStep.resumeWaypointIdx !== null) {
@@ -6451,8 +6477,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             };
           }
         } else if (isWalkingWithPlayer && activeWalkTogether && playerUnit) {
-          if (isTalkingWithPlayer) {
-            // WS30: While dialogue is open mid-walk, pause facing the player without losing the session.
+          if (isTalkingWithPlayer || activeTramRideCutscene?.active) {
+            // WS30: While dialogue is open or riding City Transit mid-walk, pause without losing the Follow Me session.
             const faceYaw = Math.atan2(-(playerUnit.z - npc.z), playerUnit.x - npc.x);
             activeWalkTogether.wasMoving = false;
             stepped = {
@@ -6672,6 +6698,31 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             avoidSide: 0,
             avoidTimer: 0,
           };
+        } else if (isTalkingWithPlayer && npc.isSitting) {
+          // Keep seated outdoor NPCs calmly seated while chatting (freeze dwell pauseTimer so they never stand up mid-conversation).
+          stepped = {
+            x: npc.x,
+            z: npc.z,
+            yaw: npc.yaw,
+            speedMps: 0,
+            isMoving: false,
+            isSitting: true,
+            activeActivity: npc.activeActivity,
+            activeStatusLabel: npc.activeStatusLabel,
+            activeSeatLiftY: npc.activeSeatLiftY,
+            activeHoldingCafeItemId: npc.activeHoldingCafeItemId,
+            waypointIdx: npc.waypointIdx,
+            pauseTimer: npc.pauseTimer,
+            navPath: npc.navPath,
+            navWaypointIndex: npc.navWaypointIndex,
+            navPathGoalKey: npc.navPathGoalKey,
+            stuckTimer: 0,
+            lastProgressX: npc.x,
+            lastProgressZ: npc.z,
+            avoidSide: 0,
+            avoidTimer: 0,
+            seatOverride: npc.seatOverride,
+          };
         } else if (lingerStep.isLingering && !npc.isSitting) {
           stepped = {
             x: npc.x,
@@ -6704,13 +6755,147 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             npc.preset.id,
             effectiveWorldHour,
           );
+          const activeLeadGoal = npcLeadToGoals.get(npc.preset.id) ?? null;
+          let resolvedLeadGoal = activeLeadGoal;
+          let leadPauseWaitingForPlayer = false;
+          let leadGoalX = 0;
+          let leadGoalZ = 0;
+          let leadGoalLabel = '';
+          if (resolvedLeadGoal) {
+            const expiredAfterArrival =
+              resolvedLeadGoal.arrivedAtMs !== null && nowMs - resolvedLeadGoal.arrivedAtMs > 14_000;
+            const expiredTimeout =
+              resolvedLeadGoal.phase !== 'riding_transit' &&
+              nowMs - resolvedLeadGoal.startedAtMs > 95_000;
+            if (expiredAfterArrival || expiredTimeout) {
+              npcLeadToGoals.delete(npc.preset.id);
+              resolvedLeadGoal = null;
+            } else if (resolvedLeadGoal.phase === 'riding_transit') {
+              leadPauseWaitingForPlayer = true;
+            } else if (resolvedLeadGoal.phase === 'arrived') {
+              leadPauseWaitingForPlayer = true;
+              const distNpcToPlayerArrived = Math.hypot(playerX - npc.x, playerZ - npc.z);
+              if (
+                !resolvedLeadGoal.arrivalChatOpened &&
+                distNpcToPlayerArrived <= 6.5 &&
+                !activeTramRideCutscene?.active
+              ) {
+                resolvedLeadGoal.arrivalChatOpened = true;
+                soundEngine.playUiClick();
+                window.dispatchEvent(
+                  new CustomEvent('open-citizen-dialogue-ui', {
+                    detail: {
+                      citizenId: npc.preset.id,
+                      arrivalPlaceLabel: resolvedLeadGoal.label,
+                    },
+                  }),
+                );
+              }
+            } else {
+              const isKioskLeg = resolvedLeadGoal.phase === 'walk_to_kiosk';
+              leadGoalX = isKioskLeg ? resolvedLeadGoal.kioskX : resolvedLeadGoal.finalX;
+              leadGoalZ = isKioskLeg ? resolvedLeadGoal.kioskZ : resolvedLeadGoal.finalZ;
+              leadGoalLabel = isKioskLeg
+                ? `To Transit Kiosk → ${resolvedLeadGoal.label}`
+                : `Leading to ${resolvedLeadGoal.label}`;
+
+              const distNpcToGoal = Math.hypot(leadGoalX - npc.x, leadGoalZ - npc.z);
+              const distNpcToPlayer = Math.hypot(playerX - npc.x, playerZ - npc.z);
+              const distPlayerToGoal = Math.hypot(leadGoalX - playerX, leadGoalZ - playerZ);
+
+              if (isKioskLeg) {
+                if (distNpcToGoal <= 4.2 && distPlayerToGoal <= 5.8) {
+                  // Both NPC and player arrived at the nearest Transit Kiosk — ride transit together!
+                  resolvedLeadGoal.phase = 'riding_transit';
+                  resolvedLeadGoal.waitingForPlayer = false;
+                  leadPauseWaitingForPlayer = true;
+                  window.dispatchEvent(
+                    new CustomEvent('start-city-tram-ride-transition', {
+                      detail: {
+                        originStationId: resolvedLeadGoal.originStationId,
+                        destinationStationId: resolvedLeadGoal.destinationStationId,
+                      },
+                    }),
+                  );
+                } else if (distNpcToGoal <= 4.2) {
+                  // NPC reached the kiosk first — wait right beside the kiosk looking at the player!
+                  resolvedLeadGoal.waitingForPlayer = true;
+                  leadPauseWaitingForPlayer = true;
+                } else {
+                  if (!resolvedLeadGoal.waitingForPlayer && distNpcToPlayer > 7.2) {
+                    resolvedLeadGoal.waitingForPlayer = true;
+                  } else if (resolvedLeadGoal.waitingForPlayer && distNpcToPlayer <= 5.0) {
+                    resolvedLeadGoal.waitingForPlayer = false;
+                  }
+                  leadPauseWaitingForPlayer = resolvedLeadGoal.waitingForPlayer;
+                }
+              } else {
+                // Direct walk leg
+                if (distNpcToGoal <= 2.6) {
+                  resolvedLeadGoal.phase = 'arrived';
+                  resolvedLeadGoal.arrivedAtMs = nowMs;
+                  resolvedLeadGoal.waitingForPlayer = false;
+                  leadPauseWaitingForPlayer = true;
+                  if (
+                    !resolvedLeadGoal.arrivalChatOpened &&
+                    distNpcToPlayer <= 6.5 &&
+                    !activeTramRideCutscene?.active
+                  ) {
+                    resolvedLeadGoal.arrivalChatOpened = true;
+                    soundEngine.playUiClick();
+                    window.dispatchEvent(
+                      new CustomEvent('open-citizen-dialogue-ui', {
+                        detail: {
+                          citizenId: npc.preset.id,
+                          arrivalPlaceLabel: resolvedLeadGoal.label,
+                        },
+                      }),
+                    );
+                  }
+                } else {
+                  if (!resolvedLeadGoal.waitingForPlayer && distNpcToPlayer > 7.2) {
+                    resolvedLeadGoal.waitingForPlayer = true;
+                  } else if (resolvedLeadGoal.waitingForPlayer && distNpcToPlayer <= 5.0) {
+                    resolvedLeadGoal.waitingForPlayer = false;
+                  }
+                  leadPauseWaitingForPlayer = resolvedLeadGoal.waitingForPlayer;
+                }
+              }
+            }
+          }
+          // IMPORTANT: Always pass 2 waypoints so `stepCityAmbientNpcSchedule` runs real A* walking
+          // instead of taking its 1-waypoint stationary snap-teleport branch!
           const effectiveSchedulePreset =
-            scheduledPatrolWaypoints && scheduledPatrolWaypoints.length > 0
+            resolvedLeadGoal && !leadPauseWaitingForPlayer
               ? {
                   ...npc.preset,
-                  waypoints: scheduledPatrolWaypoints,
+                  waypoints: [
+                    {
+                      x: resolvedLeadGoal.startX,
+                      z: resolvedLeadGoal.startZ,
+                      durationSec: 0,
+                      activity: 'walk_patrol' as const,
+                      label: leadGoalLabel,
+                    },
+                    {
+                      x: leadGoalX,
+                      z: leadGoalZ,
+                      durationSec: 12,
+                      activity: 'walk_patrol' as const,
+                      label: leadGoalLabel,
+                    },
+                  ],
                 }
-              : npc.preset;
+              : scheduledPatrolWaypoints && scheduledPatrolWaypoints.length > 0
+                ? {
+                    ...npc.preset,
+                    waypoints: scheduledPatrolWaypoints,
+                  }
+                : npc.preset;
+          if (resolvedLeadGoal && !leadPauseWaitingForPlayer) {
+            npc.waypointIdx = 1;
+            npc.pauseTimer = 0;
+          }
 
           const fwdX = Math.cos(npc.yaw);
           const fwdZ = -Math.sin(npc.yaw);
@@ -6851,7 +7036,40 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             }
           }
 
-          stepped = stepCityAmbientNpcSchedule({
+          if (resolvedLeadGoal && leadPauseWaitingForPlayer) {
+            const targetFaceYaw = Math.atan2(-(playerZ - npc.z), playerX - npc.x);
+            let dYaw = targetFaceYaw - npc.yaw;
+            while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+            while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+            const turnStep = Math.max(-7.0 * dt, Math.min(7.0 * dt, dYaw));
+            stepped = {
+              x: npc.x,
+              z: npc.z,
+              yaw: npc.yaw + turnStep,
+              speedMps: 0,
+              isMoving: false,
+              isSitting: false,
+              activeActivity: 'walk_patrol',
+              activeStatusLabel:
+                resolvedLeadGoal.phase === 'arrived'
+                  ? resolvedLeadGoal.label
+                  : `Waiting for you · ${resolvedLeadGoal.label}`,
+              activeSeatLiftY: 0,
+              activeHoldingCafeItemId: null,
+              waypointIdx: 1,
+              pauseTimer: 0,
+              navPath: npc.navPath,
+              navWaypointIndex: npc.navWaypointIndex,
+              navPathGoalKey: npc.navPathGoalKey,
+              stuckTimer: 0,
+              lastProgressX: npc.x,
+              lastProgressZ: npc.z,
+              avoidSide: 0,
+              avoidTimer: 0,
+              seatOverride: null,
+            };
+          } else {
+            stepped = stepCityAmbientNpcSchedule({
             preset: effectiveSchedulePreset,
             x: npc.x,
             z: npc.z,
@@ -6916,7 +7134,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               aStarCitizenPlansThisFrame++;
               npc.replanCount += 1;
             },
-          });
+            });
+          }
           npc.lastYieldForHazard = yieldForTram;
           if (
             npc.preset.id === 'citizen_tari' &&
@@ -9938,7 +10157,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         characterSelectPreviewName = detail.characterSelectPreviewName.trim();
       } else if (detail.characterGender === 'male' || detail.characterGender === 'female') {
         characterSelectPreviewName =
-          detail.characterGender === 'female' ? 'Buddy Female' : 'Buddy Male';
+          detail.characterGender === 'female' ? 'Cerria Citizen' : 'Cerria Citizen';
       }
       if (typeof detail.isWorkingCafeShift === 'boolean') {
         const wasWorkingShift = cafeWorkShiftActive;
@@ -31784,7 +32003,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             cafeMiraZ = steppedInteriorMira.z;
             cafeMiraWaypointIdx = steppedInteriorMira.waypointIdx;
             cafeMiraPauseTimer = steppedInteriorMira.pauseTimer;
-            cafeMiraIsSitting = steppedInteriorMira.isSitting && !isCafeMiraFocusedOnPlayer;
+            cafeMiraIsSitting = steppedInteriorMira.isSitting;
             cafeMiraSeatOverride = steppedInteriorMira.seatOverride ?? null;
             if (
               cafeMiraIsSitting &&
@@ -31833,7 +32052,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               cafeMiraShadowMesh.visible = !cafeMiraIsSitting;
             }
 
-            if (isCafeMiraFocusedOnPlayer && playerUnit && !isPairedWithCafeTari) {
+            if (
+              isCafeMiraFocusedOnPlayer &&
+              !cafeMiraIsSitting &&
+              playerUnit &&
+              !isPairedWithCafeTari
+            ) {
               const toPlayerX = playerUnit.x - cafeMiraX;
               const toPlayerZ = playerUnit.z - cafeMiraZ;
               const dLen = Math.hypot(toPlayerX, toPlayerZ);
@@ -32479,6 +32703,50 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 resetWarzoneTpsCameraState();
               }
               worldModeRef.current = nextWorldMode;
+              // Follow Me (`activeWalkTogether`) companion rides City Transit WITH the player!
+              if (activeWalkTogether && nextWorldMode !== 'warzone') {
+                const walkCompanion = cityAmbientNpcs.find(
+                  (n) => n.preset.id === activeWalkTogether?.citizenId,
+                );
+                if (walkCompanion) {
+                  walkCompanion.x = playerUnit.x + 1.8;
+                  walkCompanion.z = playerUnit.z + 1.2;
+                  walkCompanion.isSitting = false;
+                  walkCompanion.seatOverride = null;
+                  walkCompanion.navPath = [];
+                  walkCompanion.navWaypointIndex = 0;
+                  walkCompanion.navPathGoalKey = 'walk_together';
+                  activeWalkTogether.navPath = [];
+                  activeWalkTogether.navWaypointIndex = 0;
+                  activeWalkTogether.replanTimerSec = 0;
+                }
+              }
+              // If an NPC was leading the player via Transit Kiosk, bring the NPC out right beside
+              // the player at the destination station so they continue walking together to the spot!
+              for (const [leadCid, leadGoal] of npcLeadToGoals.entries()) {
+                if (leadGoal.phase !== 'riding_transit') continue;
+                const leadNpc = cityAmbientNpcs.find((n) => n.preset.id === leadCid);
+                if (leadNpc) {
+                  const arriveX = playerUnit.x + 1.8;
+                  const arriveZ = playerUnit.z + 1.2;
+                  leadNpc.x = arriveX;
+                  leadNpc.z = arriveZ;
+                  leadNpc.waypointIdx = 1;
+                  leadNpc.pauseTimer = 0;
+                  leadNpc.isSitting = false;
+                  leadNpc.seatOverride = null;
+                  leadNpc.navPath = [];
+                  leadNpc.navWaypointIndex = 0;
+                  leadNpc.navPathGoalKey = '';
+                  leadGoal.startX = arriveX;
+                  leadGoal.startZ = arriveZ;
+                  leadGoal.phase = 'walk_direct';
+                  leadGoal.waitingForPlayer = false;
+                  leadGoal.startedAtMs = performance.now();
+                } else {
+                  npcLeadToGoals.delete(leadCid);
+                }
+              }
               emitHudImmediately();
             }
             window.dispatchEvent(
@@ -39319,17 +39587,23 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             true,
           );
 
-          const dRota = Math.hypot(
-            playerUnit.x - CAFE_APPLIANCE_TARGETS.workShiftBoard.x,
-            playerUnit.z - CAFE_APPLIANCE_TARGETS.workShiftBoard.z,
-          );
+          const rotaPinX = cafeWorkShiftActive
+            ? CAFE_INTERIOR_BOUNDS.workShiftExitPadX
+            : CAFE_APPLIANCE_TARGETS.workShiftBoard.x;
+          const rotaPinY = cafeWorkShiftActive
+            ? CAFE_ORIGIN_Y + 1.35
+            : CAFE_ORIGIN_Y + CAFE_APPLIANCE_TARGETS.workShiftBoard.markerY + 0.45;
+          const rotaPinZ = cafeWorkShiftActive
+            ? CAFE_INTERIOR_BOUNDS.workShiftExitPadZ
+            : CAFE_APPLIANCE_TARGETS.workShiftBoard.z;
+          const dRota = Math.hypot(playerUnit.x - rotaPinX, playerUnit.z - rotaPinZ);
           pushWorldPin(
-            CAFE_APPLIANCE_TARGETS.workShiftBoard.x,
-            CAFE_ORIGIN_Y + CAFE_APPLIANCE_TARGETS.workShiftBoard.markerY + 0.45,
-            CAFE_APPLIANCE_TARGETS.workShiftBoard.z,
+            rotaPinX,
+            rotaPinY,
+            rotaPinZ,
             {
               id: 'cafe_rota_board',
-              inRange: cafeWin.stationKind === 'rota_board' || dRota <= 2.1,
+              inRange: cafeWin.stationKind === 'rota_board' || dRota <= 2.2,
               distance: dRota,
               priority: 42,
               icon: 'work_shift',
@@ -41393,6 +41667,138 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
       if (cmd.type === 'end_ride') {
         endRideTogetherNow();
+        return;
+      }
+
+      if (cmd.type === 'lead_to_place') {
+        const isInterior =
+          npcCameraMode === 'cafe_interior' ||
+          npcCameraMode === 'casino_interior' ||
+          npcCameraMode === 'house_interior' ||
+          npcCameraMode === 'house_visit';
+        if (worldModeRef.current === 'warzone' || isInterior) return;
+        if (npcCameraMode !== 'none') {
+          npcCameraMode = 'none';
+          activeCitizenDialogueId = null;
+        }
+        const citizenId = npcIdToCitizenId(cmd.npcId);
+        // Never overwrite an active Follow Me session with Lead the Way.
+        if (activeWalkTogether?.npcId === cmd.npcId) return;
+        if (activeRideTogether?.npcId === cmd.npcId) endRideTogetherNow();
+        if (activeSitSession?.npcId === cmd.npcId) activeSitSession = null;
+        stopActivePairedInteraction(true);
+        npcLingerStates.set(citizenId, createIdleNpcLingerState());
+        npcWasTalkingMap.set(citizenId, false);
+        const anchor = resolveLeadDestinationAnchor(cmd.destination);
+        const targetCitizen = cityAmbientNpcs.find((n) => n.preset.id === citizenId);
+        const startX = targetCitizen ? targetCitizen.x : playerUnit.x;
+        const startZ = targetCitizen ? targetCitizen.z : playerUnit.z;
+        const distToFinal = Math.hypot(anchor.x - startX, anchor.z - startZ);
+        const destinationStationId = resolveLeadDestinationStationId(cmd.destination);
+        const nearestKiosk = evaluateNearestCityTransitKioskProximity(
+          startX,
+          startZ,
+          'safezone',
+          9999,
+        );
+        const useKioskTransit =
+          distToFinal > 75 &&
+          Boolean(nearestKiosk.station) &&
+          nearestKiosk.id !== destinationStationId;
+        const initialGoalX = useKioskTransit ? nearestKiosk.kioskX : anchor.x;
+        const initialGoalZ = useKioskTransit ? nearestKiosk.kioskZ : anchor.z;
+        npcLeadToGoals.set(citizenId, {
+          startX,
+          startZ,
+          finalX: anchor.x,
+          finalZ: anchor.z,
+          finalYaw: anchor.yaw,
+          label: anchor.label,
+          phase: useKioskTransit ? 'walk_to_kiosk' : 'walk_direct',
+          kioskX: nearestKiosk.kioskX,
+          kioskZ: nearestKiosk.kioskZ,
+          originStationId: nearestKiosk.id,
+          destinationStationId,
+          waitingForPlayer: false,
+          arrivalChatOpened: false,
+          startedAtMs: performance.now(),
+          arrivedAtMs: null,
+        });
+        if (targetCitizen) {
+          targetCitizen.waypointIdx = 1;
+          targetCitizen.pauseTimer = 0;
+          targetCitizen.isSitting = false;
+          targetCitizen.seatOverride = null;
+          targetCitizen.navPath = [];
+          targetCitizen.navWaypointIndex = 0;
+          targetCitizen.navPathGoalKey = '';
+          const dx = initialGoalX - targetCitizen.x;
+          const dz = initialGoalZ - targetCitizen.z;
+          if (Math.hypot(dx, dz) > 0.2) {
+            targetCitizen.yaw = Math.atan2(-dz, dx);
+          }
+        }
+        emitTogethernessStateSnapshot();
+        return;
+      }
+
+      if (cmd.type === 'walk_away') {
+        const isInterior =
+          npcCameraMode === 'cafe_interior' ||
+          npcCameraMode === 'casino_interior' ||
+          npcCameraMode === 'house_interior' ||
+          npcCameraMode === 'house_visit';
+        if (npcCameraMode !== 'none' && !isInterior) {
+          npcCameraMode = 'none';
+          activeCitizenDialogueId = null;
+        }
+        const citizenId = npcIdToCitizenId(cmd.npcId);
+        npcLeadToGoals.delete(citizenId);
+        if (activeWalkTogether?.npcId === cmd.npcId) endWalkTogetherNow();
+        if (activeRideTogether?.npcId === cmd.npcId) endRideTogetherNow();
+        if (activeSitSession?.npcId === cmd.npcId) activeSitSession = null;
+        stopActivePairedInteraction(true);
+        // Cancel post-interaction linger so the NPC immediately walks away instead of staring at the player.
+        npcLingerStates.set(citizenId, createIdleNpcLingerState());
+        npcWasTalkingMap.set(citizenId, false);
+        const targetCitizen = cityAmbientNpcs.find((n) => n.preset.id === citizenId);
+        if (targetCitizen && !isInterior && worldModeRef.current !== 'warzone') {
+          const waypoints =
+            resolveNpcScheduledPatrolWaypoints(citizenId, latestCafeClockHour) ??
+            targetCitizen.preset.waypoints;
+          if (waypoints.length > 0) {
+            let bestIdx = (targetCitizen.waypointIdx + 1) % waypoints.length;
+            let bestScore = -Infinity;
+            for (let wi = 0; wi < waypoints.length; wi++) {
+              const wp = waypoints[wi];
+              const distFromPlayer = Math.hypot(wp.x - playerUnit.x, wp.z - playerUnit.z);
+              const distFromNpc = Math.hypot(wp.x - targetCitizen.x, wp.z - targetCitizen.z);
+              // Strongly prefer a waypoint that moves decisively away from the player (ideal 10-28m away).
+              if (distFromNpc < 3.5) continue;
+              const score = Math.min(distFromPlayer, 28) - Math.max(0, distFromNpc - 35) * 0.25;
+              if (score > bestScore) {
+                bestScore = score;
+                bestIdx = wi;
+              }
+            }
+            targetCitizen.waypointIdx = bestIdx;
+            targetCitizen.pauseTimer = 0;
+            targetCitizen.isSitting = false;
+            targetCitizen.seatOverride = null;
+            targetCitizen.navPath = [];
+            targetCitizen.navWaypointIndex = 0;
+            targetCitizen.navPathGoalKey = '';
+            const nextWp = waypoints[bestIdx];
+            if (nextWp) {
+              const dx = nextWp.x - targetCitizen.x;
+              const dz = nextWp.z - targetCitizen.z;
+              if (Math.hypot(dx, dz) > 0.2) {
+                targetCitizen.yaw = Math.atan2(dx, dz);
+              }
+            }
+          }
+        }
+        emitTogethernessStateSnapshot();
         return;
       }
 

@@ -5419,6 +5419,9 @@ test('City Transit Kiosks, Rail-Aligned Halte Shelter Rules, and 3D Tram Ride Cu
   ]);
   assert.deepEqual(withoutShelter, [
     'central_park',
+    'glasshouse_cafe',
+    'grand_casino',
+    'beach_club',
     'kai_fish_market',
     'nw_fishing_lake',
     'warzone_arena',
@@ -5438,6 +5441,9 @@ test('City Transit Kiosks, Rail-Aligned Halte Shelter Rules, and 3D Tram Ride Cu
   assert.deepEqual(visibleTravelIds, [
     'central_plaza',
     'central_park',
+    'glasshouse_cafe',
+    'grand_casino',
+    'beach_club',
     'beachfront_harbor',
     'kai_fish_market',
     'north_residence',

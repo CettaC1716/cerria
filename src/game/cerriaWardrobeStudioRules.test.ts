@@ -5,7 +5,6 @@ import path from 'node:path';
 import {
   DEFAULT_MALE_UNDERWEAR_ITEM_ID,
   DEFAULT_MALE_UNDERWEAR_OVERLAY,
-  DEFAULT_NEUTRAL_BODY_SHAPE,
   DEFAULT_WARDROBE_ANIM_SET_ID,
   EMPTY_WARDROBE_DRAFT,
   WARDROBE_STUDIO_ITEMS,
@@ -19,6 +18,7 @@ import {
   getVisibleBuiltInWardrobePresets,
   getWardrobeCatalogItemById,
   getWardrobeCatalogItemCurrency,
+  getWardrobeCatalogItemPriceCercoin,
   getWardrobeCatalogItemPriceRespite,
   getWardrobeDraftStorageKey,
   isOnePieceGarmentItem,
@@ -72,17 +72,20 @@ test('partitionWardrobeCategoryItems cleanly separates Owned defaults & Blender 
   assert.equal(getWardrobeCatalogItemById('blitz_f04_top'), null);
   assert.equal(getWardrobeCatalogItemById('blitz_m01_top'), null);
 
-  // Body Shape partitions free/master shapes vs paid shop shapes
+  // Body Shape: all shapes are free and owned by default
   const bodyPart = partitionWardrobeCategoryItems('body_shape', [], 'all', 'featured', 'male');
   assert.ok(bodyPart.owned.some((i) => i.id === 'body_m_vtaper'));
-  assert.ok(bodyPart.shop.length >= 5);
+  assert.equal(bodyPart.shop.length, 0);
 
-  const boughtId = bodyPart.shop[0].id;
-  const afterBuy = partitionWardrobeCategoryItems('body_shape', [boughtId], 'all', 'featured', 'male');
+  // Paid face_eyes still partitions Owned vs Shop
+  const eyesPart = partitionWardrobeCategoryItems('face_eyes', [], 'all', 'featured', 'male');
+  assert.ok(eyesPart.shop.length >= 1);
+  const boughtId = eyesPart.shop[0].id;
+  const afterBuy = partitionWardrobeCategoryItems('face_eyes', [boughtId], 'all', 'featured', 'male');
   assert.ok(afterBuy.owned.some((i) => i.id === boughtId));
   assert.ok(!afterBuy.shop.some((i) => i.id === boughtId));
 
-  const ownedFilter = partitionWardrobeCategoryItems('body_shape', [boughtId], 'owned', 'featured', 'male');
+  const ownedFilter = partitionWardrobeCategoryItems('face_eyes', [boughtId], 'owned', 'featured', 'male');
   assert.equal(ownedFilter.shop.length, 0);
 
   const shopFilter = partitionWardrobeCategoryItems('body_shape', [boughtId], 'shop', 'price_asc', 'male');
@@ -135,12 +138,12 @@ test('Try-on locked items and opposite-gender items are sanitized cleanly to own
   };
   const owned: string[] = [];
   const lockedFemale = collectUnownedItemsInDraft(draft, owned, 'female');
-  assert.equal(lockedFemale.length, 2, 'Paid body shape + paid eye style are locked when unowned');
+  assert.equal(lockedFemale.length, 1, 'Paid eye style is locked when unowned while body shapes are free');
 
   const sanitizedFemale = sanitizeDraftToOwnedOnly(draft, owned, 'female');
   assert.equal(sanitizedFemale.topId, 'new_player_f_top_halter');
   assert.equal(sanitizedFemale.bottomsId, 'bl_bl_f_o2_legs');
-  assert.equal(sanitizedFemale.bodyShapeId, null);
+  assert.equal(sanitizedFemale.bodyShapeId, 'apparel_body_athletic_sculpt');
   assert.equal(sanitizedFemale.eyeStyleId, null);
   assert.equal(sanitizedFemale.clothingTintHex, '#8ecae6');
 
@@ -158,22 +161,25 @@ test('Try-on locked items and opposite-gender items are sanitized cleanly to own
 });
 
 test('purchaseWardrobeCatalogItem validates CERCOIN balance and unlocks item idempotently', () => {
-  const fail = purchaseWardrobeCatalogItem([], 5, 'apparel_body_athletic_sculpt');
+  const paidItem = getWardrobeCatalogItemById('face_eyes_espresso_doll')!;
+  const paidPrice = getWardrobeCatalogItemPriceCercoin(paidItem);
+  assert.ok(paidPrice > 5);
+
+  const fail = purchaseWardrobeCatalogItem([], 5, paidItem.id);
   assert.equal(fail.ok, false);
   assert.ok(fail.errorMessage?.includes('CerCoins'));
 
-  // apparel_body_athletic_sculpt lists at 25 CERBUCK -> converted CERCOIN price is 50
-  const ok = purchaseWardrobeCatalogItem([], 50, 'apparel_body_athletic_sculpt');
+  const ok = purchaseWardrobeCatalogItem([], paidPrice, paidItem.id);
   assert.equal(ok.ok, true);
   assert.equal(ok.alreadyOwned, false);
-  assert.equal(ok.priceChargedCercoin, 50);
+  assert.equal(ok.priceChargedCercoin, paidPrice);
   assert.equal(ok.nextCercoinBalance, 0);
-  assert.ok(ok.nextOwnedIds.includes('apparel_body_athletic_sculpt'));
+  assert.ok(ok.nextOwnedIds.includes(paidItem.id));
 
   const already = purchaseWardrobeCatalogItem(
     ok.nextOwnedIds,
     ok.nextCercoinBalance,
-    'apparel_body_athletic_sculpt',
+    paidItem.id,
   );
   assert.equal(already.ok, true);
   assert.equal(already.alreadyOwned, true);
@@ -276,14 +282,14 @@ test('All modular garment catalog items point exclusively to clean Blender /asse
   }
 });
 
-test('Body Shape category partitions Owned vs Shop, includes Male & Female Master Shapes, and stays orthogonal to Sets/Clothes', () => {
+test('Body Shape category makes all shapes free/owned, includes Male & Female Master Shapes, and stays orthogonal to Sets/Clothes', () => {
   const partFemale = partitionWardrobeCategoryItems('body_shape', [], 'all', 'featured', 'female');
-  assert.equal(partFemale.owned.length, 6, 'Starter Balanced + 5 Female Master body shapes are owned');
+  assert.equal(partFemale.owned.length, 11, 'All 11 Female/Unisex body shapes are free and owned');
   assert.equal(partFemale.owned[0].id, 'apparel_body_default_balanced');
-  assert.equal(partFemale.shop.length, 5, 'Five premium studio sculpt body shapes are listed in Shop');
+  assert.equal(partFemale.shop.length, 0, 'No paid body shapes remain in Shop');
 
   const partMale = partitionWardrobeCategoryItems('body_shape', [], 'all', 'featured', 'male');
-  assert.equal(partMale.owned.length, 6, 'Starter Balanced + 5 Male Master body shapes are owned');
+  assert.equal(partMale.owned.length, 11, 'All 11 Male/Unisex body shapes are free and owned');
   assert.ok(partMale.owned.some((i) => i.id === 'body_m_vtaper'));
   assert.ok(partMale.owned.some((i) => i.id === 'body_m_full_trapezoid'));
 
@@ -308,10 +314,10 @@ test('Body Shape category partitions Owned vs Shop, includes Male & Female Maste
   assert.ok(resolvedAthletic.morphWeights.Shoulder_Width > 0.5);
   assert.ok(resolvedAthletic.widthScale > 1.0);
 
-  // Sanitizing strips unowned Body Shape back to neutral
+  // Sanitizing preserves free Body Shape
   const sanitized = sanitizeDraftToOwnedOnly(draft, [f02Top.id], 'female');
-  assert.equal(sanitized.bodyShapeId, null);
-  assert.deepEqual(resolveWardrobeDraftBodyShape(sanitized), DEFAULT_NEUTRAL_BODY_SHAPE);
+  assert.equal(sanitized.bodyShapeId, athletic.id);
+  assert.ok(resolveWardrobeDraftBodyShape(sanitized).widthScale > 1.0);
 });
 
 test('Server-authoritative wardrobe purchase catalog matches every paid client item & rejects tampered/invalid requests', async () => {
@@ -700,17 +706,17 @@ test('New Male Player master base, Male Body Shapes, Beauty catalog (403+), and 
   // the launch core — per category/gender 5 free + 5 CerCoins + 10
   // Nadia-store SBT (RESPITE) items, with the default anim set and the
   // NPC-togetherness paired animations always kept; rest archived.
-  assert.equal(animJson.total, 145, `Expected 145 style animations, got ${animJson.total}`);
+  assert.equal(animJson.total, 148, `Expected 148 style animations, got ${animJson.total}`);
   assert.equal(animJson.counts.anim_set, 60, `Expected 60 full 4-state anim sets, got ${animJson.counts.anim_set}`);
   assert.equal(animJson.counts.dance, 20);
   assert.equal(animJson.counts.action, 20);
   assert.equal(animJson.counts.pose, 20);
-  assert.equal(animJson.counts.paired, 25, `Expected 25 paired animations, got ${animJson.counts.paired}`);
+  assert.equal(animJson.counts.paired, 28, `Expected 28 paired animations, got ${animJson.counts.paired}`);
   for (const it of animJson.items.slice(0, 10)) {
     assert.ok(fs.existsSync(path.join(process.cwd(), 'public', it.glbPath)));
   }
   const pairedItems = animJson.items.filter((x) => x.category === 'paired');
-  assert.equal(pairedItems.length, 25);
+  assert.equal(pairedItems.length, 28);
   for (const p of pairedItems) {
     assert.ok(
       p.initiateGlbPath && fs.existsSync(path.join(process.cwd(), 'public', p.initiateGlbPath)),

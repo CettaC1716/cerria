@@ -137,10 +137,21 @@ function buildPersonaInvitationRefusalLine(
   npcId: NpcId,
   kind: TogethernessInvitationKind,
   band: ClosenessBand,
+  preferIndonesian: boolean = false,
 ): string {
   ensureAllNpcPersonasRegistered();
   const persona = getNpcPersona(npcId);
   const district = persona?.homeDistrict || 'around town';
+  if (preferIndonesian) {
+    if (kind === 'ride') {
+      return band === 'close'
+        ? 'Asyik sih ngobrol sama kamu, tapi nanti dulu ya buat boncengan—kita ngobrol bentar lagi dulu.'
+        : 'Belum siap boncengan dulu nih, kita kenalan dan ngobrol lebih lama dulu ya.';
+    }
+    return band === 'friendly'
+      ? 'Enak nih ngobrol di sini dulu, nanti kalau udah makin akrab baru kita jalan bareng ya.'
+      : 'Aku di sini dulu ya, kita ngobrol santai dulu aja bentar.';
+  }
   const fallbackBank = persona?.fallbackReplies?.[band];
   const baseToneLine =
     fallbackBank && fallbackBank.length > 0 ? fallbackBank[0].trim() : '';
@@ -165,10 +176,16 @@ function buildPersonaInvitationRefusalLine(
 function buildPersonaInvitationAcceptLine(
   npcId: NpcId,
   kind: TogethernessInvitationKind,
+  preferIndonesian: boolean = false,
 ): string {
   ensureAllNpcPersonasRegistered();
   const persona = getNpcPersona(npcId);
   const district = persona?.homeDistrict || 'town';
+  if (preferIndonesian) {
+    return kind === 'ride'
+      ? 'Boleh, ayo! Aku langsung naik, kamu yang jalan duluan ya.'
+      : 'Yuk jalan bareng! Kamu duluan aja, aku ikutin.';
+  }
   if (kind === 'ride') {
     return `Sure, I'll hop right on! Show me around ${district}—lead the way.`;
   }
@@ -187,7 +204,9 @@ export function evaluateTogethernessInvitation(params: {
   kind: TogethernessInvitationKind;
   playerScooterKind: UrbanScooterKind | null;
   nowMs?: number;
+  preferIndonesian?: boolean;
 }): TogethernessInvitationDecision {
+  const preferId = Boolean(params.preferIndonesian);
   const npcId = resolveNpcId(params.npcId);
   const requiredBand: ClosenessBand = params.kind === 'ride' ? 'trusted' : 'close';
   if (!npcId) {
@@ -196,7 +215,7 @@ export function evaluateTogethernessInvitation(params: {
       reason: 'unknown_npc',
       band: 'stranger',
       requiredBand,
-      replyLine: 'Maybe another time!',
+      replyLine: preferId ? 'Lain kali ya!' : 'Maybe another time!',
     };
   }
 
@@ -204,8 +223,15 @@ export function evaluateTogethernessInvitation(params: {
   const band = getNpcClosenessBand(params.store, npcId, nowMs);
 
   if (isHighTierMerchantNpc(npcId)) {
-    const merchantReply =
-      npcId === 'hana'
+    const merchantReply = preferId
+      ? npcId === 'hana'
+        ? params.kind === 'ride'
+          ? 'Seru sih, tapi aku lagi jaga kantor West Plaza jadi belum bisa ikut boncengan. Ngobrol di sini aja dulu ya!'
+          : 'Pengen sih ikut jalan, tapi aku harus jaga West Plaza dulu. Mampir aja kapan-kapan buat ngobrol lagi!'
+        : params.kind === 'ride'
+          ? 'Tawaran menarik, tapi aku lagi jaga butik Central Plaza—nggak bisa naik skuter dulu. Ngobrol di sini aja yuk.'
+          : 'Aku harus tetap di sekitar Central Plaza jaga butik dulu, tapi mampir kapan aja ya kalau mau ngobrol.'
+      : npcId === 'hana'
         ? params.kind === 'ride'
           ? 'That sounds fun, though my duties running the West Plaza agency keep me grounded here—I cannot hop on a scooter! Stay and chat with me for a bit instead.'
           : 'I wish I could wander off with you, though I have to look after my West Plaza storefront and guests. Drop by anytime for a talk—or a photo together once we know each other well!'
@@ -228,7 +254,9 @@ export function evaluateTogethernessInvitation(params: {
         reason: 'requires_electric_scooter_bike',
         band,
         requiredBand,
-        replyLine: 'Bring your scooter bike over if you want me to ride along!',
+        replyLine: preferId
+          ? 'Bawa Electric Scooter Bike kamu dulu ya kalau mau boncengan!'
+          : 'Bring your scooter bike over if you want me to ride along!',
       };
     }
     if (!canRideTogether(params.store, npcId, nowMs)) {
@@ -237,7 +265,7 @@ export function evaluateTogethernessInvitation(params: {
         reason: 'closeness_too_low',
         band,
         requiredBand,
-        replyLine: buildPersonaInvitationRefusalLine(npcId, 'ride', band),
+        replyLine: buildPersonaInvitationRefusalLine(npcId, 'ride', band, preferId),
       };
     }
     return {
@@ -245,7 +273,7 @@ export function evaluateTogethernessInvitation(params: {
       reason: null,
       band,
       requiredBand,
-      replyLine: buildPersonaInvitationAcceptLine(npcId, 'ride'),
+      replyLine: buildPersonaInvitationAcceptLine(npcId, 'ride', preferId),
     };
   }
 
@@ -255,7 +283,7 @@ export function evaluateTogethernessInvitation(params: {
       reason: 'closeness_too_low',
       band,
       requiredBand,
-      replyLine: buildPersonaInvitationRefusalLine(npcId, 'walk', band),
+      replyLine: buildPersonaInvitationRefusalLine(npcId, 'walk', band, preferId),
     };
   }
   return {
@@ -263,7 +291,7 @@ export function evaluateTogethernessInvitation(params: {
     reason: null,
     band,
     requiredBand,
-    replyLine: buildPersonaInvitationAcceptLine(npcId, 'walk'),
+    replyLine: buildPersonaInvitationAcceptLine(npcId, 'walk', preferId),
   };
 }
 

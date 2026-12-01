@@ -37,7 +37,8 @@ export interface ServerWardrobeCatalogEntry {
     | 'style_anim'
     | 'style_dance'
     | 'style_pose'
-    | 'style_action';
+    | 'style_action'
+    | 'style_paired';
   priceCercoin: number;
   active: boolean;
 }
@@ -105,9 +106,29 @@ export const WARDROBE_SERVER_CATALOG: Readonly<Record<string, ServerWardrobeCata
   style_dance_salute: { id: 'style_dance_salute', slot: 'style_dance', priceCercoin: 20, active: true },
   style_dance_idol_pop: { id: 'style_dance_idol_pop', slot: 'style_dance', priceCercoin: 30, active: true },
   style_dance_hiphop: { id: 'style_dance_hiphop', slot: 'style_dance', priceCercoin: 35, active: true },
+  // Style: Paired Dance Duo items (Red Studio & Wardrobe — converted from list prices 15/18/22)
+  anim_paired_4b1e57bf_interdance_meme01_p2: {
+    id: 'anim_paired_4b1e57bf_interdance_meme01_p2',
+    slot: 'style_paired',
+    priceCercoin: convertCerbuckPriceToCercoin(15),
+    active: true,
+  },
+  anim_paired_2597cce7_interdance_swing02: {
+    id: 'anim_paired_2597cce7_interdance_swing02',
+    slot: 'style_paired',
+    priceCercoin: convertCerbuckPriceToCercoin(18),
+    active: true,
+  },
+  anim_paired_79549142_interdance_bachata02: {
+    id: 'anim_paired_79549142_interdance_bachata02',
+    slot: 'style_paired',
+    priceCercoin: convertCerbuckPriceToCercoin(22),
+    active: true,
+  },
 };
 
 const ALLOWED_ORIGINS = [
+  'https://cerria-social-games.vercel.app',
   'https://cettac1716.github.io',
   'https://buddies-rouge.vercel.app',
   'http://localhost:3000',

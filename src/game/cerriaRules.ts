@@ -14460,6 +14460,9 @@ export function evaluateBasePlotProximityTriggers(params: {
 export type CityTransitStationId =
   | 'central_plaza'
   | 'central_park'
+  | 'glasshouse_cafe'
+  | 'grand_casino'
+  | 'beach_club'
   | 'beachfront_harbor'
   | 'kai_fish_market'
   | 'nw_fishing_lake'
@@ -14563,6 +14566,75 @@ export const CITY_TRANSIT_DESTINATIONS: readonly CityTransitDestinationSpec[] = 
     spawnYaw: CENTRAL_PARK_TRANSIT_KIOSK_SPEC.spawnYaw,
     hasHalteShelter: false,
     tramTrackDistance: 128.0,
+  },
+  {
+    id: 'glasshouse_cafe',
+    name: 'Glasshouse Cafe',
+    title: 'GLASSHOUSE CAFE',
+    shortTitle: 'Glasshouse Cafe',
+    shortTag: 'CAFE & BARISTA',
+    tag: 'CAFE & BARISTA',
+    category: 'district',
+    targetWorldMode: 'lobby',
+    description:
+      'Sunlit botanical cafe on West Plaza where Tari serves espresso, iced lattes, pastries, and Barista work shifts.',
+    heroImageUrl: '/docs/hero-2-tram-station.jpg',
+    thumbnailUrl: '/docs/hero-2-tram-station.jpg',
+    kioskX: -86.6,
+    kioskY: 2.5,
+    kioskZ: 22.15,
+    kioskRotY: -Math.PI / 2,
+    spawnX: -88.4,
+    spawnZ: 22.15,
+    spawnYaw: -Math.PI / 2,
+    hasHalteShelter: false,
+    tramTrackDistance: 36.0,
+  },
+  {
+    id: 'grand_casino',
+    name: 'Grand Casino',
+    title: 'GRAND CASINO',
+    shortTitle: 'Grand Casino',
+    shortTag: 'CASINO PLAZA',
+    tag: 'CASINO PLAZA',
+    category: 'district',
+    targetWorldMode: 'safezone',
+    description:
+      'Cerria Grand Casino foyer and illuminated promenade featuring Blackjack, Slot Reels, Roulette, and Crash tables.',
+    heroImageUrl: '/docs/hero-2-tram-station.jpg',
+    thumbnailUrl: '/docs/hero-2-tram-station.jpg',
+    kioskX: -75.8,
+    kioskY: 0.02,
+    kioskZ: -68.5,
+    kioskRotY: -Math.PI / 2,
+    spawnX: -77.2,
+    spawnZ: -70.6,
+    spawnYaw: Math.PI,
+    hasHalteShelter: false,
+    tramTrackDistance: 92.0,
+  },
+  {
+    id: 'beach_club',
+    name: 'Beach Club',
+    title: 'BEACH CLUB',
+    shortTitle: 'Beach Club',
+    shortTag: 'PALM PROMENADE',
+    tag: 'PALM PROMENADE',
+    category: 'district',
+    targetWorldMode: 'safezone',
+    description:
+      'Vibrant eastern oceanfront palm promenade and dance deck where Mira and Raka hang out by the surf.',
+    heroImageUrl: '/docs/hero-1-beach-pier.jpg',
+    thumbnailUrl: '/docs/hero-1-beach-pier.jpg',
+    kioskX: 84.85,
+    kioskY: 0.02,
+    kioskZ: -14.0,
+    kioskRotY: Math.PI / 2,
+    spawnX: 82.8,
+    spawnZ: -14.0,
+    spawnYaw: Math.PI / 2,
+    hasHalteShelter: false,
+    tramTrackDistance: 245.0,
   },
   {
     id: 'beachfront_harbor',

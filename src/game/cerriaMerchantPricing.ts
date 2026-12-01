@@ -2606,6 +2606,9 @@ export function buildOfflineChatTransactionAck(
       const targetNameMap: Record<CityTransitStationId, string> = {
         central_plaza: 'West Plaza',
         central_park: 'Central Plaza',
+        glasshouse_cafe: 'Glasshouse Cafe',
+        grand_casino: 'Grand Casino',
+        beach_club: 'Beach Club',
         beachfront_harbor: 'Beachfront Harbor',
         kai_fish_market: 'Kai Fish Market',
         nw_fishing_lake: 'NW Fishing Lake',

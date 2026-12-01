@@ -1109,15 +1109,16 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-200">
                     <Sparkles className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
-                    <span>Citizen Welcome Grant</span>
+                    <span>Starter Pack (1 NEAR)</span>
                   </div>
                   <span className="px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 text-[10px] font-bold">
-                    FREE
+                    1× / Account
                   </span>
                 </div>
                 <p className="text-[11px] text-white/75 leading-snug">
-                  Claim your one-time starter balance: <strong>+0.30 NEAR</strong>,{' '}
-                  <strong>+100 CerBucks</strong>, and <strong>+20 CerCoins</strong>.
+                  Pay <strong>1 NEAR</strong> once per account to receive{' '}
+                  <strong>+100 RESPITE</strong> plus bonus <strong>+100 CerBucks</strong> and{' '}
+                  <strong>+20 CerCoins</strong>.
                 </p>
                 <button
                   type="button"
@@ -1131,13 +1132,13 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                       if (res.ok) {
                         setExchangeFeedback({
                           type: 'success',
-                          text: 'Claimed Citizen Starter Grant (+0.30 NEAR, +100 CerBucks, +20 CerCoins)!',
+                          text: 'Starter Pack purchased (+100 RESPITE, +100 CerBucks, +20 CerCoins)!',
                           txHash: res.txHash,
                         });
                       } else {
                         setExchangeFeedback({
                           type: 'error',
-                          text: res.error || 'Could not claim starter grant right now.',
+                          text: res.error || 'Could not purchase starter pack right now.',
                         });
                       }
                     } finally {
@@ -1146,7 +1147,7 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                   }}
                   className="w-full py-2 px-3 rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-bold text-xs transition-colors cursor-pointer"
                 >
-                  {isClaimingGrant ? 'Claiming Grant...' : 'Claim Starter Grant'}
+                  {isClaimingGrant ? 'Signing Wallet...' : 'Buy Starter Pack · 1 NEAR'}
                 </button>
               </div>
             )}

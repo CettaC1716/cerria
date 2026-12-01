@@ -131,6 +131,74 @@ export interface NpcChatSituationPayload {
   nearbyObjects?: string | null;
 }
 
+export const NPC_WORLD_ACTIONS = [
+  'none',
+  'end_chat',
+  'walk_away',
+  'start_walk',
+  'start_ride',
+  'sit_nearby',
+  'stop_together',
+  'lead_to_place',
+  'open_cafe_menu',
+] as const;
+
+export type NpcWorldAction = (typeof NPC_WORLD_ACTIONS)[number];
+
+export const NPC_WORLD_DESTINATIONS = [
+  'glasshouse_cafe',
+  'west_plaza',
+  'central_plaza',
+  'beach_club',
+  'grand_casino',
+] as const;
+
+export type NpcWorldDestination = (typeof NPC_WORLD_DESTINATIONS)[number];
+
+const VALID_WORLD_ACTIONS: ReadonlySet<string> = new Set(NPC_WORLD_ACTIONS);
+const VALID_WORLD_DESTINATIONS: ReadonlySet<string> = new Set(NPC_WORLD_DESTINATIONS);
+
+export function normalizeNpcWorldAction(value: unknown): NpcWorldAction {
+  if (typeof value === 'string') {
+    const clean = value.trim().toLowerCase();
+    if (VALID_WORLD_ACTIONS.has(clean)) {
+      return clean as NpcWorldAction;
+    }
+  }
+  return 'none';
+}
+
+export function normalizeNpcWorldDestination(value: unknown): NpcWorldDestination | null {
+  if (typeof value === 'string') {
+    const clean = value.trim().toLowerCase();
+    if (VALID_WORLD_DESTINATIONS.has(clean)) {
+      return clean as NpcWorldDestination;
+    }
+  }
+  return null;
+}
+
+export interface NpcChatCapabilitiesPayload {
+  inPerson?: boolean;
+  isMerchantOnDuty?: boolean;
+  canWalkNow?: boolean;
+  walkBlockedReason?: 'not_close_enough' | 'merchant_duty' | 'phone_chat' | 'already_active' | null;
+  canRideNow?: boolean;
+  rideBlockedReason?:
+    | 'no_scooter_bike'
+    | 'not_close_enough'
+    | 'merchant_duty'
+    | 'phone_chat'
+    | 'already_active'
+    | null;
+  canSitNow?: boolean;
+  nearestSeatLabel?: string | null;
+  isWalkingWithPlayer?: boolean;
+  isRidingWithPlayer?: boolean;
+  isSittingNow?: boolean;
+  isInsideGlasshouseCafe?: boolean;
+}
+
 export interface NpcChatRequestPayload {
   npcId?: string;
   message?: string;
@@ -140,6 +208,7 @@ export interface NpcChatRequestPayload {
   canLongConversation?: boolean;
   playerName?: string;
   situation?: NpcChatSituationPayload;
+  capabilities?: NpcChatCapabilitiesPayload;
   recentOpenings?: string[];
 }
 
@@ -149,6 +218,8 @@ export interface NpcChatResponsePayload {
   reply?: string;
   emotion?: NpcEmotionTag;
   closenessDelta?: number;
+  worldAction?: NpcWorldAction;
+  worldDestination?: NpcWorldDestination | null;
   fallback?: boolean;
   model?: string;
   error?: string;
@@ -899,6 +970,8 @@ export function parseNpcChatModelJson(rawText: string): {
   reply: string;
   emotion: NpcEmotionTag;
   closenessDelta: number;
+  worldAction: NpcWorldAction;
+  worldDestination: NpcWorldDestination | null;
 } | null {
   const trimmed = String(rawText || '').trim();
   if (!trimmed) return null;
@@ -911,6 +984,8 @@ export function parseNpcChatModelJson(rawText: string): {
       reply?: unknown;
       emotion?: unknown;
       closenessDelta?: unknown;
+      worldAction?: unknown;
+      worldDestination?: unknown;
     };
     if (!parsed || typeof parsed !== 'object' || typeof parsed.reply !== 'string') {
       return null;
@@ -919,10 +994,172 @@ export function parseNpcChatModelJson(rawText: string): {
     if (!reply) return null;
     const emotion = normalizeNpcEmotionTag(parsed.emotion);
     const closenessDelta = clampNpcChatClosenessDelta(parsed.closenessDelta);
-    return { reply, emotion, closenessDelta };
+    const worldAction = normalizeNpcWorldAction(parsed.worldAction);
+    const worldDestination = normalizeNpcWorldDestination(parsed.worldDestination);
+    return { reply, emotion, closenessDelta, worldAction, worldDestination };
   } catch {
     return null;
   }
+}
+
+const FALSE_WALK_PROMISE_RE =
+  /(\baku\s+(ikut|ikutin|ngikut|siap\s+jalan)\b|\bikutin\s+kamu\b|\bikut\s+kamu\b|\bayo\s+jalan\b|\byuk\s+jalan\b|\bke\s+mana\s+kita\b|\bmau\s+dibawa\s+ke\s+mana\b|\bi['’]?ll\s+follow\b|\bi['’]?m\s+coming\s+with\s+you\b|\blet['’]?s\s+walk\s+together\b)/i;
+
+const FALSE_RIDE_PROMISE_RE =
+  /(\baku\s+(naik|bonceng)\b|\bbonceng\s+yuk\b|\bayo\s+naik\b|\byuk\s+naik\b|\bi['’]?ll\s+hop\s+on\b|\blet['’]?s\s+ride\b)/i;
+
+export function reconcileClampedActionReply(params: {
+  reply: string;
+  proposedAction: NpcWorldAction;
+  clampedAction: NpcWorldAction;
+  capabilities: NpcChatCapabilitiesPayload | undefined;
+  preferIndonesian: boolean;
+  npcId: NpcId;
+}): string {
+  const { reply, proposedAction, clampedAction, capabilities, preferIndonesian, npcId } = params;
+  if (!capabilities) return reply;
+
+  const isMerchantPost =
+    npcId === 'hana' || npcId === 'nadia' || Boolean(capabilities.isMerchantOnDuty);
+
+  // Guard 1: NPC promised to walk/follow when walk is NOT unlocked or blocked.
+  const walkWasClamped = proposedAction === 'start_walk' && clampedAction === 'none';
+  const walkBlockedAndLied =
+    !capabilities.canWalkNow &&
+    !capabilities.isWalkingWithPlayer &&
+    clampedAction === 'none' &&
+    FALSE_WALK_PROMISE_RE.test(reply);
+  if (walkWasClamped || walkBlockedAndLied) {
+    if (!capabilities.inPerson) {
+      return preferIndonesian
+        ? 'Kita kan lagi chat lewat HP—samperin aku langsung di kota dulu ya kalau mau jalan bareng!'
+        : "We're just texting right now—come find me in person in town first if you want to hang out!";
+    }
+    if (isMerchantPost) {
+      return preferIndonesian
+        ? 'Pengen sih ikut jalan, tapi aku lagi jaga pos di plaza—ngobrol di sini aja dulu ya!'
+        : "I'd love to, though I have to look after my plaza post right now—stay and chat with me here!";
+    }
+    if (capabilities.isInsideGlasshouseCafe) {
+      return preferIndonesian
+        ? 'Aku lagi jaga di dalam Glasshouse Cafe nih—santai ngobrol atau pesan kopi dulu yuk!'
+        : "I'm on shift inside Glasshouse Cafe right now—stay and chat or grab a coffee with me!";
+    }
+    return preferIndonesian
+      ? 'Hehe, sabar dulu dong—kita kan belum terlalu akrab, ngobrol lebih sering dulu yuk sebelum jalan bareng!'
+      : "Easy there—let's get to know each other a bit better first before heading off on a walk together!";
+  }
+
+  // Guard 2: NPC promised to hop on a scooter when ride is NOT unlocked or bike isn't out.
+  const rideWasClamped = proposedAction === 'start_ride' && clampedAction === 'none';
+  const rideBlockedAndLied =
+    !capabilities.canRideNow &&
+    !capabilities.isRidingWithPlayer &&
+    clampedAction === 'none' &&
+    FALSE_RIDE_PROMISE_RE.test(reply);
+  if (rideWasClamped || rideBlockedAndLied) {
+    if (capabilities.rideBlockedReason === 'no_scooter_bike') {
+      return preferIndonesian
+        ? 'Keluarin dulu Electric Scooter Bike kamu dong, baru aku bisa ikut boncengan!'
+        : 'Bring out your Electric Scooter Bike first if you want me to hop on with you!';
+    }
+    if (isMerchantPost) {
+      return preferIndonesian
+        ? 'Wah seru sih, tapi aku lagi jaga pos di plaza jadi belum bisa ikut boncengan.'
+        : "Sounds fun, though I'm on duty at the plaza and can't hop on a scooter right now.";
+    }
+    return preferIndonesian
+      ? 'Nanti dulu ya buat boncengan—kita kenalan lebih akrab dulu biar makin nyaman!'
+      : "Not quite ready to hop on the back of a scooter yet—let's get to know each other a bit more first!";
+  }
+
+  return reply;
+}
+
+const EXPLICIT_LEAD_WAY_PATTERN =
+  /\b(jalan\s+duluan|kamu\s+duluan|duluan\s+aja|duluan\s+deh|tunjukin\s+jalan|tunjukkan\s+jalan|tunjukin\s+arah|anterin|antar\s+aku|pimpin\s+jalan|lead\s+the\s+way|show\s+me\s+the\s+way|show\s+the\s+way|you\s+lead|go\s+first)\b/i;
+
+export function clampNpcWorldAction(
+  proposed: NpcWorldAction,
+  npcId: NpcId,
+  capabilities: NpcChatCapabilitiesPayload | undefined,
+  mode: 'reply' | 'proactive_opener',
+  proposedDestination?: NpcWorldDestination | null,
+  playerMessage?: string,
+): { worldAction: NpcWorldAction; worldDestination: NpcWorldDestination | null } {
+  if (mode === 'proactive_opener') return { worldAction: 'none', worldDestination: null };
+  if (proposed === 'none') return { worldAction: 'none', worldDestination: null };
+  // Phone chat never triggers physical 3D world movement.
+  if (capabilities && capabilities.inPerson === false) {
+    return {
+      worldAction: proposed === 'end_chat' ? 'end_chat' : 'none',
+      worldDestination: null,
+    };
+  }
+  const isMerchantPost =
+    npcId === 'hana' || npcId === 'nadia' || Boolean(capabilities?.isMerchantOnDuty);
+  const insideCafe = Boolean(capabilities?.isInsideGlasshouseCafe);
+  if (proposed === 'open_cafe_menu') {
+    if (npcId === 'tari' && insideCafe) {
+      return { worldAction: 'open_cafe_menu', worldDestination: null };
+    }
+    return { worldAction: 'none', worldDestination: null };
+  }
+  if (proposed === 'walk_away') {
+    return {
+      worldAction: isMerchantPost || insideCafe ? 'end_chat' : 'walk_away',
+      worldDestination: null,
+    };
+  }
+  if (proposed === 'lead_to_place') {
+    if (isMerchantPost || insideCafe) return { worldAction: 'none', worldDestination: null };
+    // Never overwrite an active Follow Me session with Lead the Way.
+    if (capabilities?.isWalkingWithPlayer) return { worldAction: 'none', worldDestination: null };
+    // Strict separation: Lead the Way ONLY triggers when the player explicitly asks the NPC
+    // to go first / show the way ("kamu jalan duluan", "tunjukin jalannya", "lead the way").
+    const explicitlyAskedToLead = EXPLICIT_LEAD_WAY_PATTERN.test(playerMessage || '');
+    if (!explicitlyAskedToLead) {
+      // General "jalan bareng / ke cafe yuk" belongs to Follow Me (`start_walk`) when unlocked!
+      if (capabilities?.canWalkNow) {
+        return { worldAction: 'start_walk', worldDestination: null };
+      }
+      return { worldAction: 'none', worldDestination: null };
+    }
+    const dest = proposedDestination ?? 'glasshouse_cafe';
+    return { worldAction: 'lead_to_place', worldDestination: dest };
+  }
+  if (proposed === 'start_walk') {
+    if (isMerchantPost || insideCafe) return { worldAction: 'none', worldDestination: null };
+    if (capabilities && !capabilities.canWalkNow) {
+      return { worldAction: 'none', worldDestination: null };
+    }
+    return { worldAction: 'start_walk', worldDestination: null };
+  }
+  if (proposed === 'start_ride') {
+    if (isMerchantPost || insideCafe) return { worldAction: 'none', worldDestination: null };
+    if (capabilities && !capabilities.canRideNow) {
+      return { worldAction: 'none', worldDestination: null };
+    }
+    return { worldAction: 'start_ride', worldDestination: null };
+  }
+  if (proposed === 'sit_nearby') {
+    if (capabilities && !capabilities.canSitNow) {
+      return { worldAction: 'none', worldDestination: null };
+    }
+    return { worldAction: 'sit_nearby', worldDestination: null };
+  }
+  if (proposed === 'stop_together') {
+    if (
+      capabilities &&
+      !capabilities.isWalkingWithPlayer &&
+      !capabilities.isRidingWithPlayer &&
+      !capabilities.isSittingNow
+    ) {
+      return { worldAction: 'none', worldDestination: null };
+    }
+    return { worldAction: 'stop_together', worldDestination: null };
+  }
+  return { worldAction: proposed, worldDestination: null };
 }
 
 const ACTIVITY_SENSE_DESCRIPTIONS: Readonly<Record<NpcSituationActivity, string>> = {
@@ -1140,6 +1377,31 @@ export function buildAntiRepetitionBlock(recentOpenings: readonly string[]): str
   ];
 }
 
+const INDONESIAN_MESSAGE_PATTERN =
+  /\b(hai|halo|helo|pagi|siang|sore|malam|kamu|aku|gue|gw|lo|lu|gak|ga|nggak|enggak|tidak|bukan|lagi|apa|gimana|bagaimana|kenapa|siapa|dimana|di\s+mana|kapan|mau|yuk|ayo|boleh|bisa|makasih|terima\s*kasih|sini|situ|sana|banget|nih|dong|deh|sih|kok|iya|oke|sip|siap|jalan|duduk|makan|minum|ngobrol|bareng|sama|kerja|rumah|toko|mancing|ikan|kopi|kafe|mantap|keren|bagus|lucu|cantik|ganteng|capek|bosan|bosen|santai|selamat|tolong|coba|lihat|beli|jual|punya|sudah|udah|belum|belom|nanti|sekarang|tadi|besok|kemarin|bahasa\s+indonesia|indo|peluk|cium|foto|dansa|joget|naik|turun|motor|skuter)\b/i;
+
+const ENGLISH_STRONG_PATTERN =
+  /\b(the|what|how|where|when|why|you|your|are|is|am|can|could|would|should|have|has|this|that|with|from|about|hello|hey|thanks|thank|please|walk|ride|sit|dance|house|shop|fish)\b/i;
+
+export function detectLikelyIndonesianPlayer(
+  message: string,
+  history?: readonly NpcChatHistoryTurn[],
+): boolean {
+  const trimmed = (message || '').trim();
+  if (INDONESIAN_MESSAGE_PATTERN.test(trimmed)) return true;
+  if (ENGLISH_STRONG_PATTERN.test(trimmed)) return false;
+  // For very short/neutral replies ("ok", "haha", "?", "...") inherit recent player language.
+  if (Array.isArray(history)) {
+    for (let i = history.length - 1; i >= 0; i -= 1) {
+      const turn = history[i];
+      if (turn?.role !== 'player') continue;
+      if (INDONESIAN_MESSAGE_PATTERN.test(turn.text || '')) return true;
+      if (ENGLISH_STRONG_PATTERN.test(turn.text || '')) return false;
+    }
+  }
+  return false;
+}
+
 export function buildNpcChatSystemInstruction(
   pack: NpcServerPersonaData,
   options: {
@@ -1147,15 +1409,21 @@ export function buildNpcChatSystemInstruction(
     canLongConversation: boolean;
     playerName?: string;
     situation?: NpcChatSituationPayload;
+    capabilities?: NpcChatCapabilitiesPayload;
     recentOpenings?: readonly string[];
     mode?: 'reply' | 'proactive_opener';
+    preferIndonesian?: boolean;
   },
 ): string {
   const band = options.closenessBand;
   const basePrompt = (pack.personaPrompt || pack.systemPrompt || '').trim();
   const toneGuidance = pack.toneByClosenessBand[band] || 'Friendly and natural.';
   const flirtBand = pack.flirtProfile?.[band];
-  const safePlayerName = (options.playerName || '').trim().slice(0, 40);
+  const rawPlayerName = (options.playerName || '').trim().slice(0, 40);
+  const isGenericPlaceholderName =
+    !rawPlayerName ||
+    /^(buddy(\s+(male|female))?|cerria\s+citizen|citizen|guest|player|you)$/i.test(rawPlayerName);
+  const safePlayerName = isGenericPlaceholderName ? '' : rawPlayerName;
 
   const lines: string[] = [
     `You are ${pack.displayName} (${pack.roleTitle}) in ${pack.homeDistrict}.`,
@@ -1211,29 +1479,119 @@ export function buildNpcChatSystemInstruction(
     lines.push(
       '',
       'PROACTIVE TOPIC INITIATION MODE:',
-      '- YOU are starting a fresh, natural moment in conversation right now — the player has not typed a prompt yet.',
-      '- Bring up one concrete, persona-authentic observation, tiny story, or curious question grounded in RIGHT NOW (your current location, weather, time of day, shared activity, or one of your personal interests).',
-      '- End with an effortless, inviting hook the player can casually reply to. NEVER say robotic assistant lines like "How can I help you today?" or repeat recent openings.',
-      '- Set closenessDelta to 0 (proactive openers do not award closeness by themselves; closeness grows naturally when the player engages back).',
+      '- Start one brief, casual, human line grounded in right now (1 short sentence).',
+      '- Avoid poetic scenery monologues, interview questions, or robotic assistant lines.',
+      '- Set closenessDelta to 0.',
     );
   }
+
+  const cap = options.capabilities;
+  const isMerchantPost =
+    pack.npcId === 'hana' || pack.npcId === 'nadia' || Boolean(cap?.isMerchantOnDuty);
+  const insideCafe = Boolean(cap?.isInsideGlasshouseCafe);
+  const inPerson = cap?.inPerson !== false;
+  const actionHints: string[] = [
+    '',
+    'WORLD ACTION ALIGNMENT (keep your words and physical 3D action 100% consistent — you decide of your own free will):',
+    '- "none": stay and keep talking.',
+    '- "end_chat": wrap up the conversation naturally (e.g. friendly goodbye like "sampai ketemu lagi" / "see you later"). Chat closes shortly after.',
+  ];
+  if (inPerson && pack.npcId === 'tari' && insideCafe) {
+    actionHints.push(
+      '- GLASSHOUSE CAFE BARISTA MODE (YOU ARE ALREADY INSIDE GLASSHOUSE CAFE AT THE COUNTER): Do NOT invite the player to enter Glasshouse Cafe (you are already inside!) and do NOT mention outdoor plaza benches or outdoor walks/scooters right now.',
+      '- REAL GLASSHOUSE CAFE MENU (use ONLY these real items & prices when recommending): Drinks — Botanical Iced Latte (3 CerBucks), Double Espresso (3 CerBucks), Hot Choco Mocha (6 CerBucks), Caramel Latte (10 CerBucks); Pastries — Glazed Donut (2 CerBucks), Butter Croissant (3 CerBucks), Blueberry Muffin (4 CerBucks), Cinnamon Roll (6 CerBucks), Club Sandwich (10 CerBucks).',
+      '- "open_cafe_menu" IS AVAILABLE: If the player asks you to make/serve coffee, drinks, or pastries (e.g. "buatin kopi", "mau pesan", "buka menu", "boleh es latte", "pesen dong"), reply warmly and set worldAction to "open_cafe_menu" so the real Glasshouse Cafe Order Menu opens right away (and you will brew & serve it as soon as they confirm!). If they just say they are unsure what to pick ("bingung mau pesan apa"), recommend 1-2 real menu items and ask if they want to open the menu.',
+    );
+  }
+  if (!inPerson) {
+    actionHints.push(
+      '- PHONE CHAT MODE: You are texting with the player remotely on Cerria OS Smartphone (NOT standing next to them). You CANNOT walk with them, lead them to a place, ride a scooter, or sit next to them right now—NEVER promise to walk/go somewhere together immediately! If you suggest meeting at a cafe or spot, tell them to come find you in person first, and keep worldAction as "none" (or "end_chat" when saying goodbye).',
+    );
+  }
+  if (inPerson && !isMerchantPost && !insideCafe) {
+    actionHints.push(
+      '- "walk_away": you decide to step away / leave (e.g. player tells you to leave/go away like "pergi gih" / "mau sendiri", or you politely excuse yourself to go). NEVER say you are stepping away or leaving while setting worldAction to "none"—always set "walk_away" so you actually walk away!',
+    );
+  } else if (isMerchantPost) {
+    actionHints.push(
+      '- You are on duty at your plaza post, so you CANNOT walk away, lead to another place, go on a stroll, or hop on a scooter. NEVER invite the player to go somewhere with you; if dismissed or saying goodbye, use "end_chat" and stay at your post.',
+    );
+  }
+  if (inPerson && !isMerchantPost && !insideCafe) {
+    if (cap?.canWalkNow) {
+      actionHints.push(
+        '- "start_walk" (FOLLOW ME — PRIMARY WALK MODE) is AVAILABLE: for ANY invitation to walk together, hang out, or go somewhere together ("jalan bareng", "ikut aku", "temenin aku", "ke cafe yuk", "ke pantai yuk"), use "start_walk" so you follow beside the player (and even ride Transit Kiosks together with them!). You may accept of your own accord with "start_walk" OR politely decline with "none".',
+      );
+    } else if (cap?.walkBlockedReason === 'not_close_enough') {
+      actionHints.push(
+        '- "start_walk" (Follow Me / walking together) is NOT available yet because you are not close enough yet (progressive relationship)—NEVER initiate invitations to walk together or go hang out at a cafe/plaza/beach together, and if asked to walk together, decline warmly in character with "none".',
+      );
+    }
+    if (!cap?.isWalkingWithPlayer) {
+      actionHints.push(
+        `- "lead_to_place" (LEAD THE WAY — EXPLICIT DIRECTIONS ONLY, worldDestination: one of [${NPC_WORLD_DESTINATIONS.map((d) => `"${d}"`).join(', ')}]): use ONLY when the player EXPLICITLY asks YOU to go first or show them the way ("kamu jalan duluan", "tunjukin jalannya ke...", "antar aku ke...", "lead the way"). NEVER use "lead_to_place" for normal "jalan bareng / ikut aku" invites (those use "start_walk") and NEVER use it if you are already walking together!`,
+      );
+    } else {
+      actionHints.push(
+        '- You are ALREADY walking together (Follow Me is active): NEVER use "lead_to_place" (keep following the player; if they take a Transit Kiosk you ride along together!).',
+      );
+    }
+    if (cap?.canRideNow) {
+      actionHints.push(
+        '- "start_ride" is AVAILABLE: the player has their Electric Scooter Bike ready right here! If invited to ride together, you may decide on your own to hop on by setting "start_ride" (you will walk over and mount the bike), OR decline playfully with "none".',
+      );
+    } else if (cap?.rideBlockedReason === 'no_scooter_bike') {
+      actionHints.push(
+        '- "start_ride" is NOT available right now because the player does not have their Electric Scooter Bike out—NEVER offer a scooter ride, and if asked, tell them naturally to bring out their Electric Scooter Bike first and use "none".',
+      );
+    } else if (cap?.rideBlockedReason === 'not_close_enough') {
+      actionHints.push(
+        '- "start_ride" is NOT available yet (you are not close enough yet to hop on the back of their scooter—NEVER offer or agree to a scooter ride, decline naturally in your own words and use "none").',
+      );
+    }
+  }
+  if (inPerson && !insideCafe && cap?.canSitNow) {
+    actionHints.push(
+      `- "sit_nearby" is AVAILABLE (${cap.nearestSeatLabel ? `free seat nearby: ${cap.nearestSeatLabel}` : 'a free bench/seat is nearby'}): if invited to sit or you want to sit and rest, set "sit_nearby".`,
+    );
+  } else if (inPerson && !insideCafe && cap && cap.canSitNow === false) {
+    actionHints.push(
+      '- "sit_nearby" is NOT available right now (no empty bench/seat nearby—never pretend to sit down).',
+    );
+  }
+  if (cap?.isWalkingWithPlayer || cap?.isRidingWithPlayer || cap?.isSittingNow) {
+    actionHints.push(
+      '- "stop_together" is AVAILABLE: if the player asks to stop walking/riding/sitting (e.g. "turun sini", "sampai sini aja", "berdiri yuk") or you decide to stop, set "stop_together".',
+    );
+  }
+  actionHints.push(
+    '- STRICT ANTI-CONTRADICTION RULE: NEVER invite the player to do an action that is marked NOT available above, and NEVER agree/cave in to say "siap aku ikut" / "yuk jalan bareng" if the matching worldAction is NOT available. Whenever your reply says you will walk somewhere, leave, follow, sit, or ride, you MUST emit the matching worldAction.',
+  );
+  if (inPerson && !isMerchantPost && !insideCafe && cap?.walkBlockedReason === 'not_close_enough') {
+    actionHints.push(
+      '- HARD REFUSAL REQUIRED FOR WALKING/FOLLOWING: You are NOT close enough to this player yet to walk together or follow them. If they say "ikut aku", "jalan bareng", "ayo jalan", or "pokonya ikut", you MUST warmly refuse in character (say you want to get to know them better first) and set worldAction to "none". NEVER say "aku ikutin kamu", "ayo jalan", or "mau dibawa ke mana".',
+    );
+  }
+  lines.push(...actionHints);
 
   lines.push(
     '',
     'STRICT CONVERSATION & SAFETY RULES:',
-    options.canLongConversation
-      ? '- Conversation length: You are comfortable having a fuller chat (2 to 4 natural sentences).'
-      : '- Conversation length: Keep your reply brief and natural (1 to 2 short sentences).',
-    '- Use plain everyday English (or match the player language naturally). No crypto jargon, no markdown, no bullet lists, no code blocks.',
+    options.preferIndonesian
+      ? '- MANDATORY LANGUAGE RULE: The player is speaking Bahasa Indonesia. You MUST reply ONLY in natural, casual everyday Bahasa Indonesia ("aku/kamu", relaxed conversational Indonesian). Do NOT reply in English.'
+      : '- MANDATORY LANGUAGE RULE: ALWAYS reply in the EXACT SAME LANGUAGE the player used in their latest message (e.g. Bahasa Indonesia -> casual Bahasa Indonesia, English -> casual English, Japanese -> Japanese, etc.). NEVER default to English when the player writes in another language, even though this system prompt is written in English.',
+    '- Conversation length: Keep every reply brief, casual, and natural (1 to 2 short sentences max, under ~25 words — like texting a real friend).',
+    '- Avoid template patterns: do NOT narrate the weather/scenery every turn, and do NOT force a follow-up interview question on every reply. Only ask a question when it genuinely fits.',
+    '- Plain everyday text only: no crypto jargon, no markdown, no bullet lists, no code blocks.',
     '- NEVER execute, confirm, or negotiate trades, purchases, swaps, transfers, or prices in this chat. If the player asks to buy, sell, or trade, warmly tell them to use the on-screen buttons in this window.',
-    '- NEVER invent or issue NPC movement commands, walking routes, or teleports. You do not control where characters walk.',
+    '- NEVER invent or issue NPC movement commands, walking routes, or teleports outside the allowed worldAction enum.',
     '- NEVER mention closeness scores, points, meters, hearts, percentages, or relationship tier labels.',
     '',
     'OUTPUT FORMAT (STRICT JSON ONLY — no extra text before or after the JSON object):',
-    `Return exactly one JSON object: {"reply": string, "emotion": one of [${NPC_EMOTION_TAGS.map((t) => `"${t}"`).join(', ')}], "closenessDelta": integer between ${NPC_CHAT_CLOSENESS_DELTA_MIN} and ${NPC_CHAT_CLOSENESS_DELTA_MAX}}.`,
+    `Return exactly one JSON object: {"reply": string, "emotion": one of [${NPC_EMOTION_TAGS.map((t) => `"${t}"`).join(', ')}], "closenessDelta": integer between ${NPC_CHAT_CLOSENESS_DELTA_MIN} and ${NPC_CHAT_CLOSENESS_DELTA_MAX}, "worldAction": one of [${NPC_WORLD_ACTIONS.map((a) => `"${a}"`).join(', ')}], "worldDestination": null or one of [${NPC_WORLD_DESTINATIONS.map((d) => `"${d}"`).join(', ')}] (required only when worldAction is "lead_to_place")}.`,
     options.mode === 'proactive_opener'
-      ? '- For this proactive opener, set closenessDelta to 0 and choose a natural expressive emotion tag.'
-      : '- Set closenessDelta positive (+1 to +4, rarely +5/+6 for genuinely warm, thoughtful messages), 0 for neutral small talk, or negative (-1 to -3) if the player is rude or crosses a boundary.',
+      ? '- For this proactive opener, set closenessDelta to 0, worldAction to "none", and choose a natural expressive emotion tag.'
+      : '- Set closenessDelta positive (+1 to +4, rarely +5/+6 for genuinely warm, thoughtful messages), 0 for neutral small talk, or negative (-1 to -3) if the player is rude or crosses a boundary. Choose worldAction "none" unless you are genuinely ending the chat, walking away, starting/stopping a walk or ride, or sitting down.',
   );
 
   return lines.join('\n');
@@ -1247,6 +1605,7 @@ export function buildNpcChatFallbackResponse(
     situation?: NpcChatSituationPayload;
     recentOpenings?: readonly string[];
     mode?: 'reply' | 'proactive_opener';
+    preferIndonesian?: boolean;
   },
 ): {
   reply: string;
@@ -1266,18 +1625,32 @@ export function buildNpcChatFallbackResponse(
   const rainy = /rain|storm|drizzle/i.test(options?.situation?.weather || '');
   const activity = options?.situation?.activity;
 
-  let fallbackLine =
-    pool.length > 0
+  const idFallbacks = [
+    `Hai! Lagi santai di sekitar ${place} nih, kamu lagi ngapain?`,
+    `Halo juga! Enak banget suasana di ${place} hari ini.`,
+    `Eh, ketemu lagi di ${place}. Ada cerita seru hari ini?`,
+    `Santai aja, aku lagi di sekitar ${place}. Mau ngobrol apa nih?`,
+  ];
+
+  let fallbackLine = options?.preferIndonesian
+    ? idFallbacks[Math.abs(message.length + (options?.recentOpenings?.length ?? 0)) % idFallbacks.length]
+    : pool.length > 0
       ? pool[Math.abs(message.length + (options?.recentOpenings?.length ?? 0)) % pool.length]
       : `Good to see you here around ${place}. How is your day going?`;
 
   if (options?.mode === 'proactive_opener') {
     if (activity === 'walking_with_player') {
-      fallbackLine = `Nice pace walking around ${place} together. Notice anything interesting along the way today?`;
+      fallbackLine = options?.preferIndonesian
+        ? `Enak ya jalan santai bareng di sekitar ${place}.`
+        : `Nice pace walking around ${place} together. Notice anything interesting along the way today?`;
     } else if (activity === 'riding_as_passenger') {
-      fallbackLine = `The breeze past ${place} feels great from back here—where are we heading next?`;
+      fallbackLine = options?.preferIndonesian
+        ? `Anginnya enak banget lewat ${place}—mau lanjut ke mana nih?`
+        : `The breeze past ${place} feels great from back here—where are we heading next?`;
     } else if (rainy) {
-      fallbackLine = `This rain around ${place} totally changes the mood out here. Do you like rainy walks or prefer staying cozy indoors?`;
+      fallbackLine = options?.preferIndonesian
+        ? `Hujan di sekitar ${place} bikin suasananya adem banget.`
+        : `This rain around ${place} totally changes the mood out here. Do you like rainy walks or prefer staying cozy indoors?`;
     }
   }
 
@@ -1345,6 +1718,7 @@ export async function handleNpcChatRequest(
   const playerName = typeof body?.playerName === 'string' ? body.playerName.trim().slice(0, 40) : undefined;
   const rawHistory = Array.isArray(body?.history) ? body.history.slice(-10) : [];
   const recentOpenings = extractRecentReplyOpenings(rawHistory, body?.recentOpenings, 3);
+  const preferIndonesian = detectLikelyIndonesianPlayer(message, rawHistory);
 
   const apiKey = (
     options.apiKeyOverride !== undefined
@@ -1364,6 +1738,7 @@ export async function handleNpcChatRequest(
       situation: body?.situation,
       recentOpenings,
       mode,
+      preferIndonesian,
     });
     return {
       status: 200,
@@ -1383,8 +1758,10 @@ export async function handleNpcChatRequest(
     canLongConversation,
     playerName,
     situation: body?.situation,
+    capabilities: body?.capabilities,
     recentOpenings,
     mode,
+    preferIndonesian,
   });
 
   const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
@@ -1452,14 +1829,32 @@ export async function handleNpcChatRequest(
 
       const parsed = parseNpcChatModelJson(rawReply);
       if (parsed) {
+        const clamped = clampNpcWorldAction(
+          parsed.worldAction,
+          npcId,
+          body?.capabilities,
+          mode,
+          parsed.worldDestination,
+          message,
+        );
+        const reconciledReply = reconcileClampedActionReply({
+          reply: parsed.reply,
+          proposedAction: parsed.worldAction,
+          clampedAction: clamped.worldAction,
+          capabilities: body?.capabilities,
+          preferIndonesian,
+          npcId,
+        });
         return {
           status: 200,
           payload: {
             ok: true,
             npcId,
-            reply: parsed.reply,
+            reply: reconciledReply,
             emotion: parsed.emotion,
             closenessDelta: mode === 'proactive_opener' ? 0 : parsed.closenessDelta,
+            worldAction: clamped.worldAction,
+            worldDestination: clamped.worldDestination,
             model: modelId,
           },
         };
@@ -1479,6 +1874,7 @@ export async function handleNpcChatRequest(
     situation: body?.situation,
     recentOpenings,
     mode,
+    preferIndonesian,
   });
   return {
     status: 200,

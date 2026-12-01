@@ -34,8 +34,8 @@ import {
   detectProgressiveChatIntent,
   detectSitNextToMePreference,
   evaluateProgressiveCategoryVerdict,
-  evaluateSitCommandVerdict,
   getLastCompletedCategoryForNpc,
+  isLikelyIndonesianChatInput,
   type NpcPacingStore,
   type PairedPoseCategory,
   type TogethernessActionCategory,
@@ -53,10 +53,12 @@ import {
 } from '../game/npcGiftEngine';
 import type { NpcEmotionTag } from '../game/npcPersonaRegistry';
 import {
+  buildNpcChatCapabilities,
   buildNpcChatSituation,
   extractRecentNpcReplyOpenings,
   requestNpcProactiveTopic,
   sendNpcChatMessage,
+  type NpcWorldDestination,
 } from '../game/npcTextChat';
 import { buildLocalProactiveTopic } from '../game/npcProactiveTopics';
 import { NPC_PROACTIVE_TOPIC_EVENT } from '../game/qaDirectorMode';
@@ -101,6 +103,7 @@ export interface CitizenDialogueModalProps {
   ownedApparelIds?: readonly string[];
   ownedMerchantItemIds?: readonly string[];
   ownedCafeFoodIds?: readonly string[];
+  ownedPairedIds?: readonly string[];
   playerName?: string;
   isRaining: boolean;
   daytimePhase?: 'day' | 'evening' | 'night';
@@ -131,6 +134,7 @@ export interface CitizenDialogueModalProps {
   npcPacingStore?: NpcPacingStore;
   onToggleNpcWalkTogether?: (
     npcId: NpcId,
+    mode?: 'toggle' | 'start_only',
   ) => void | { accepted: boolean; replyLine?: string; ended?: boolean };
   onTriggerNpcPairPose?: (
     npcId: NpcId,
@@ -149,6 +153,14 @@ export interface CitizenDialogueModalProps {
   /** WS31: Start or end a bench/seat sit session for this NPC. */
   onStartNpcSit?: (npcId: NpcId, preferNearPlayer: boolean) => void;
   onEndNpcSit?: (npcId: NpcId) => void;
+  /** Autonomous worldAction: NPC decides to step away and walk to another spot in the city. */
+  onWalkAwayNpc?: (npcId: NpcId) => void;
+  /** Autonomous worldAction: NPC decides to lead the player to a public city destination (e.g. Glasshouse Cafe). */
+  onLeadToPlaceNpc?: (npcId: NpcId, destination: NpcWorldDestination) => void;
+  /** True when the player is currently inside Glasshouse Cafe interior. */
+  isInsideGlasshouseCafe?: boolean;
+  /** Autonomous worldAction: Tari opens the real Glasshouse Cafe Order Menu so the player can order and watch her brew & serve in 3D. */
+  onOpenCafeOrderMenu?: () => void;
   onVisitDirectoryCitizen: (profile: CitizenProfile) => void;
 }
 
@@ -173,6 +185,7 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
   ownedApparelIds: _ownedApparelIds = [],
   ownedMerchantItemIds: _ownedMerchantItemIds = [],
   ownedCafeFoodIds = [],
+  ownedPairedIds,
   playerName = '',
   isRaining,
   daytimePhase = 'day',
@@ -201,6 +214,10 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
   onClearPendingDockChip,
   onStartNpcSit,
   onEndNpcSit,
+  onWalkAwayNpc,
+  onLeadToPlaceNpc,
+  isInsideGlasshouseCafe = false,
+  onOpenCafeOrderMenu,
   onVisitDirectoryCitizen,
 }) => {
   useNpcPortraitVersion();
@@ -221,6 +238,14 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
   const npcFullTextRef = useRef<string>('');
   npcFullTextRef.current = npcFullText;
   const activeRequestIdRef = useRef<number>(0);
+  const worldActionTimerRef = useRef<number | null>(null);
+  const clearPendingWorldActionTimer = () => {
+    if (worldActionTimerRef.current !== null) {
+      window.clearTimeout(worldActionTimerRef.current);
+      worldActionTimerRef.current = null;
+    }
+  };
+  useEffect(() => () => clearPendingWorldActionTimer(), []);
 
   const profile = citizenId ? getCitizenProfile(citizenId) : null;
   const isNpcOpen = Boolean(isOpen && profile);
@@ -255,14 +280,23 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
         isRaining,
         weatherLabel,
       });
+      const cleanName =
+        playerName &&
+        !/^(buddy(\s+(male|female))?|cerria\s+citizen|citizen|guest|player|you)$/i.test(
+          playerName.trim(),
+        )
+          ? playerName.trim()
+          : undefined;
       const proactive = buildLocalProactiveTopic({
         npcId: resolvedNamed,
         closenessBand: band,
         situation,
-        playerName: playerName || undefined,
+        playerName: cleanName,
         triggerReason: 'chat_opened',
       });
-      return proactive.reply;
+      // Keep local opening concise (first sentence only) so it feels natural rather than templated.
+      const firstSentence = proactive.reply.split(/(?<=[.!?])\s+/)[0]?.trim();
+      return firstSentence || proactive.reply;
     }
     const rec = getCitizenFriendshipRecord(friendshipStore, targetProfile.id);
     const prog = getCitizenHeartProgress(rec.points);
@@ -273,9 +307,7 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
       isRaining,
       talkedCount: rec.totalTalks,
     });
-    return dialogue.deepTalk
-      ? `${dialogue.greeting} ${dialogue.deepTalk}`
-      : `${dialogue.greeting} Ask me about ${targetProfile.districtLabel} anytime!`;
+    return dialogue.greeting;
   };
 
   const idleProactiveSentRef = useRef<boolean>(false);
@@ -343,6 +375,7 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
   triggerProactiveTopicRef.current = triggerProactiveTopicNow;
 
   useEffect(() => {
+    clearPendingWorldActionTimer();
     if (!isOpen || !profile) return;
     activeRequestIdRef.current += 1;
     idleProactiveSentRef.current = false;
@@ -368,19 +401,7 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, citizenId, accountKey, openSeq, initialTab]);
 
-  // Natural idle-pause proactive topic initiation (at most 1 gentle starter after 26s of quiet in-person chat)
-  useEffect(() => {
-    if (!isNpcOpen || !namedNpcId || isPhoneChat || isNpcThinking || activeTab !== 'sesi_chat') {
-      return;
-    }
-    if (idleProactiveSentRef.current) return;
-    const timer = window.setTimeout(() => {
-      if (idleProactiveSentRef.current) return;
-      idleProactiveSentRef.current = true;
-      triggerProactiveTopicRef.current('idle_pause');
-    }, 26_000);
-    return () => window.clearTimeout(timer);
-  }, [isNpcOpen, namedNpcId, isPhoneChat, isNpcThinking, activeTab, chatHistory.length, npcFullText]);
+  // Disabled 26s auto-stacking proactive bubbles when player hasn't replied (manual QA trigger still works below).
 
   // QA Director / manual proactive topic event hook
   useEffect(() => {
@@ -448,44 +469,27 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
       return;
     }
 
-    // Progressive chat negotiation: detect togetherness intent (including WS28 context-aware "lagi"/"again" re-invites)
-    // and produce a verdict-conditioned reply line (intent turns NEVER fall through to free LLM prose).
+    clearPendingWorldActionTimer();
+
+    // Paired poses (hold_hands, hug, kiss, dance, sit_together, fun_pose) surface the pose-picker dock chip
+    // so the player can pick their favorite animation. Walk, ride, sit, leave, and stop-together go directly
+    // to the NPC's AI brain (/api/npc-chat) so the NPC replies naturally and acts of their own accord!
     const lastCompleted = getLastCompletedCategoryForNpc(effectivePacingStore, namedNpcId);
     const progressiveIntent = detectProgressiveChatIntent(trimmed, {
       lastCompletedCategory: lastCompleted?.category ?? null,
       lastCompletedAtMs: lastCompleted?.completedAtMs ?? null,
     });
-    if (progressiveIntent === 'end' && !isPhoneChat) {
-      onClearPendingDockChip?.(namedNpcId);
-      if (npcTogethernessState.ridingNpcId === namedNpcId && onToggleNpcRideTogether) {
-        onToggleNpcRideTogether(namedNpcId);
-        return;
-      }
-      if (npcTogethernessState.walkingNpcId === namedNpcId && onToggleNpcWalkTogether) {
-        onToggleNpcWalkTogether(namedNpcId);
-        return;
-      }
-      if (npcTogethernessState.sittingNpcId === namedNpcId && onEndNpcSit) {
-        onEndNpcSit(namedNpcId);
-        return;
-      }
-    } else if (progressiveIntent === 'sit') {
-      const sitVerdict = evaluateSitCommandVerdict({
-        isInPerson: !isPhoneChat,
-        hasFreeSeatNearby: Boolean(npcTogethernessState.hasFreeSeatNearby),
-        nearestSeatLabel: npcTogethernessState.nearestFreeSeatLabel,
-      });
-      if (sitVerdict.accepted && !isPhoneChat) {
-        onStartNpcSit?.(namedNpcId, detectSitNextToMePreference(trimmed));
-      }
-      appendNpcChatTurns(accountKey, profile.id, [{ role: 'npc', text: sitVerdict.replyLine }]);
-      setNpcFullText(sitVerdict.replyLine);
-      setNpcTypedText('');
-      window.setTimeout(() => {
-        chatScrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      }, 40);
-      return;
-    } else if (progressiveIntent && progressiveIntent !== 'end') {
+    const preferIndonesian = isLikelyIndonesianChatInput(
+      trimmed,
+      chatHistory.filter((h) => h.role === 'player').map((h) => h.text),
+    );
+    const isPairedPoseIntent =
+      progressiveIntent !== null &&
+      progressiveIntent !== 'end' &&
+      progressiveIntent !== 'sit' &&
+      progressiveIntent !== 'walk' &&
+      progressiveIntent !== 'ride';
+    if (isPairedPoseIntent) {
       const verdict = evaluateProgressiveCategoryVerdict({
         store: effectiveClosenessStore,
         pacingStore: effectivePacingStore,
@@ -493,6 +497,8 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
         category: progressiveIntent,
         isInPerson: !isPhoneChat,
         playerScooterKind,
+        preferIndonesian,
+        ownedPairedIds,
       });
       if (verdict.accepted && !isPhoneChat) {
         // Only ONE pending chip at a time; newest acceptance replaces any old chip in the NPC profile dock
@@ -514,7 +520,8 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
       onOtherTopicChatTurn?.(namedNpcId);
     }
 
-    // Named NPCs use server-side Gemini text chat (/api/npc-chat)
+    // Named NPCs use server-side Gemini text chat (/api/npc-chat) with live world capabilities
+    // so the NPC can reply naturally and autonomously execute aligned 3D world actions.
     const reqId = activeRequestIdRef.current + 1;
     activeRequestIdRef.current = reqId;
     setIsNpcThinking(true);
@@ -534,6 +541,14 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
       isRaining,
       weatherLabel,
     });
+    const capabilities = buildNpcChatCapabilities({
+      npcId: namedNpcId,
+      closenessStore: effectiveClosenessStore,
+      togethernessState: npcTogethernessState,
+      playerScooterKind,
+      inPerson: !isPhoneChat,
+      isInsideGlasshouseCafe,
+    });
     const recentOpenings = extractRecentNpcReplyOpenings(historyTurns, 3);
 
     void (async () => {
@@ -545,6 +560,7 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
         canLongConversation: allowLong,
         playerName: playerName || undefined,
         situation,
+        capabilities,
         recentOpenings,
       });
       if (activeRequestIdRef.current !== reqId) return;
@@ -568,8 +584,65 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
         chatScrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
       }, 40);
 
-      // Server-returned togetherness action surfaces the matching NPC profile dock chip (never executes on free text alone)
-      if (!isPhoneChat && result.action === 'ride_together') {
+      // Autonomous worldAction chosen by the NPC (aligned with her words, validated by server & engine).
+      const worldAction = result.worldAction ?? 'none';
+      if (worldAction === 'open_cafe_menu' && !isPhoneChat) {
+        onClearPendingDockChip?.(namedNpcId);
+        worldActionTimerRef.current = window.setTimeout(() => {
+          worldActionTimerRef.current = null;
+          onClose();
+          onOpenCafeOrderMenu?.();
+        }, 1250);
+      } else if (worldAction === 'lead_to_place' && !isPhoneChat) {
+        const dest = result.worldDestination ?? 'glasshouse_cafe';
+        onClearPendingDockChip?.(namedNpcId);
+        worldActionTimerRef.current = window.setTimeout(() => {
+          worldActionTimerRef.current = null;
+          onLeadToPlaceNpc?.(namedNpcId, dest);
+          onClose();
+        }, 1350);
+      } else if (worldAction === 'walk_away' && !isPhoneChat) {
+        onClearPendingDockChip?.(namedNpcId);
+        worldActionTimerRef.current = window.setTimeout(() => {
+          worldActionTimerRef.current = null;
+          onWalkAwayNpc?.(namedNpcId);
+          onClose();
+        }, 1800);
+      } else if (worldAction === 'end_chat') {
+        worldActionTimerRef.current = window.setTimeout(() => {
+          worldActionTimerRef.current = null;
+          onClose();
+        }, 1800);
+      } else if (worldAction === 'start_walk' && !isPhoneChat) {
+        onClearPendingDockChip?.(namedNpcId);
+        worldActionTimerRef.current = window.setTimeout(() => {
+          worldActionTimerRef.current = null;
+          onToggleNpcWalkTogether?.(namedNpcId, 'start_only');
+        }, 1350);
+      } else if (worldAction === 'start_ride' && !isPhoneChat) {
+        onClearPendingDockChip?.(namedNpcId);
+        worldActionTimerRef.current = window.setTimeout(() => {
+          worldActionTimerRef.current = null;
+          onToggleNpcRideTogether?.(namedNpcId);
+        }, 1350);
+      } else if (worldAction === 'sit_nearby' && !isPhoneChat) {
+        worldActionTimerRef.current = window.setTimeout(() => {
+          worldActionTimerRef.current = null;
+          onStartNpcSit?.(namedNpcId, detectSitNextToMePreference(trimmed));
+        }, 1100);
+      } else if (worldAction === 'stop_together' && !isPhoneChat) {
+        onClearPendingDockChip?.(namedNpcId);
+        worldActionTimerRef.current = window.setTimeout(() => {
+          worldActionTimerRef.current = null;
+          if (npcTogethernessState.ridingNpcId === namedNpcId && onToggleNpcRideTogether) {
+            onToggleNpcRideTogether(namedNpcId);
+          } else if (npcTogethernessState.walkingNpcId === namedNpcId && onToggleNpcWalkTogether) {
+            onToggleNpcWalkTogether(namedNpcId);
+          } else if (npcTogethernessState.sittingNpcId === namedNpcId && onEndNpcSit) {
+            onEndNpcSit(namedNpcId);
+          }
+        }, 1200);
+      } else if (!isPhoneChat && result.action === 'ride_together') {
         onAcceptTogethernessCategory?.(namedNpcId, 'ride');
       } else if (!isPhoneChat && result.action === 'walk_together') {
         onAcceptTogethernessCategory?.(namedNpcId, 'walk');

@@ -2213,6 +2213,23 @@ export async function fetchHanaTreasuryStatus(
   finality: 'final' | 'optimistic' = 'final',
 ): Promise<HanaSmartContractTreasuryStatus> {
   const cleanId = (accountId || '').trim().toLowerCase();
+  if (cleanId) {
+    const claimed = await callNearContractViewMethod<boolean>({
+      contractId: CERRIA_RESPITE_CONTRACT_ID,
+      methodName: 'has_claimed_starter_pack',
+      args: { account_id: cleanId },
+      networkOrAccount: cleanId,
+      finality,
+    });
+    if (typeof claimed === 'boolean') {
+      return {
+        grantAmountNear: 0,
+        liquidTreasuryNear: 0,
+        callerAlreadyClaimed: claimed,
+        verified: true,
+      };
+    }
+  }
   const parsed = await callNearContractViewMethod<{
     grant_amount_yocto?: string;
     liquid_treasury_yocto?: string;
@@ -2247,18 +2264,23 @@ export async function claimHanaWelcomeNearOnChain(signerAccountId: string): Prom
   txHash: string;
   explorerUrl: string;
   amountNear: number;
+  amountRespite?: number;
   error?: string;
 }> {
-  const res = await executeMarketContractCallOnChain({
-    methodName: 'claim_hana_welcome_near',
-    args: {},
+  const res = await signAndSendNearTransaction({
     signerAccountId,
+    receiverId: CERRIA_RESPITE_CONTRACT_ID,
+    methodName: 'buy_starter_pack',
+    args: {},
+    depositYocto: '1000000000000000000000000',
+    gas: '100000000000000',
   });
   return {
     ok: res.ok,
     txHash: res.txHash,
-    explorerUrl: res.explorerUrl,
-    amountNear: 0.3,
+    explorerUrl: res.txHash ? getNearBlocksTxUrl(res.txHash, NEAR_CONFIG.network) : '',
+    amountNear: 0,
+    amountRespite: 100,
     error: res.error,
   };
 }

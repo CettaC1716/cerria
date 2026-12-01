@@ -1371,8 +1371,24 @@ html.hud-blur-lite .casino-glassmorph-scrim {
     animation: missionInkStrikeDraw 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
+  @keyframes controlHintFadeIn {
+    0% {
+      opacity: 0;
+      transform: translateY(2px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .control-hint-fade {
+    animation: controlHintFadeIn 450ms ease-out both;
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    .mission-ink-strike-svg {
+    .mission-ink-strike-svg,
+    .control-hint-fade {
       animation: none;
     }
   }
