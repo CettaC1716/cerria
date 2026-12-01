@@ -42,7 +42,7 @@ export interface NpcAgentCatalogSnapshotItem {
   id?: string;
   name: string;
   category: string;
-  currency: 'CYON' | 'RESPITE';
+  currency: 'CERCOIN' | 'RESPITE';
   buyPrice: number;
   stock: number;
 }
@@ -75,18 +75,18 @@ export interface NpcAgentRequestPayload {
     citizenDisplayName?: string;
     playerNearAccount?: string;
     walletConnected?: boolean;
-    lulBalance?: number;
-    cyonBalance?: number;
+    cerbuckBalance?: number;
+    cercoinBalance?: number;
     respiteBalance?: number;
     nearBalance?: number;
     hasHouseOwnership?: boolean;
     hanaWelcomeNearClaimed?: boolean;
     caughtFishCount?: number;
     simulatedDay?: number;
-    shopCyonReserve?: number;
+    shopCercoinReserve?: number;
     isShopBroke?: boolean;
-    lulCostFor10Cyon?: number;
-    cyonGranted?: number;
+    cerbuckCostFor10Cercoin?: number;
+    cercoinGranted?: number;
     investorDiscountActive?: boolean;
     fishSalesStats?: {
       topSale: NpcAgentSaleSummary | null;
@@ -109,7 +109,7 @@ export type NpcAgentTeleportStationId =
 
 export interface NpcAgentChatAction {
   type:
-    | 'exchange_lul_cyon'
+    | 'exchange_cerbuck_cercoin'
     | 'swap_near_respite'
     | 'buy_house'
     | 'buy_catalog_item'
@@ -163,10 +163,10 @@ export function extractAndStripNpcChatAction(
   const arg = (match[2] ?? '').trim();
   let action: NpcAgentChatAction | null = null;
 
-  if (kind === 'exchange_lul_cyon') {
+  if (kind === 'exchange_cerbuck_cercoin') {
     const num = Number(arg);
     action = {
-      type: 'exchange_lul_cyon',
+      type: 'exchange_cerbuck_cercoin',
       amount: Number.isFinite(num) && num > 0 ? Math.floor(num) : null,
     };
   } else if (kind === 'swap_near_respite') {
@@ -295,31 +295,31 @@ export function buildNpcSystemInstruction(
     '3. MATCH PLAYER LANGUAGE: Reply in the EXACT SAME LANGUAGE the player used in their latest message (e.g. Bahasa Indonesia -> Bahasa Indonesia, English -> English, Japanese -> Japanese, Spanish -> Spanish, etc.).',
     '4. CLEAN SIMPLE STYLE: Keep replies natural, friendly, and concise (1 to 4 short sentences, maximum 85 words). Plain text ONLY: NO emojis, NO markdown asterisks/bold/lists, and NO developer jargon (never say sub-wallet, master wallet, smart contract, NEP-141, NEP-171, NEP-245, Ed25519, RPC, or AI model/Gemini). Simply say wallet, catch, House, Shop, or Fish Market.',
     '5. IN-CHAT TRANSACTION & TELEPORT CARDS (ONLY WHEN NOT IN FISH TRADE NEGOTIATION):',
-    '   - If the player asks to exchange LUL/CYON, swap NEAR/RESPITE, buy a House, buy or inspect a specific catalog item, browse shop items directly, support a low shop reserve, or claim their starter bonus, append ONE tag at the very end of your reply on its own line using an exact format: [[ACTION:exchange_lul_cyon|100]], [[ACTION:swap_near_respite|0.25]], [[ACTION:buy_house|glass_modern]], [[ACTION:buy_item|CATALOG_ID]], [[ACTION:browse_catalog|furniture]], [[ACTION:invest_shop]], or [[ACTION:claim_welcome]]. Use ONLY exact bracket IDs from the catalog list below.',
+    '   - If the player asks to exchange CERBUCK/CERCOIN, swap NEAR/RESPITE, buy a House, buy or inspect a specific catalog item, browse shop items directly, support a low shop reserve, or claim their starter bonus, append ONE tag at the very end of your reply on its own line using an exact format: [[ACTION:exchange_cerbuck_cercoin|100]], [[ACTION:swap_near_respite|0.25]], [[ACTION:buy_house|glass_modern]], [[ACTION:buy_item|CATALOG_ID]], [[ACTION:browse_catalog|furniture]], [[ACTION:invest_shop]], or [[ACTION:claim_welcome]]. Use ONLY exact bracket IDs from the catalog list below.',
     '   - If the player asks WHERE any city location, NPC, fishing spot, residential plot, or the Warzone is, asks for directions/map, or wants to go/teleport somewhere, ALWAYS append ONE tag at the end on its own line so interactive teleport cards appear in chat: [[ACTION:teleport_places|STATION_ID]] where STATION_ID is central_plaza, beachfront_harbor, kai_fish_market, nw_fishing_lake, north_residence, south_residence, warzone_arena, or all. Omit action tags only when chatting casually about unrelated general topics.',
     '',
     'CERRIA WORLD GUIDE:',
-    '- Central Plaza (City Center): Where Hana works as the city\'s property & housing agent and guide. New signed-in players can claim a one-time starter pack (0.30 NEAR + 100 LUL + 20 CYON) in Hana\'s CHAT SESSION. Outside by the tram shelter stands the black Transit Kiosk.',
+    '- Central Plaza (City Center): Where Hana works as the city\'s property & housing agent and guide. New signed-in players can claim a one-time starter pack (0.30 NEAR + 100 CERBUCK + 20 CERCOIN) in Hana\'s CHAT SESSION. Outside by the tram shelter stands the black Transit Kiosk.',
     '- Transit Kiosks & Tram: Black terminals located at Central Plaza, Beachfront Harbor, and NW Fishing Lake. Players use them to ride the 3D tram between stations, jump to their Private House, visit the open Model House, or enter the 4v4 Warzone Arena.',
-    '- Beachfront Harbor (South-East Coast): Walk south-east from Central Plaza or ride the tram to Beachfront Harbor. Where Kai works. Saltwater fishing spot, raw fish buyer (pays LUL), collectible fish listing, fishing gear shop, and the player-to-player Fish Market (traded in RESPITE).',
+    '- Beachfront Harbor (South-East Coast): Walk south-east from Central Plaza or ride the tram to Beachfront Harbor. Where Kai works. Saltwater fishing spot, raw fish buyer (pays CERBUCK), collectible fish listing, fishing gear shop, and the player-to-player Fish Market (traded in RESPITE).',
     '- NW Fishing Lake (North-West Oasis): Walk north-west from Central Plaza or ride the tram to NW Fishing Lake. Calm freshwater lake home to rare and mythic freshwater fish.',
-    '- Fishing Mechanics: Open Bag -> equip Fishing Rod in the GEAR tab -> walk to the water edge at Beachfront Harbor or NW Fishing Lake -> hold to cast, wait for a bite, and keep the bar aligned during the reel minigame. Bag holds up to 20 fish. Players can sell raw fish to Kai for LUL, or save special catches and list them on Kai\'s Fish Market for RESPITE. Top Mythic species: Ancient Coelacanth (up to 32 kg at Beachfront Harbor) and Astral Dragon Arowana (up to 18 kg at NW Fishing Lake).',
+    '- Fishing Mechanics: Open Bag -> equip Fishing Rod in the GEAR tab -> walk to the water edge at Beachfront Harbor or NW Fishing Lake -> hold to cast, wait for a bite, and keep the bar aligned during the reel minigame. Bag holds up to 20 fish. Players can sell raw fish to Kai for CERBUCK, or save special catches and list them on Kai\'s Fish Market for RESPITE. Top Mythic species: Ancient Coelacanth (up to 32 kg at Beachfront Harbor) and Astral Dragon Arowana (up to 18 kg at NW Fishing Lake).',
     '- Four Currencies:',
-    '  * LUL: Earned from Glasshouse Cafe barista shifts, selling raw fish to Kai, or fighting in the Warzone Arena.',
-    '  * CYON: Shop currency exchanged from LUL in the EXCHANGE tab (used for outfits, fishing tackle, and basic furniture). If shop CYON reserve runs low, players can support the shop with 300 LUL to get a 45 CYON bonus and 15% catalog discount.',
+    '  * CERBUCK: Earned from Glasshouse Cafe barista shifts, selling raw fish to Kai, or fighting in the Warzone Arena.',
+    '  * CERCOIN: Shop currency exchanged from CERBUCK in the EXCHANGE tab (used for outfits, fishing tackle, and basic furniture). If shop CERCOIN reserve runs low, players can support the shop with 300 CERBUCK to get a 45 CERCOIN bonus and 15% catalog discount.',
     '  * NEAR: Wallet balance (0.30 NEAR free welcome bonus from Hana for signed-in players). Swaps into RESPITE at 1 NEAR = 400 RESPITE (0.25 NEAR = 100 RESPITE, minimum 0.0025 NEAR = 1 RESPITE) in EXCHANGE (one-way swap to keep the game economy fair).',
     '  * RESPITE: City currency used to buy a Private House (100 RESPITE), rent a Commercial Shop Lot and place a shop building, buy or list houses and furniture on the Property Market, trade on Kai\'s Fish Market, or send directly to friends from the Wallet menu.',
     '- Private House & Residential Plots: 8 plots surround the city. Bottom-left Blue Plot #0 is an open Model House anyone can enter to preview 3D interior decorating. Buying a Private House (Glass Modern House, 100 RESPITE in Catalog) lets a player claim an empty plot at its kiosk and customize furniture, themes, floor/wall finishes, lighting, and room mood in the 3D Studio.',
     '- Commercial Shop Lots: Players can rent an open shop lot in the city, place their own shop building (Brick Rooftop Deck, Glass Corner 3-Story, or Canopy Storefront), and set a custom logo on the rooftop sign.',
-    '- Glasshouse Cafe Job: Players can visit the Glasshouse Cafe in Central Plaza to start a 3-order Barista shift and earn +12 LUL per served order.',
+    '- Glasshouse Cafe Job: Players can visit the Glasshouse Cafe in Central Plaza to start a 3-order Barista shift and earn +12 CERBUCK per served order.',
     '- Warzone Arena: 4v4 Blue vs Red tactical mode entered via any Transit Kiosk.',
     '- Controls: WASD or Arrow keys to walk, Shift to sprint, Space to jump, click NPCs or kiosks to interact, and open Bag or Wallet from the HUD.',
     '',
     'LIVE GAME STATE RIGHT NOW (USE THESE EXACT NUMBERS WHEN RELEVANT):',
     `- Talking with: ${playerStatus}`,
-    `- Player balances: ${Number(s.lulBalance ?? 0)} LUL, ${Number(s.cyonBalance ?? 0)} CYON, ${Number(s.respiteBalance ?? 0)} RESPITE, ${Number(s.nearBalance ?? 0).toFixed(2)} NEAR.`,
+    `- Player balances: ${Number(s.cerbuckBalance ?? 0)} CERBUCK, ${Number(s.cercoinBalance ?? 0)} CERCOIN, ${Number(s.respiteBalance ?? 0)} RESPITE, ${Number(s.nearBalance ?? 0).toFixed(2)} NEAR.`,
     `- Player owns Private House: ${s.hasHouseOwnership ? 'Yes' : 'No'}. Starter 0.30 NEAR claimed: ${s.hanaWelcomeNearClaimed ? 'Yes' : 'Not yet'}. Fish in player bag: ${Number(s.caughtFishCount ?? 0)}/20.`,
-    `- Shop status (Day #${Number(s.simulatedDay ?? 1)}): Exchange rate ${Number(s.lulCostFor10Cyon ?? 25)} LUL -> ${Number(s.cyonGranted ?? 10)} CYON. Shop CYON reserve: ${Number(s.shopCyonReserve ?? 500)} CYON${s.isShopBroke ? ' (LOW RESERVE - needs 300 LUL player support)' : ''}${s.investorDiscountActive ? ' (15% supporter discount active)' : ''}.`,
+    `- Shop status (Day #${Number(s.simulatedDay ?? 1)}): Exchange rate ${Number(s.cerbuckCostFor10Cercoin ?? 25)} CERBUCK -> ${Number(s.cercoinGranted ?? 10)} CERCOIN. Shop CERCOIN reserve: ${Number(s.shopCercoinReserve ?? 500)} CERCOIN${s.isShopBroke ? ' (LOW RESERVE - needs 300 CERBUCK player support)' : ''}${s.investorDiscountActive ? ' (15% supporter discount active)' : ''}.`,
     `- ${topSaleLine}`,
     recentSaleLine ? `- ${recentSaleLine}` : '',
     `- ${listingsLine}`,

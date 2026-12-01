@@ -354,7 +354,7 @@ export const QuickPoseStyleModal: React.FC<QuickPoseStyleModalProps> = ({
                   const isPlaying = activeQuickPoseId === item.id;
                   const statusText = item.isStarterDefault
                     ? 'Starter'
-                    : item.priceLul === 0
+                    : item.priceCerbuck === 0
                       ? 'Free'
                       : 'Owned';
                   return (

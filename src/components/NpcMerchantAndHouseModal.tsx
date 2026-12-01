@@ -22,7 +22,7 @@ import {
   HouseInteriorSlotId,
   HOUSE_SURFACE_SWATCHES,
   PlacedHouseFurnitureItem,
-  evaluateLulToCyonExchangeQuote,
+  evaluateCerbuckToCercoinExchangeQuote,
   evaluateMerchantItemQuote,
   createNegotiationSessionWithMemory,
   createNegotiationSessionFromBounds,
@@ -32,7 +32,7 @@ import {
   negotiateAccept,
   negotiateWalkAway,
   clampNegotiationOffer,
-  quickDealBonusLul,
+  quickDealBonusCerbuck,
   parseTradeChatIntent,
   countOwnedMerchantItems,
   type NegotiationSession,
@@ -140,7 +140,7 @@ import {
 
 type ExchangeQuickMode =
   | 'quick_shop'
-  | 'exchange_lul'
+  | 'exchange_cerbuck'
   | 'swap_near'
   | 'buy_house'
   | 'fishing_gear'
@@ -148,7 +148,7 @@ type ExchangeQuickMode =
 
 const EXCHANGE_QUICK_MODE_LABELS: Record<ExchangeQuickMode, string> = {
   quick_shop: 'Quick Shop',
-  exchange_lul: 'Exchange CerBucks',
+  exchange_cerbuck: 'Exchange CerBucks',
   swap_near: 'Swap NEAR',
   buy_house: 'Buy House',
   fishing_gear: 'Fishing Gear',
@@ -169,8 +169,8 @@ interface NpcMerchantAndHouseModalProps {
   merchantLocation: MerchantLocationId;
   npcOpenSeq?: number;
   marketState: MerchantAgentMarketState;
-  lulBalance: number;
-  cyonBalance: number;
+  cerbuckBalance: number;
+  cercoinBalance: number;
   respiteBalance: number;
   nearTestnetBalance?: number;
   walletConnected: boolean;
@@ -194,8 +194,8 @@ interface NpcMerchantAndHouseModalProps {
   activeHouseThemeId: string;
   interiorPlacement: HouseInteriorPlacementState;
   onClose: () => void;
-  onEarnSafezoneLul: (amount: number, reason: string) => void;
-  onExchangeLulToCyon: (customLulSpent?: number, customCyonGranted?: number) => void;
+  onEarnSafezoneCerbuck: (amount: number, reason: string) => void;
+  onExchangeCerbuckToCercoin: (customCerbuckSpent?: number, customCercoinGranted?: number) => void;
   onSwapNearAndRespite?: (
     direction: 'near_to_respite' | 'respite_to_near',
     inputAmount: number,
@@ -216,7 +216,7 @@ interface NpcMerchantAndHouseModalProps {
   onSellCaughtFish?: (fish: CaughtFishItem) => void;
   onSellCaughtFishNegotiated?: (
     fish: CaughtFishItem,
-    agreedPriceLul: number,
+    agreedPriceCerbuck: number,
     roundsUsed?: number,
   ) => { ok: true } | { ok: false; reason: NpcPurchaseRefusal };
   /** Kai's haggling context for a fish: remembered final price + patience. */
@@ -469,8 +469,8 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
   npcOpenSeq = 0,
   isSampleHouseView = false,
   marketState,
-  lulBalance,
-  cyonBalance,
+  cerbuckBalance,
+  cercoinBalance,
   respiteBalance,
   nearTestnetBalance = 0,
   walletConnected,
@@ -486,8 +486,8 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
   activeHouseThemeId,
   interiorPlacement: _interiorPlacement,
   onClose,
-  onEarnSafezoneLul: _onEarnSafezoneLul,
-  onExchangeLulToCyon,
+  onEarnSafezoneCerbuck: _onEarnSafezoneCerbuck,
+  onExchangeCerbuckToCercoin,
   onSwapNearAndRespite,
   onInvestInMerchant,
   onBuyMerchantItem,
@@ -570,7 +570,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
     }>
   >([]);
   const chatScrollEndRef = useRef<HTMLDivElement | null>(null);
-  const [exchangeLulAmountStr, setExchangeLulAmountStr] = useState<string>('0');
+  const [exchangeCerbuckAmountStr, setExchangeCerbuckAmountStr] = useState<string>('0');
   const [cryptoSwapInputStr, setCryptoSwapInputStr] = useState<string>('0.25');
   const [lastCryptoSwapReceipt, setLastCryptoSwapReceipt] =
     useState<NearRespiteSwapReceipt | null>(null);
@@ -595,7 +595,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
   // Always reset to CHAT SESSION and default EXCHANGE view when opening, closing, or switching merchants.
   const [exchangeQuickMode, setExchangeQuickMode] = useState<ExchangeQuickMode | null>(null);
   const [quickSwapNearOverride, setQuickSwapNearOverride] = useState<number | null>(null);
-  const [quickLulAmountOverride, setQuickLulAmountOverride] = useState<number | null>(null);
+  const [quickCerbuckAmountOverride, setQuickCerbuckAmountOverride] = useState<number | null>(null);
   const [quickHouseStyleOverride, setQuickHouseStyleOverride] = useState<
     'glass_modern' | undefined
   >(undefined);
@@ -607,7 +607,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
     setActiveTab('sesi_chat');
     setExchangeQuickMode(null);
     setQuickSwapNearOverride(null);
-    setQuickLulAmountOverride(null);
+    setQuickCerbuckAmountOverride(null);
     setQuickHouseStyleOverride(undefined);
     setQuickTeleportFocusId(null);
   }, [activeModalMode, merchantLocation, npcOpenSeq]);
@@ -617,7 +617,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       setActiveTab('sesi_chat');
       setExchangeQuickMode(null);
       setQuickSwapNearOverride(null);
-      setQuickLulAmountOverride(null);
+      setQuickCerbuckAmountOverride(null);
       setQuickHouseStyleOverride(undefined);
       setQuickTeleportFocusId(null);
     };
@@ -756,7 +756,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
     setChatHistory([]);
     setExchangeQuickMode(null);
     setQuickSwapNearOverride(null);
-    setQuickLulAmountOverride(null);
+    setQuickCerbuckAmountOverride(null);
     setQuickHouseStyleOverride(undefined);
     setQuickTeleportFocusId(null);
     setIsNpcThinking(false);
@@ -824,7 +824,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
         setLastPlayerMessage('');
         setExchangeQuickMode(null);
         setQuickSwapNearOverride(null);
-        setQuickLulAmountOverride(null);
+        setQuickCerbuckAmountOverride(null);
         setQuickHouseStyleOverride(undefined);
         setQuickTeleportFocusId(null);
         setIsNpcThinking(false);
@@ -878,12 +878,12 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
   const [tradeDoneInfo, setTradeDoneInfo] = useState<{
     name: string;
     price: number;
-    currency: 'LUL' | 'RESPITE';
+    currency: 'CERBUCK' | 'RESPITE';
   } | null>(null);
-  const [tradeCurrency, setTradeCurrency] = useState<'LUL' | 'RESPITE'>('LUL');
+  const [tradeCurrency, setTradeCurrency] = useState<'CERBUCK' | 'RESPITE'>('CERBUCK');
   const [tradeServerSessionId, setTradeServerSessionId] = useState<string | null>(null);
   const [tradeBusy, setTradeBusy] = useState(false);
-  const tradeCurrencyRef = useRef<'LUL' | 'RESPITE'>('LUL');
+  const tradeCurrencyRef = useRef<'CERBUCK' | 'RESPITE'>('CERBUCK');
   const tradePhaseRef = useRef<KaiTradePhase | null>(null);
   const tradeSessionRef = useRef<NegotiationSession | null>(null);
   const [tradeLang, setTradeLang] = useState<TradeLang>('en');
@@ -941,8 +941,8 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
   };
 
   const endTrade = () => {
-    tradeCurrencyRef.current = 'LUL';
-    setTradeCurrency('LUL');
+    tradeCurrencyRef.current = 'CERBUCK';
+    setTradeCurrency('CERBUCK');
     setTradeServerSessionId(null);
     setTradeBusy(false);
     syncTrade(null, null, null);
@@ -971,10 +971,10 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       void chooseNftTradeFish(fish);
       return;
     }
-    tradeCurrencyRef.current = 'LUL';
-    setTradeCurrency('LUL');
+    tradeCurrencyRef.current = 'CERBUCK';
+    setTradeCurrency('CERBUCK');
     setTradeServerSessionId(null);
-    const value = Math.max(5, fish.sellValueLul || fish.sellValueCyon || 25);
+    const value = Math.max(5, fish.sellValueCerbuck || fish.sellValueCercoin || 25);
     // Treasury memory (plan Bagian 13.4): a fresh session for the same
     // species within 24h resumes at the last final offer, not the opener,
     // and Kai's patience for the session comes from the same context.
@@ -1160,9 +1160,9 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       name: fish.speciesName,
       price: Math.min(
         s.ceiling,
-        s.agreedPrice + quickDealBonusLul(s.baseValue, s.roundsUsed),
+        s.agreedPrice + quickDealBonusCerbuck(s.baseValue, s.roundsUsed),
       ),
-      currency: 'LUL',
+      currency: 'CERBUCK',
     });
     syncTrade(null, 'done', null);
     triggerNpcSpeech(tradeLine('done'));
@@ -1309,7 +1309,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       // No clear haggling intent: fall through to the AI with trade context.
     }
 
-    const quote = evaluateLulToCyonExchangeQuote(marketState);
+    const quote = evaluateCerbuckToCercoinExchangeQuote(marketState);
     const catalogSnapshot = MERCHANT_CATALOG_ITEMS.map((item) => {
       const p = evaluateMerchantItemQuote(marketState, item);
       return {
@@ -1336,10 +1336,10 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       let mapped: NpcChatTransactionIntent | null = null;
       if (aiAction) {
         switch (aiAction.type) {
-          case 'exchange_lul_cyon':
+          case 'exchange_cerbuck_cercoin':
             mapped = {
-              kind: 'exchange_lul_cyon',
-              suggestedLulAmount:
+              kind: 'exchange_cerbuck_cercoin',
+              suggestedCerbuckAmount:
                 typeof aiAction.amount === 'number' && aiAction.amount > 0
                   ? Math.floor(aiAction.amount)
                   : null,
@@ -1412,14 +1412,14 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
         setExchangeQuickMode('fishing_gear');
         return resolved;
       }
-      if (resolved.kind === 'exchange_lul_cyon') {
+      if (resolved.kind === 'exchange_cerbuck_cercoin') {
         if (merchantLocation === 'lobby_cafe' && onOpenSmartphoneWalletExchange) {
           onOpenSmartphoneWalletExchange();
           return resolved;
         }
-        setQuickLulAmountOverride(resolved.suggestedLulAmount ?? null);
+        setQuickCerbuckAmountOverride(resolved.suggestedCerbuckAmount ?? null);
         setActiveTab('transaksi');
-        setExchangeQuickMode('exchange_lul');
+        setExchangeQuickMode('exchange_cerbuck');
       } else if (resolved.kind === 'swap_near_respite') {
         if (merchantLocation === 'lobby_cafe' && onOpenSmartphoneWalletExchange) {
           onOpenSmartphoneWalletExchange();
@@ -1462,8 +1462,8 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
         merchantLocation,
         marketState,
         {
-          lul: lulBalance,
-          cyon: cyonBalance,
+          cerbuck: cerbuckBalance,
+          cercoin: cercoinBalance,
           respite: respiteBalance,
           walletConnected,
         },
@@ -1607,18 +1607,18 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
               citizenDisplayName,
               playerNearAccount,
               walletConnected,
-              lulBalance,
-              cyonBalance,
+              cerbuckBalance,
+              cercoinBalance,
               respiteBalance,
               nearBalance: nearTestnetBalance,
               hasHouseOwnership,
               hanaWelcomeNearClaimed: Boolean(hanaWelcomeNearClaimed || hanaClaimResult?.ok),
               caughtFishCount: caughtFishBucket.length,
               simulatedDay: marketState.dayCounter,
-              shopCyonReserve: marketState.treasuryCyon,
+              shopCercoinReserve: marketState.treasuryCercoin,
               isShopBroke: marketState.isShopBroke,
-              lulCostFor10Cyon: quote.lulCostFor10Cyon,
-              cyonGranted: quote.cyonGranted,
+              cerbuckCostFor10Cercoin: quote.cerbuckCostFor10Cercoin,
+              cercoinGranted: quote.cercoinGranted,
               investorDiscountActive: marketState.investorDiscountActive,
               fishSalesStats: fishSalesStats
                 ? {
@@ -1888,7 +1888,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
     };
   }, [activeModalMode, merchantLocation, npcClosenessStore, npcFullText, onClose]);
 
-  const exchangeQuote = evaluateLulToCyonExchangeQuote(marketState);
+  const exchangeQuote = evaluateCerbuckToCercoinExchangeQuote(marketState);
 
   if (activeModalMode === 'house_interior') {
     const ownedFurniture = MERCHANT_CATALOG_ITEMS.filter(
@@ -2435,8 +2435,8 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
   const chatTxSharedProps: ChatTxSharedProps = {
     merchantLocation,
     marketState,
-    lulBalance,
-    cyonBalance,
+    cerbuckBalance,
+    cercoinBalance,
     respiteBalance,
     nearTestnetBalance,
     walletConnected,
@@ -2451,7 +2451,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
     onConnectWallet,
     onViewModelHouse,
     onEnterOwnHouse,
-    onExchangeLulToCyon,
+    onExchangeCerbuckToCercoin,
     onSwapNearAndRespite,
     onInvestInMerchant,
     onBuyMerchantItem,
@@ -2469,7 +2469,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
     onInspectFurniture: (item) => {
       const quote = evaluateMerchantItemQuote(marketState, item);
       const isOwned = ownedItemIds.includes(item.id);
-      const bal = item.currency === 'CYON' ? cyonBalance : respiteBalance;
+      const bal = item.currency === 'CERCOIN' ? cercoinBalance : respiteBalance;
       const needsHouse = item.category === 'nft_collector_furniture' && !hasHouseOwnership;
       const canBuy =
         walletConnected &&
@@ -3258,22 +3258,22 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
 
           {/* ===============================================================
               TAB 2: EXCHANGE
-              1) Top Card: Non-Crypto Exchange (LUL -> CYON)
+              1) Top Card: Non-Crypto Exchange (CERBUCK -> CERCOIN)
               2) Bottom Card: NEAR Protocol Crypto Smart Contract Swap (NEAR Testnet <-> RESPITE NEP-141)
              =============================================================== */}
           {activeTab === 'transaksi' && (() => {
-            const rateLul = exchangeQuote.lulCostFor10Cyon;
-            const rateCyon = exchangeQuote.cyonGranted;
-            const parsedLul = Math.max(0, Math.floor(Number(exchangeLulAmountStr) || 0));
-            const exchangePackets = rateLul > 0 ? Math.floor(parsedLul / rateLul) : 0;
-            const exchangeLulSpent = exchangePackets * rateLul;
-            const calculatedCyon = exchangePackets * rateCyon;
+            const rateCerbuck = exchangeQuote.cerbuckCostFor10Cercoin;
+            const rateCercoin = exchangeQuote.cercoinGranted;
+            const parsedCerbuck = Math.max(0, Math.floor(Number(exchangeCerbuckAmountStr) || 0));
+            const exchangePackets = rateCerbuck > 0 ? Math.floor(parsedCerbuck / rateCerbuck) : 0;
+            const exchangeCerbuckSpent = exchangePackets * rateCerbuck;
+            const calculatedCercoin = exchangePackets * rateCercoin;
             const canPerformExchange =
               walletConnected &&
               exchangeQuote.canExchange &&
-              parsedLul >= rateLul &&
-              parsedLul <= lulBalance &&
-              calculatedCyon > 0;
+              parsedCerbuck >= rateCerbuck &&
+              parsedCerbuck <= cerbuckBalance &&
+              calculatedCercoin > 0;
 
             const respitePerNearRate = RESPITE_NEP141_METADATA.rateRespitePerNear; // 1 NEAR = 400 RESPITE
             const parsedCryptoInput = Math.max(0, Number(cryptoSwapInputStr) || 0);
@@ -3310,7 +3310,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                             <MapPin className="w-4 h-4 text-sky-500 shrink-0" aria-hidden="true" />
                           ) : exchangeQuickMode === 'buy_house' ? (
                             <Home className="w-4 h-4 text-sky-500 shrink-0" aria-hidden="true" />
-                          ) : exchangeQuickMode === 'exchange_lul' ? (
+                          ) : exchangeQuickMode === 'exchange_cerbuck' ? (
                             <Coins className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
                           ) : exchangeQuickMode === 'swap_near' ? (
                             <Sparkles className="w-4 h-4 text-violet-500 shrink-0" aria-hidden="true" />
@@ -3339,13 +3339,13 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                         <QuickShopItemsPanel {...chatTxSharedProps} />
                       )}
 
-                      {exchangeQuickMode === 'exchange_lul' && (
+                      {exchangeQuickMode === 'exchange_cerbuck' && (
                         <InlineExchangePanel
                           marketState={marketState}
-                          lulBalance={lulBalance}
+                          cerbuckBalance={cerbuckBalance}
                           walletConnected={walletConnected}
-                          initialLulAmount={quickLulAmountOverride}
-                          onExchangeLulToCyon={onExchangeLulToCyon}
+                          initialCerbuckAmount={quickCerbuckAmountOverride}
+                          onExchangeCerbuckToCercoin={onExchangeCerbuckToCercoin}
                           onConnectWallet={onConnectWallet}
                           onNotifySpeech={triggerNpcSpeech}
                         />
@@ -3441,7 +3441,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                     <button
                       type="button"
                       data-merchant-invest-btn="true"
-                      disabled={!walletConnected || lulBalance < 300}
+                      disabled={!walletConnected || cerbuckBalance < 300}
                       onClick={() => {
                         onInvestInMerchant();
                         triggerNpcSpeech(
@@ -3449,7 +3449,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                         );
                       }}
                       className={`px-3 py-1.5 rounded-full text-[10.5px] font-semibold shadow-xs transition-colors ${
-                        walletConnected && lulBalance >= 300
+                        walletConnected && cerbuckBalance >= 300
                           ? 'bg-emerald-500 hover:bg-emerald-600 text-white cursor-pointer'
                           : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                       }`}
@@ -3656,10 +3656,10 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                 </div>
 
                 {/* ===========================================================
-                    CARD 2: LUL -> CYON EXCHANGE
+                    CARD 2: CERBUCK -> CERCOIN EXCHANGE
                    =========================================================== */}
                 <div
-                  data-lul-cyon-exchange-card="true"
+                  data-cerbuck-cercoin-exchange-card="true"
                   className={`rounded-2xl bg-white text-slate-900 border border-slate-200/80 shadow-sm overflow-hidden ${
                     !walletConnected ? 'opacity-65 pointer-events-none select-none' : ''
                   }`}
@@ -3674,24 +3674,24 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                       </span>
                     </div>
                     <span className="text-[10.5px] font-semibold text-sky-700">
-                      {rateLul} CerBucks = {rateCyon} CerCoins
+                      {rateCerbuck} CerBucks = {rateCercoin} CerCoins
                     </span>
                   </div>
 
                   <div className="p-4 space-y-3">
-                    {/* LUL Amount Input Row */}
+                    {/* CERBUCK Amount Input Row */}
                     <div className="flex items-center gap-2.5 max-w-xs mx-auto">
                       <div className="w-20 py-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200/80 text-center text-[11px] font-semibold shrink-0">
                         <span>CerBucks</span>
                       </div>
                       <input
                         type="number"
-                        min={rateLul}
-                        step={rateLul}
-                        max={lulBalance}
-                        data-exchange-lul-input="true"
-                        value={exchangeLulAmountStr}
-                        onChange={(e) => setExchangeLulAmountStr(e.target.value)}
+                        min={rateCerbuck}
+                        step={rateCerbuck}
+                        max={cerbuckBalance}
+                        data-exchange-cerbuck-input="true"
+                        value={exchangeCerbuckAmountStr}
+                        onChange={(e) => setExchangeCerbuckAmountStr(e.target.value)}
                         className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 text-slate-900 font-semibold text-sm border border-slate-200/90 focus:outline-none focus:ring-2 focus:ring-sky-400 focus:bg-white"
                       />
                     </div>
@@ -3700,16 +3700,16 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                       You receive
                     </div>
 
-                    {/* CYON Output Row */}
+                    {/* CERCOIN Output Row */}
                     <div className="flex items-center gap-2.5 max-w-xs mx-auto">
                       <div className="w-20 py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200/80 text-center text-[11px] font-semibold shrink-0">
                         <span>CerCoins</span>
                       </div>
                       <div
-                        data-exchange-cyon-output="true"
+                        data-exchange-cercoin-output="true"
                         className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-sky-50/60 text-sky-700 font-bold text-sm border border-sky-200/70"
                       >
-                        {calculatedCyon}
+                        {calculatedCercoin}
                       </div>
                     </div>
                   </div>
@@ -3723,9 +3723,9 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                       onClick={() => {
                         if (!canPerformExchange) return;
                         soundEngine.playUiClick();
-                        onExchangeLulToCyon(exchangeLulSpent, calculatedCyon);
+                        onExchangeCerbuckToCercoin(exchangeCerbuckSpent, calculatedCercoin);
                         triggerNpcSpeech(
-                          `Exchanged ${exchangeLulSpent} CerBucks for +${calculatedCyon} CerCoins.`,
+                          `Exchanged ${exchangeCerbuckSpent} CerBucks for +${calculatedCercoin} CerCoins.`,
                         );
                       }}
                       className={`min-w-[180px] py-2.5 px-6 rounded-full text-xs font-semibold shadow-sm transition-all ${
@@ -3771,13 +3771,13 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                       data-chat-quick-exchange-btn="true"
                       onClick={() => {
                         soundEngine.playUiClick();
-                        setQuickLulAmountOverride(null);
+                        setQuickCerbuckAmountOverride(null);
                         setExchangeQuickMode((prev) =>
-                          prev === 'exchange_lul' ? null : 'exchange_lul',
+                          prev === 'exchange_cerbuck' ? null : 'exchange_cerbuck',
                         );
                       }}
                       className={`px-2.5 py-1.5 rounded-full border text-[10px] font-semibold cursor-pointer inline-flex items-center gap-1 transition-all ${
-                        exchangeQuickMode === 'exchange_lul'
+                        exchangeQuickMode === 'exchange_cerbuck'
                           ? 'bg-emerald-500 text-white border-emerald-500 shadow-xs'
                           : 'bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border-slate-200/80'
                       }`}
@@ -3903,8 +3903,8 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                     selectedFishingItem &&
                     selectedQuote &&
                     selectedQuote.stock > 0 &&
-                    (selectedFishingItem.currency === 'CYON'
-                      ? cyonBalance >= selectedQuote.buyPrice
+                    (selectedFishingItem.currency === 'CERCOIN'
+                      ? cercoinBalance >= selectedQuote.buyPrice
                       : respiteBalance >= selectedQuote.buyPrice),
                 );
 
@@ -3927,7 +3927,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                     {walletConnected ? (
                       <div className="flex items-center gap-1.5 shrink-0">
                         <span className="px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200/80 text-[10.5px] font-semibold">
-                          {cyonBalance.toLocaleString()} CerCoins
+                          {cercoinBalance.toLocaleString()} CerCoins
                         </span>
                         <span className="px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200/80 text-[10.5px] font-semibold">
                           {respiteBalance.toLocaleString()} RESPITE
@@ -4152,7 +4152,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
           })()}
 
           {/* ===============================================================
-              TAB 4: FISH MARKET (Beach NPC Kai Only: Sell Raw Fish to Merchant for CYON, or Mint Fish NFT & Sell on P2P Marketplace for RESPITE)
+              TAB 4: FISH MARKET (Beach NPC Kai Only: Sell Raw Fish to Merchant for CERCOIN, or Mint Fish NFT & Sell on P2P Marketplace for RESPITE)
              =============================================================== */}
           {merchantLocation === 'beach_house' && activeTab === 'fish_market' && (
             <div className="space-y-3" data-fish-market-panel="true">
@@ -4165,7 +4165,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                   {walletConnected ? (
                     <div className="flex items-center gap-1.5">
                       <span className="px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200/80 text-[10.5px] font-semibold">
-                        {cyonBalance.toLocaleString()} CerCoins
+                        {cercoinBalance.toLocaleString()} CerCoins
                       </span>
                       <span className="px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200/80 text-[10.5px] font-semibold">
                         {respiteBalance.toLocaleString()} RESPITE
@@ -4229,7 +4229,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
 
               {fishMarketTab === 'mine' && (
                 <>
-              {/* SECTION 1: YOUR FISH BUCKET (RAW CATCHES -> CYON OR MINT NFT -> RESPITE MARKETPLACE) */}
+              {/* SECTION 1: YOUR FISH BUCKET (RAW CATCHES -> CERCOIN OR MINT NFT -> RESPITE MARKETPLACE) */}
               <div
                 className={`p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-sm space-y-2.5 ${
                   !walletConnected ? 'opacity-65 pointer-events-none select-none' : ''
@@ -4269,7 +4269,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                 ) : (
                   <div className="space-y-2 max-h-[220px] overflow-y-auto pr-0.5">
                     {caughtFishBucket.map((fish) => {
-                      const lulValue = Math.max(5, fish.sellValueLul || fish.sellValueCyon || 25);
+                      const cerbuckValue = Math.max(5, fish.sellValueCerbuck || fish.sellValueCercoin || 25);
                       const defaultSuggestedRespite = Math.max(
                         1,
                         fish.suggestedRespitePrice ||
@@ -4306,7 +4306,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                           nftTokenId: fish.nftTokenId,
                           valueLabel: fish.isMintedNft
                             ? `${parsedListPriceRespite} RESPITE`
-                            : `+${lulValue} CerBucks`,
+                            : `+${cerbuckValue} CerBucks`,
                           ownerOrSellerLabel: fish.caughtByAccount
                             ? `Angler: ${fish.caughtByAccount}`
                             : undefined,
@@ -4380,12 +4380,12 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                                   soundEngine.playUiClick();
                                   onSellCaughtFish?.(fish);
                                   triggerNpcSpeech(
-                                    `Fresh ${fish.speciesName} (${fish.weightKg} kg)! Here is +${lulValue} CerBucks — convert your CerBucks into CerCoins in the Exchange tab.`,
+                                    `Fresh ${fish.speciesName} (${fish.weightKg} kg)! Here is +${cerbuckValue} CerBucks — convert your CerBucks into CerCoins in the Exchange tab.`,
                                   );
                                 }}
                                 className="flex-1 py-1.5 px-3 rounded-full bg-amber-400 hover:bg-amber-500 text-slate-900 shadow-xs text-[10.5px] font-semibold cursor-pointer transition-colors"
                               >
-                                Sell (+{lulValue} CerBucks)
+                                Sell (+{cerbuckValue} CerBucks)
                               </button>
 
                               <button
@@ -4539,7 +4539,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                       if ((fishMarketTab === 'mine') !== isOwnListing) return null;
                       // RESPITE prices are explicit: a listing without a
                       // valid priceRespite has no RESPITE price and cannot
-                      // be bought — never derive one from its LUL field.
+                      // be bought — never derive one from its CERBUCK field.
                       const explicitListingPriceRespite =
                         typeof listing.priceRespite === 'number' &&
                         Number.isFinite(listing.priceRespite) &&
@@ -4645,7 +4645,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                                   const ok = await onBuyFishNftFromMarket?.({
                                     ...listing,
                                     priceRespite: listingPriceRespite,
-                                    priceLul: listingPriceRespite,
+                                    priceCerbuck: listingPriceRespite,
                                   });
                                   if (ok) {
                                     const msg = isOwnListing

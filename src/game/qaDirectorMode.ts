@@ -37,7 +37,7 @@ import { MS_PER_DAY } from '../lib/cerriaBrand';
  * Enables rapid quality-control testing of:
  * 1. All catalog items (Wardrobe/Poses, Vehicles, Furniture/Shops, Cafe Gifts)
  *    via an in-memory virtual override layer that NEVER mutates real persisted saves.
- * 2. Virtual Test Wallet (+LUL QA session bonus) with clean snapshot/restore.
+ * 2. Virtual Test Wallet (+CERBUCK QA session bonus) with clean snapshot/restore.
  * 3. Instant NPC closeness presets, decay simulation, emotion triggers, proactive topic
  *    starters, world clock overrides, and live sensor/pathfinder telemetry.
  * 4. Shop Building QA: 16-lot instant placement/swap of all 3 forms, lease lifecycle
@@ -63,8 +63,8 @@ export interface QaDirectorState {
   previewVehicles: boolean;
   previewMerchantAndShops: boolean;
   previewCafeGifts: boolean;
-  /** Extra virtual LUL available during QA session (0 when QA disabled). */
-  qaBonusLul: number;
+  /** Extra virtual CERBUCK available during QA session (0 when QA disabled). */
+  qaBonusCerbuck: number;
   /** QA-only mode allowing 0-cost catalog buys and guest lot rental simulation. */
   freeBuyAndLotSim: boolean;
   /** Active 3D A* path & avoidance ring debug overlay in Three.js scene. */
@@ -246,7 +246,7 @@ export function createInitialQaDirectorState(devAvailable: boolean = isQaDirecto
     previewVehicles: devAvailable,
     previewMerchantAndShops: devAvailable,
     previewCafeGifts: devAvailable,
-    qaBonusLul: 0,
+    qaBonusCerbuck: 0,
     freeBuyAndLotSim: devAvailable,
     debugPathfinder3D: false,
     previewAllShopBuildings: false,

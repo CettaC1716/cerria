@@ -7,7 +7,7 @@ import {
   FASHION_APPAREL_CATALOG_ITEMS,
   type FashionApparelCatalogItem,
 } from '../game/cerriaFashionKioskRules';
-import { convertWardrobeLulPriceToCyon } from '../game/cerriaWardrobeStudioRules';
+import { convertWardrobeCerbuckPriceToCercoin } from '../game/cerriaWardrobeStudioRules';
 import { loadModularApparelGltf } from '../game/cerriaShadersAndAssets';
 import { soundEngine } from '../game/audio';
 import { TabletDeviceMockupShell } from './TabletDeviceMockupShell';
@@ -15,7 +15,7 @@ import { TabletDeviceMockupShell } from './TabletDeviceMockupShell';
 export interface FashionBoutiqueModalProps {
   isOpen: boolean;
   onClose: () => void;
-  cyonBalance: number;
+  cercoinBalance: number;
   characterGender: 'male' | 'female';
   ownedApparelIds: string[];
   equippedTorsoItemId: string | null;
@@ -358,7 +358,7 @@ const Garment3DPreviewCanvas: React.FC<{
 export const FashionBoutiqueModal: React.FC<FashionBoutiqueModalProps> = ({
   isOpen,
   onClose,
-  cyonBalance,
+  cercoinBalance,
   characterGender,
   ownedApparelIds,
   equippedTorsoItemId,
@@ -402,8 +402,8 @@ export const FashionBoutiqueModal: React.FC<FashionBoutiqueModalProps> = ({
 
   const isOwnedInBag = ownedApparelIds.includes(selectedItem.id);
   const isCurrentlyWearing = equippedTorsoItemId === selectedItem.id;
-  const selectedPriceCyon = convertWardrobeLulPriceToCyon(selectedItem.priceLul);
-  const canAfford = cyonBalance >= selectedPriceCyon;
+  const selectedPriceCercoin = convertWardrobeCerbuckPriceToCercoin(selectedItem.priceCerbuck);
+  const canAfford = cercoinBalance >= selectedPriceCercoin;
   const previewGlbPath =
     previewGender === 'female' ? selectedItem.femaleGlbPath : selectedItem.maleGlbPath;
 
@@ -427,7 +427,7 @@ export const FashionBoutiqueModal: React.FC<FashionBoutiqueModalProps> = ({
         tone: 'err',
         text:
           res.errorMessage ??
-          `Insufficient CerCoins (${cyonBalance.toLocaleString()} / ${selectedPriceCyon} CerCoins).`,
+          `Insufficient CerCoins (${cercoinBalance.toLocaleString()} / ${selectedPriceCercoin} CerCoins).`,
       });
     }
   };
@@ -461,7 +461,7 @@ export const FashionBoutiqueModal: React.FC<FashionBoutiqueModalProps> = ({
             <div className="px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-semibold flex items-center gap-2 text-white">
               <span className="text-white/60 font-medium">Balance</span>
               <span className="font-mono font-bold tabular-nums text-white">
-                {cyonBalance.toLocaleString()} CerCoins
+                {cercoinBalance.toLocaleString()} CerCoins
               </span>
             </div>
 
@@ -541,7 +541,7 @@ export const FashionBoutiqueModal: React.FC<FashionBoutiqueModalProps> = ({
                         ? 'Wearing'
                         : itemOwned
                           ? 'In Bag'
-                          : `${convertWardrobeLulPriceToCyon(item.priceLul)} CerCoins`}
+                          : `${convertWardrobeCerbuckPriceToCercoin(item.priceCerbuck)} CerCoins`}
                     </div>
                   </div>
                 </button>
@@ -661,7 +661,7 @@ export const FashionBoutiqueModal: React.FC<FashionBoutiqueModalProps> = ({
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-xs text-white/55 font-medium">Boutique Price</span>
                 <span className="text-xl font-bold font-mono tabular-nums text-white">
-                  {selectedPriceCyon} CerCoins
+                  {selectedPriceCercoin} CerCoins
                 </span>
               </div>
 
@@ -692,8 +692,8 @@ export const FashionBoutiqueModal: React.FC<FashionBoutiqueModalProps> = ({
                   <ShoppingBag className="w-4 h-4 shrink-0" />
                   <span>
                     {canAfford
-                      ? `Buy Top — ${selectedPriceCyon} CerCoins (Send to Bag)`
-                      : `Need ${selectedPriceCyon} CerCoins (${cyonBalance.toLocaleString()} CerCoins Available)`}
+                      ? `Buy Top — ${selectedPriceCercoin} CerCoins (Send to Bag)`
+                      : `Need ${selectedPriceCercoin} CerCoins (${cercoinBalance.toLocaleString()} CerCoins Available)`}
                   </span>
                 </button>
               ) : (

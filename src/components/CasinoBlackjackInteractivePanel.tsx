@@ -9,10 +9,10 @@ import {
 
 export interface CasinoBlackjackInteractivePanelProps {
   isActive: boolean;
-  lulBalance: number;
+  cerbuckBalance: number;
   onClose?: () => void;
-  onDebitStake: (stakeLul: number) => { ok: boolean; message: string };
-  onSettleTableGame: (payoutLul: number, xpGained: number, announceHeadline?: string) => void;
+  onDebitStake: (stakeCerbuck: number) => { ok: boolean; message: string };
+  onSettleTableGame: (payoutCerbuck: number, xpGained: number, announceHeadline?: string) => void;
 }
 
 type BjPhase = 'BETTING' | 'PLAYER_TURN' | 'DEALER_TURN';
@@ -357,12 +357,12 @@ const LuxuryPlayingCardSvg: React.FC<{
 };
 
 export const CasinoBlackjackInteractivePanel: React.FC<CasinoBlackjackInteractivePanelProps> = ({
-  lulBalance,
+  cerbuckBalance,
   onClose,
   onDebitStake,
   onSettleTableGame,
 }) => {
-  const rawVaultBalance = Math.max(0, Math.floor(lulBalance));
+  const rawVaultBalance = Math.max(0, Math.floor(cerbuckBalance));
 
   const shoeRef = useRef<PlayingCard[]>(buildSixDeckShoe());
   const [shoeCount, setShoeCount] = useState<number>(() => shoeRef.current.length);
@@ -411,10 +411,10 @@ export const CasinoBlackjackInteractivePanel: React.FC<CasinoBlackjackInteractiv
 
   const dealerTimerRef = useRef<number | null>(null);
   const bannerTimerRef = useRef<number | null>(null);
-  const onSettleLulRef = useRef(onSettleTableGame);
+  const onSettleCerbuckRef = useRef(onSettleTableGame);
 
   useEffect(() => {
-    onSettleLulRef.current = onSettleTableGame;
+    onSettleCerbuckRef.current = onSettleTableGame;
   }, [onSettleTableGame]);
 
   useEffect(() => {
@@ -500,7 +500,7 @@ export const CasinoBlackjackInteractivePanel: React.FC<CasinoBlackjackInteractiv
             );
           }
 
-          onSettleLulRef.current(
+          onSettleCerbuckRef.current(
             payout,
             xp,
             payout > mainStake ? `NATURAL BLACKJACK 21! +${payout} CerBucks` : undefined,
@@ -572,7 +572,7 @@ export const CasinoBlackjackInteractivePanel: React.FC<CasinoBlackjackInteractiv
             ? `BLACKJACK WIN +${totalPayout.toLocaleString()} CerBucks!`
             : undefined;
 
-        onSettleLulRef.current(totalPayout, xp, headline);
+        onSettleCerbuckRef.current(totalPayout, xp, headline);
 
         if (totalPayout > totalRisked) {
           soundEngine.playCasinoJackpotFanfare(false);
@@ -726,7 +726,7 @@ export const CasinoBlackjackInteractivePanel: React.FC<CasinoBlackjackInteractiv
       setPhase('BETTING');
       setRoundBadgeText('DEALER BJ 21');
       triggerCenterBanner('DEALER NATURAL BLACKJACK 21', 'loss');
-      onSettleLulRef.current(0, 2);
+      onSettleCerbuckRef.current(0, 2);
       return;
     }
 
@@ -757,7 +757,7 @@ export const CasinoBlackjackInteractivePanel: React.FC<CasinoBlackjackInteractiv
       setPhase('BETTING');
       setRoundBadgeText(`BUST (${pEval.total})`);
       triggerCenterBanner(`BUST! SCORE: ${pEval.total}`, 'loss');
-      onSettleLulRef.current(0, 2);
+      onSettleCerbuckRef.current(0, 2);
       return;
     }
 
@@ -800,7 +800,7 @@ export const CasinoBlackjackInteractivePanel: React.FC<CasinoBlackjackInteractiv
       setPhase('BETTING');
       setRoundBadgeText(`BUST (${pEval.total})`);
       triggerCenterBanner(`BUSTED ON DOUBLE (${pEval.total})`, 'loss');
-      onSettleLulRef.current(0, 2);
+      onSettleCerbuckRef.current(0, 2);
       return;
     }
 

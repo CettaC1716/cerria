@@ -42,14 +42,14 @@ import {
 export interface PlayerLevelXpBadgeProps {
   levelProgress: PlayerLevelProgress;
   playerName: string;
-  lulBalance: number;
+  cerbuckBalance: number;
   isWorkingShift: boolean;
 }
 
 export const PlayerLevelXpBadge: React.FC<PlayerLevelXpBadgeProps> = ({
   levelProgress,
   playerName,
-  lulBalance,
+  cerbuckBalance,
   isWorkingShift,
 }) => {
   const pct = Math.round(levelProgress.progress01 * 100);
@@ -98,11 +98,11 @@ export const PlayerLevelXpBadge: React.FC<PlayerLevelXpBadgeProps> = ({
 
       <div className="flex items-center gap-1.5">
         <div
-          data-testid="hud-player-lul"
+          data-testid="hud-player-cerbuck"
           className="flex-1 px-2.5 py-1 bg-amber-50 text-amber-900 border border-amber-200/80 rounded-full font-mono-tabular font-bold text-[10.5px] flex items-center justify-between"
         >
           <span>CerBucks</span>
-          <span>{lulBalance}</span>
+          <span>{cerbuckBalance}</span>
         </div>
       </div>
     </div>
@@ -233,8 +233,8 @@ export const CafeInteriorTopHudBar: React.FC<CafeInteriorTopHudBarProps> = ({
 export interface GlasshouseCafeOrderModalProps {
   isOpen: boolean;
   onClose: () => void;
-  /** Player CYON balance — cafe food orders are everyday goods and are paid in CYON. */
-  cyonBalance: number;
+  /** Player CERCOIN balance — cafe food orders are everyday goods and are paid in CERCOIN. */
+  cercoinBalance: number;
   levelProgress: PlayerLevelProgress;
   consumerSummary?: CafeConsumerRemainingSummary | null;
   onPurchaseItem: (item: CafeMenuItemSpec) => { ok: boolean; message: string };
@@ -244,7 +244,7 @@ export interface GlasshouseCafeOrderModalProps {
 export const GlasshouseCafeOrderModal: React.FC<GlasshouseCafeOrderModalProps> = ({
   isOpen,
   onClose,
-  cyonBalance,
+  cercoinBalance,
   levelProgress,
   consumerSummary,
   onPurchaseItem,
@@ -268,14 +268,14 @@ export const GlasshouseCafeOrderModal: React.FC<GlasshouseCafeOrderModalProps> =
 
   const batchItems: Array<{ item: CafeMenuItemSpec; qty: number }> = [];
   let totalBatchQty = 0;
-  let totalBatchCyon = 0;
+  let totalBatchCercoin = 0;
   let totalBatchXp = 0;
   for (const item of CAFE_MENU_ITEMS) {
     const qty = batchCounts[item.id] ?? 0;
     if (qty > 0) {
       batchItems.push({ item, qty });
       totalBatchQty += qty;
-      totalBatchCyon += item.priceLul * qty;
+      totalBatchCercoin += item.priceCerbuck * qty;
       totalBatchXp += item.xpReward * qty;
     }
   }
@@ -308,15 +308,15 @@ export const GlasshouseCafeOrderModal: React.FC<GlasshouseCafeOrderModalProps> =
       });
       return;
     }
-    // Food orders are everyday goods paid in CYON (never LUL): refuse early
-    // with a CYON shortfall message before handing off to the purchase call.
-    const pendingTotalCyon =
-      totalBatchQty > 0 ? totalBatchCyon : (selectedItem?.priceLul ?? 0);
-    if (pendingTotalCyon > 0 && cyonBalance < pendingTotalCyon) {
+    // Food orders are everyday goods paid in CERCOIN (never CERBUCK): refuse early
+    // with a CERCOIN shortfall message before handing off to the purchase call.
+    const pendingTotalCercoin =
+      totalBatchQty > 0 ? totalBatchCercoin : (selectedItem?.priceCerbuck ?? 0);
+    if (pendingTotalCercoin > 0 && cercoinBalance < pendingTotalCercoin) {
       soundEngine.playHit();
       setFeedback({
         ok: false,
-        text: `Not enough CerCoins! Need ${pendingTotalCyon} CerCoins (convert CerBucks at the ATM).`,
+        text: `Not enough CerCoins! Need ${pendingTotalCercoin} CerCoins (convert CerBucks at the ATM).`,
       });
       return;
     }
@@ -371,7 +371,7 @@ export const GlasshouseCafeOrderModal: React.FC<GlasshouseCafeOrderModalProps> =
           <div className="flex items-center gap-2.5">
             <div className="px-3 py-1 rounded-full bg-amber-50 text-amber-900 border border-amber-200/80 shadow-xs font-mono-tabular font-bold text-xs flex items-center gap-1.5">
               <Coins className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
-              {cyonBalance} CerCoins
+              {cercoinBalance} CerCoins
             </div>
             <button
               type="button"
@@ -434,7 +434,7 @@ export const GlasshouseCafeOrderModal: React.FC<GlasshouseCafeOrderModalProps> =
                     setSelectedId(item.id);
                     setFeedback(null);
                   }}
-                  aria-label={`${item.name} - ${item.priceLul} CerCoins`}
+                  aria-label={`${item.name} - ${item.priceCerbuck} CerCoins`}
                   className={`relative group flex flex-col items-center justify-between p-2.5 rounded-2xl border transition-all cursor-pointer active:scale-95 ${
                     isSelected
                       ? 'bg-amber-50/90 border-amber-500 ring-2 ring-amber-400/40 -translate-y-0.5 shadow-md'
@@ -451,7 +451,7 @@ export const GlasshouseCafeOrderModal: React.FC<GlasshouseCafeOrderModalProps> =
                   </div>
                   <div className="mt-1.5 w-full py-1 px-2 bg-stone-100/90 rounded-full text-[10.5px] font-bold font-mono-tabular text-amber-900 flex items-center justify-center gap-1">
                     <span className="text-amber-600">◆</span>
-                    <span>{item.priceLul}</span>
+                    <span>{item.priceCerbuck}</span>
                   </div>
                 </button>
               );
@@ -475,7 +475,7 @@ export const GlasshouseCafeOrderModal: React.FC<GlasshouseCafeOrderModalProps> =
                         +{selectedItem.xpReward} XP
                       </span>
                       <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-bold font-mono-tabular">
-                        {selectedItem.priceLul} CerCoins
+                        {selectedItem.priceCerbuck} CerCoins
                       </span>
                     </div>
 
@@ -581,9 +581,9 @@ export const GlasshouseCafeOrderModal: React.FC<GlasshouseCafeOrderModalProps> =
                   {isConsuming
                     ? 'FINISH CURRENT ITEM...'
                     : totalBatchQty > 0
-                      ? `ORDER BATCH (${totalBatchQty} • ${totalBatchCyon} CerCoins)`
+                      ? `ORDER BATCH (${totalBatchQty} • ${totalBatchCercoin} CerCoins)`
                       : selectedItem
-                        ? `ORDER (${selectedItem.priceLul} CerCoins)`
+                        ? `ORDER (${selectedItem.priceCerbuck} CerCoins)`
                         : 'SELECT AN ITEM'}
                 </button>
               </>
@@ -598,21 +598,21 @@ export const GlasshouseCafeOrderModal: React.FC<GlasshouseCafeOrderModalProps> =
 export interface GlasshouseCafeAtmModalProps {
   isOpen: boolean;
   onClose: () => void;
-  lulBalance: number;
-  cyonBalance: number;
-  /** LUL charged for one 10-CYON packet at today's merchant rate. */
-  lulCostFor10Cyon: number;
-  treasuryCyon: number;
+  cerbuckBalance: number;
+  cercoinBalance: number;
+  /** CERBUCK charged for one 10-CERCOIN packet at today's merchant rate. */
+  cerbuckCostFor10Cercoin: number;
+  treasuryCercoin: number;
   onExchangePackets: (packets: number) => { ok: boolean; message: string };
 }
 
 export const GlasshouseCafeAtmModal: React.FC<GlasshouseCafeAtmModalProps> = ({
   isOpen,
   onClose,
-  lulBalance,
-  cyonBalance,
-  lulCostFor10Cyon,
-  treasuryCyon,
+  cerbuckBalance,
+  cercoinBalance,
+  cerbuckCostFor10Cercoin,
+  treasuryCercoin,
   onExchangePackets,
 }) => {
   const [amountText, setAmountText] = useState('');
@@ -627,15 +627,15 @@ export const GlasshouseCafeAtmModal: React.FC<GlasshouseCafeAtmModalProps> = ({
 
   if (!isOpen) return null;
 
-  const rate = Math.max(1, Math.floor(lulCostFor10Cyon));
+  const rate = Math.max(1, Math.floor(cerbuckCostFor10Cercoin));
   const amount = Math.max(0, Math.floor(Number(amountText) || 0));
   const maxPackets = Math.max(
     0,
-    Math.min(Math.floor(lulBalance / rate), Math.floor(treasuryCyon / 10)),
+    Math.min(Math.floor(cerbuckBalance / rate), Math.floor(treasuryCercoin / 10)),
   );
   const packets = Math.max(0, Math.min(Math.floor(amount / rate), maxPackets));
-  const receiveCyon = packets * 10;
-  const costLul = packets * rate;
+  const receiveCercoin = packets * 10;
+  const costCerbuck = packets * rate;
 
   return (
     <div
@@ -674,19 +674,19 @@ export const GlasshouseCafeAtmModal: React.FC<GlasshouseCafeAtmModalProps> = ({
             <div className="p-3 bg-white border border-stone-200/80 rounded-2xl text-center shadow-sm">
               <div className="text-[10px] font-bold uppercase tracking-wide text-amber-700">CerBucks BALANCE</div>
               <div
-                data-atm-lul-balance="true"
+                data-atm-cerbuck-balance="true"
                 className="text-xl font-extrabold font-mono-tabular text-slate-900 mt-0.5"
               >
-                {lulBalance}
+                {cerbuckBalance}
               </div>
             </div>
             <div className="p-3 bg-white border border-stone-200/80 rounded-2xl text-center shadow-sm">
               <div className="text-[10px] font-bold uppercase tracking-wide text-sky-700">CerCoins BALANCE</div>
               <div
-                data-atm-cyon-balance="true"
+                data-atm-cercoin-balance="true"
                 className="text-xl font-extrabold font-mono-tabular text-sky-600 mt-0.5"
               >
-                {cyonBalance}
+                {cercoinBalance}
               </div>
             </div>
           </div>
@@ -696,7 +696,7 @@ export const GlasshouseCafeAtmModal: React.FC<GlasshouseCafeAtmModalProps> = ({
             <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">
               {rate} CerBucks = 10 CerCoins
             </span>{' '}
-            · Shop stock: {treasuryCyon} CerCoins
+            · Shop stock: {treasuryCercoin} CerCoins
           </div>
 
           <label className="block text-[10.5px] font-bold uppercase tracking-wider text-stone-500">
@@ -730,11 +730,11 @@ export const GlasshouseCafeAtmModal: React.FC<GlasshouseCafeAtmModalProps> = ({
             <span className="text-[10.5px] font-bold uppercase tracking-wider text-stone-500">
               You receive
             </span>
-            <span className="text-lg font-extrabold text-sky-600 font-mono-tabular">{receiveCyon} CerCoins</span>
+            <span className="text-lg font-extrabold text-sky-600 font-mono-tabular">{receiveCercoin} CerCoins</span>
           </div>
           <p className="text-[11px] font-medium text-stone-500 leading-relaxed">
             {packets > 0
-              ? `${packets} packet${packets > 1 ? 's' : ''} × ${rate} CerBucks — exactly ${costLul} CerBucks will be charged, the rest stays in your balance.`
+              ? `${packets} packet${packets > 1 ? 's' : ''} × ${rate} CerBucks — exactly ${costCerbuck} CerBucks will be charged, the rest stays in your balance.`
               : `Enter at least ${rate} CerBucks to exchange one packet.`}
           </p>
 
@@ -1012,7 +1012,7 @@ export const CafeWorkShiftBottomDock: React.FC<CafeWorkShiftBottomDockProps> = (
             </button>
           )}
 
-          {/* 3. ATM Shortcut (LUL to CYON exchange) */}
+          {/* 3. ATM Shortcut (CERBUCK to CERCOIN exchange) */}
           <button
             type="button"
             data-cafe-rota-atm-btn="true"

@@ -67,19 +67,19 @@ test('claimDailyMissionReward awards CerCoins/XP once and blocks double claim or
 
   const incompleteClaim = claimDailyMissionReward(state, 'work_cafe', day);
   assert.equal(incompleteClaim.claimed, false);
-  assert.equal(incompleteClaim.rewardLul, 0);
+  assert.equal(incompleteClaim.rewardCerbuck, 0);
   assert.equal(incompleteClaim.rewardXp, 0);
 
   state = recordDailyMissionProgress(state, 'work_cafe', 1, day).nextState;
   const firstClaim = claimDailyMissionReward(state, 'work_cafe', day, '2026-11-14T11:00:00Z');
   assert.equal(firstClaim.claimed, true);
-  assert.equal(firstClaim.rewardLul, 35);
+  assert.equal(firstClaim.rewardCerbuck, 35);
   assert.equal(firstClaim.rewardXp, 40);
   assert.equal(firstClaim.nextState.missions.work_cafe.claimed, true);
 
   const doubleClaim = claimDailyMissionReward(firstClaim.nextState, 'work_cafe', day);
   assert.equal(doubleClaim.claimed, false);
-  assert.equal(doubleClaim.rewardLul, 0);
+  assert.equal(doubleClaim.rewardCerbuck, 0);
 });
 
 test('claimDailyAllClearBonus unlocks after completing all 4 daily missions without requiring milestones', () => {
@@ -102,7 +102,7 @@ test('claimDailyAllClearBonus unlocks after completing all 4 daily missions with
 
   const bonusClaim = claimDailyAllClearBonus(state, day, '2026-11-14T12:00:00Z');
   assert.equal(bonusClaim.claimed, true);
-  assert.equal(bonusClaim.rewardLul, DAILY_ALL_CLEAR_BONUS.rewardLul);
+  assert.equal(bonusClaim.rewardCerbuck, DAILY_ALL_CLEAR_BONUS.rewardCerbuck);
   assert.equal(bonusClaim.rewardXp, DAILY_ALL_CLEAR_BONUS.rewardXp);
   assert.equal(bonusClaim.nextState.bonusClaimed, true);
 
@@ -119,13 +119,13 @@ test('claimAllReadyMissions claims scoped rewards and daily bonus cleanly in one
 
   const dailyBatch = claimAllReadyMissions(state, 'daily', day);
   assert.equal(dailyBatch.claimedCount, 2);
-  assert.equal(dailyBatch.totalRewardLul, 60);
+  assert.equal(dailyBatch.totalRewardCerbuck, 60);
   assert.equal(dailyBatch.totalRewardXp, 70);
   assert.equal(dailyBatch.nextState.missions.buy_scooter.claimed, false);
 
   const milestoneBatch = claimAllReadyMissions(dailyBatch.nextState, 'milestone', day);
   assert.equal(milestoneBatch.claimedCount, 1);
-  assert.equal(milestoneBatch.totalRewardLul, 30);
+  assert.equal(milestoneBatch.totalRewardCerbuck, 30);
   assert.equal(milestoneBatch.nextState.missions.buy_scooter.claimed, true);
 });
 

@@ -11354,10 +11354,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     let activePriorityRecipe: KioskBuildPriorityRecipeId = 'buddy_infantry';
     let blueBuildQueue: KioskBuildPriorityRecipeId[] = ['buddy_infantry'];
     let useCustomHologramRecipe = true;
-    const winLulStore = window as unknown as { __bb_earned_warzone_lul?: number };
+    const winCerbuckStore = window as unknown as { __bb_earned_warzone_cerbuck?: number };
     let gold =
-      typeof winLulStore.__bb_earned_warzone_lul === 'number'
-        ? winLulStore.__bb_earned_warzone_lul
+      typeof winCerbuckStore.__bb_earned_warzone_cerbuck === 'number'
+        ? winCerbuckStore.__bb_earned_warzone_cerbuck
         : worldModeRef.current === 'warzone'
           ? 200
           : 0;
@@ -11995,6 +11995,19 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         const subId = options?.secondaryId ?? options?.missionItemId;
         const dropModel = buildBlitzDropPickupMesh(kind, subId, windUniforms, isSoftwareGl);
         g.add(dropModel);
+        if (kind === 'coin_gold' || kind === 'coin_silver') {
+          void import('three/examples/jsm/loaders/GLTFLoader.js').then(({ GLTFLoader }) => {
+            const gltfLoader = new GLTFLoader();
+            gltfLoader.load('/assets/currency/cerbuck.glb', (gltf) => {
+              if (!g.parent) return;
+              g.remove(dropModel);
+              const coinScene = gltf.scene.clone(true);
+              const scale = kind === 'coin_gold' ? 0.55 : 0.42;
+              coinScene.scale.setScalar(scale);
+              g.add(coinScene);
+            });
+          });
+        }
       } else if (kind === 'ammo') {
         addOutlinedPart(g, new THREE.BoxGeometry(0.75, 0.55, 0.55), matYellow, [0, 0, 0]);
       } else if (kind === 'powerup') {
@@ -13283,8 +13296,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       redBaseHp = 2000;
       score = 0;
       gold =
-        typeof winLulStore.__bb_earned_warzone_lul === 'number'
-          ? winLulStore.__bb_earned_warzone_lul
+        typeof winCerbuckStore.__bb_earned_warzone_cerbuck === 'number'
+          ? winCerbuckStore.__bb_earned_warzone_cerbuck
           : worldModeRef.current === 'warzone'
             ? 200
             : 0;
@@ -21303,13 +21316,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         } else if (st.stationKind === 'arcade_slot') {
           window.dispatchEvent(new CustomEvent('open-cafe-arcade-slot-modal'));
         }
-      } else if (act.startsWith('adjustPlayerLul:')) {
-        const delta = Number(act.slice('adjustPlayerLul:'.length));
-        if (!Number.isNaN(delta)) {
-          gold = Math.max(0, gold + delta);
-          winLulStore.__bb_earned_warzone_lul = gold;
-          emitHudImmediately();
-        }
       } else if (act.startsWith('applyHouseTheme:')) {
         const parts = act.slice('applyHouseTheme:'.length).split(':');
         const nextSkin = (parts[0] || 'military_standard') as BaseSkinThemeId;
@@ -25553,7 +25559,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               const gz = wrapPlanetCoord(dropZ + Math.sin(angle) * rad);
               spawnWorldPickup(
                 'coin_gold',
-                `SUPPLY DROP GOLD (+${payload.goldCoinValue}G)`,
+                `SUPPLY DROP CERBUCKS (+${payload.goldCoinValue} CerBucks)`,
                 gx,
                 gz,
                 {
@@ -25620,8 +25626,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             spawnBurstParticles(dropX, getTerrainElevation(dropX, dropZ) + 1.5, dropZ, 24);
             kioskStatusMessage =
               payload.metallicCrateKind === 'gold_metallic'
-                ? `SUPPLY DROP LANDED AT ${payload.locationName}! (SHINY GOLD METALLIC BOX + ${payload.goldCoinCount} COINS + ${payload.medkitCount} MEDKITS)`
-                : `SUPPLY DROP LANDED AT ${payload.locationName}! (SILVER METALLIC BOX + ${payload.goldCoinCount} COINS + ${payload.medkitCount} MEDKITS)`;
+                ? `SUPPLY DROP LANDED AT ${payload.locationName}! (SHINY GOLD METALLIC BOX + ${payload.goldCoinCount} CERBUCKS + ${payload.medkitCount} MEDKITS)`
+                : `SUPPLY DROP LANDED AT ${payload.locationName}! (SILVER METALLIC BOX + ${payload.goldCoinCount} CERBUCKS + ${payload.medkitCount} MEDKITS)`;
             kioskStatusTimer = 6.0;
           }
 
@@ -40196,7 +40202,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
 
       // Floating prompts are rendered via direct 60 FPS DOM overlay with Math.round & hysteresis (zero React re-render)
       const floatingPrompts: FloatingWorldPrompt[] = [];
-      winLulStore.__bb_earned_warzone_lul = gold;
+      winCerbuckStore.__bb_earned_warzone_cerbuck = gold;
 
       return {
         hp: mountedTank ? mountedTank.hp : playerUnit.hp,

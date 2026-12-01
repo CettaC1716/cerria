@@ -12,7 +12,7 @@ import {
   applyItemSelectionToDraft,
   classifyDefaultAvatarSlotFromMeshName,
   collectUnownedItemsInDraft,
-  convertWardrobeLulPriceToCyon,
+  convertWardrobeCerbuckPriceToCercoin,
   createSavedPresetFromDraft,
   createWardrobeHistory,
   enforcePublicModestyOnDraft,
@@ -88,7 +88,7 @@ test('partitionWardrobeCategoryItems cleanly separates Owned defaults & Blender 
   const shopFilter = partitionWardrobeCategoryItems('body_shape', [boughtId], 'shop', 'price_asc', 'male');
   assert.equal(shopFilter.owned.length, 0);
   for (let i = 1; i < shopFilter.shop.length; i++) {
-    assert.ok(shopFilter.shop[i].priceLul >= shopFilter.shop[i - 1].priceLul);
+    assert.ok(shopFilter.shop[i].priceCerbuck >= shopFilter.shop[i - 1].priceCerbuck);
   }
 });
 
@@ -157,27 +157,27 @@ test('Try-on locked items and opposite-gender items are sanitized cleanly to own
   assert.equal(urlsMale.legsUrl, null);
 });
 
-test('purchaseWardrobeCatalogItem validates CYON balance and unlocks item idempotently', () => {
+test('purchaseWardrobeCatalogItem validates CERCOIN balance and unlocks item idempotently', () => {
   const fail = purchaseWardrobeCatalogItem([], 5, 'apparel_body_athletic_sculpt');
   assert.equal(fail.ok, false);
   assert.ok(fail.errorMessage?.includes('CerCoins'));
 
-  // apparel_body_athletic_sculpt lists at 25 LUL -> converted CYON price is 50
+  // apparel_body_athletic_sculpt lists at 25 CERBUCK -> converted CERCOIN price is 50
   const ok = purchaseWardrobeCatalogItem([], 50, 'apparel_body_athletic_sculpt');
   assert.equal(ok.ok, true);
   assert.equal(ok.alreadyOwned, false);
-  assert.equal(ok.priceChargedCyon, 50);
-  assert.equal(ok.nextCyonBalance, 0);
+  assert.equal(ok.priceChargedCercoin, 50);
+  assert.equal(ok.nextCercoinBalance, 0);
   assert.ok(ok.nextOwnedIds.includes('apparel_body_athletic_sculpt'));
 
   const already = purchaseWardrobeCatalogItem(
     ok.nextOwnedIds,
-    ok.nextCyonBalance,
+    ok.nextCercoinBalance,
     'apparel_body_athletic_sculpt',
   );
   assert.equal(already.ok, true);
   assert.equal(already.alreadyOwned, true);
-  assert.equal(already.priceChargedCyon, 0);
+  assert.equal(already.priceChargedCercoin, 0);
 });
 
 test('resolveWardrobeGlassSurfaceMode defaults to 0% FPS smoked pseudo-glass on software/slow GPUs and frosted on fast hardware', () => {
@@ -315,14 +315,17 @@ test('Body Shape category partitions Owned vs Shop, includes Male & Female Maste
 });
 
 test('Server-authoritative wardrobe purchase catalog matches every paid client item & rejects tampered/invalid requests', async () => {
+  const savedSecret = process.env.WARDROBE_SIGNING_SECRET;
+  process.env.WARDROBE_SIGNING_SECRET = 'test-wardrobe-signing-secret';
+  try {
   for (const item of WARDROBE_STUDIO_ITEMS) {
-    if (!item.isStarterDefault && item.priceLul > 0) {
+    if (!item.isStarterDefault && item.priceCerbuck > 0) {
       const serverEntry = WARDROBE_SERVER_CATALOG[item.id];
       assert.ok(serverEntry, `Paid item ${item.id} must exist in WARDROBE_SERVER_CATALOG`);
       assert.equal(
-        serverEntry.priceCyon,
-        convertWardrobeLulPriceToCyon(item.priceLul),
-        `Server CYON price must match converted catalog price for ${item.id}`,
+        serverEntry.priceCercoin,
+        convertWardrobeCerbuckPriceToCercoin(item.priceCerbuck),
+        `Server CERCOIN price must match converted catalog price for ${item.id}`,
       );
       assert.equal(serverEntry.slot, item.slot);
     }
@@ -337,17 +340,21 @@ test('Server-authoritative wardrobe purchase catalog matches every paid client i
   const sig1 = signWardrobeEntitlementReceipt({
     accountId: 'player.testnet',
     itemId: 'apparel_body_athletic_sculpt',
-    priceCyon: 50,
+    priceCercoin: 50,
     issuedAtIso: '2026-11-20T00:00:00.000Z',
   });
   const sig2 = signWardrobeEntitlementReceipt({
     accountId: 'player.testnet',
     itemId: 'apparel_body_athletic_sculpt',
-    priceCyon: 0,
+    priceCercoin: 0,
     issuedAtIso: '2026-11-20T00:00:00.000Z',
   });
   assert.equal(sig1.length, 64);
   assert.notEqual(sig1, sig2, 'HMAC receipt must bind price and item tamper-evidently');
+  } finally {
+    if (savedSecret === undefined) delete process.env.WARDROBE_SIGNING_SECRET;
+    else process.env.WARDROBE_SIGNING_SECRET = savedSecret;
+  }
 });
 
 test('classifyDefaultAvatarSlotFromMeshName matches Blitz NewPlayer & NPC garments + outlines while protecting BaseDoll skin', () => {
@@ -573,7 +580,7 @@ test('New Female Player master base & 5 modular outfits are free/owned in Wardro
     const item = getWardrobeCatalogItemById(id);
     assert.ok(item, `Missing wardrobe catalog item ${id}`);
     assert.equal(item.gender, 'female');
-    assert.equal(item.priceLul, 0);
+    assert.equal(item.priceCerbuck, 0);
     assert.equal(item.isStarterDefault, false);
     assert.ok(item.glbPath && fs.existsSync(path.join(process.cwd(), 'public', item.glbPath)));
     draft = applyItemSelectionToDraft(draft, item);
@@ -625,7 +632,7 @@ test('explicit RESPITE shelf price marks a Nadia-store SBT item', () => {
     name: 'Test Couture Top',
     subtitle: '',
     collection: '',
-    priceLul: 0,
+    priceCerbuck: 0,
     priceRespite: 12,
     isStarterDefault: false,
     glbPath: null,
@@ -634,8 +641,8 @@ test('explicit RESPITE shelf price marks a Nadia-store SBT item', () => {
   };
   assert.equal(getWardrobeCatalogItemCurrency(sbtItem), 'RESPITE');
   assert.equal(getWardrobeCatalogItemPriceRespite(sbtItem), 12);
-  const cercoinsItem: WardrobeCatalogItem = { ...sbtItem, id: 'test_cercoins_item', priceRespite: undefined, priceLul: 20, name: 'Plain Top' };
-  assert.equal(getWardrobeCatalogItemCurrency(cercoinsItem), 'CYON');
+  const cercoinsItem: WardrobeCatalogItem = { ...sbtItem, id: 'test_cercoins_item', priceRespite: undefined, priceCerbuck: 20, name: 'Plain Top' };
+  assert.equal(getWardrobeCatalogItemCurrency(cercoinsItem), 'CERCOIN');
   assert.equal(getWardrobeCatalogItemPriceRespite(cercoinsItem), 0);
 });
 
@@ -745,7 +752,7 @@ test('Underwear slot selection supports underwear + corewear layering and bare o
     name: 'Blitz Basic White Bra & Briefs',
     subtitle: 'Bra Set',
     collection: 'Underwear · Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     swatchGradient: ['#fda4af', '#9f1239'],
@@ -992,7 +999,7 @@ test('one-piece dresses, rompers, and sets hide when trying separate bottoms or 
     gender: 'female',
     subtitle: 'Test garment',
     collection: 'Cerria Boutique',
-    priceLul: 30,
+    priceCerbuck: 30,
     isStarterDefault: false,
     glbPath: `/assets/outfit/fitted/female/${overrides.id}.glb`,
     swatchGradient: ['#111111', '#333333'],

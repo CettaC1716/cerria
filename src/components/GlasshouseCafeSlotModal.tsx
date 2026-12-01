@@ -24,7 +24,7 @@ import {
 import { soundEngine } from '../game/audio';
 import {
   ARCADE_SLOT_BET_TIERS,
-  ARCADE_SLOT_MIN_BET_LUL,
+  ARCADE_SLOT_MIN_BET_CERBUCK,
   ARCADE_SLOT_STRIP,
   ARCADE_SLOT_SYMBOLS,
   type ArcadeSlotEvaluation,
@@ -41,14 +41,14 @@ interface WinningBeamLine {
 interface RecentCafeHit {
   player: string;
   symbolLabel: string;
-  amountLul: number;
+  amountCerbuck: number;
 }
 
 const INITIAL_CAFE_RECENT_HITS: RecentCafeHit[] = [
-  { player: 'HANA', symbolLabel: '3x DIAMOND', amountLul: 100 },
-  { player: 'KAI', symbolLabel: '3x STAR', amountLul: 60 },
-  { player: 'MILO', symbolLabel: '2x LUCKY 7', amountLul: 20 },
-  { player: 'SORA', symbolLabel: '3x BELL', amountLul: 40 },
+  { player: 'HANA', symbolLabel: '3x DIAMOND', amountCerbuck: 100 },
+  { player: 'KAI', symbolLabel: '3x STAR', amountCerbuck: 60 },
+  { player: 'MILO', symbolLabel: '2x LUCKY 7', amountCerbuck: 20 },
+  { player: 'SORA', symbolLabel: '3x BELL', amountCerbuck: 40 },
 ];
 
 const CELL_HEIGHT_PX = 108;
@@ -402,16 +402,16 @@ const CafeReelSymbolTile: React.FC<{
 export interface GlasshouseCafeSlotModalProps {
   isOpen: boolean;
   onClose: () => void;
-  lulBalance: number;
+  cerbuckBalance: number;
   levelProgress: PlayerLevelProgress;
-  onDebitStake: (betLul: number) => { ok: boolean; message: string };
-  onSettleSpin: (evaluation: ArcadeSlotEvaluation, betLul: number) => void;
+  onDebitStake: (betCerbuck: number) => { ok: boolean; message: string };
+  onSettleSpin: (evaluation: ArcadeSlotEvaluation, betCerbuck: number) => void;
 }
 
 export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = ({
   isOpen,
   onClose,
-  lulBalance,
+  cerbuckBalance,
   levelProgress,
   onDebitStake,
   onSettleSpin,
@@ -452,10 +452,10 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
   const [isPaytableOpen, setIsPaytableOpen] = useState(false);
 
   const [lastResult, setLastResult] = useState<ArcadeSlotEvaluation | null>(null);
-  const [lastWinLul, setLastWinLul] = useState<number>(0);
+  const [lastWinCerbuck, setLastWinCerbuck] = useState<number>(0);
   const [statusMessage, setStatusMessage] = useState<string>('Pick your stake and press Spin');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [sessionStats, setSessionStats] = useState({ spins: 0, bestWinLul: 0, netLul: 0 });
+  const [sessionStats, setSessionStats] = useState({ spins: 0, bestWinCerbuck: 0, netCerbuck: 0 });
   const [recentHits, setRecentHits] = useState<RecentCafeHit[]>(INITIAL_CAFE_RECENT_HITS);
   const [winningCellKeys, setWinningCellKeys] = useState<Set<string>>(() => new Set());
   const [winningBeams, setWinningBeams] = useState<WinningBeamLine[]>([]);
@@ -467,7 +467,7 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
 
-  const pendingSettlementRef = useRef<{ evaluation: ArcadeSlotEvaluation; betLul: number } | null>(
+  const pendingSettlementRef = useRef<{ evaluation: ArcadeSlotEvaluation; betCerbuck: number } | null>(
     null,
   );
   const onSettleSpinRef = useRef(onSettleSpin);
@@ -608,28 +608,28 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
     const pending = pendingSettlementRef.current;
     if (!pending) return;
     pendingSettlementRef.current = null;
-    const { evaluation, betLul } = pending;
-    onSettleSpinRef.current(evaluation, betLul);
+    const { evaluation, betCerbuck } = pending;
+    onSettleSpinRef.current(evaluation, betCerbuck);
     setSessionStats((prev) => ({
       spins: prev.spins + 1,
-      bestWinLul: Math.max(prev.bestWinLul, evaluation.payoutLul),
-      netLul: prev.netLul + evaluation.netDeltaLul,
+      bestWinCerbuck: Math.max(prev.bestWinCerbuck, evaluation.payoutCerbuck),
+      netCerbuck: prev.netCerbuck + evaluation.netDeltaCerbuck,
     }));
     setLastResult(evaluation);
-    setLastWinLul(evaluation.payoutLul);
+    setLastWinCerbuck(evaluation.payoutCerbuck);
     setStatusMessage(`${evaluation.headline} · +${evaluation.xpGained} XP`);
     setReels(evaluation.reels);
     setSpinningCols([false, false, false]);
     setIsSpinning(false);
 
-    if (evaluation.payoutLul > 0 && evaluation.matchedSymbol) {
+    if (evaluation.payoutCerbuck > 0 && evaluation.matchedSymbol) {
       const countPrefix =
         evaluation.outcomeKind === 'jackpot' || evaluation.outcomeKind === 'triple' ? '3x' : '2x';
       setRecentHits((prev) => [
         {
           player: 'YOU',
           symbolLabel: `${countPrefix} ${evaluation.matchedSymbol!.label}`,
-          amountLul: evaluation.payoutLul,
+          amountCerbuck: evaluation.payoutCerbuck,
         },
         ...prev.slice(0, 3),
       ]);
@@ -724,7 +724,7 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
     if (isSpinning || isPaytableOpen) return;
     setErrorMsg(null);
 
-    const spin = spinArcadeSlotReels(selectedBet, lulBalance);
+    const spin = spinArcadeSlotReels(selectedBet, cerbuckBalance);
     if (!spin.ok || !spin.evaluation) {
       if (soundEnabledRef.current) soundEngine.playHit();
       setErrorMsg(spin.message);
@@ -733,7 +733,7 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
       return;
     }
 
-    const debit = onDebitStake(spin.betLul);
+    const debit = onDebitStake(spin.betCerbuck);
     if (!debit.ok) {
       if (soundEnabledRef.current) soundEngine.playHit();
       setErrorMsg(debit.message);
@@ -744,16 +744,16 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
 
     clearTimers();
     const targetEval = spin.evaluation;
-    const betLul = spin.betLul;
-    pendingSettlementRef.current = { evaluation: targetEval, betLul };
+    const betCerbuck = spin.betCerbuck;
+    pendingSettlementRef.current = { evaluation: targetEval, betCerbuck };
 
     setLastResult(null);
-    setLastWinLul(0);
+    setLastWinCerbuck(0);
     setWinningCellKeys(new Set());
     setWinningBeams([]);
     setIsSpinning(true);
     setSpinningCols([true, true, true]);
-    setStatusMessage(`Spinning Reels (${betLul} CerBucks)...`);
+    setStatusMessage(`Spinning Reels (${betCerbuck} CerBucks)...`);
 
     if (soundEnabledRef.current) {
       soundEngine.playCasinoLeverPull();
@@ -852,7 +852,7 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
         });
 
         const isPairTension = colIdx === 1 && targetEval.reels[0] === targetEval.reels[1];
-        playCabinetReelLock(colIdx, isPairTension || (colIdx === 2 && targetEval.payoutLul > 0));
+        playCabinetReelLock(colIdx, isPairTension || (colIdx === 2 && targetEval.payoutCerbuck > 0));
         if (isPairTension) {
           setStatusMessage('Pair Locked · Waiting Reel 3...');
         }
@@ -899,7 +899,7 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
             }
           }
 
-          if (targetEval.payoutLul > 0) {
+          if (targetEval.payoutCerbuck > 0) {
             triggerCoinParticleBurst(
               targetEval.outcomeKind === 'jackpot'
                 ? 68
@@ -920,7 +920,7 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
     isSpinning,
     isPaytableOpen,
     selectedBet,
-    lulBalance,
+    cerbuckBalance,
     onDebitStake,
     clearTimers,
     playCabinetTick,
@@ -986,7 +986,7 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
       data-cafe-slot-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/45 backdrop-blur-sm overflow-y-auto pointer-events-auto"
     >
-      {/* Full-Viewport Golden LUL Coin Particle Burst Canvas */}
+      {/* Full-Viewport Golden CERBUCK Coin Particle Burst Canvas */}
       <canvas
         ref={particleCanvasRef}
         className="pointer-events-none fixed inset-0 w-screen h-screen z-[80]"
@@ -1223,7 +1223,7 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
                         {hit.player}
                       </span>
                       <span className="text-amber-700 font-bold whitespace-nowrap">
-                        +{hit.amountLul} CerBucks
+                        +{hit.amountCerbuck} CerBucks
                       </span>
                     </div>
                   ))}
@@ -1237,20 +1237,20 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
                 </div>
                 <div className="flex justify-between">
                   <span className="text-stone-500">Best</span>
-                  <span>{sessionStats.bestWinLul} CerBucks</span>
+                  <span>{sessionStats.bestWinCerbuck} CerBucks</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-stone-500">Net</span>
                   <span
                     className={
-                      sessionStats.netLul > 0
+                      sessionStats.netCerbuck > 0
                         ? 'text-emerald-700'
-                        : sessionStats.netLul < 0
+                        : sessionStats.netCerbuck < 0
                           ? 'text-rose-600'
                           : 'text-slate-800'
                     }
                   >
-                    {sessionStats.netLul >= 0 ? `+${sessionStats.netLul}` : sessionStats.netLul}{' '}
+                    {sessionStats.netCerbuck >= 0 ? `+${sessionStats.netCerbuck}` : sessionStats.netCerbuck}{' '}
                     CerBucks
                   </span>
                 </div>
@@ -1276,10 +1276,10 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
             </aside>
           </section>
 
-          {/* READOUTS: LUL BALANCE & WIN */}
+          {/* READOUTS: CERBUCK BALANCE & WIN */}
           <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div
-              data-slot-lul-balance="true"
+              data-slot-cerbuck-balance="true"
               className="flex items-center justify-between gap-2 px-4 py-2.5 bg-white border border-stone-200/80 shadow-sm rounded-2xl"
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -1287,14 +1287,14 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
                 <span className="text-xs sm:text-sm font-bold text-stone-600 tracking-wider uppercase whitespace-nowrap">
                   CREDITS:
                 </span>
-                {lulBalance < ARCADE_SLOT_MIN_BET_LUL && !isSpinning && (
+                {cerbuckBalance < ARCADE_SLOT_MIN_BET_CERBUCK && !isSpinning && (
                   <span className="hidden sm:inline text-[10.5px] font-medium text-rose-600 truncate">
-                    Min {ARCADE_SLOT_MIN_BET_LUL} CerBucks · Work shift or use Cafe ATM
+                    Min {ARCADE_SLOT_MIN_BET_CERBUCK} CerBucks · Work shift or use Cafe ATM
                   </span>
                 )}
               </div>
               <span className="font-mono-tabular text-xl sm:text-2xl font-extrabold text-amber-700 tracking-tight whitespace-nowrap">
-                {lulBalance} CerBucks
+                {cerbuckBalance} CerBucks
               </span>
             </div>
 
@@ -1303,7 +1303,7 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
                 WIN:
               </span>
               <span className="font-mono-tabular text-xl sm:text-2xl font-extrabold text-emerald-600 tracking-tight whitespace-nowrap">
-                {lastWinLul} CerBucks
+                {lastWinCerbuck} CerBucks
               </span>
             </div>
           </section>
@@ -1381,7 +1381,7 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
                 <div className="flex items-center gap-1">
                   {ARCADE_SLOT_BET_TIERS.map((tier) => {
                     const active = selectedBet === tier;
-                    const affordable = lulBalance >= tier;
+                    const affordable = cerbuckBalance >= tier;
                     return (
                       <button
                         key={tier}
@@ -1437,7 +1437,7 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
                   playCabinetClick();
                   let bestTier: number = ARCADE_SLOT_BET_TIERS[0];
                   for (const tier of ARCADE_SLOT_BET_TIERS) {
-                    if (lulBalance >= tier) bestTier = tier;
+                    if (cerbuckBalance >= tier) bestTier = tier;
                   }
                   setSelectedBet(bestTier);
                   setErrorMsg(null);
@@ -1450,7 +1450,7 @@ export const GlasshouseCafeSlotModal: React.FC<GlasshouseCafeSlotModalProps> = (
               {/* Primary Rounded Pill SPIN Button */}
               <button
                 type="button"
-                disabled={isSpinning || lulBalance < ARCADE_SLOT_MIN_BET_LUL}
+                disabled={isSpinning || cerbuckBalance < ARCADE_SLOT_MIN_BET_CERBUCK}
                 data-slot-spin-btn="true"
                 onClick={handleSpin}
                 className="flex-1 lg:flex-initial ml-auto min-w-[175px] sm:min-w-[210px] h-12 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 disabled:from-stone-200 disabled:to-stone-200 disabled:text-stone-400 px-5 flex items-center justify-center gap-2 text-white font-extrabold text-sm sm:text-base uppercase tracking-wider whitespace-nowrap shadow-md cursor-pointer active:scale-[0.98] transition-all"

@@ -16,7 +16,7 @@ export interface ArcadeSlotSymbolSpec {
   cardBgHex: string;
 }
 
-export const ARCADE_SLOT_MIN_BET_LUL = 2;
+export const ARCADE_SLOT_MIN_BET_CERBUCK = 2;
 export const ARCADE_SLOT_BET_TIERS = [2, 5, 10, 25] as const;
 export type ArcadeSlotBetTier = (typeof ARCADE_SLOT_BET_TIERS)[number];
 
@@ -106,18 +106,18 @@ export interface ArcadeSlotEvaluation {
   outcomeKind: ArcadeSlotOutcomeKind;
   matchedSymbol: ArcadeSlotSymbolSpec | null;
   multiplier: number;
-  payoutLul: number;
-  netDeltaLul: number;
+  payoutCerbuck: number;
+  netDeltaCerbuck: number;
   xpGained: number;
   headline: string;
 }
 
 export interface ArcadeSlotSpinResult {
   ok: boolean;
-  reason?: 'invalid_bet' | 'insufficient_lul';
+  reason?: 'invalid_bet' | 'insufficient_cerbuck';
   message: string;
-  betLul: number;
-  updatedLulBalance: number;
+  betCerbuck: number;
+  updatedCerbuckBalance: number;
   evaluation: ArcadeSlotEvaluation | null;
 }
 
@@ -126,26 +126,26 @@ export interface ArcadeSlotSpinResult {
  */
 export function evaluateArcadeSlotCombination(
   reels: readonly [ArcadeSlotSymbolId, ArcadeSlotSymbolId, ArcadeSlotSymbolId],
-  betLul: number,
+  betCerbuck: number,
 ): ArcadeSlotEvaluation {
-  const safeBet = Math.max(0, Math.floor(betLul));
+  const safeBet = Math.max(0, Math.floor(betCerbuck));
   const [r0, r1, r2] = reels;
 
   if (r0 === r1 && r1 === r2) {
     const spec = SYMBOL_BY_ID[r0];
-    const payoutLul = safeBet * spec.tripleMultiplier;
+    const payoutCerbuck = safeBet * spec.tripleMultiplier;
     const isJackpot = r0 === 'seven';
     return {
       reels: [r0, r1, r2],
       outcomeKind: isJackpot ? 'jackpot' : 'triple',
       matchedSymbol: spec,
       multiplier: spec.tripleMultiplier,
-      payoutLul,
-      netDeltaLul: payoutLul - safeBet,
+      payoutCerbuck,
+      netDeltaCerbuck: payoutCerbuck - safeBet,
       xpGained: isJackpot ? 25 : 10,
       headline: isJackpot
-        ? `JACKPOT 7-7-7 · +${payoutLul} CerBucks`
-        : `TRIPLE ${spec.label} · +${payoutLul} CerBucks`,
+        ? `JACKPOT 7-7-7 · +${payoutCerbuck} CerBucks`
+        : `TRIPLE ${spec.label} · +${payoutCerbuck} CerBucks`,
     };
   }
 
@@ -158,19 +158,19 @@ export function evaluateArcadeSlotCombination(
 
   if (pairId) {
     const spec = SYMBOL_BY_ID[pairId];
-    const payoutLul = safeBet * spec.pairMultiplier;
+    const payoutCerbuck = safeBet * spec.pairMultiplier;
     const isPush = spec.pairMultiplier === 1;
     return {
       reels: [r0, r1, r2],
       outcomeKind: isPush ? 'push' : 'pair_win',
       matchedSymbol: spec,
       multiplier: spec.pairMultiplier,
-      payoutLul,
-      netDeltaLul: payoutLul - safeBet,
+      payoutCerbuck,
+      netDeltaCerbuck: payoutCerbuck - safeBet,
       xpGained: isPush ? 3 : 5,
       headline: isPush
-        ? `PAIR ${spec.label} · MONEY BACK (${payoutLul} CerBucks)`
-        : `PAIR ${spec.label} · +${payoutLul} CerBucks`,
+        ? `PAIR ${spec.label} · MONEY BACK (${payoutCerbuck} CerBucks)`
+        : `PAIR ${spec.label} · +${payoutCerbuck} CerBucks`,
     };
   }
 
@@ -179,8 +179,8 @@ export function evaluateArcadeSlotCombination(
     outcomeKind: 'miss',
     matchedSymbol: null,
     multiplier: 0,
-    payoutLul: 0,
-    netDeltaLul: -safeBet,
+    payoutCerbuck: 0,
+    netDeltaCerbuck: -safeBet,
     xpGained: 2,
     headline: `NO MATCH · -${safeBet} CerBucks`,
   };
@@ -191,20 +191,20 @@ export function evaluateArcadeSlotCombination(
  * Optional `rolls` in `[0, 1)` enables deterministic unit testing.
  */
 export function spinArcadeSlotReels(
-  betLul: number,
-  playerLulBalance: number,
+  betCerbuck: number,
+  playerCerbuckBalance: number,
   rolls?: readonly [number, number, number],
 ): ArcadeSlotSpinResult {
-  const safeBet = Math.floor(betLul);
-  const safeBalance = Math.max(0, Math.floor(playerLulBalance));
+  const safeBet = Math.floor(betCerbuck);
+  const safeBalance = Math.max(0, Math.floor(playerCerbuckBalance));
 
-  if (!Number.isFinite(betLul) || safeBet < ARCADE_SLOT_MIN_BET_LUL || !Number.isInteger(betLul)) {
+  if (!Number.isFinite(betCerbuck) || safeBet < ARCADE_SLOT_MIN_BET_CERBUCK || !Number.isInteger(betCerbuck)) {
     return {
       ok: false,
       reason: 'invalid_bet',
-      message: `Minimum stake is ${ARCADE_SLOT_MIN_BET_LUL} CerBucks.`,
-      betLul: safeBet,
-      updatedLulBalance: safeBalance,
+      message: `Minimum stake is ${ARCADE_SLOT_MIN_BET_CERBUCK} CerBucks.`,
+      betCerbuck: safeBet,
+      updatedCerbuckBalance: safeBalance,
       evaluation: null,
     };
   }
@@ -212,10 +212,10 @@ export function spinArcadeSlotReels(
   if (safeBalance < safeBet) {
     return {
       ok: false,
-      reason: 'insufficient_lul',
+      reason: 'insufficient_cerbuck',
       message: `Need ${safeBet} CerBucks to spin (you have ${safeBalance} CerBucks).`,
-      betLul: safeBet,
-      updatedLulBalance: safeBalance,
+      betCerbuck: safeBet,
+      updatedCerbuckBalance: safeBalance,
       evaluation: null,
     };
   }
@@ -235,8 +235,8 @@ export function spinArcadeSlotReels(
   return {
     ok: true,
     message: evaluation.headline,
-    betLul: safeBet,
-    updatedLulBalance: safeBalance + evaluation.netDeltaLul,
+    betCerbuck: safeBet,
+    updatedCerbuckBalance: safeBalance + evaluation.netDeltaCerbuck,
     evaluation,
   };
 }
@@ -253,7 +253,7 @@ export function computeArcadeSlotTheoreticalRtp(): number {
         totalReturn += evaluateArcadeSlotCombination(
           [ARCADE_SLOT_STRIP[i], ARCADE_SLOT_STRIP[j], ARCADE_SLOT_STRIP[k]],
           1,
-        ).payoutLul;
+        ).payoutCerbuck;
       }
     }
   }

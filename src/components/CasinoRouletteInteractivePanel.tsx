@@ -3,10 +3,10 @@ import { soundEngine } from '../game/audio';
 
 export interface CasinoRouletteInteractivePanelProps {
   isActive: boolean;
-  lulBalance: number;
+  cerbuckBalance: number;
   onClose?: () => void;
-  onDebitStake: (stakeLul: number) => { ok: boolean; message: string };
-  onSettleTableGame: (payoutLul: number, xpGained: number, announceHeadline?: string) => void;
+  onDebitStake: (stakeCerbuck: number) => { ok: boolean; message: string };
+  onSettleTableGame: (payoutCerbuck: number, xpGained: number, announceHeadline?: string) => void;
 }
 
 // Authentic 38-Pocket American Dual-Zero Clockwise Sequence
@@ -320,12 +320,12 @@ const FeltStackedChipSvg: React.FC<{ amount: number; compact?: boolean }> = ({
 
 export const CasinoRouletteInteractivePanel: React.FC<CasinoRouletteInteractivePanelProps> = ({
   isActive,
-  lulBalance,
+  cerbuckBalance,
   onClose,
   onDebitStake,
   onSettleTableGame,
 }) => {
-  const rawVaultBalance = Math.max(0, Math.floor(lulBalance));
+  const rawVaultBalance = Math.max(0, Math.floor(cerbuckBalance));
 
   const [selectedChip, setSelectedChip] = useState<number>(25);
   const [activeBets, setActiveBets] = useState<Record<string, number>>({});
@@ -368,9 +368,9 @@ export const CasinoRouletteInteractivePanel: React.FC<CasinoRouletteInteractiveP
     committedBets: Record<string, number>;
   } | null>(null);
 
-  const onSettleLulRef = useRef(onSettleTableGame);
+  const onSettleCerbuckRef = useRef(onSettleTableGame);
   useEffect(() => {
-    onSettleLulRef.current = onSettleTableGame;
+    onSettleCerbuckRef.current = onSettleTableGame;
   }, [onSettleTableGame]);
 
   // Build Complete Spot Registry
@@ -652,7 +652,7 @@ export const CasinoRouletteInteractivePanel: React.FC<CasinoRouletteInteractiveP
           ? `#${winningPocket} (${colorUpper}) · ROUND WON +${totalPayout.toLocaleString()} CerBucks!`
           : `#${winningPocket} (${colorUpper}) · NO PAYOUT THIS ROUND`;
 
-      onSettleLulRef.current(totalPayout, xpGained, headline);
+      onSettleCerbuckRef.current(totalPayout, xpGained, headline);
 
       if (totalPayout > 0) {
         soundEngine.playCasinoJackpotFanfare(totalPayout >= totalStake * 12);

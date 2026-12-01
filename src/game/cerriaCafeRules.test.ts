@@ -33,7 +33,7 @@ import {
   createInitialCafeWorkShiftState,
   createInitialTariCafeServeState,
   detectNearestCafeStation,
-  exchangeCafeBucksToLul,
+  exchangeCafeBucksToCerbuck,
   getCafeConsumerRemainingSummary,
   isHouseFurnitureCatalogIdSeatable,
   purchaseCafeMenuItem,
@@ -61,7 +61,7 @@ test('Botanical Glasshouse Cafe menu contains 9 distinct food & drink items matc
   const ids = new Set(CAFE_MENU_ITEMS.map((i) => i.id));
   assert.equal(ids.size, 9);
   for (const item of CAFE_MENU_ITEMS) {
-    assert.ok(item.priceLul > 0);
+    assert.ok(item.priceCerbuck > 0);
     assert.ok(item.xpReward > 0);
     assert.ok(item.shiftBucksReward > 0);
   }
@@ -128,25 +128,25 @@ test('Barista Work Shift (Pelayan) lifecycle spawns AI orders, rewards XP + Shif
   assert.equal(r3.nextShiftState.totalOrdersServedEver, CAFE_SHIFT_MAX_ORDERS);
 });
 
-test('Cafe ATM exchanges Shift Bucks to LUL and Food Purchase deducts CYON while granting XP', () => {
-  const noCash = exchangeCafeBucksToLul(10, 0, 5);
+test('Cafe ATM exchanges Shift Bucks to CERBUCK and Food Purchase deducts CERCOIN while granting XP', () => {
+  const noCash = exchangeCafeBucksToCerbuck(10, 0, 5);
   assert.equal(noCash.exchanged, false);
-  assert.equal(noCash.nextLul, 5);
+  assert.equal(noCash.nextCerbuck, 5);
 
-  const cashOut = exchangeCafeBucksToLul(40, 65, 2);
+  const cashOut = exchangeCafeBucksToCerbuck(40, 65, 2);
   assert.equal(cashOut.exchanged, true);
   assert.equal(cashOut.bucksSpent, 40);
-  assert.equal(cashOut.lulReceived, 40);
+  assert.equal(cashOut.cerbuckReceived, 40);
   assert.equal(cashOut.nextBucks, 25);
-  assert.equal(cashOut.nextLul, 42);
+  assert.equal(cashOut.nextCerbuck, 42);
 
   const failBuy = purchaseCafeMenuItem('latte', 5);
   assert.equal(failBuy.purchased, false);
-  assert.equal(failBuy.reason, 'insufficient_cyon');
+  assert.equal(failBuy.reason, 'insufficient_cercoin');
 
-  const okBuy = purchaseCafeMenuItem('latte', cashOut.nextLul);
+  const okBuy = purchaseCafeMenuItem('latte', cashOut.nextCerbuck);
   assert.equal(okBuy.purchased, true);
-  assert.equal(okBuy.nextCyon, 32);
+  assert.equal(okBuy.nextCercoin, 32);
   assert.equal(okBuy.xpGained, 35);
 });
 
@@ -1160,7 +1160,7 @@ test('Cafe arcade cabinet sits cleanly in front of East wall plinth without wall
 
 test('Neo-Strike Slot Machine paytable, deterministic RNG outcomes, balance checks, and 32^3 theoretical RTP', async () => {
   const {
-    ARCADE_SLOT_MIN_BET_LUL,
+    ARCADE_SLOT_MIN_BET_CERBUCK,
     ARCADE_SLOT_STRIP,
     computeArcadeSlotTheoreticalRtp,
     evaluateArcadeSlotCombination,
@@ -1175,37 +1175,37 @@ test('Neo-Strike Slot Machine paytable, deterministic RNG outcomes, balance chec
   const jackpot = evaluateArcadeSlotCombination(['seven', 'seven', 'seven'], 10);
   assert.equal(jackpot.outcomeKind, 'jackpot');
   assert.equal(jackpot.multiplier, 50);
-  assert.equal(jackpot.payoutLul, 500);
-  assert.equal(jackpot.netDeltaLul, 490);
+  assert.equal(jackpot.payoutCerbuck, 500);
+  assert.equal(jackpot.netDeltaCerbuck, 490);
   assert.equal(jackpot.xpGained, 25);
 
   const tripleDiamond = evaluateArcadeSlotCombination(['diamond', 'diamond', 'diamond'], 5);
   assert.equal(tripleDiamond.outcomeKind, 'triple');
-  assert.equal(tripleDiamond.payoutLul, 100);
+  assert.equal(tripleDiamond.payoutCerbuck, 100);
 
   const pairBell = evaluateArcadeSlotCombination(['bell', 'cherry', 'bell'], 5);
   assert.equal(pairBell.outcomeKind, 'pair_win');
   assert.equal(pairBell.multiplier, 2);
-  assert.equal(pairBell.payoutLul, 10);
+  assert.equal(pairBell.payoutCerbuck, 10);
 
   const pushCherry = evaluateArcadeSlotCombination(['cherry', 'star', 'cherry'], 5);
   assert.equal(pushCherry.outcomeKind, 'push');
-  assert.equal(pushCherry.payoutLul, 5);
-  assert.equal(pushCherry.netDeltaLul, 0);
+  assert.equal(pushCherry.payoutCerbuck, 5);
+  assert.equal(pushCherry.netDeltaCerbuck, 0);
 
   const miss = evaluateArcadeSlotCombination(['seven', 'bell', 'cherry'], 5);
   assert.equal(miss.outcomeKind, 'miss');
-  assert.equal(miss.payoutLul, 0);
-  assert.equal(miss.netDeltaLul, -5);
+  assert.equal(miss.payoutCerbuck, 0);
+  assert.equal(miss.netDeltaCerbuck, -5);
 
-  assert.equal(spinArcadeSlotReels(ARCADE_SLOT_MIN_BET_LUL - 1, 50).ok, false);
-  assert.equal(spinArcadeSlotReels(10, 5).reason, 'insufficient_lul');
+  assert.equal(spinArcadeSlotReels(ARCADE_SLOT_MIN_BET_CERBUCK - 1, 50).ok, false);
+  assert.equal(spinArcadeSlotReels(10, 5).reason, 'insufficient_cerbuck');
 
   // Index 0..1 on strip is 'seven', so roll 0.0 picks 'seven' across all 3 reels -> 777 Jackpot!
   const deterministicJackpot = spinArcadeSlotReels(5, 20, [0.0, 0.0, 0.0]);
   assert.equal(deterministicJackpot.ok, true);
   assert.deepEqual(deterministicJackpot.evaluation?.reels, ['seven', 'seven', 'seven']);
-  assert.equal(deterministicJackpot.updatedLulBalance, 20 - 5 + 250);
+  assert.equal(deterministicJackpot.updatedCerbuckBalance, 20 - 5 + 250);
 });
 
 test('resolveNearestCafePromptOrSeat resolves overlap between Work Shift board and Bistro Chair strictly to whichever physical object is closer', () => {
@@ -1492,19 +1492,19 @@ test('Cafe purchase holds item in hand, locks re-ordering until finished, and su
   const idle0 = createInitialCafeConsumerState();
   const buySingle = purchaseCafeMenuItem('latte', 50, idle0, 1000);
   assert.equal(buySingle.purchased, true);
-  assert.equal(buySingle.nextCyon, 40);
+  assert.equal(buySingle.nextCercoin, 40);
   assert.equal(buySingle.nextConsumerState?.activeItem?.id, 'latte');
 
   // Cannot buy again until held food is finished
   const blockedReorder = purchaseCafeMenuItem(
     'croissant',
-    buySingle.nextCyon,
+    buySingle.nextCercoin,
     buySingle.nextConsumerState,
     1000 + Math.floor(CAFE_ITEM_CONSUME_DURATION_MS / 2),
   );
   assert.equal(blockedReorder.purchased, false);
   assert.equal(blockedReorder.reason, 'still_consuming');
-  assert.equal(blockedReorder.nextCyon, 40);
+  assert.equal(blockedReorder.nextCercoin, 40);
 
   // After finish time, consumer state unlocks cleanly for next order / batch order
   const doneSingle = advanceCafeConsumerState(
@@ -1524,7 +1524,7 @@ test('Cafe purchase holds item in hand, locks re-ordering until finished, and su
   assert.equal(overCap.purchased, false);
   assert.equal(overCap.reason, 'exceeds_max_batch');
 
-  // Multi-item batch order: 1x Caramel Latte (10 CYON, 35 XP) + 2x Butter Croissant (6 CYON, 24 XP)
+  // Multi-item batch order: 1x Caramel Latte (10 CERCOIN, 35 XP) + 2x Butter Croissant (6 CERCOIN, 24 XP)
   const batchOrder = purchaseCafeOrderBatch(
     [
       { itemId: 'latte', quantity: 1 },
@@ -1536,8 +1536,8 @@ test('Cafe purchase holds item in hand, locks re-ordering until finished, and su
   );
   assert.equal(batchOrder.purchased, true);
   assert.equal(batchOrder.items.length, 3);
-  assert.equal(batchOrder.totalPriceCyon, 16);
-  assert.equal(batchOrder.nextCyon, 24);
+  assert.equal(batchOrder.totalPriceCercoin, 16);
+  assert.equal(batchOrder.nextCercoin, 24);
   assert.equal(batchOrder.xpGained, 59);
   assert.equal(batchOrder.nextConsumerState.activeItem?.id, 'latte');
   assert.equal(batchOrder.nextConsumerState.queuedItems.length, 2);

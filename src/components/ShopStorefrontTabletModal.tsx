@@ -118,8 +118,8 @@ export interface ShopStorefrontTabletModalProps {
   ownerAccountId: string;
   visitorAccountId: string;
   respiteBalance: number;
-  /** Player CYON balance — CYON-denominated listings (West Plaza wardrobe outfits) settle against it. */
-  cyonBalance?: number;
+  /** Player CERCOIN balance — CERCOIN-denominated listings (West Plaza wardrobe outfits) settle against it. */
+  cercoinBalance?: number;
   ownedMerchantItemIds: readonly string[];
   /** Owned Wardrobe apparel IDs (used to mark owned outfits with a green checkmark). */
   ownedApparelIds?: readonly string[];
@@ -145,21 +145,21 @@ export interface ShopStorefrontTabletModalProps {
     grossRespite: number;
     ownerSettledRespite: number;
     cityFeeRespite: number;
-  }) => void;
+  }) => Promise<boolean | void> | boolean | void;
   /**
-   * Settles a purchase of CYON-denominated listings (priceCurrency 'CYON',
-   * e.g. West Plaza wardrobe outfits) against the player's CYON balance.
+   * Settles a purchase of CERCOIN-denominated listings (priceCurrency 'CERCOIN',
+   * e.g. West Plaza wardrobe outfits) against the player's CERCOIN balance.
    * RESPITE listings keep using onAtomicPurchase.
    */
-  onCyonPurchase?: (params: {
+  onCercoinPurchase?: (params: {
     items: Array<{
       item: StoreCatalogItem;
       colorLabel: string;
       tierLabel: string;
-      unitPriceCyon: number;
+      unitPriceCercoin: number;
       quantity: number;
     }>;
-    grossCyon: number;
+    grossCercoin: number;
   }) => void;
   onExtendLease: () => void;
   onEndLease: () => void;
@@ -175,7 +175,7 @@ export interface ShopStorefrontTabletModalProps {
   initialWestPlazaDepartment?: WestPlazaDepartmentId | null;
 }
 
-type StoreItemCurrency = 'RESPITE' | 'CYON';
+type StoreItemCurrency = 'RESPITE' | 'CERCOIN';
 
 /** Settlement currency of a catalog listing; absent priceCurrency means RESPITE. */
 const storeItemCurrency = (item: StoreCatalogItem): StoreItemCurrency =>
@@ -183,19 +183,19 @@ const storeItemCurrency = (item: StoreCatalogItem): StoreItemCurrency =>
 
 /**
  * Shelf unit price in the item's own settlement currency. Option tiers only
- * carry RESPITE deltas, so CYON listings price straight from basePriceCyon.
+ * carry RESPITE deltas, so CERCOIN listings price straight from basePriceCercoin.
  */
 const storeItemUnitPrice = (
   item: StoreCatalogItem,
   tier?: StoreProductOptionTier | null,
 ): number =>
-  storeItemCurrency(item) === 'CYON'
-    ? Math.max(0, item.basePriceCyon ?? 0)
+  storeItemCurrency(item) === 'CERCOIN'
+    ? Math.max(0, item.basePriceCercoin ?? 0)
     : Math.max(0, item.basePriceRespite + (tier?.priceDeltaRespite ?? 0));
 
 /** "1,250 RESPITE" / "300 CerCoins" style shelf label in the item's own currency. */
 const storeItemPriceLabel = (item: StoreCatalogItem): string =>
-  `${storeItemUnitPrice(item).toLocaleString()} ${storeItemCurrency(item) === 'CYON' ? 'CerCoins' : 'RESPITE'}`;
+  `${storeItemUnitPrice(item).toLocaleString()} ${storeItemCurrency(item) === 'CERCOIN' ? 'CerCoins' : 'RESPITE'}`;
 
 /** Strips repetitive "Atelier / Atelier Drop / Atelier Edition" prefixes for compact edition strip cards. */
 const formatCompactAtelierTitle = (title: string): string =>
@@ -801,7 +801,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   ownerAccountId,
   visitorAccountId,
   respiteBalance,
-  cyonBalance = 0,
+  cercoinBalance = 0,
   ownedMerchantItemIds,
   ownedApparelIds = [],
   playerAvatarGender = 'female',
@@ -814,7 +814,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   onUpdateConfig,
   onUpdateBillboardLogo,
   onAtomicPurchase,
-  onCyonPurchase,
+  onCercoinPurchase,
   onExtendLease,
   onEndLease,
   onRemoveBuilding,
@@ -826,6 +826,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   const isDistrictHub = isWestPlazaHub || isCentralPlazaHub;
   const shopDioramaAnchorRef = useRef<HTMLDivElement | null>(null);
   const [wardrobeCatalogRevision, setWardrobeCatalogRevision] = useState(0);
+  const [isPurchasing, setIsPurchasing] = useState(false);
   useEffect(() => {
     if (!isDistrictHub) return;
     let active = true;
@@ -1269,7 +1270,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     subtitle: string;
     totalLabel: string;
     requiredRespite: number;
-    requiredCyon: number;
+    requiredCercoin: number;
     ownerSettledRespite?: number;
     cityFeeRespite?: number;
     onConfirm: () => void;
@@ -1842,17 +1843,17 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     ? storeItemCurrency(activeItem)
     : 'RESPITE';
 
-  const unitPriceCyon = useMemo(() => {
+  const unitPriceCercoin = useMemo(() => {
     if (!activeItem) return 0;
-    return activeItemCurrency === 'CYON' ? Math.max(0, activeItem.basePriceCyon ?? 0) : 0;
+    return activeItemCurrency === 'CERCOIN' ? Math.max(0, activeItem.basePriceCercoin ?? 0) : 0;
   }, [activeItem, activeItemCurrency]);
 
-  const totalLinePriceCyon = unitPriceCyon * quantity;
+  const totalLinePriceCercoin = unitPriceCercoin * quantity;
 
   /** Unit / line price of the active item in its own settlement currency. */
-  const activeUnitPrice = activeItemCurrency === 'CYON' ? unitPriceCyon : unitPriceRespite;
+  const activeUnitPrice = activeItemCurrency === 'CERCOIN' ? unitPriceCercoin : unitPriceRespite;
   const activeTotalLinePrice =
-    activeItemCurrency === 'CYON' ? totalLinePriceCyon : totalLinePriceRespite;
+    activeItemCurrency === 'CERCOIN' ? totalLinePriceCercoin : totalLinePriceRespite;
 
   const totalBagCount = useMemo(
     () => bagItems.reduce((acc, line) => acc + line.quantity, 0),
@@ -1877,9 +1878,9 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
           tierLabel: tier?.label ?? 'Standard',
           currency,
           unitPriceRespite: currency === 'RESPITE' ? unitPrice : 0,
-          unitPriceCyon: currency === 'CYON' ? unitPrice : 0,
+          unitPriceCercoin: currency === 'CERCOIN' ? unitPrice : 0,
           lineTotalRespite: currency === 'RESPITE' ? unitPrice * line.quantity : 0,
-          lineTotalCyon: currency === 'CYON' ? unitPrice * line.quantity : 0,
+          lineTotalCercoin: currency === 'CERCOIN' ? unitPrice * line.quantity : 0,
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -1890,8 +1891,8 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     [detailedBagLines],
   );
 
-  const bagSubtotalCyon = useMemo(
-    () => detailedBagLines.reduce((acc, l) => acc + l.lineTotalCyon, 0),
+  const bagSubtotalCercoin = useMemo(
+    () => detailedBagLines.reduce((acc, l) => acc + l.lineTotalCercoin, 0),
     [detailedBagLines],
   );
 
@@ -1963,29 +1964,29 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       showToast(`${item.title} is already owned in your Wardrobe — ready to wear!`);
       return;
     }
-    if (currency === 'CYON') {
-      if (!onCyonPurchase) {
+    if (currency === 'CERCOIN') {
+      if (!onCercoinPurchase) {
         showToast('CerCoins checkout is unavailable at this store.');
         return;
       }
-      if (cyonBalance < unitPrice) {
+      if (cercoinBalance < unitPrice) {
         showToast(
-          `Insufficient CerCoins balance (${cyonBalance} CerCoins available, ${unitPrice} required).`,
+          `Insufficient CerCoins balance (${cercoinBalance} CerCoins available, ${unitPrice} required).`,
         );
         return;
       }
       soundEngine.playUiSuccess();
-      onCyonPurchase({
+      onCercoinPurchase({
         items: [
           {
             item,
             colorLabel: color?.label ?? 'Standard',
             tierLabel: tier?.label ?? 'Standard',
-            unitPriceCyon: unitPrice,
+            unitPriceCercoin: unitPrice,
             quantity: 1,
           },
         ],
-        grossCyon: unitPrice,
+        grossCercoin: unitPrice,
       });
       showToast(
         unitPrice > 0
@@ -2017,7 +2018,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     showToast(`Minted Atelier Drop "${item.title}" for ${unitPrice} RESPITE.`);
   };
 
-  const handleInstantAtomicBuySingle = () => {
+  const handleInstantAtomicBuySingle = async () => {
     if (!activeItem) return;
     if (isStoreItemOwned(activeItem) && unitPriceRespite === 0) {
       soundEngine.playUiClick();
@@ -2028,35 +2029,35 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       showToast(`Only ${activeItem.escrowStockCount} unit(s) available in Store Vault.`);
       return;
     }
-    if (activeItemCurrency === 'CYON') {
-      // CYON-denominated listing (West Plaza wardrobe outfit): settles
-      // against the CYON balance, never RESPITE. Free wear stays free.
-      if (!onCyonPurchase) {
+    if (activeItemCurrency === 'CERCOIN') {
+      // CERCOIN-denominated listing (West Plaza wardrobe outfit): settles
+      // against the CERCOIN balance, never RESPITE. Free wear stays free.
+      if (!onCercoinPurchase) {
         showToast('CerCoins checkout is unavailable at this store.');
         return;
       }
-      if (cyonBalance < totalLinePriceCyon) {
+      if (cercoinBalance < totalLinePriceCercoin) {
         showToast(
-          `Insufficient CerCoins balance (${cyonBalance} CerCoins available, ${totalLinePriceCyon} required).`,
+          `Insufficient CerCoins balance (${cercoinBalance} CerCoins available, ${totalLinePriceCercoin} required).`,
         );
         return;
       }
       soundEngine.playUiClick();
-      onCyonPurchase({
+      onCercoinPurchase({
         items: [
           {
             item: activeItem,
             colorLabel: activeColor?.label ?? 'Standard',
             tierLabel: activeTier?.label ?? 'Standard',
-            unitPriceCyon,
+            unitPriceCercoin,
             quantity,
           },
         ],
-        grossCyon: totalLinePriceCyon,
+        grossCercoin: totalLinePriceCercoin,
       });
       showToast(
-        totalLinePriceCyon > 0
-          ? `Paid ${totalLinePriceCyon} CerCoins — ${activeItem.title} added to your Wardrobe & Bag.`
+        totalLinePriceCercoin > 0
+          ? `Paid ${totalLinePriceCercoin} CerCoins — ${activeItem.title} added to your Wardrobe & Bag.`
           : `${activeItem.title} added to your Wardrobe & Bag.`,
       );
       return;
@@ -2068,36 +2069,47 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       );
       return;
     }
-    soundEngine.playUiSuccess();
-    onAtomicPurchase({
-      items: [
-        {
-          item: activeItem,
-          colorLabel: activeColor?.label ?? 'Standard',
-          tierLabel: activeTier?.label ?? 'Standard',
-          unitPriceRespite,
-          quantity,
-        },
-      ],
-      ...settlement,
-    });
-    showToast(
-      `Purchase complete! Paid ${settlement.grossRespite} RESPITE.`,
-    );
+    setIsPurchasing(true);
+    try {
+      const ok = await onAtomicPurchase({
+        items: [
+          {
+            item: activeItem,
+            colorLabel: activeColor?.label ?? 'Standard',
+            tierLabel: activeTier?.label ?? 'Standard',
+            unitPriceRespite,
+            quantity,
+          },
+        ],
+        ...settlement,
+      });
+      if (ok === false) {
+        showToast('Purchase cancelled or failed.');
+        return;
+      }
+      soundEngine.playUiSuccess();
+      showToast(
+        `Purchase complete! Paid ${settlement.grossRespite} RESPITE.`,
+      );
+    } catch {
+      showToast('Purchase failed. Please try again.');
+    } finally {
+      setIsPurchasing(false);
+    }
   };
 
-  const handleCheckoutBagAtomic = () => {
+  const handleCheckoutBagAtomic = async () => {
     if (detailedBagLines.length === 0) return;
     const respiteLines = detailedBagLines.filter((l) => l.currency === 'RESPITE');
-    const cyonLines = detailedBagLines.filter((l) => l.currency === 'CYON');
+    const cercoinLines = detailedBagLines.filter((l) => l.currency === 'CERCOIN');
     // Validate every currency leg before settling any of them.
-    if (cyonLines.length > 0 && !onCyonPurchase) {
+    if (cercoinLines.length > 0 && !onCercoinPurchase) {
       showToast('CerCoins checkout is unavailable at this store.');
       return;
     }
-    if (bagSubtotalCyon > 0 && cyonBalance < bagSubtotalCyon) {
+    if (bagSubtotalCercoin > 0 && cercoinBalance < bagSubtotalCercoin) {
       showToast(
-        `Insufficient CerCoins balance (${cyonBalance} CerCoins available, ${bagSubtotalCyon} required).`,
+        `Insufficient CerCoins balance (${cercoinBalance} CerCoins available, ${bagSubtotalCercoin} required).`,
       );
       return;
     }
@@ -2109,29 +2121,41 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       );
       return;
     }
-    soundEngine.playUiSuccess();
     if (settlement) {
-      onAtomicPurchase({
-        items: respiteLines.map((l) => ({
-          item: l.item,
-          colorLabel: l.colorLabel,
-          tierLabel: l.tierLabel,
-          unitPriceRespite: l.unitPriceRespite,
-          quantity: l.quantity,
-        })),
-        ...settlement,
-      });
+      setIsPurchasing(true);
+      try {
+        const ok = await onAtomicPurchase({
+          items: respiteLines.map((l) => ({
+            item: l.item,
+            colorLabel: l.colorLabel,
+            tierLabel: l.tierLabel,
+            unitPriceRespite: l.unitPriceRespite,
+            quantity: l.quantity,
+          })),
+          ...settlement,
+        });
+        if (ok === false) {
+          showToast('Purchase cancelled or failed.');
+          return;
+        }
+      } catch {
+        showToast('Purchase failed. Please try again.');
+        return;
+      } finally {
+        setIsPurchasing(false);
+      }
     }
-    if (cyonLines.length > 0 && onCyonPurchase) {
-      onCyonPurchase({
-        items: cyonLines.map((l) => ({
+    soundEngine.playUiSuccess();
+    if (cercoinLines.length > 0 && onCercoinPurchase) {
+      onCercoinPurchase({
+        items: cercoinLines.map((l) => ({
           item: l.item,
           colorLabel: l.colorLabel,
           tierLabel: l.tierLabel,
-          unitPriceCyon: l.unitPriceCyon,
+          unitPriceCercoin: l.unitPriceCercoin,
           quantity: l.quantity,
         })),
-        grossCyon: bagSubtotalCyon,
+        grossCercoin: bagSubtotalCercoin,
       });
     }
     setBagItems([]);
@@ -2141,10 +2165,10 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
         `${settlement.ownerSettledRespite} RESPITE sent to store owner wallet`,
       );
     }
-    if (cyonLines.length > 0) {
+    if (cercoinLines.length > 0) {
       settledParts.push(
-        bagSubtotalCyon > 0
-          ? `${bagSubtotalCyon} CerCoins paid for outfits & style`
+        bagSubtotalCercoin > 0
+          ? `${bagSubtotalCercoin} CerCoins paid for outfits & style`
           : 'free outfits claimed',
       );
     }
@@ -2473,9 +2497,10 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
               }}
               title="Connected wallet RESPITE balance"
             >
-              <span
-                className="w-2.5 h-2.5 rounded-full shrink-0"
-                style={{ backgroundColor: theme.accentHex }}
+              <img
+                src="/assets/currency/respite_icon_sm.png"
+                alt="RESPITE"
+                className="w-4 h-4 object-contain shrink-0"
               />
               <span>{respiteBalance.toLocaleString()} RESPITE</span>
             </div>
@@ -2487,11 +2512,12 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
               }}
               title="Player CerCoins balance (outfits & style settle in CerCoins)"
             >
-              <span
-                className="w-2.5 h-2.5 rounded-full shrink-0"
-                style={{ backgroundColor: theme.accentHex }}
+              <img
+                src="/assets/currency/cercoin_icon_sm.png"
+                alt="CerCoins"
+                className="w-4 h-4 object-contain shrink-0"
               />
-              <span>{cyonBalance.toLocaleString()} CerCoins</span>
+              <span>{cercoinBalance.toLocaleString()} CerCoins</span>
             </div>
 
             {searchOpen || searchQuery ? (
@@ -2583,13 +2609,13 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
             const isPinSessionUnlocked = !walletHasPin || activePinSession !== null;
 
             const reqRespite = pendingConfirmPurchase.requiredRespite;
-            const reqCyon = pendingConfirmPurchase.requiredCyon;
+            const reqCercoin = pendingConfirmPurchase.requiredCercoin;
             const hasEnoughRespite = respiteBalance >= reqRespite;
-            const hasEnoughCyon = cyonBalance >= reqCyon;
-            const hasSufficientBalance = hasEnoughRespite && hasEnoughCyon;
+            const hasEnoughCercoin = cercoinBalance >= reqCercoin;
+            const hasSufficientBalance = hasEnoughRespite && hasEnoughCercoin;
 
             const remainingRespite = respiteBalance - reqRespite;
-            const remainingCyon = cyonBalance - reqCyon;
+            const remainingCercoin = cercoinBalance - reqCercoin;
 
             const handleExecuteConfirmedPurchase = async () => {
               if (!hasSufficientBalance || isVerifyingConfirmPin) return;
@@ -2799,28 +2825,28 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       </div>
                     )}
 
-                    {reqCyon > 0 && (
+                    {reqCercoin > 0 && (
                       <div className="space-y-1">
                         <div className="flex items-center justify-between">
                           <span className="font-medium" style={{ color: theme.mutedTextHex }}>
                             Current CerCoins Balance
                           </span>
                           <span className="font-bold tabular-nums" style={{ color: '#231812' }}>
-                            {cyonBalance.toLocaleString()} CerCoins
+                            {cercoinBalance.toLocaleString()} CerCoins
                           </span>
                         </div>
                         <div className="flex items-center justify-between">
                           <span className="font-semibold" style={{ color: theme.mutedTextHex }}>
-                            {hasEnoughCyon ? 'Balance After Purchase' : 'Missing Balance'}
+                            {hasEnoughCercoin ? 'Balance After Purchase' : 'Missing Balance'}
                           </span>
                           <span
                             className={`font-extrabold tabular-nums ${
-                              hasEnoughCyon ? 'text-emerald-700' : 'text-rose-700'
+                              hasEnoughCercoin ? 'text-emerald-700' : 'text-rose-700'
                             }`}
                           >
-                            {hasEnoughCyon
-                              ? `${remainingCyon.toLocaleString()} CerCoins`
-                              : `Need ${Math.abs(remainingCyon).toLocaleString()} more CerCoins`}
+                            {hasEnoughCercoin
+                              ? `${remainingCercoin.toLocaleString()} CerCoins`
+                              : `Need ${Math.abs(remainingCercoin).toLocaleString()} more CerCoins`}
                           </span>
                         </div>
                       </div>
@@ -2983,11 +3009,13 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     >
                       {!hasSufficientBalance
                         ? 'Insufficient Balance'
-                        : isVerifyingConfirmPin
-                          ? 'Verifying...'
-                          : walletHasPin && !isPinSessionUnlocked
-                            ? 'Unlock & Pay'
-                            : 'Confirm & Pay'}
+                        : isPurchasing
+                          ? 'Signing...'
+                          : isVerifyingConfirmPin
+                            ? 'Verifying...'
+                            : walletHasPin && !isPinSessionUnlocked
+                              ? 'Unlock & Pay'
+                              : 'Confirm & Pay'}
                     </button>
                   </div>
                 </div>
@@ -4116,7 +4144,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       >
                         {activeUnitPrice === 0
                           ? 'FREE WEAR'
-                          : `${activeTotalLinePrice.toLocaleString()} ${activeItemCurrency === 'CYON' ? 'CerCoins' : 'RESPITE'}`}
+                          : `${activeTotalLinePrice.toLocaleString()} ${activeItemCurrency === 'CERCOIN' ? 'CerCoins' : 'RESPITE'}`}
                       </p>
 
                       <p
@@ -4268,13 +4296,13 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                             setPendingConfirmPurchase({
                               title: activeItem.title,
                               subtitle: `${activeColor?.label ?? 'Standard'} · ${activeTier?.label ?? 'Standard'}${quantity > 1 ? ` · Qty ${quantity}` : ''}`,
-                              totalLabel: `${activeTotalLinePrice.toLocaleString()} ${activeItemCurrency === 'CYON' ? 'CerCoins' : 'RESPITE'}`,
+                              totalLabel: `${activeTotalLinePrice.toLocaleString()} ${activeItemCurrency === 'CERCOIN' ? 'CerCoins' : 'RESPITE'}`,
                               requiredRespite:
                                 activeItemCurrency === 'RESPITE'
                                   ? (settlement?.grossRespite ?? totalLinePriceRespite)
                                   : 0,
-                              requiredCyon:
-                                activeItemCurrency === 'CYON' ? totalLinePriceCyon : 0,
+                              requiredCercoin:
+                                activeItemCurrency === 'CERCOIN' ? totalLinePriceCercoin : 0,
                               ownerSettledRespite: settlement?.ownerSettledRespite,
                               cityFeeRespite: settlement?.cityFeeRespite,
                               onConfirm: handleInstantAtomicBuySingle,
@@ -4290,10 +4318,21 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     )}
 
                     {/* Optional External Promotional / Marketplace Link */}
-                    {!isDistrictHub && activeExternalUrl && (
+                    {!isDistrictHub && activeExternalUrl && (() => {
+                      let safeExternalHref: string | null = null;
+                      try {
+                        const parsed = new URL(activeExternalUrl, window.location.origin);
+                        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                          safeExternalHref = parsed.href;
+                        }
+                      } catch {
+                        safeExternalHref = null;
+                      }
+                      if (!safeExternalHref) return null;
+                      return (
                       <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
                         <a
-                          href={activeExternalUrl}
+                          href={safeExternalHref}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() => soundEngine.playUiClick()}
@@ -4310,7 +4349,8 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                           ({activeTotalLinePrice} {activeItemCurrency} · {activeTier?.label})
                         </span>
                       </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -5091,8 +5131,8 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                                 className="mt-1 text-xs font-extrabold tabular-nums"
                                 style={{ color: theme.accentHex }}
                               >
-                                {line.currency === 'CYON'
-                                  ? `${line.unitPriceCyon} CerCoins × ${line.quantity} = ${line.lineTotalCyon} CerCoins`
+                                {line.currency === 'CERCOIN'
+                                  ? `${line.unitPriceCercoin} CerCoins × ${line.quantity} = ${line.lineTotalCercoin} CerCoins`
                                   : `${line.unitPriceRespite} RESPITE × ${line.quantity} = ${line.lineTotalRespite} RESPITE`}
                               </p>
                             </div>
@@ -5163,20 +5203,20 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                               {split.grossRespite} RESPITE
                             </span>
                           </div>
-                          {bagSubtotalCyon > 0 && (
+                          {bagSubtotalCercoin > 0 && (
                             <div className="pt-2 border-t space-y-2" style={{ borderColor: theme.borderHex }}>
                               <div className="flex justify-between">
                                 <span style={{ color: theme.mutedTextHex }}>
                                   Outfits &amp; Style (paid from CerCoins balance)
                                 </span>
                                 <span className="font-bold tabular-nums">
-                                  {bagSubtotalCyon} CerCoins
+                                  {bagSubtotalCercoin} CerCoins
                                 </span>
                               </div>
                               <div className="flex justify-between text-sm font-extrabold">
                                 <span>CerCoins Total</span>
                                 <span style={{ color: theme.accentHex }}>
-                                  {bagSubtotalCyon} CerCoins
+                                  {bagSubtotalCercoin} CerCoins
                                 </span>
                               </div>
                             </div>
@@ -5201,8 +5241,8 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                         if (settlement && settlement.grossRespite > 0) {
                           totalParts.push(`${settlement.grossRespite.toLocaleString()} RESPITE`);
                         }
-                        if (bagSubtotalCyon > 0) {
-                          totalParts.push(`${bagSubtotalCyon.toLocaleString()} CerCoins`);
+                        if (bagSubtotalCercoin > 0) {
+                          totalParts.push(`${bagSubtotalCercoin.toLocaleString()} CerCoins`);
                         }
                         setPendingConfirmPurchase({
                           title:
@@ -5215,7 +5255,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                               : `${detailedBagLines.length} lines · Direct Wallet Escrow Checkout`,
                           totalLabel: totalParts.join(' + ') || '0 RESPITE',
                           requiredRespite: settlement?.grossRespite ?? 0,
-                          requiredCyon: bagSubtotalCyon,
+                          requiredCercoin: bagSubtotalCercoin,
                           ownerSettledRespite: settlement?.ownerSettledRespite,
                           cityFeeRespite: settlement?.cityFeeRespite,
                           onConfirm: handleCheckoutBagAtomic,

@@ -187,21 +187,21 @@ test('3-currency anti-bot P2P economy and empty-start Modern Japanese Wooden Pav
   // 1. Newly purchased Private House starts 100% empty (zero pre-placed furniture)
   assert.deepEqual(createInitialPlacedHouseFurniture(), []);
 
-  // 2. Catalog items strictly separate CYON (regular non-NFT) vs RESPITE (exclusive NFT), never direct LUL
+  // 2. Catalog items strictly separate CERCOIN (regular non-NFT) vs RESPITE (exclusive NFT), never direct CERBUCK
   for (const item of MERCHANT_CATALOG_ITEMS) {
-    assert.ok(item.currency === 'CYON' || item.currency === 'RESPITE');
+    assert.ok(item.currency === 'CERCOIN' || item.currency === 'RESPITE');
     if (item.isNft) {
       assert.equal(item.currency, 'RESPITE', `NFT item ${item.id} must be priced in RESPITE`);
     } else {
-      assert.equal(item.currency, 'CYON', `Regular item ${item.id} must be priced in CYON`);
+      assert.equal(item.currency, 'CERCOIN', `Regular item ${item.id} must be priced in CERCOIN`);
     }
   }
 
-  // 3. NPC dialogue accurately teaches Fish/Warzone -> LUL -> swap to CYON and P2P RESPITE
+  // 3. NPC dialogue accurately teaches Fish/Warzone -> CERBUCK -> swap to CERCOIN and P2P RESPITE
   const state = createInitialMerchantMarketState();
-  const currencyReply = generateNpcMerchantReply('lul cyon respite currency', 'beach_house', state, {
-    lul: 120,
-    cyon: 60,
+  const currencyReply = generateNpcMerchantReply('cerbuck cercoin respite currency', 'beach_house', state, {
+    cerbuck: 120,
+    cercoin: 60,
     respite: 25,
     walletConnected: true,
   });
@@ -326,8 +326,8 @@ test('strictUniqueHandle blocks hijacking taken <handle>.buddiesblitz.testnet & 
 test('Hana and Kai live chat concierge answers Fish NFT sales records, locations, and game mechanics in simple English without jargon or emojis', () => {
   const state = createInitialMerchantMarketState();
   const balances = {
-    lul: 180,
-    cyon: 45,
+    cerbuck: 180,
+    cercoin: 45,
     respite: 30,
     nearBalance: 0.36,
     walletConnected: true,
@@ -451,8 +451,8 @@ test('api/npc-agent supports open-topic multilingual NPC chat, injects live Fish
     citizenDisplayName: 'Raka',
     playerNearAccount: 'india0x69.buddiesblitz.testnet',
     walletConnected: true,
-    lulBalance: 240,
-    cyonBalance: 50,
+    cerbuckBalance: 240,
+    cercoinBalance: 50,
     respiteBalance: 15,
     nearBalance: 0.36,
     fishSalesStats: {
@@ -799,7 +799,7 @@ test('wallet MY ITEMS house formatting reflects chosen style and real deed token
 });
 
 test('wallet HISTORY formatting normalizes EXCHANGE label and real item/starter amounts', () => {
-  assert.equal(formatWalletHistoryActionLabel('EXCHANGE_LUL_CYON'), 'EXCHANGE');
+  assert.equal(formatWalletHistoryActionLabel('EXCHANGE_CERBUCK_CERCOIN'), 'EXCHANGE');
   assert.equal(formatWalletHistoryActionLabel('exchange'), 'EXCHANGE');
   assert.equal(formatWalletHistoryActionLabel('BUY_ITEM'), 'BUY ITEM');
 
@@ -851,16 +851,16 @@ test('wallet HISTORY formatting normalizes EXCHANGE label and real item/starter 
     formatWalletHistoryAmountDisplay({
       action_type: 'sell_fish',
       item_id: 'fish_1',
-      currency: 'LUL',
+      currency: 'CERBUCK',
       amount: 25,
       unit_price: 25,
     }),
-    { amountText: '25 LUL', badgeCurrency: 'LUL' }
+    { amountText: '25 CERBUCK', badgeCurrency: 'CERBUCK' }
   );
 
   assert.deepEqual(
     formatWalletHistoryAmountDisplay({
-      action_type: 'exchange_lul_cyon',
+      action_type: 'exchange_cerbuck_cercoin',
       item_id: 'near_to_respite_0_03',
       currency: 'RESPITE',
       amount: 12,
@@ -874,16 +874,14 @@ test('mergeOwnedCatalogWithChainNep245 reconciles NEP-245 furniture while keepin
   const merged = mergeOwnedCatalogWithChainNep245(
     ['nep171:house:ownership', 'fishing_rod_carbon_pro', 'sakura_bonsai_pot'],
     {
-      'nep245:furniture:tatami_tea_table': 1,
-      'nep245:theme:cyber_neon': 2,
+      'nep245:furniture:tatami_tea_table': 2,
     }
   );
 
   assert.equal(merged.includes('nep171:house:ownership'), true);
   assert.equal(merged.includes('fishing_rod_carbon_pro'), true);
-  assert.equal(merged.includes('tatami_tea_table'), true);
   assert.equal(merged.includes('sakura_bonsai_pot'), false);
-  assert.equal(merged.filter((id) => id === 'theme_cyber_neon').length, 2);
+  assert.equal(merged.filter((id) => id === 'tatami_tea_table').length, 2);
 
   // Null RPC response preserves existing local ownership list without dropping anything
   assert.deepEqual(
@@ -1136,11 +1134,11 @@ test('extractAndStripNpcChatAction parses whitelisted chat actions and strips ac
   const whitelist = new Set(['tatami_tea_table', 'arcade_blitz_cab']);
 
   const parsedSwap = extractAndStripNpcChatAction(
-    'Sure, I opened the exchange card for you! [[ACTION:exchange_lul_cyon|120]]',
+    'Sure, I opened the exchange card for you! [[ACTION:exchange_cerbuck_cercoin|120]]',
     whitelist,
   );
   assert.equal(parsedSwap.reply, 'Sure, I opened the exchange card for you!');
-  assert.deepEqual(parsedSwap.action, { type: 'exchange_lul_cyon', amount: 120 });
+  assert.deepEqual(parsedSwap.action, { type: 'exchange_cerbuck_cercoin', amount: 120 });
 
   const parsedItem = extractAndStripNpcChatAction(
     'Ini meja teh yang cocok untuk rumahmu. [[ACTION:buy_item|tatami_tea_table]]',
@@ -1212,9 +1210,9 @@ test('extractAndStripNpcChatAction parses whitelisted chat actions and strips ac
 test('parseNpcChatTransactionIntent and buildOfflineChatTransactionAck detect Indonesian and English chat deals', () => {
   const market = createInitialMerchantMarketState();
 
-  const exIntent = parseNpcChatTransactionIntent('tukar 100 lul ke cyon', 'lobby_cafe');
-  assert.deepEqual(exIntent, { kind: 'exchange_lul_cyon', suggestedLulAmount: 100 });
-  const exAck = buildOfflineChatTransactionAck(exIntent!, 'tukar 100 lul ke cyon', 'lobby_cafe', market);
+  const exIntent = parseNpcChatTransactionIntent('tukar 100 cerbuck ke cercoin', 'lobby_cafe');
+  assert.deepEqual(exIntent, { kind: 'exchange_cerbuck_cercoin', suggestedCerbuckAmount: 100 });
+  const exAck = buildOfflineChatTransactionAck(exIntent!, 'tukar 100 cerbuck ke cercoin', 'lobby_cafe', market);
   assert.match(exAck, /CerBucks/i);
   assert.match(exAck, /CerCoins/i);
 

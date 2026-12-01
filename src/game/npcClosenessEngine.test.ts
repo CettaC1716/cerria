@@ -169,7 +169,7 @@ describe('npcClosenessEngine', () => {
     // High-value store purchases build meaningful merchant closeness
     const bigPurchase = recordNpcMerchantPurchase(store, 'hana', {
       amountPaid: 500,
-      currency: 'CYON',
+      currency: 'CERCOIN',
       nowMs: t0 + 10_000,
     });
     assert.equal(bigPurchase.appliedDelta, 9);
@@ -191,7 +191,7 @@ describe('npcClosenessEngine', () => {
     for (let i = 0; i < 4; i += 1) {
       store = recordNpcMerchantPurchase(store, 'hana', {
         amountPaid: 300,
-        currency: 'CYON',
+        currency: 'CERCOIN',
         nowMs: t0 + 200_000 + i * 1000,
       }).store;
     }

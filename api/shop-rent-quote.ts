@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   ACCOUNT_ID_RE,
   ATTEST_ALLOWED_ORIGINS,
@@ -66,10 +67,17 @@ export async function handleShopRentQuoteRequest(
       .toLowerCase();
     const actorWallet =
       typeof body.actorWallet === 'string' ? body.actorWallet.trim().toLowerCase() : '';
-    if (!adminWallet || !actorWallet || actorWallet !== adminWallet) {
+    const adminSecret = (process.env.SUPER_ADMIN_API_KEY ?? '').trim();
+    const providedSecret =
+      typeof body.adminSecret === 'string' ? body.adminSecret.trim() : '';
+    const secretValid =
+      Boolean(adminSecret) &&
+      providedSecret.length === adminSecret.length &&
+      crypto.timingSafeEqual(Buffer.from(providedSecret), Buffer.from(adminSecret));
+    if (!adminWallet || !actorWallet || actorWallet !== adminWallet || !secretValid) {
       return {
         status: 403,
-        payload: { ok: false, error: 'Super-admin wallet authorization required.' },
+        payload: { ok: false, error: 'Super-admin wallet and secret authorization required.' },
       };
     }
     const patch = (body.patch ?? {}) as Record<string, unknown>;

@@ -26,7 +26,7 @@ export interface Furniture3dPreviewSpec {
   name: string;
   description?: string;
   isNft: boolean;
-  currency: 'CYON' | 'RESPITE';
+  currency: 'CERCOIN' | 'RESPITE';
   priceLabel: string;
   stock?: number;
   isOwned?: boolean;
@@ -413,10 +413,10 @@ export const Furniture3dPreviewModal: React.FC<{
             )}
             <div
               className={`mt-0.5 inline-flex items-center gap-1.5 text-sm font-mono tabular-nums font-bold ${
-                item.currency === 'CYON' ? 'text-sky-700' : 'text-slate-900'
+                item.currency === 'CERCOIN' ? 'text-sky-700' : 'text-slate-900'
               }`}
             >
-              {item.currency === 'CYON' ? (
+              {item.currency === 'CERCOIN' ? (
                 <Coins className="w-4 h-4 shrink-0 text-sky-600" aria-hidden="true" />
               ) : (
                 <Sparkles className="w-4 h-4 shrink-0 text-teal-600" aria-hidden="true" />

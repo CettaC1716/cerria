@@ -70,6 +70,28 @@ function releaseUpstreamSlot(): void {
   if (next) next();
 }
 
+function isBlockedSsrfHost(hostname: string): boolean {
+  const h = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h || h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local')) return true;
+  if (h === '::1' || h.startsWith('fe80:') || h.startsWith('fc00:') || h.startsWith('fd')) return true;
+  const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (ipv4Match) {
+    const [, a, b] = ipv4Match.map(Number);
+    if (
+      a === 10 ||
+      a === 127 ||
+      a === 0 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function downloadUrlBuffer(
   urlStr: string,
   redirectsLeft = 3,
@@ -95,8 +117,15 @@ function downloadUrlBuffer(
           redirectsLeft > 0
         ) {
           res.resume();
-          const nextUrl = new URL(res.headers.location, parsed).toString();
-          downloadUrlBuffer(nextUrl, redirectsLeft - 1).then(resolve, reject);
+          const nextParsed = new URL(res.headers.location, parsed);
+          if (
+            (nextParsed.protocol !== 'https:' && nextParsed.protocol !== 'http:') ||
+            isBlockedSsrfHost(nextParsed.hostname)
+          ) {
+            reject(new Error(`Blocked redirect to disallowed host: ${nextParsed.hostname}`));
+            return;
+          }
+          downloadUrlBuffer(nextParsed.toString(), redirectsLeft - 1).then(resolve, reject);
           return;
         }
         if (status !== 200) {

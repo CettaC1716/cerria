@@ -42,6 +42,7 @@ pub struct TokenMetadata {
 #[serde(crate = "near_sdk::serde")]
 pub struct NftToken {
     pub token_id: String,
+    pub sku_id: String,
     pub owner_id: AccountId,
     pub metadata: TokenMetadata,
 }
@@ -58,6 +59,22 @@ pub struct CatalogSku {
     pub max_supply: u64,  // 0 = open edition
     pub minted_count: u64,
     pub active: bool,
+    pub soulbound: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(crate = "near_sdk::serde")]
+pub struct CatalogSkuInput {
+    pub sku_id: String,
+    pub title: String,
+    pub kind: String, // "deed" | "atelier_drop" | "store_item"
+    pub price_respite: U128,
+    pub drop_start_ms: u64,
+    pub drop_end_ms: u64, // 0 = no time limit
+    pub max_supply: u64,  // 0 = open edition
+    pub minted_count: u64,
+    pub active: bool,
+    pub soulbound: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -113,6 +130,7 @@ impl CerriaAssetsContract {
                 max_supply: 0,
                 minted_count: 0,
                 active: true,
+                soulbound: false,
             },
         );
         contract
@@ -122,9 +140,22 @@ impl CerriaAssetsContract {
     // Admin SKU & Atelier Drop Management
     // -------------------------------------------------------------------------
 
-    pub fn upsert_sku(&mut self, sku: CatalogSku) {
+    pub fn upsert_sku(&mut self, sku: CatalogSkuInput) {
         self.assert_owner();
-        self.skus.insert(&sku.sku_id, &sku);
+        let soulbound = sku.soulbound.unwrap_or_else(|| sku.kind == "store_item");
+        let resolved = CatalogSku {
+            sku_id: sku.sku_id,
+            title: sku.title,
+            kind: sku.kind,
+            price_respite: sku.price_respite,
+            drop_start_ms: sku.drop_start_ms,
+            drop_end_ms: sku.drop_end_ms,
+            max_supply: sku.max_supply,
+            minted_count: sku.minted_count,
+            active: sku.active,
+            soulbound,
+        };
+        self.skus.insert(&resolved.sku_id, &resolved);
     }
 
     pub fn get_sku(&self, sku_id: String) -> Option<CatalogSku> {
@@ -195,6 +226,7 @@ impl CerriaAssetsContract {
             self.nft_next_serial += 1;
             let token = NftToken {
                 token_id: token_id.clone(),
+                sku_id: sku.sku_id.clone(),
                 owner_id: sender_id.clone(),
                 metadata: TokenMetadata {
                     title: Some(parsed.title.unwrap_or_else(|| sku.title.clone())),
@@ -216,6 +248,19 @@ impl CerriaAssetsContract {
             let key = (sender_id, sku.sku_id.clone());
             let prev = self.mt_balances.get(&key).unwrap_or(0);
             self.mt_balances.insert(&key, &(prev + qty as u128));
+            env::log_str(&format!(
+                "EVENT_JSON:{}",
+                near_sdk::serde_json::json!({
+                    "standard": "nep245",
+                    "version": "1.0.0",
+                    "event": "mt_mint",
+                    "data": [{
+                        "owner_id": &key.0,
+                        "token_ids": [&key.1],
+                        "amounts": [qty.to_string()],
+                    }]
+                })
+            ));
         }
 
         // Forward 100% of RESPITE payment immediately to Treasury (zero parked funds).
@@ -280,6 +325,9 @@ impl CerriaAssetsContract {
         let mut token = self.nft_tokens_by_id.get(&token_id).expect("Token not found");
         require!(token.owner_id == sender, "Not token owner");
         require!(sender != receiver_id, "Cannot transfer to self");
+        if let Some(sku) = self.skus.get(&token.sku_id) {
+            require!(!sku.soulbound, "Soulbound: this item cannot be transferred");
+        }
 
         if let Some(mut owner_set) = self.nft_tokens_per_owner.get(&sender) {
             owner_set.remove(&token_id);
@@ -288,6 +336,19 @@ impl CerriaAssetsContract {
         token.owner_id = receiver_id.clone();
         self.nft_tokens_by_id.insert(&token_id, &token);
         self.internal_add_token_to_owner(&receiver_id, &token_id);
+        env::log_str(&format!(
+            "EVENT_JSON:{}",
+            near_sdk::serde_json::json!({
+                "standard": "nep171",
+                "version": "1.0.0",
+                "event": "nft_transfer",
+                "data": [{
+                    "old_owner_id": sender,
+                    "new_owner_id": receiver_id,
+                    "token_ids": [token_id],
+                }]
+            })
+        ));
     }
 
     // -------------------------------------------------------------------------
@@ -315,6 +376,9 @@ impl CerriaAssetsContract {
         let sender = env::predecessor_account_id();
         require!(sender != receiver_id, "Cannot transfer to self");
         require!(amount.0 > 0, "Amount must be positive");
+        if let Some(sku) = self.skus.get(&token_id) {
+            require!(!sku.soulbound, "Soulbound: this item cannot be transferred");
+        }
 
         let s_key = (sender, token_id.clone());
         let s_bal = self.mt_balances.get(&s_key).unwrap_or(0);
@@ -324,6 +388,20 @@ impl CerriaAssetsContract {
         let r_key = (receiver_id, token_id);
         let r_bal = self.mt_balances.get(&r_key).unwrap_or(0);
         self.mt_balances.insert(&r_key, &(r_bal + amount.0));
+        env::log_str(&format!(
+            "EVENT_JSON:{}",
+            near_sdk::serde_json::json!({
+                "standard": "nep245",
+                "version": "1.0.0",
+                "event": "mt_transfer",
+                "data": [{
+                    "old_owner_id": &s_key.0,
+                    "new_owner_id": &r_key.0,
+                    "token_ids": [&r_key.1],
+                    "amounts": [amount.0.to_string()],
+                }]
+            })
+        ));
     }
 
     // -------------------------------------------------------------------------
@@ -339,6 +417,18 @@ impl CerriaAssetsContract {
         let owner = token.owner_id.clone();
         self.nft_tokens_by_id.insert(&tid, &token);
         self.internal_add_token_to_owner(&owner, &tid);
+        env::log_str(&format!(
+            "EVENT_JSON:{}",
+            near_sdk::serde_json::json!({
+                "standard": "nep171",
+                "version": "1.0.0",
+                "event": "nft_mint",
+                "data": [{
+                    "owner_id": owner,
+                    "token_ids": [tid],
+                }]
+            })
+        ));
     }
 
     fn internal_add_token_to_owner(&mut self, owner: &AccountId, token_id: &str) {
@@ -384,7 +474,7 @@ mod tests {
 
         // Register 7-day Atelier Drop SKU
         testing_env!(ctx("owner.cerria.testnet", 1_000).build());
-        contract.upsert_sku(CatalogSku {
+        contract.upsert_sku(CatalogSkuInput {
             sku_id: "atelier_noir_set".to_string(),
             title: "Atelier Noir Couturier Set".to_string(),
             kind: "atelier_drop".to_string(),
@@ -394,6 +484,7 @@ mod tests {
             max_supply: 0,
             minted_count: 0,
             active: true,
+            soulbound: None,
         });
 
         testing_env!(ctx("respite.cerria.testnet", 5_000).build());
@@ -422,7 +513,7 @@ mod tests {
         testing_env!(ctx("owner.cerria.testnet", 1_000).build());
         let mut contract = CerriaAssetsContract::init(owner, treasury, respite);
 
-        contract.upsert_sku(CatalogSku {
+        contract.upsert_sku(CatalogSkuInput {
             sku_id: "atelier_noir_set".to_string(),
             title: "Atelier Noir Couturier Set".to_string(),
             kind: "atelier_drop".to_string(),
@@ -432,6 +523,7 @@ mod tests {
             max_supply: 0,
             minted_count: 0,
             active: true,
+            soulbound: None,
         });
 
         testing_env!(ctx("respite.cerria.testnet", 10_001).build());
@@ -439,6 +531,176 @@ mod tests {
             "alice.cerria.testnet".parse().unwrap(),
             U128(65 * ONE_RESPITE),
             r#"{"sku_id":"atelier_noir_set","quantity":1}"#.to_string(),
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "Soulbound: this item cannot be transferred")]
+    fn rejects_mt_transfer_for_soulbound_store_item() {
+        let owner: AccountId = "owner.cerria.testnet".parse().unwrap();
+        let treasury: AccountId = "treasury.cerria.testnet".parse().unwrap();
+        let respite: AccountId = "respite.cerria.testnet".parse().unwrap();
+        testing_env!(ctx("owner.cerria.testnet", 1_000).build());
+        let mut contract = CerriaAssetsContract::init(owner, treasury, respite);
+
+        // Register store_item without explicit soulbound flag -> defaults to true
+        contract.upsert_sku(CatalogSkuInput {
+            sku_id: "store_jacket_01".to_string(),
+            title: "Store Jacket 01".to_string(),
+            kind: "store_item".to_string(),
+            price_respite: U128(20 * ONE_RESPITE),
+            drop_start_ms: 0,
+            drop_end_ms: 0,
+            max_supply: 0,
+            minted_count: 0,
+            active: true,
+            soulbound: None,
+        });
+        assert!(contract.get_sku("store_jacket_01".to_string()).unwrap().soulbound);
+
+        testing_env!(ctx("respite.cerria.testnet", 2_000).build());
+        contract.ft_on_transfer(
+            "alice.cerria.testnet".parse().unwrap(),
+            U128(20 * ONE_RESPITE),
+            r#"{"sku_id":"store_jacket_01","quantity":1}"#.to_string(),
+        );
+
+        let mut b = ctx("alice.cerria.testnet", 3_000);
+        b.attached_deposit(NearToken::from_yoctonear(1));
+        testing_env!(b.build());
+        contract.mt_transfer(
+            "bob.cerria.testnet".parse().unwrap(),
+            "store_jacket_01".to_string(),
+            U128(1),
+        );
+    }
+
+    #[test]
+    fn allows_mt_transfer_for_atelier_drop() {
+        let owner: AccountId = "owner.cerria.testnet".parse().unwrap();
+        let treasury: AccountId = "treasury.cerria.testnet".parse().unwrap();
+        let respite: AccountId = "respite.cerria.testnet".parse().unwrap();
+        testing_env!(ctx("owner.cerria.testnet", 1_000).build());
+        let mut contract = CerriaAssetsContract::init(owner, treasury, respite);
+
+        contract.upsert_sku(CatalogSkuInput {
+            sku_id: "atelier_noir_set".to_string(),
+            title: "Atelier Noir Couturier Set".to_string(),
+            kind: "atelier_drop".to_string(),
+            price_respite: U128(65 * ONE_RESPITE),
+            drop_start_ms: 1_000,
+            drop_end_ms: 10_000,
+            max_supply: 0,
+            minted_count: 0,
+            active: true,
+            soulbound: None,
+        });
+        assert!(!contract.get_sku("atelier_noir_set".to_string()).unwrap().soulbound);
+
+        testing_env!(ctx("respite.cerria.testnet", 2_000).build());
+        contract.ft_on_transfer(
+            "alice.cerria.testnet".parse().unwrap(),
+            U128(65 * ONE_RESPITE),
+            r#"{"sku_id":"atelier_noir_set","quantity":1}"#.to_string(),
+        );
+
+        let mut b = ctx("alice.cerria.testnet", 3_000);
+        b.attached_deposit(NearToken::from_yoctonear(1));
+        testing_env!(b.build());
+        contract.mt_transfer(
+            "bob.cerria.testnet".parse().unwrap(),
+            "atelier_noir_set".to_string(),
+            U128(1),
+        );
+        assert_eq!(
+            contract.mt_balance_of("bob.cerria.testnet".parse().unwrap(), "atelier_noir_set".to_string()).0,
+            1
+        );
+    }
+
+    #[test]
+    fn allows_nft_transfer_for_non_soulbound_deed() {
+        let owner: AccountId = "owner.cerria.testnet".parse().unwrap();
+        let treasury: AccountId = "treasury.cerria.testnet".parse().unwrap();
+        let respite: AccountId = "respite.cerria.testnet".parse().unwrap();
+        testing_env!(ctx("owner.cerria.testnet", 1_000).build());
+        let mut contract = CerriaAssetsContract::init(owner, treasury, respite);
+
+        testing_env!(ctx("respite.cerria.testnet", 2_000).build());
+        contract.ft_on_transfer(
+            "alice.cerria.testnet".parse().unwrap(),
+            U128(250 * ONE_RESPITE),
+            r#"{"sku_id":"spring_courtyard_villa","quantity":1}"#.to_string(),
+        );
+
+        let owned = contract.nft_tokens_for_owner("alice.cerria.testnet".parse().unwrap(), None, None);
+        assert_eq!(owned.len(), 1);
+        assert_eq!(owned[0].sku_id, "spring_courtyard_villa");
+
+        let mut b = ctx("alice.cerria.testnet", 3_000);
+        b.attached_deposit(NearToken::from_yoctonear(1));
+        testing_env!(b.build());
+        contract.nft_transfer("bob.cerria.testnet".parse().unwrap(), owned[0].token_id.clone());
+
+        let bob_owned = contract.nft_tokens_for_owner("bob.cerria.testnet".parse().unwrap(), None, None);
+        assert_eq!(bob_owned.len(), 1);
+    }
+
+    #[test]
+    fn owner_can_toggle_soulbound_flag_and_transfer_follows() {
+        let owner: AccountId = "owner.cerria.testnet".parse().unwrap();
+        let treasury: AccountId = "treasury.cerria.testnet".parse().unwrap();
+        let respite: AccountId = "respite.cerria.testnet".parse().unwrap();
+        testing_env!(ctx("owner.cerria.testnet", 1_000).build());
+        let mut contract = CerriaAssetsContract::init(owner, treasury, respite);
+
+        contract.upsert_sku(CatalogSkuInput {
+            sku_id: "store_jacket_01".to_string(),
+            title: "Store Jacket 01".to_string(),
+            kind: "store_item".to_string(),
+            price_respite: U128(20 * ONE_RESPITE),
+            drop_start_ms: 0,
+            drop_end_ms: 0,
+            max_supply: 0,
+            minted_count: 0,
+            active: true,
+            soulbound: None,
+        });
+
+        testing_env!(ctx("respite.cerria.testnet", 2_000).build());
+        contract.ft_on_transfer(
+            "alice.cerria.testnet".parse().unwrap(),
+            U128(20 * ONE_RESPITE),
+            r#"{"sku_id":"store_jacket_01","quantity":1}"#.to_string(),
+        );
+
+        // Owner updates soulbound -> false
+        testing_env!(ctx("owner.cerria.testnet", 2_500).build());
+        contract.upsert_sku(CatalogSkuInput {
+            sku_id: "store_jacket_01".to_string(),
+            title: "Store Jacket 01".to_string(),
+            kind: "store_item".to_string(),
+            price_respite: U128(20 * ONE_RESPITE),
+            drop_start_ms: 0,
+            drop_end_ms: 0,
+            max_supply: 0,
+            minted_count: 0,
+            active: true,
+            soulbound: Some(false),
+        });
+        assert!(!contract.get_sku("store_jacket_01".to_string()).unwrap().soulbound);
+
+        let mut b = ctx("alice.cerria.testnet", 3_000);
+        b.attached_deposit(NearToken::from_yoctonear(1));
+        testing_env!(b.build());
+        contract.mt_transfer(
+            "bob.cerria.testnet".parse().unwrap(),
+            "store_jacket_01".to_string(),
+            U128(1),
+        );
+        assert_eq!(
+            contract.mt_balance_of("bob.cerria.testnet".parse().unwrap(), "store_jacket_01".to_string()).0,
+            1
         );
     }
 }

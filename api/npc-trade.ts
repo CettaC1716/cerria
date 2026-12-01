@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
  * - `create_session`: verifies on-chain that the player owns the fish,
  *   computes the value envelope from the species formula (mirroring the
  *   client's chain reconstruction), checks treasury + inventory
- *   discipline, and stores a 10-minute session in `bb_trade_sessions`.
+ *   discipline, and stores a 10-minute session in `cerria_trade_sessions`.
  * - `execute`: re-verifies the session, the on-chain listing (seller,
  *   token, price at or below the recomputed ceiling) and every treasury
  *   cap, then signs `buy_fish_nft` as Kai and broadcasts it. The
@@ -232,7 +232,7 @@ function utcDayKey(now = new Date()): string {
 
 async function loadLedger(): Promise<RespiteLedger> {
   const rows = await sbFetch(
-    `bb_npc_treasury?merchant_location=eq.kai_respite&select=ledger&limit=1`,
+    `cerria_npc_treasury?merchant_location=eq.kai_respite&select=ledger&limit=1`,
   );
   const today = utcDayKey();
   const raw = Array.isArray(rows) && rows.length > 0 ? rows[0].ledger : null;
@@ -258,7 +258,7 @@ async function loadLedger(): Promise<RespiteLedger> {
 
 async function saveLedger(ledger: RespiteLedger): Promise<void> {
   const existing = await sbFetch(
-    `bb_npc_treasury?merchant_location=eq.kai_respite&select=merchant_location&limit=1`,
+    `cerria_npc_treasury?merchant_location=eq.kai_respite&select=merchant_location&limit=1`,
   );
   const body = {
     merchant_location: 'kai_respite',
@@ -266,12 +266,12 @@ async function saveLedger(ledger: RespiteLedger): Promise<void> {
     updated_at: new Date().toISOString(),
   };
   if (Array.isArray(existing) && existing.length > 0) {
-    await sbFetch(`bb_npc_treasury?merchant_location=eq.kai_respite`, {
+    await sbFetch(`cerria_npc_treasury?merchant_location=eq.kai_respite`, {
       method: 'PATCH',
       body: JSON.stringify(body),
     });
   } else {
-    await sbFetch(`bb_npc_treasury`, { method: 'POST', body: JSON.stringify(body) });
+    await sbFetch(`cerria_npc_treasury`, { method: 'POST', body: JSON.stringify(body) });
   }
 }
 
@@ -340,7 +340,7 @@ async function kaiRespiteBalance(): Promise<number> {
 
 async function settledSessionsSince(isoSince: string): Promise<TradeSessionRow[]> {
   const rows = await sbFetch(
-    `bb_trade_sessions?status=eq.settled&settled_at=gte.${encodeURIComponent(isoSince)}&select=*&order=settled_at.desc&limit=500`,
+    `cerria_trade_sessions?status=eq.settled&settled_at=gte.${encodeURIComponent(isoSince)}&select=*&order=settled_at.desc&limit=500`,
   );
   return Array.isArray(rows) ? rows : [];
 }
@@ -383,7 +383,7 @@ async function createSession(body: Record<string, unknown>): Promise<{
   // Rate limit: sessions created in the last hour.
   const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const recent = await sbFetch(
-    `bb_trade_sessions?player_account=eq.${encodeURIComponent(playerAccount)}&created_at=gte.${encodeURIComponent(hourAgo)}&select=id`,
+    `cerria_trade_sessions?player_account=eq.${encodeURIComponent(playerAccount)}&created_at=gte.${encodeURIComponent(hourAgo)}&select=id`,
   );
   if (Array.isArray(recent) && recent.length >= CAPS.maxSessionsPerHour) {
     return { status: 429, payload: { ok: false, reason: 'rate_limited', error: 'Too many trade sessions this hour.' } };
@@ -391,7 +391,7 @@ async function createSession(body: Record<string, unknown>): Promise<{
 
   // Reuse a still-open session for this player + token.
   const openRows = await sbFetch(
-    `bb_trade_sessions?player_account=eq.${encodeURIComponent(playerAccount)}&token_id=eq.${encodeURIComponent(tokenId)}&status=eq.open&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=*&order=created_at.desc&limit=1`,
+    `cerria_trade_sessions?player_account=eq.${encodeURIComponent(playerAccount)}&token_id=eq.${encodeURIComponent(tokenId)}&status=eq.open&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=*&order=created_at.desc&limit=1`,
   );
   if (Array.isArray(openRows) && openRows.length > 0) {
     const s = openRows[0] as TradeSessionRow;
@@ -435,7 +435,7 @@ async function createSession(body: Record<string, unknown>): Promise<{
 
   // Memory (24h) + patience from treasury stress.
   const memoryRows = await sbFetch(
-    `bb_trade_sessions?status=eq.settled&player_account=eq.${encodeURIComponent(playerAccount)}&species_id=eq.${encodeURIComponent(fish.speciesId)}&settled_at=gte.${encodeURIComponent(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())}&select=*&order=settled_at.desc&limit=1`,
+    `cerria_trade_sessions?status=eq.settled&player_account=eq.${encodeURIComponent(playerAccount)}&species_id=eq.${encodeURIComponent(fish.speciesId)}&settled_at=gte.${encodeURIComponent(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())}&select=*&order=settled_at.desc&limit=1`,
   );
   const memoryFinalPrice =
     Array.isArray(memoryRows) && memoryRows.length > 0
@@ -447,7 +447,7 @@ async function createSession(body: Record<string, unknown>): Promise<{
   if (remainingBudget <= CAPS.daily * 0.25) patience = 1;
 
   const expiresAt = new Date(Date.now() + CAPS.sessionTtlMs).toISOString();
-  const inserted = await sbFetch(`bb_trade_sessions`, {
+  const inserted = await sbFetch(`cerria_trade_sessions`, {
     method: 'POST',
     body: JSON.stringify({
       npc: 'kai',
@@ -535,7 +535,7 @@ async function executeSession(body: Record<string, unknown>): Promise<{
     return { status: 400, payload: { ok: false, reason: 'bad_request', error: 'Missing session, listing, or player.' } };
   }
 
-  const rows = await sbFetch(`bb_trade_sessions?id=eq.${encodeURIComponent(sessionId)}&select=*&limit=1`);
+  const rows = await sbFetch(`cerria_trade_sessions?id=eq.${encodeURIComponent(sessionId)}&select=*&limit=1`);
   const session = (Array.isArray(rows) ? rows[0] : null) as TradeSessionRow | null;
   if (!session) {
     return { status: 404, payload: { ok: false, reason: 'no_session', error: 'Trade session not found.' } };
@@ -547,7 +547,7 @@ async function executeSession(body: Record<string, unknown>): Promise<{
     return { status: 409, payload: { ok: false, reason: 'session_closed', error: 'Trade session is no longer open.' } };
   }
   if (new Date(session.expires_at).getTime() < Date.now()) {
-    await sbFetch(`bb_trade_sessions?id=eq.${encodeURIComponent(sessionId)}`, {
+    await sbFetch(`cerria_trade_sessions?id=eq.${encodeURIComponent(sessionId)}`, {
       method: 'PATCH',
       body: JSON.stringify({ status: 'expired' }),
     });
@@ -628,7 +628,7 @@ async function executeSession(body: Record<string, unknown>): Promise<{
   try {
     txHash = await broadcastKaiBuy(listingId, signer);
   } catch (err) {
-    await sbFetch(`bb_trade_sessions?id=eq.${encodeURIComponent(sessionId)}`, {
+    await sbFetch(`cerria_trade_sessions?id=eq.${encodeURIComponent(sessionId)}`, {
       method: 'PATCH',
       body: JSON.stringify({ status: 'failed' }),
     });
@@ -644,7 +644,7 @@ async function executeSession(body: Record<string, unknown>): Promise<{
 
   ledger.lockedReserve += Math.floor(Math.max(0, valuation.v - price) * CAPS.profitLockPct);
   await saveLedger(ledger);
-  await sbFetch(`bb_trade_sessions?id=eq.${encodeURIComponent(sessionId)}`, {
+  await sbFetch(`cerria_trade_sessions?id=eq.${encodeURIComponent(sessionId)}`, {
     method: 'PATCH',
     body: JSON.stringify({
       status: 'settled',
@@ -705,7 +705,20 @@ export default async function handler(req: any, res: any): Promise<void> {
     res.status(405).json({ ok: false, error: 'Method Not Allowed' });
     return;
   }
-  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
-  const result = await handleNpcTradeRequest(body);
-  res.status(result.status).json(result.payload);
+  try {
+    let body: Record<string, unknown>;
+    try {
+      body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    } catch {
+      res.status(400).json({ ok: false, error: 'Invalid JSON body' });
+      return;
+    }
+    const result = await handleNpcTradeRequest(body);
+    res.status(result.status).json(result.payload);
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unexpected server error',
+    });
+  }
 }

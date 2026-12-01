@@ -51,7 +51,7 @@ export interface WalletHistoryTxItem {
   created_at: string;
   near_tx_hash?: string | null;
   amountText: string;
-  badgeCurrency: 'RESPITE' | 'NEAR' | 'LUL' | 'CYON';
+  badgeCurrency: 'RESPITE' | 'NEAR' | 'CERBUCK' | 'CERCOIN';
   actionLabel: string;
 }
 
@@ -71,8 +71,8 @@ export interface PersonalWalletPanelProps {
   hideBalancesDefault?: boolean;
   respiteBalance: number;
   nearBalance: number;
-  lulBalance: number;
-  cyonBalance: number;
+  cerbuckBalance: number;
+  cercoinBalance: number;
   onLogOut: () => void;
   onOpenWalletSelector: () => void;
   respiteTransferRecipient: string;
@@ -85,8 +85,8 @@ export interface PersonalWalletPanelProps {
     txHash?: string;
   } | null;
   onSendRespite: () => Promise<void>;
-  historyFilter: 'ALL' | 'RESPITE' | 'NEAR' | 'LUL' | 'CYON';
-  onChangeHistoryFilter: (filter: 'ALL' | 'RESPITE' | 'NEAR' | 'LUL' | 'CYON') => void;
+  historyFilter: 'ALL' | 'RESPITE' | 'NEAR' | 'CERBUCK' | 'CERCOIN';
+  onChangeHistoryFilter: (filter: 'ALL' | 'RESPITE' | 'NEAR' | 'CERBUCK' | 'CERCOIN') => void;
   historyItems: readonly WalletHistoryTxItem[];
   isLoadingHistory: boolean;
   onRefreshHistory: () => void;
@@ -95,8 +95,8 @@ export interface PersonalWalletPanelProps {
   onConfirmPendingTx: (txId: string) => void;
   onRejectPendingTx: (txId: string) => void;
   /** Exchange & Swap integration moved 100% from Hana chat modal into Smartphone Wallet */
-  lulCostFor10Cyon?: number;
-  onExchangeLulToCyon?: (customLulSpent?: number, customCyonGranted?: number) => void;
+  cerbuckCostFor10Cercoin?: number;
+  onExchangeCerbuckToCercoin?: (customCerbuckSpent?: number, customCercoinGranted?: number) => void;
   onSwapNearAndRespite?: (
     direction: 'near_to_respite' | 'respite_to_near',
     amountIn: number,
@@ -126,11 +126,11 @@ const CURRENCY_BADGE_STYLE: Record<
     gradient: 'from-emerald-400 to-teal-600',
     glyph: <span className="font-bold text-xs">N</span>,
   },
-  LUL: {
+  CERBUCK: {
     gradient: 'from-amber-400 to-orange-500',
     glyph: <Coins className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />,
   },
-  CYON: {
+  CERCOIN: {
     gradient: 'from-sky-400 to-blue-600',
     glyph: <span className="font-bold text-[11px]">CY</span>,
   },
@@ -152,8 +152,8 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
   hideBalancesDefault = true,
   respiteBalance,
   nearBalance,
-  lulBalance,
-  cyonBalance,
+  cerbuckBalance,
+  cercoinBalance,
   onLogOut: _onLogOut,
   onOpenWalletSelector,
   respiteTransferRecipient,
@@ -171,8 +171,8 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
   nowMs,
   onConfirmPendingTx,
   onRejectPendingTx,
-  lulCostFor10Cyon = 100,
-  onExchangeLulToCyon,
+  cerbuckCostFor10Cercoin = 100,
+  onExchangeCerbuckToCercoin,
   onSwapNearAndRespite,
   hanaWelcomeNearClaimed = false,
   onClaimHanaWelcomeNear,
@@ -201,7 +201,7 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
   const [swapAmountStr, setSwapAmountStr] = useState<string>('0.20');
   const [isSwappingNear, setIsSwappingNear] = useState<boolean>(false);
   const [ isClaimingGrant, setIsClaimingGrant] = useState<boolean>(false);
-  const [cyonPackets, setCyonPackets] = useState<number>(1);
+  const [cercoinPackets, setCercoinPackets] = useState<number>(1);
   const [exchangeFeedback, setExchangeFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -294,11 +294,11 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
       buildOrderedWalletBalances({
         respiteBalance,
         nearBalance,
-        lulBalance,
-        cyonBalance,
-        includeCyon: true,
+        cerbuckBalance,
+        cercoinBalance,
+        includeCercoin: true,
       }),
-    [respiteBalance, nearBalance, lulBalance, cyonBalance],
+    [respiteBalance, nearBalance, cerbuckBalance, cercoinBalance],
   );
 
   const toggleBalancePeek = () => {
@@ -844,7 +844,7 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
               </div>
             )}
 
-            {/* BALANCES (clean dark-glass rows, RESPITE -> NEAR -> LUL -> CYON, masked by default) */}
+            {/* BALANCES (clean dark-glass rows, RESPITE -> NEAR -> CERBUCK -> CERCOIN, masked by default) */}
             <div data-wallet-balances-section="true" className="space-y-2">
               <div className="flex items-center justify-between px-0.5">
                 <span className="text-xs font-semibold text-white/85">Balances</span>
@@ -883,7 +883,15 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                         <div
                           className={`w-8 h-8 rounded-xl bg-gradient-to-br ${style.gradient} text-white shadow-sm flex items-center justify-center shrink-0`}
                         >
-                          {style.glyph}
+                          {row.id === 'RESPITE' ? (
+                            <img src="/assets/currency/respite_icon_sm.png" alt="RESPITE" className="w-5 h-5 object-contain" />
+                          ) : row.id === 'CERBUCK' ? (
+                            <img src="/assets/currency/cerbuck_icon_sm.png" alt="CerBucks" className="w-5 h-5 object-contain" />
+                          ) : row.id === 'CERCOIN' ? (
+                            <img src="/assets/currency/cercoin_icon_sm.png" alt="CerCoins" className="w-5 h-5 object-contain" />
+                          ) : (
+                            style.glyph
+                          )}
                         </div>
                         <span className="text-xs font-semibold text-white/95 tracking-wide">
                           {row.label}
@@ -1059,13 +1067,13 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
               <div className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between">
                 <span className="text-[10px] font-semibold text-amber-300">CerBucks</span>
                 <span className="text-xs font-bold font-mono tabular-nums text-white">
-                  {lulBalance.toLocaleString()}
+                  {cerbuckBalance.toLocaleString()}
                 </span>
               </div>
               <div className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-between">
                 <span className="text-[10px] font-semibold text-sky-300">CerCoins</span>
                 <span className="text-xs font-bold font-mono tabular-nums text-white">
-                  {cyonBalance.toLocaleString()}
+                  {cercoinBalance.toLocaleString()}
                 </span>
               </div>
             </div>
@@ -1269,9 +1277,9 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
               </div>
             </div>
 
-            {/* 3. LUL -> CYON CURRENCY EXCHANGE */}
+            {/* 3. CERBUCK -> CERCOIN CURRENCY EXCHANGE */}
             <div
-              data-wallet-lul-cyon-exchange-card="true"
+              data-wallet-cerbuck-cercoin-exchange-card="true"
               className="rounded-2xl bg-white/[0.06] border border-white/12 p-3.5 space-y-2.5"
             >
               <div className="flex items-center justify-between gap-2">
@@ -1280,7 +1288,7 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                   <span>Exchange CerBucks → CerCoins</span>
                 </div>
                 <span className="text-[10.5px] font-mono text-amber-200">
-                  {lulCostFor10Cyon} CerBucks = +10 CerCoins
+                  {cerbuckCostFor10Cercoin} CerBucks = +10 CerCoins
                 </span>
               </div>
 
@@ -1291,10 +1299,10 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                     type="button"
                     onClick={() => {
                       soundEngine.playUiClick();
-                      setCyonPackets(pkt);
+                      setCercoinPackets(pkt);
                     }}
                     className={`flex-1 py-1.5 rounded-lg text-[11px] font-mono font-semibold border cursor-pointer transition-colors ${
-                      cyonPackets === pkt
+                      cercoinPackets === pkt
                         ? 'bg-amber-400/25 border-amber-300/60 text-amber-100'
                         : 'bg-white/[0.05] border-white/10 text-white/70 hover:text-white'
                     }`}
@@ -1307,30 +1315,30 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
               <button
                 type="button"
                 disabled={
-                  !onExchangeLulToCyon || lulBalance < cyonPackets * Math.max(1, lulCostFor10Cyon)
+                  !onExchangeCerbuckToCercoin || cerbuckBalance < cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin)
                 }
                 onClick={() => {
-                  if (!onExchangeLulToCyon) return;
+                  if (!onExchangeCerbuckToCercoin) return;
                   soundEngine.playUiClick();
-                  const lulCost = cyonPackets * Math.max(1, lulCostFor10Cyon);
-                  const cyonOut = cyonPackets * 10;
-                  onExchangeLulToCyon(lulCost, cyonOut);
+                  const cerbuckCost = cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin);
+                  const cercoinOut = cercoinPackets * 10;
+                  onExchangeCerbuckToCercoin(cerbuckCost, cercoinOut);
                   setExchangeFeedback({
                     type: 'success',
-                    text: `Exchanged ${lulCost} CerBucks for +${cyonOut} CerCoins.`,
+                    text: `Exchanged ${cerbuckCost} CerBucks for +${cercoinOut} CerCoins.`,
                   });
                 }}
                 className="w-full py-2 px-4 rounded-full bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-bold text-xs transition-colors cursor-pointer"
               >
-                {lulBalance < cyonPackets * Math.max(1, lulCostFor10Cyon)
-                  ? `Need ${cyonPackets * Math.max(1, lulCostFor10Cyon)} CerBucks (Have ${lulBalance})`
-                  : `Exchange ${cyonPackets * Math.max(1, lulCostFor10Cyon)} CerBucks → +${cyonPackets * 10} CerCoins`}
+                {cerbuckBalance < cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin)
+                  ? `Need ${cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin)} CerBucks (Have ${cerbuckBalance})`
+                  : `Exchange ${cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin)} CerBucks → +${cercoinPackets * 10} CerCoins`}
               </button>
             </div>
           </div>
         ) : (
           <div data-wallet-history-panel="true" className="space-y-3">
-            {/* HISTORY HEADER & FILTER PILLS (canonical order: RESPITE, NEAR, LUL, CYON) */}
+            {/* HISTORY HEADER & FILTER PILLS (canonical order: RESPITE, NEAR, CERBUCK, CERCOIN) */}
             <div className="rounded-2xl bg-white/[0.06] border border-white/12 p-3.5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -1353,7 +1361,7 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
               </div>
 
               <div className="flex items-center gap-1.5 flex-wrap pt-2.5 border-t border-white/10">
-                {(['ALL', 'RESPITE', 'NEAR', 'LUL', 'CYON'] as const).map((filterKey) => (
+                {(['ALL', 'RESPITE', 'NEAR', 'CERBUCK', 'CERCOIN'] as const).map((filterKey) => (
                   <button
                     key={filterKey}
                     type="button"
@@ -1368,9 +1376,9 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                         : 'bg-white/[0.08] hover:bg-white/[0.16] text-white/75 border border-white/12'
                     }`}
                   >
-                    {filterKey === 'LUL'
+                    {filterKey === 'CERBUCK'
                       ? 'CerBucks'
-                      : filterKey === 'CYON'
+                      : filterKey === 'CERCOIN'
                         ? 'CerCoins'
                         : filterKey}
                   </button>
@@ -1400,7 +1408,7 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                       ? 'bg-violet-500/20 text-violet-200 border-violet-300/30'
                       : tx.badgeCurrency === 'NEAR'
                         ? 'bg-emerald-500/20 text-emerald-200 border-emerald-300/30'
-                        : tx.badgeCurrency === 'LUL'
+                        : tx.badgeCurrency === 'CERBUCK'
                           ? 'bg-amber-500/20 text-amber-200 border-amber-300/30'
                           : 'bg-sky-500/20 text-sky-200 border-sky-300/30';
                   const formattedDate = (() => {

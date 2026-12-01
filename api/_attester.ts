@@ -138,18 +138,31 @@ export async function serveAttestation(
     res.status(204).end();
     return;
   }
-  if (req.method === 'GET' && options.handleGet) {
-    const result = await options.handleGet();
+  try {
+    if (req.method === 'GET' && options.handleGet) {
+      const result = await options.handleGet();
+      res.status(result.status).json(result.payload);
+      return;
+    }
+    if (req.method !== 'POST') {
+      res.status(405).json({ ok: false, error: 'Method Not Allowed' });
+      return;
+    }
+    let body: Record<string, unknown>;
+    try {
+      body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    } catch {
+      res.status(400).json({ ok: false, error: 'Invalid JSON body' });
+      return;
+    }
+    const forwarded = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+    const clientIp = forwarded || String(req.socket?.remoteAddress || '');
+    const result = await options.handlePost(body, clientIp);
     res.status(result.status).json(result.payload);
-    return;
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unexpected server error',
+    });
   }
-  if (req.method !== 'POST') {
-    res.status(405).json({ ok: false, error: 'Method Not Allowed' });
-    return;
-  }
-  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
-  const forwarded = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
-  const clientIp = forwarded || String(req.socket?.remoteAddress || '');
-  const result = await options.handlePost(body, clientIp);
-  res.status(result.status).json(result.payload);
 }

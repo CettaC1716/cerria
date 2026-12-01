@@ -146,7 +146,7 @@ export const MERCHANT_PAIR_POSE_THRESHOLD = 70;
 export const MERCHANT_CONVERSATION_GAIN_SCALE = 0.5;
 export const MERCHANT_GIFT_GAIN_SCALE = 0.6;
 
-export type MerchantPurchaseCurrency = 'RESPITE' | 'CYON' | 'LUL';
+export type MerchantPurchaseCurrency = 'RESPITE' | 'CERCOIN' | 'CERBUCK';
 
 export function isHighTierMerchantNpc(rawNpcId: string | null | undefined): boolean {
   const npcId = resolveNpcId(rawNpcId);
@@ -738,7 +738,7 @@ export function computeMerchantPurchaseClosenessDelta(
     if (amountPaid >= 5) return 3;
     return 2;
   }
-  // CYON or LUL
+  // CERCOIN or CERBUCK
   if (amountPaid >= 500) return 9;
   if (amountPaid >= 250) return 6;
   if (amountPaid >= 100) return 4;

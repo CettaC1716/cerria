@@ -25,7 +25,7 @@ import {
   MerchantCatalogItem,
   MerchantLocationId,
   NpcChatTransactionIntent,
-  evaluateLulToCyonExchangeQuote,
+  evaluateCerbuckToCercoinExchangeQuote,
   evaluateMerchantItemQuote,
 } from '../game/cerriaMerchantPricing';
 import { soundEngine } from '../game/audio';
@@ -43,8 +43,8 @@ import { Furniture3dThumbnail } from './Furniture3dThumbnail';
 export interface ChatTxSharedProps {
   merchantLocation: MerchantLocationId;
   marketState: MerchantAgentMarketState;
-  lulBalance: number;
-  cyonBalance: number;
+  cerbuckBalance: number;
+  cercoinBalance: number;
   respiteBalance: number;
   nearTestnetBalance: number;
   walletConnected: boolean;
@@ -59,7 +59,7 @@ export interface ChatTxSharedProps {
   onConnectWallet?: () => void;
   onViewModelHouse?: (style?: 'glass_modern') => void;
   onEnterOwnHouse?: (style?: 'glass_modern') => void;
-  onExchangeLulToCyon: (customLulSpent?: number, customCyonGranted?: number) => void;
+  onExchangeCerbuckToCercoin: (customCerbuckSpent?: number, customCercoinGranted?: number) => void;
   onSwapNearAndRespite?: (
     direction: 'near_to_respite' | 'respite_to_near',
     inputAmount: number,
@@ -112,58 +112,58 @@ function GuestSignInStrip({ onConnectWallet }: { onConnectWallet?: () => void })
   );
 }
 
-/** Shared inline LUL -> CYON exchange widget used in Exchange Quick View & Quick Shop Modal. */
+/** Shared inline CERBUCK -> CERCOIN exchange widget used in Exchange Quick View & Quick Shop Modal. */
 export function InlineExchangePanel({
   marketState,
-  lulBalance,
+  cerbuckBalance,
   walletConnected,
-  initialLulAmount,
-  onExchangeLulToCyon,
+  initialCerbuckAmount,
+  onExchangeCerbuckToCercoin,
   onConnectWallet,
   onNotifySpeech,
 }: {
   marketState: MerchantAgentMarketState;
-  lulBalance: number;
+  cerbuckBalance: number;
   walletConnected: boolean;
-  initialLulAmount?: number | null;
-  onExchangeLulToCyon: (customLulSpent?: number, customCyonGranted?: number) => void;
+  initialCerbuckAmount?: number | null;
+  onExchangeCerbuckToCercoin: (customCerbuckSpent?: number, customCercoinGranted?: number) => void;
   onConnectWallet?: () => void;
   onNotifySpeech: (text: string) => void;
 }) {
-  const quote = evaluateLulToCyonExchangeQuote(marketState);
-  const rateLul = quote.lulCostFor10Cyon;
-  const rateCyon = quote.cyonGranted;
-  const [lulInputStr, setLulInputStr] = useState<string>(() => {
-    const fallbackAmt = Math.max(rateLul, initialLulAmount ?? rateLul);
+  const quote = evaluateCerbuckToCercoinExchangeQuote(marketState);
+  const rateCerbuck = quote.cerbuckCostFor10Cercoin;
+  const rateCercoin = quote.cercoinGranted;
+  const [cerbuckInputStr, setCerbuckInputStr] = useState<string>(() => {
+    const fallbackAmt = Math.max(rateCerbuck, initialCerbuckAmount ?? rateCerbuck);
     return String(Math.floor(fallbackAmt));
   });
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (initialLulAmount && initialLulAmount > 0) {
-      setLulInputStr(String(Math.floor(Math.max(rateLul, initialLulAmount))));
+    if (initialCerbuckAmount && initialCerbuckAmount > 0) {
+      setCerbuckInputStr(String(Math.floor(Math.max(rateCerbuck, initialCerbuckAmount))));
       setDoneMsg(null);
     }
-  }, [initialLulAmount, rateLul]);
+  }, [initialCerbuckAmount, rateCerbuck]);
 
-  const parsedLul = Math.max(0, Math.floor(Number(lulInputStr) || 0));
-  const packets = rateLul > 0 ? Math.floor(parsedLul / rateLul) : 0;
-  const lulSpent = packets * rateLul;
-  const cyonOut = packets * rateCyon;
+  const parsedCerbuck = Math.max(0, Math.floor(Number(cerbuckInputStr) || 0));
+  const packets = rateCerbuck > 0 ? Math.floor(parsedCerbuck / rateCerbuck) : 0;
+  const cerbuckSpent = packets * rateCerbuck;
+  const cercoinOut = packets * rateCercoin;
   const canExchange =
     walletConnected &&
     quote.canExchange &&
-    parsedLul >= rateLul &&
-    lulSpent <= lulBalance &&
-    cyonOut > 0;
+    parsedCerbuck >= rateCerbuck &&
+    cerbuckSpent <= cerbuckBalance &&
+    cercoinOut > 0;
 
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-500 flex-wrap">
         <span>
-          Rate: <strong className="text-sky-600">{rateLul} CerBucks = {rateCyon} CerCoins</strong>
+          Rate: <strong className="text-sky-600">{rateCerbuck} CerBucks = {rateCercoin} CerCoins</strong>
         </span>
-        <span>Balance: {lulBalance.toLocaleString()} CerBucks</span>
+        <span>Balance: {cerbuckBalance.toLocaleString()} CerBucks</span>
       </div>
 
       {!walletConnected ? (
@@ -172,14 +172,14 @@ export function InlineExchangePanel({
         <>
           <div className="flex items-center gap-1.5 flex-wrap">
             {([1, 2, 5] as const).map((mult) => {
-              const presetVal = rateLul * mult;
+              const presetVal = rateCerbuck * mult;
               return (
                 <button
                   key={mult}
                   type="button"
                   onClick={() => {
                     soundEngine.playUiClick();
-                    setLulInputStr(String(presetVal));
+                    setCerbuckInputStr(String(presetVal));
                     setDoneMsg(null);
                   }}
                   className="px-2.5 py-1 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200/80 text-[10px] font-semibold cursor-pointer transition-colors"
@@ -192,8 +192,8 @@ export function InlineExchangePanel({
               type="button"
               onClick={() => {
                 soundEngine.playUiClick();
-                const maxPackets = rateLul > 0 ? Math.floor(lulBalance / rateLul) : 0;
-                setLulInputStr(String(Math.max(rateLul, maxPackets * rateLul)));
+                const maxPackets = rateCerbuck > 0 ? Math.floor(cerbuckBalance / rateCerbuck) : 0;
+                setCerbuckInputStr(String(Math.max(rateCerbuck, maxPackets * rateCerbuck)));
                 setDoneMsg(null);
               }}
               className="px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[10px] font-semibold cursor-pointer transition-colors"
@@ -205,11 +205,11 @@ export function InlineExchangePanel({
           <div className="flex items-center gap-2 flex-wrap">
             <input
               type="number"
-              min={rateLul}
-              step={rateLul}
-              value={lulInputStr}
+              min={rateCerbuck}
+              step={rateCerbuck}
+              value={cerbuckInputStr}
               onChange={(e) => {
-                setLulInputStr(e.target.value);
+                setCerbuckInputStr(e.target.value);
                 setDoneMsg(null);
               }}
               onKeyDown={(e) => e.stopPropagation()}
@@ -217,7 +217,7 @@ export function InlineExchangePanel({
               className="w-28 px-3 py-1.5 rounded-xl bg-slate-50 text-slate-900 border border-slate-200/90 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-400 focus:bg-white"
             />
             <span className="text-xs font-semibold text-emerald-600">
-              -&gt; +{cyonOut} CerCoins
+              -&gt; +{cercoinOut} CerCoins
             </span>
             <button
               type="button"
@@ -226,8 +226,8 @@ export function InlineExchangePanel({
               onClick={() => {
                 if (!canExchange) return;
                 soundEngine.playUiClick();
-                onExchangeLulToCyon(lulSpent, cyonOut);
-                const msg = `Exchanged ${lulSpent} CerBucks for +${cyonOut} CerCoins.`;
+                onExchangeCerbuckToCercoin(cerbuckSpent, cercoinOut);
+                const msg = `Exchanged ${cerbuckSpent} CerBucks for +${cercoinOut} CerCoins.`;
                 setDoneMsg(msg);
                 onNotifySpeech(msg);
               }}
@@ -242,7 +242,7 @@ export function InlineExchangePanel({
           </div>
           {!quote.canExchange && (
             <div className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200/80 rounded-xl px-3 py-1.5">
-              Shop CerCoins reserve is too low ({marketState.treasuryCyon} CerCoins). Support shop with 300 CerBucks to refill.
+              Shop CerCoins reserve is too low ({marketState.treasuryCercoin} CerCoins). Support shop with 300 CerBucks to refill.
             </div>
           )}
           {doneMsg && (
@@ -649,7 +649,7 @@ export function InlineHouseDealPanel({
 function InlineCatalogItemPanel({
   item,
   marketState,
-  cyonBalance,
+  cercoinBalance,
   respiteBalance,
   walletConnected,
   hasHouseOwnership,
@@ -664,7 +664,7 @@ function InlineCatalogItemPanel({
 }: {
   item: MerchantCatalogItem;
   marketState: MerchantAgentMarketState;
-  cyonBalance: number;
+  cercoinBalance: number;
   respiteBalance: number;
   walletConnected: boolean;
   hasHouseOwnership: boolean;
@@ -674,12 +674,12 @@ function InlineCatalogItemPanel({
   onConnectWallet?: () => void;
   onInspectFurniture?: (item: MerchantCatalogItem) => void;
   onOpenModal: () => void;
-  onNeedFundsSwitch: (currency: 'CYON' | 'RESPITE', neededAmount: number) => void;
+  onNeedFundsSwitch: (currency: 'CERCOIN' | 'RESPITE', neededAmount: number) => void;
   onNotifySpeech: (text: string) => void;
 }) {
   const quote = evaluateMerchantItemQuote(marketState, item);
   const isOwned = ownedItemIds.includes(item.id);
-  const balance = item.currency === 'CYON' ? cyonBalance : respiteBalance;
+  const balance = item.currency === 'CERCOIN' ? cercoinBalance : respiteBalance;
   const needsHouse = item.category === 'nft_collector_furniture' && !hasHouseOwnership;
   const canBuy =
     walletConnected &&
@@ -721,7 +721,7 @@ function InlineCatalogItemPanel({
             {item.description}
           </div>
           <div className="flex items-center gap-2 text-[11px] font-semibold flex-wrap">
-            <span className={item.currency === 'CYON' ? 'text-sky-600' : 'text-violet-600'}>
+            <span className={item.currency === 'CERCOIN' ? 'text-sky-600' : 'text-violet-600'}>
               {quote.buyPrice} {item.currency}
             </span>
             <span className="text-slate-400 font-medium">Stock {quote.stock}</span>
@@ -1054,7 +1054,7 @@ export const ChatActionCard: React.FC<
       : null;
 
   const titleByKind: Record<NpcChatTransactionIntent['kind'], string> = {
-    exchange_lul_cyon: 'In-chat exchange · CerBucks -> CerCoins',
+    exchange_cerbuck_cercoin: 'In-chat exchange · CerBucks -> CerCoins',
     swap_near_respite: 'In-chat swap · NEAR -> RESPITE',
     buy_house: 'In-chat house deal',
     buy_catalog_item: matchedItem ? `Quick buy · ${matchedItem.name}` : 'Quick item deal',
@@ -1065,7 +1065,7 @@ export const ChatActionCard: React.FC<
   };
 
   const modalTabForIntent: 'exchange' | 'house' | 'items' =
-    intent.kind === 'exchange_lul_cyon' ||
+    intent.kind === 'exchange_cerbuck_cercoin' ||
     intent.kind === 'swap_near_respite' ||
     intent.kind === 'invest_shop'
       ? 'exchange'
@@ -1120,13 +1120,13 @@ export const ChatActionCard: React.FC<
         </div>
       </div>
 
-      {intent.kind === 'exchange_lul_cyon' && (
+      {intent.kind === 'exchange_cerbuck_cercoin' && (
         <InlineExchangePanel
           marketState={props.marketState}
-          lulBalance={props.lulBalance}
+          cerbuckBalance={props.cerbuckBalance}
           walletConnected={props.walletConnected}
-          initialLulAmount={intent.suggestedLulAmount}
-          onExchangeLulToCyon={props.onExchangeLulToCyon}
+          initialCerbuckAmount={intent.suggestedCerbuckAmount}
+          onExchangeCerbuckToCercoin={props.onExchangeCerbuckToCercoin}
           onConnectWallet={props.onConnectWallet}
           onNotifySpeech={props.onNotifySpeech}
         />
@@ -1170,7 +1170,7 @@ export const ChatActionCard: React.FC<
         <InlineCatalogItemPanel
           item={matchedItem}
           marketState={props.marketState}
-          cyonBalance={props.cyonBalance}
+          cercoinBalance={props.cercoinBalance}
           respiteBalance={props.respiteBalance}
           walletConnected={props.walletConnected}
           hasHouseOwnership={props.hasHouseOwnership}
@@ -1181,12 +1181,12 @@ export const ChatActionCard: React.FC<
           onInspectFurniture={props.onInspectFurniture}
           onOpenModal={() => onOpenQuickModal('items')}
           onNeedFundsSwitch={(currency, neededAmount) => {
-            if (currency === 'CYON') {
-              const q = evaluateLulToCyonExchangeQuote(props.marketState);
-              const packetsNeeded = Math.max(1, Math.ceil(neededAmount / Math.max(1, q.cyonGranted)));
+            if (currency === 'CERCOIN') {
+              const q = evaluateCerbuckToCercoinExchangeQuote(props.marketState);
+              const packetsNeeded = Math.max(1, Math.ceil(neededAmount / Math.max(1, q.cercoinGranted)));
               onChangeIntent({
-                kind: 'exchange_lul_cyon',
-                suggestedLulAmount: packetsNeeded * q.lulCostFor10Cyon,
+                kind: 'exchange_cerbuck_cercoin',
+                suggestedCerbuckAmount: packetsNeeded * q.cerbuckCostFor10Cercoin,
               });
             } else {
               const nearNeeded =
@@ -1236,16 +1236,16 @@ export const ChatActionCard: React.FC<
       {intent.kind === 'invest_shop' && (
         <div className="space-y-2.5">
           <div className="text-[11px] font-medium text-slate-600">
-            The shop holds <strong className="text-sky-600">{props.marketState.treasuryCyon} CerCoins</strong>. Back the shop with 300 LUL to receive +45 CYON and a 15% catalog discount.
+            The shop holds <strong className="text-sky-600">{props.marketState.treasuryCercoin} CerCoins</strong>. Back the shop with 300 CERBUCK to receive +45 CERCOIN and a 15% catalog discount.
           </div>
           {!props.walletConnected ? (
             <GuestSignInStrip onConnectWallet={props.onConnectWallet} />
           ) : (
             <button
               type="button"
-              disabled={props.lulBalance < 300}
+              disabled={props.cerbuckBalance < 300}
               onClick={() => {
-                if (props.lulBalance < 300) return;
+                if (props.cerbuckBalance < 300) return;
                 soundEngine.playPickup();
                 props.onInvestInMerchant();
                 props.onNotifySpeech(
@@ -1253,7 +1253,7 @@ export const ChatActionCard: React.FC<
                 );
               }}
               className={`px-3.5 py-1.5 rounded-full text-[11px] font-semibold shadow-xs transition-colors ${
-                props.lulBalance >= 300
+                props.cerbuckBalance >= 300
                   ? 'bg-emerald-500 hover:bg-emerald-600 text-white cursor-pointer'
                   : 'bg-slate-200 text-slate-400 cursor-not-allowed'
               }`}
@@ -1369,7 +1369,7 @@ export const QuickShopItemsPanel: React.FC<ChatTxSharedProps> = (props) => {
         {visibleItems.map((item) => {
           const quote = evaluateMerchantItemQuote(props.marketState, item);
           const isOwned = props.ownedItemIds.includes(item.id);
-          const balance = item.currency === 'CYON' ? props.cyonBalance : props.respiteBalance;
+          const balance = item.currency === 'CERCOIN' ? props.cercoinBalance : props.respiteBalance;
           const needsHouse =
             item.category === 'nft_collector_furniture' && !props.hasHouseOwnership;
           const canBuy =
@@ -1597,8 +1597,8 @@ export const QuickShopChatModal: React.FC<
             </button>
           </div>
           <div className="text-[10.5px] font-semibold text-slate-600 flex items-center gap-2">
-            <span>{props.lulBalance.toLocaleString()} CerBucks</span>
-            <span>{props.cyonBalance.toLocaleString()} CerCoins</span>
+            <span>{props.cerbuckBalance.toLocaleString()} CerBucks</span>
+            <span>{props.cercoinBalance.toLocaleString()} CerCoins</span>
             <span>{props.respiteBalance.toLocaleString()} R</span>
           </div>
         </div>
@@ -1613,9 +1613,9 @@ export const QuickShopChatModal: React.FC<
                 </div>
                 <InlineExchangePanel
                   marketState={props.marketState}
-                  lulBalance={props.lulBalance}
+                  cerbuckBalance={props.cerbuckBalance}
                   walletConnected={props.walletConnected}
-                  onExchangeLulToCyon={props.onExchangeLulToCyon}
+                  onExchangeCerbuckToCercoin={props.onExchangeCerbuckToCercoin}
                   onConnectWallet={props.onConnectWallet}
                   onNotifySpeech={props.onNotifySpeech}
                 />

@@ -2087,6 +2087,47 @@ export async function executeMarketContractCallOnChain(params: {
   };
 }
 
+export const CERRIA_RESPITE_CONTRACT_ID =
+  metaEnv.VITE_CERRIA_RESPITE_CONTRACT_ID || 'respite.cerria-social.testnet';
+export const CERRIA_ASSETS_CONTRACT_ID =
+  metaEnv.VITE_CERRIA_ASSETS_CONTRACT_ID || 'assets.cerria-social.testnet';
+
+export async function purchaseCatalogItemOnChain(params: {
+  skuId: string;
+  quantity: number;
+  amountRespite: number;
+  signerAccountId?: string;
+}): Promise<{
+  ok: boolean;
+  txHash: string;
+  signerAccountId?: string;
+  explorerUrl: string;
+  error?: string;
+}> {
+  const safeQty = Math.max(1, Math.floor(params.quantity));
+  const safeRespite = Math.max(1, Math.round(params.amountRespite));
+  const amountYocto = (BigInt(safeRespite) * 10n ** 18n).toString();
+  const res = await signAndSendNearTransaction({
+    signerAccountId: params.signerAccountId,
+    receiverId: CERRIA_RESPITE_CONTRACT_ID,
+    methodName: 'ft_transfer_call',
+    args: {
+      receiver_id: CERRIA_ASSETS_CONTRACT_ID,
+      amount: amountYocto,
+      msg: JSON.stringify({ sku_id: params.skuId, quantity: safeQty }),
+    },
+    gas: '100000000000000',
+    depositYocto: '1',
+  });
+  return {
+    ok: res.ok,
+    txHash: res.txHash,
+    signerAccountId: res.signerAccountId,
+    explorerUrl: res.txHash ? getNearBlocksTxUrl(res.txHash, NEAR_CONFIG.network) : '',
+    error: res.error,
+  };
+}
+
 export interface HanaSmartContractTreasuryStatus {
   grantAmountNear: number;
   liquidTreasuryNear: number;

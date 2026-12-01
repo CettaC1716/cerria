@@ -51,7 +51,7 @@ test('partitionMyThingsInventory groups existing inventory into Items, Vehicles,
     ownedMerchantItemIds: [
       'tatami_tea_table',
       'tatami_tea_table',
-      'theme_cyber_neon',
+      'sakura_bonsai_pot',
       'nft_golden_poseidon_rod',
     ],
     ownedApparelIds: [sampleApparelId],

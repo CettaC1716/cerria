@@ -119,7 +119,7 @@ export interface FashionApparelCatalogItem {
   name: string;
   subtitle: string;
   collectionLabel: string;
-  priceLul: number;
+  priceCerbuck: number;
   maleGlbPath: string;
   femaleGlbPath: string;
   fitLabel: string;
@@ -136,7 +136,7 @@ export const FASHION_APPAREL_CATALOG_ITEMS: FashionApparelCatalogItem[] = [
     name: 'Drop Science Hip-Hop Top',
     subtitle: 'Layered Streetwear Hoodie & Overshirt',
     collectionLabel: 'Drop Science · Collection 24',
-    priceLul: 15,
+    priceCerbuck: 15,
     maleGlbPath: '/assets/torso_dropscience_hiphop_24_iap_1_3B9D82F3.glb',
     femaleGlbPath: '/assets/torso_dropscience_hiphop_24_iap_1_3B9D82F3.glb',
     fitLabel: 'Unisex Fit · Male & Female Rig',
@@ -179,14 +179,14 @@ export function getEquippedTorsoStorageKey(accountKey: string): string {
 
 export function purchaseFashionApparelToBag(
   currentOwnedIds: readonly string[],
-  currentLulBalance: number,
+  currentCerbuckBalance: number,
   itemId: string,
 ): {
   ok: boolean;
   alreadyOwned: boolean;
   nextOwnedIds: string[];
-  nextLulBalance: number;
-  priceChargedLul: number;
+  nextCerbuckBalance: number;
+  priceChargedCerbuck: number;
   errorMessage?: string;
 } {
   const item = getFashionApparelItemById(itemId);
@@ -195,8 +195,8 @@ export function purchaseFashionApparelToBag(
       ok: false,
       alreadyOwned: false,
       nextOwnedIds: [...currentOwnedIds],
-      nextLulBalance: currentLulBalance,
-      priceChargedLul: 0,
+      nextCerbuckBalance: currentCerbuckBalance,
+      priceChargedCerbuck: 0,
       errorMessage: 'Selected apparel item was not found in boutique catalog.',
     };
   }
@@ -205,26 +205,26 @@ export function purchaseFashionApparelToBag(
       ok: true,
       alreadyOwned: true,
       nextOwnedIds: [...currentOwnedIds],
-      nextLulBalance: currentLulBalance,
-      priceChargedLul: 0,
+      nextCerbuckBalance: currentCerbuckBalance,
+      priceChargedCerbuck: 0,
     };
   }
-  if (currentLulBalance < item.priceLul) {
+  if (currentCerbuckBalance < item.priceCerbuck) {
     return {
       ok: false,
       alreadyOwned: false,
       nextOwnedIds: [...currentOwnedIds],
-      nextLulBalance: currentLulBalance,
-      priceChargedLul: 0,
-      errorMessage: `Insufficient CerBucks (${currentLulBalance.toLocaleString()} / ${item.priceLul} CerBucks). Collect Plaza bench coins, work a Cafe shift, or claim Hana's starter pack.`,
+      nextCerbuckBalance: currentCerbuckBalance,
+      priceChargedCerbuck: 0,
+      errorMessage: `Insufficient CerBucks (${currentCerbuckBalance.toLocaleString()} / ${item.priceCerbuck} CerBucks). Collect Plaza bench coins, work a Cafe shift, or claim Hana's starter pack.`,
     };
   }
   return {
     ok: true,
     alreadyOwned: false,
     nextOwnedIds: [...currentOwnedIds, item.id],
-    nextLulBalance: Math.max(0, currentLulBalance - item.priceLul),
-    priceChargedLul: item.priceLul,
+    nextCerbuckBalance: Math.max(0, currentCerbuckBalance - item.priceCerbuck),
+    priceChargedCerbuck: item.priceCerbuck,
   };
 }
 

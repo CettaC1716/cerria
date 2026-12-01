@@ -4,16 +4,16 @@ import { CERRIA_CITY_NAME } from './cerriaBrand';
 
 /**
  * Pure helpers for the Phone Home "City News" widget and canonical
- * balance ordering (RESPITE -> NEAR -> LUL -> CYON).
+ * balance ordering (RESPITE -> NEAR -> CERBUCK -> CERCOIN).
  */
 
-export type WalletCurrencyId = 'RESPITE' | 'NEAR' | 'LUL' | 'CYON';
+export type WalletCurrencyId = 'RESPITE' | 'NEAR' | 'CERBUCK' | 'CERCOIN';
 
 export const CANONICAL_BALANCE_ORDER: readonly WalletCurrencyId[] = [
   'RESPITE',
   'NEAR',
-  'LUL',
-  'CYON',
+  'CERBUCK',
+  'CERCOIN',
 ] as const;
 
 export const MASKED_BALANCE_TEXT = '••••';
@@ -21,7 +21,7 @@ export const BALANCE_PEEK_DURATION_MS = 10_000;
 
 export interface WalletBalanceRowData {
   id: WalletCurrencyId;
-  /** Player-facing currency name (ids stay LUL/CYON internally). */
+  /** Player-facing currency name (ids stay CERBUCK/CERCOIN internally). */
   label: string;
   formattedAmount: string;
 }
@@ -29,14 +29,14 @@ export interface WalletBalanceRowData {
 export function buildOrderedWalletBalances(params: {
   respiteBalance: number;
   nearBalance: number;
-  lulBalance: number;
-  cyonBalance?: number;
-  includeCyon?: boolean;
+  cerbuckBalance: number;
+  cercoinBalance?: number;
+  includeCercoin?: boolean;
 }): WalletBalanceRowData[] {
   const safeRespite = Number.isFinite(params.respiteBalance) ? params.respiteBalance : 0;
   const safeNear = Number.isFinite(params.nearBalance) ? params.nearBalance : 0;
-  const safeLul = Number.isFinite(params.lulBalance) ? params.lulBalance : 0;
-  const safeCyon = Number.isFinite(params.cyonBalance ?? 0) ? (params.cyonBalance ?? 0) : 0;
+  const safeCerbuck = Number.isFinite(params.cerbuckBalance) ? params.cerbuckBalance : 0;
+  const safeCercoin = Number.isFinite(params.cercoinBalance ?? 0) ? (params.cercoinBalance ?? 0) : 0;
 
   const nearFormatted =
     safeNear >= 1 ? safeNear.toFixed(2) : Number(safeNear.toFixed(4)).toString();
@@ -53,17 +53,17 @@ export function buildOrderedWalletBalances(params: {
       formattedAmount: nearFormatted,
     },
     {
-      id: 'LUL',
+      id: 'CERBUCK',
       label: 'CerBucks',
-      formattedAmount: Math.floor(safeLul).toLocaleString(),
+      formattedAmount: Math.floor(safeCerbuck).toLocaleString(),
     },
   ];
 
-  if (params.includeCyon) {
+  if (params.includeCercoin) {
     rows.push({
-      id: 'CYON',
+      id: 'CERCOIN',
       label: 'CerCoins',
-      formattedAmount: Math.floor(safeCyon).toLocaleString(),
+      formattedAmount: Math.floor(safeCercoin).toLocaleString(),
     });
   }
 

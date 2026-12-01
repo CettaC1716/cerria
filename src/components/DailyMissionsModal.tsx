@@ -287,7 +287,7 @@ export const DailyMissionsModal: React.FC<DailyMissionsModalProps> = ({
             </div>
 
             <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 mt-0.5 text-[10.5px] font-mono tabular-nums">
-              <span className="text-amber-700 font-semibold">+{def.rewardLul} CerBucks</span>
+              <span className="text-amber-700 font-semibold">+{def.rewardCerbuck} CerBucks</span>
               <span className="text-slate-400" aria-hidden="true">
                 ·
               </span>
@@ -559,7 +559,7 @@ export const DailyMissionsModal: React.FC<DailyMissionsModalProps> = ({
                   </div>
                   <div className="text-[10.5px] font-mono tabular-nums text-slate-600 mt-0.5">
                     <span className="text-amber-700 font-semibold">
-                      +{DAILY_ALL_CLEAR_BONUS.rewardLul} CerBucks
+                      +{DAILY_ALL_CLEAR_BONUS.rewardCerbuck} CerBucks
                     </span>
                     <span className="mx-1 text-slate-400" aria-hidden="true">
                       ·

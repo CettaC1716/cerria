@@ -4890,9 +4890,9 @@ import {
   MERCHANT_CATALOG_ITEMS,
   CUTAWAY_ROOM_BOUNDS,
   createInitialMerchantMarketState,
-  evaluateLulToCyonExchangeQuote,
+  evaluateCerbuckToCercoinExchangeQuote,
   evaluateMerchantItemQuote,
-  executeLulToCyonExchange,
+  executeCerbuckToCercoinExchange,
   investInMerchantShop,
   stepFastForwardEconomyTick,
   generateNpcMerchantReply,
@@ -4906,56 +4906,56 @@ import {
   evaluateRoomMoodScores,
 } from './cerriaMerchantPricing';
 
-test('3-Currency Economy (LUL, CYON, RESPITE), NPC Merchant Dynamic Pricing, Bankruptcy & Investment, and Fast-Forward Simulation', () => {
+test('3-Currency Economy (CERBUCK, CERCOIN, RESPITE), NPC Merchant Dynamic Pricing, Bankruptcy & Investment, and Fast-Forward Simulation', () => {
   let state = createInitialMerchantMarketState();
   assert.equal(state.isShopBroke, false);
-  assert.ok(MERCHANT_CATALOG_ITEMS.some((i) => i.currency === 'CYON' && !i.isNft));
+  assert.ok(MERCHANT_CATALOG_ITEMS.some((i) => i.currency === 'CERCOIN' && !i.isNft));
   assert.ok(MERCHANT_CATALOG_ITEMS.some((i) => i.currency === 'RESPITE' && i.isNft));
 
-  // 1. LUL -> CYON exchange quote and execution
-  const initialQuote = evaluateLulToCyonExchangeQuote(state);
-  assert.equal(initialQuote.cyonGranted, 10);
-  assert.ok(initialQuote.lulCostFor10Cyon >= 100);
+  // 1. CERBUCK -> CERCOIN exchange quote and execution
+  const initialQuote = evaluateCerbuckToCercoinExchangeQuote(state);
+  assert.equal(initialQuote.cercoinGranted, 10);
+  assert.ok(initialQuote.cerbuckCostFor10Cercoin >= 100);
   assert.ok(initialQuote.reasoningTooltip.length > 10);
 
-  const exRes = executeLulToCyonExchange(state, 500, 60);
+  const exRes = executeCerbuckToCercoinExchange(state, 500, 60);
   assert.equal(exRes.ok, true);
-  assert.equal(exRes.updatedCyon, 70);
-  assert.equal(exRes.updatedLul, 500 - initialQuote.lulCostFor10Cyon);
+  assert.equal(exRes.updatedCercoin, 70);
+  assert.equal(exRes.updatedCerbuck, 500 - initialQuote.cerbuckCostFor10Cercoin);
   state = exRes.updatedState;
 
-  // 2. Dynamic pricing quote with reasoning tooltip for Non-NFT (CYON) and NFT (RESPITE)
+  // 2. Dynamic pricing quote with reasoning tooltip for Non-NFT (CERCOIN) and NFT (RESPITE)
   const carbonRod = MERCHANT_CATALOG_ITEMS.find((i) => i.id === 'fishing_rod_carbon_pro')!;
   const katanaRack = MERCHANT_CATALOG_ITEMS.find((i) => i.id === 'nft_golden_katana_rack')!;
   const q1 = evaluateMerchantItemQuote(state, carbonRod);
   const q2 = evaluateMerchantItemQuote(state, katanaRack);
   assert.ok(q1.buyPrice > 0 && q1.sellbackPrice > 0);
-  assert.ok(q1.reasoningTooltip.includes('CYON'));
+  assert.ok(q1.reasoningTooltip.includes('CERCOIN'));
   assert.ok(q2.reasoningTooltip.includes('RESPITE'));
 
-  // 3. Bankruptcy when treasuryCyon < 20 and player investment recapitalization (+45 CYON dividend & -15% discount)
-  const brokeState = { ...state, treasuryCyon: 15 };
-  const lastEx = executeLulToCyonExchange(brokeState, 500, 70);
+  // 3. Bankruptcy when treasuryCercoin < 20 and player investment recapitalization (+45 CERCOIN dividend & -15% discount)
+  const brokeState = { ...state, treasuryCercoin: 15 };
+  const lastEx = executeCerbuckToCercoinExchange(brokeState, 500, 70);
   assert.equal(lastEx.ok, true);
-  assert.equal(lastEx.updatedState.isShopBroke, true, 'Shop goes broke when treasuryCyon drops below 20');
+  assert.equal(lastEx.updatedState.isShopBroke, true, 'Shop goes broke when treasuryCercoin drops below 20');
 
-  const blockedEx = executeLulToCyonExchange(lastEx.updatedState, 500, 80);
-  assert.equal(blockedEx.ok, false, 'Broke shop blocks further LUL -> CYON exchanges until invested');
+  const blockedEx = executeCerbuckToCercoinExchange(lastEx.updatedState, 500, 80);
+  assert.equal(blockedEx.ok, false, 'Broke shop blocks further CERBUCK -> CERCOIN exchanges until invested');
 
   const invRes = investInMerchantShop(lastEx.updatedState, 500, 80);
   assert.equal(invRes.ok, true);
   assert.equal(invRes.updatedState.isShopBroke, false);
   assert.equal(invRes.updatedState.investorDiscountActive, true);
-  assert.equal(invRes.updatedCyon, 125);
+  assert.equal(invRes.updatedCercoin, 125);
 
   // 4. Fast-Forward Economy tick & AI dialogue response
   const nextTick = stepFastForwardEconomyTick(invRes.updatedState, 1);
   assert.equal(nextTick.dayCounter, invRes.updatedState.dayCounter + 1);
   const reply = generateNpcMerchantReply(
-    'Berapa kurs tukar LUL ke CYON dan rekomendasi tema NFT?',
+    'Berapa kurs tukar CERBUCK ke CERCOIN dan rekomendasi tema NFT?',
     'lobby_cafe',
     nextTick,
-    { lul: 500, cyon: 125, respite: 45, walletConnected: true },
+    { cerbuck: 500, cercoin: 125, respite: 45, walletConnected: true },
   );
   assert.ok(reply.length > 20);
 });

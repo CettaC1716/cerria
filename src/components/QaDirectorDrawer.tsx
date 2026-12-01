@@ -94,7 +94,7 @@ export interface QaDirectorDrawerProps {
   lotRentalStore: LotRentalStore;
   telemetry: QaArenaTelemetrySnapshot | null;
   onUpdateQaState: (patch: Partial<QaDirectorState>) => void;
-  onAddQaWalletLul: (amount: number) => void;
+  onAddQaWalletCerbuck: (amount: number) => void;
   onResetQaWalletBonus: () => void;
   onRestoreOriginalSnapshot: () => void;
   onSetNpcClosenessPreset: (target: NpcId | 'all', score: number) => void;
@@ -126,7 +126,7 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
   lotRentalStore,
   telemetry,
   onUpdateQaState,
-  onAddQaWalletLul,
+  onAddQaWalletCerbuck,
   onResetQaWalletBonus,
   onRestoreOriginalSnapshot,
   onSetNpcClosenessPreset,
@@ -410,13 +410,13 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
               </div>
               <div className="text-[10px] text-slate-400">
                 Real saved: {realGold.toLocaleString()} CerBucks · Virtual QA bonus: +
-                {(qaState.enabled ? qaState.qaBonusLul : 0).toLocaleString()} CerBucks
+                {(qaState.enabled ? qaState.qaBonusCerbuck : 0).toLocaleString()} CerBucks
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
-                    onAddQaWalletLul(50_000);
+                    onAddQaWalletCerbuck(50_000);
                     note('Added +50,000 virtual QA CerBucks.');
                   }}
                   className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 text-[11px] font-semibold cursor-pointer"
@@ -426,7 +426,7 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    onAddQaWalletLul(250_000);
+                    onAddQaWalletCerbuck(250_000);
                     note('Added +250,000 virtual QA CerBucks.');
                   }}
                   className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 text-[11px] font-semibold cursor-pointer"

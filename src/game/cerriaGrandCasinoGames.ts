@@ -18,15 +18,15 @@ export type RoulettePocketColor = 'red' | 'black' | 'green';
 
 export interface CasinoRouletteSpinResult {
   ok: boolean;
-  reason?: 'invalid_bet' | 'insufficient_lul';
+  reason?: 'invalid_bet' | 'insufficient_cerbuck';
   message: string;
   betType: CasinoRouletteBetType;
-  stakeLul: number;
+  stakeCerbuck: number;
   pocketNumber: number;
   pocketColor: RoulettePocketColor;
   won: boolean;
-  payoutLul: number;
-  netDeltaLul: number;
+  payoutCerbuck: number;
+  netDeltaCerbuck: number;
   xpGained: number;
 }
 
@@ -37,25 +37,25 @@ export function getRoulettePocketColor(pocketNumber: number): RoulettePocketColo
 
 export function spinCasinoRouletteWheel(
   betType: CasinoRouletteBetType,
-  stakeLul: number,
-  playerLulBalance: number,
+  stakeCerbuck: number,
+  playerCerbuckBalance: number,
   rollOverride?: number,
 ): CasinoRouletteSpinResult {
-  const safeStake = Math.floor(stakeLul);
-  const safeBal = Math.max(0, Math.floor(playerLulBalance));
+  const safeStake = Math.floor(stakeCerbuck);
+  const safeBal = Math.max(0, Math.floor(playerCerbuckBalance));
 
-  if (!Number.isFinite(stakeLul) || safeStake < 1 || !Number.isInteger(stakeLul)) {
+  if (!Number.isFinite(stakeCerbuck) || safeStake < 1 || !Number.isInteger(stakeCerbuck)) {
     return {
       ok: false,
       reason: 'invalid_bet',
       message: 'Minimum Roulette bet is 1 CerBucks.',
       betType,
-      stakeLul: safeStake,
+      stakeCerbuck: safeStake,
       pocketNumber: 0,
       pocketColor: 'green',
       won: false,
-      payoutLul: 0,
-      netDeltaLul: 0,
+      payoutCerbuck: 0,
+      netDeltaCerbuck: 0,
       xpGained: 0,
     };
   }
@@ -63,15 +63,15 @@ export function spinCasinoRouletteWheel(
   if (safeBal < safeStake) {
     return {
       ok: false,
-      reason: 'insufficient_lul',
+      reason: 'insufficient_cerbuck',
       message: `Need ${safeStake} CerBucks to spin Roulette (you have ${safeBal} CerBucks).`,
       betType,
-      stakeLul: safeStake,
+      stakeCerbuck: safeStake,
       pocketNumber: 0,
       pocketColor: 'green',
       won: false,
-      payoutLul: 0,
-      netDeltaLul: 0,
+      payoutCerbuck: 0,
+      netDeltaCerbuck: 0,
       xpGained: 0,
     };
   }
@@ -99,23 +99,23 @@ export function spinCasinoRouletteWheel(
     multiplier = won ? 2 : 0;
   }
 
-  const payoutLul = safeStake * multiplier;
-  const netDeltaLul = payoutLul - safeStake;
+  const payoutCerbuck = safeStake * multiplier;
+  const netDeltaCerbuck = payoutCerbuck - safeStake;
   const xpGained = won ? (betType === 'zero' ? 30 : 8) : 2;
   const message = won
-    ? `#${pocketNumber} (${pocketColor.toUpperCase()}) · WIN +${payoutLul} CerBucks!`
+    ? `#${pocketNumber} (${pocketColor.toUpperCase()}) · WIN +${payoutCerbuck} CerBucks!`
     : `#${pocketNumber} (${pocketColor.toUpperCase()}) · HOUSE TAKES -${safeStake} CerBucks`;
 
   return {
     ok: true,
     message,
     betType,
-    stakeLul: safeStake,
+    stakeCerbuck: safeStake,
     pocketNumber,
     pocketColor,
     won,
-    payoutLul,
-    netDeltaLul,
+    payoutCerbuck,
+    netDeltaCerbuck,
     xpGained,
   };
 }
@@ -130,12 +130,12 @@ export interface PlayingCard {
 
 export interface CasinoBlackjackState {
   phase: 'player_turn' | 'settled';
-  stakeLul: number;
+  stakeCerbuck: number;
   deck: PlayingCard[];
   playerHand: PlayingCard[];
   dealerHand: PlayingCard[];
   outcome: 'blackjack' | 'win' | 'push' | 'lose' | null;
-  payoutLul: number;
+  payoutCerbuck: number;
   xpGained: number;
   headline: string;
 }
@@ -204,10 +204,10 @@ export function evaluateBlackjackHandTotal(hand: ReadonlyArray<PlayingCard>): {
 }
 
 export function dealCasinoBlackjackHand(
-  stakeLul: number,
+  stakeCerbuck: number,
   deckOverride?: PlayingCard[],
 ): CasinoBlackjackState {
-  const safeStake = Math.max(1, Math.floor(stakeLul));
+  const safeStake = Math.max(1, Math.floor(stakeCerbuck));
   const deck = deckOverride ? [...deckOverride] : createShuffledBlackjackDeck();
   const p0 = deck.pop()!;
   const d0 = deck.pop()!;
@@ -223,38 +223,38 @@ export function dealCasinoBlackjackHand(
     if (pEval.isBlackjack && dEval.isBlackjack) {
       return {
         phase: 'settled',
-        stakeLul: safeStake,
+        stakeCerbuck: safeStake,
         deck,
         playerHand,
         dealerHand,
         outcome: 'push',
-        payoutLul: safeStake,
+        payoutCerbuck: safeStake,
         xpGained: 4,
         headline: `DOUBLE BLACKJACK · PUSH (${safeStake} CerBucks BACK)`,
       };
     }
     if (pEval.isBlackjack) {
-      const payoutLul = Math.floor(safeStake * 2.5);
+      const payoutCerbuck = Math.floor(safeStake * 2.5);
       return {
         phase: 'settled',
-        stakeLul: safeStake,
+        stakeCerbuck: safeStake,
         deck,
         playerHand,
         dealerHand,
         outcome: 'blackjack',
-        payoutLul,
+        payoutCerbuck,
         xpGained: 20,
-        headline: `NATURAL BLACKJACK 21! +${payoutLul} CerBucks`,
+        headline: `NATURAL BLACKJACK 21! +${payoutCerbuck} CerBucks`,
       };
     }
     return {
       phase: 'settled',
-      stakeLul: safeStake,
+      stakeCerbuck: safeStake,
       deck,
       playerHand,
       dealerHand,
       outcome: 'lose',
-      payoutLul: 0,
+      payoutCerbuck: 0,
       xpGained: 2,
       headline: `DEALER BLACKJACK · -${safeStake} CerBucks`,
     };
@@ -262,12 +262,12 @@ export function dealCasinoBlackjackHand(
 
   return {
     phase: 'player_turn',
-    stakeLul: safeStake,
+    stakeCerbuck: safeStake,
     deck,
     playerHand,
     dealerHand,
     outcome: null,
-    payoutLul: 0,
+    payoutCerbuck: 0,
     xpGained: 0,
     headline: `YOUR HAND: ${pEval.total} · HIT OR STAND`,
   };
@@ -287,9 +287,9 @@ export function hitCasinoBlackjackHand(state: CasinoBlackjackState): CasinoBlack
       deck,
       playerHand,
       outcome: 'lose',
-      payoutLul: 0,
+      payoutCerbuck: 0,
       xpGained: 2,
-      headline: `BUST (${pEval.total}) · -${state.stakeLul} CerBucks`,
+      headline: `BUST (${pEval.total}) · -${state.stakeCerbuck} CerBucks`,
     };
   }
 
@@ -322,18 +322,18 @@ export function standCasinoBlackjackHand(state: CasinoBlackjackState): CasinoBla
   const dEval = evaluateBlackjackHandTotal(dealerHand);
 
   if (dEval.isBust || pTotal > dEval.total) {
-    const payoutLul = state.stakeLul * 2;
+    const payoutCerbuck = state.stakeCerbuck * 2;
     return {
       ...state,
       phase: 'settled',
       deck,
       dealerHand,
       outcome: 'win',
-      payoutLul,
+      payoutCerbuck,
       xpGained: 10,
       headline: dEval.isBust
-        ? `DEALER BUST (${dEval.total}) · WIN +${payoutLul} CerBucks!`
-        : `YOU WIN ${pTotal} VS ${dEval.total} · +${payoutLul} CerBucks!`,
+        ? `DEALER BUST (${dEval.total}) · WIN +${payoutCerbuck} CerBucks!`
+        : `YOU WIN ${pTotal} VS ${dEval.total} · +${payoutCerbuck} CerBucks!`,
     };
   }
 
@@ -344,9 +344,9 @@ export function standCasinoBlackjackHand(state: CasinoBlackjackState): CasinoBla
       deck,
       dealerHand,
       outcome: 'push',
-      payoutLul: state.stakeLul,
+      payoutCerbuck: state.stakeCerbuck,
       xpGained: 4,
-      headline: `PUSH AT ${pTotal} · ${state.stakeLul} CerBucks RETURNED`,
+      headline: `PUSH AT ${pTotal} · ${state.stakeCerbuck} CerBucks RETURNED`,
     };
   }
 
@@ -356,9 +356,9 @@ export function standCasinoBlackjackHand(state: CasinoBlackjackState): CasinoBla
     deck,
     dealerHand,
     outcome: 'lose',
-    payoutLul: 0,
+    payoutCerbuck: 0,
     xpGained: 2,
-    headline: `DEALER WINS ${dEval.total} VS ${pTotal} · -${state.stakeLul} CerBucks`,
+    headline: `DEALER WINS ${dEval.total} VS ${pTotal} · -${state.stakeCerbuck} CerBucks`,
   };
 }
 
@@ -398,7 +398,7 @@ export interface RoulettePlacedBet {
   label: string;
   numbers: number[];
   multiplier: number;
-  amountLul: number;
+  amountCerbuck: number;
 }
 
 export const ROULETTE_PAYTABLE_ROWS: ReadonlyArray<{
@@ -467,9 +467,9 @@ export function evaluateRouletteBets(
   let totalPayout = 0;
   let winningBetCount = 0;
   for (const bet of bets) {
-    totalStake += bet.amountLul;
+    totalStake += bet.amountCerbuck;
     if (bet.numbers.includes(winningNumber)) {
-      totalPayout += bet.amountLul * bet.multiplier;
+      totalPayout += bet.amountCerbuck * bet.multiplier;
       winningBetCount += 1;
     }
   }
@@ -595,9 +595,9 @@ export const LUCKY_DRAW_TILES: ReadonlyArray<LuckyDrawTileSpec> = [
 export interface LuckyDrawSpinEvaluation {
   tile: LuckyDrawTileSpec;
   resolvedMultiplier: number;
-  payoutLul: number;
+  payoutCerbuck: number;
   vaultJackpotTriggered: boolean;
-  vaultBonusLul: number;
+  vaultBonusCerbuck: number;
   nextVaultProgressPct: number;
   grantsFreeRespin: boolean;
   xpGained: number;
@@ -605,12 +605,12 @@ export interface LuckyDrawSpinEvaluation {
 }
 
 export function spinLuckyDrawTile(
-  betLul: number,
+  betCerbuck: number,
   currentVaultPct: number,
   isFreeRespin = false,
   rollOverride?: number,
 ): LuckyDrawSpinEvaluation {
-  const safeBet = Math.max(2, Math.floor(betLul));
+  const safeBet = Math.max(2, Math.floor(betCerbuck));
   const totalWeight = LUCKY_DRAW_TILES.reduce((acc, t) => acc + t.weight, 0);
   const u =
     rollOverride !== undefined && Number.isFinite(rollOverride)
@@ -637,9 +637,9 @@ export function spinLuckyDrawTile(
   const vaultGain = picked.kind === 'vault_boost' ? 25 : isFreeRespin ? 6 : 10;
   const rawVaultNext = Math.min(100, Math.max(0, Math.round(currentVaultPct)) + vaultGain);
   const vaultJackpotTriggered = rawVaultNext >= 100;
-  const vaultBonusLul = vaultJackpotTriggered ? safeBet * 777 : 0;
+  const vaultBonusCerbuck = vaultJackpotTriggered ? safeBet * 777 : 0;
   const nextVaultProgressPct = vaultJackpotTriggered ? 0 : rawVaultNext;
-  const totalPayout = basePayout + vaultBonusLul;
+  const totalPayout = basePayout + vaultBonusCerbuck;
 
   let headline = '';
   if (vaultJackpotTriggered) {
@@ -663,9 +663,9 @@ export function spinLuckyDrawTile(
   return {
     tile: picked,
     resolvedMultiplier: resolvedMult,
-    payoutLul: totalPayout,
+    payoutCerbuck: totalPayout,
     vaultJackpotTriggered,
-    vaultBonusLul,
+    vaultBonusCerbuck,
     nextVaultProgressPct,
     grantsFreeRespin,
     xpGained,
@@ -713,17 +713,17 @@ export interface Sapphire5LineEvaluation {
     label: string;
     symbolId: SapphireSymbolId;
     multiplier: number;
-    payoutLul: number;
+    payoutCerbuck: number;
     cells: readonly [number, number, number];
     colorHex: string;
   }>;
-  payoutLul: number;
+  payoutCerbuck: number;
   xpGained: number;
   headline: string;
 }
 
-export function spinSapphire5LineMatrix(betLul: number): Sapphire5LineEvaluation {
-  const safeBet = Math.max(2, Math.floor(betLul));
+export function spinSapphire5LineMatrix(betCerbuck: number): Sapphire5LineEvaluation {
+  const safeBet = Math.max(2, Math.floor(betCerbuck));
   const totalWeight = SAPPHIRE_5LINE_SYMBOLS.reduce((acc, s) => acc + s.weight, 0);
   const pickOne = (): SapphireSymbolId => {
     let cursor = Math.random() * totalWeight;
@@ -750,22 +750,22 @@ export function spinSapphire5LineMatrix(betLul: number): Sapphire5LineEvaluation
         label: line.label,
         symbolId: spec.id,
         multiplier: spec.lineMultiplier,
-        payoutLul: linePayout,
+        payoutCerbuck: linePayout,
         cells: line.cells,
         colorHex: line.colorHex,
       });
     }
   }
 
-  const payoutLul = winningLines.reduce((acc, w) => acc + w.payoutLul, 0);
+  const payoutCerbuck = winningLines.reduce((acc, w) => acc + w.payoutCerbuck, 0);
   const xpGained =
     winningLines.length === 0 ? 2 : Math.min(35, 6 + winningLines.length * 8);
   const headline =
     winningLines.length > 0
-      ? `${winningLines.length} PAYLINE HIT! +${payoutLul} CerBucks`
+      ? `${winningLines.length} PAYLINE HIT! +${payoutCerbuck} CerBucks`
       : `NO 3-IN-A-ROW LINE · -${safeBet} CerBucks`;
 
-  return { grid, winningLines, payoutLul, xpGained, headline };
+  return { grid, winningLines, payoutCerbuck, xpGained, headline };
 }
 
 // Game 4: Emerald Fortune Spin Wheel (8 crisp cel-shaded segments)
@@ -791,16 +791,16 @@ export const FORTUNE_WHEEL_SECTORS: ReadonlyArray<FortuneWheelSector> = [
 
 export interface FortuneWheelSpinResult {
   sector: FortuneWheelSector;
-  payoutLul: number;
+  payoutCerbuck: number;
   xpGained: number;
   headline: string;
 }
 
 export function spinEmeraldFortuneWheel(
-  betLul: number,
+  betCerbuck: number,
   rollOverride?: number,
 ): FortuneWheelSpinResult {
-  const safeBet = Math.max(2, Math.floor(betLul));
+  const safeBet = Math.max(2, Math.floor(betCerbuck));
   const totalWeight = FORTUNE_WHEEL_SECTORS.reduce((acc, s) => acc + s.weight, 0);
   const u =
     rollOverride !== undefined && Number.isFinite(rollOverride)
@@ -815,15 +815,15 @@ export function spinEmeraldFortuneWheel(
       break;
     }
   }
-  const payoutLul = safeBet * picked.multiplier;
+  const payoutCerbuck = safeBet * picked.multiplier;
   const xpGained = picked.multiplier >= 15 ? 25 : picked.multiplier > 0 ? 8 : 2;
   const headline =
-    payoutLul > 0
-      ? `WHEEL LANDED ON ${picked.label} · +${payoutLul} CerBucks!`
+    payoutCerbuck > 0
+      ? `WHEEL LANDED ON ${picked.label} · +${payoutCerbuck} CerBucks!`
       : `WHEEL LANDED ON MISS · -${safeBet} CerBucks`;
   return {
     sector: picked,
-    payoutLul,
+    payoutCerbuck,
     xpGained,
     headline,
   };

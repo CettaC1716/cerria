@@ -93,7 +93,7 @@ describe('Fashion & Apparel Boutique Kiosk Trigger, Bag Purchase & Wardrobe Equi
     assert.equal(prematureEquip.ok, false);
     assert.equal(prematureEquip.nextEquippedId, null);
 
-    // Insufficient LUL check
+    // Insufficient CERBUCK check
     const failBuy = purchaseFashionApparelToBag([], 5, sampleItem.id);
     assert.equal(failBuy.ok, false);
     assert.deepEqual(failBuy.nextOwnedIds, []);
@@ -102,8 +102,8 @@ describe('Fashion & Apparel Boutique Kiosk Trigger, Bag Purchase & Wardrobe Equi
     const okBuy = purchaseFashionApparelToBag([], 100, sampleItem.id);
     assert.equal(okBuy.ok, true);
     assert.equal(okBuy.alreadyOwned, false);
-    assert.equal(okBuy.priceChargedLul, sampleItem.priceLul);
-    assert.equal(okBuy.nextLulBalance, 100 - sampleItem.priceLul);
+    assert.equal(okBuy.priceChargedCerbuck, sampleItem.priceCerbuck);
+    assert.equal(okBuy.nextCerbuckBalance, 100 - sampleItem.priceCerbuck);
     assert.deepEqual(okBuy.nextOwnedIds, [sampleItem.id]);
 
     // Equip from Bag, then unequip back to default top

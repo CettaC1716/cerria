@@ -3,7 +3,7 @@
  * CERRIA 3D — SHORELINE 60FPS WATER & FISHING ENGINE + KAI'S NFT MARKET
  * ============================================================================
  * Economy & Gameplay Rules:
- *   1. LUL is earned ONLY in the Warzone (high supply from combat & crates).
+ *   1. CERBUCK is earned ONLY in the Warzone (high supply from combat & crates).
  *   2. Fishing at East Beach or Central Oasis Lake uses the adapted tactile loop:
  *      - Charge-to-Cast (0..100% power -> 8m..28m ballistic cast + 48-seg catenary line)
  *      - Habitat Depth + Time-of-Day activity curves ('day' | 'dawnDusk' | 'night' | 'any')
@@ -11,7 +11,7 @@
  *      - Line-Tension + Stamina + Periodic Fish Surge Minigame (Green Band [0.30..0.85] = 3.3x drain)
  *      - Skewed Weight Roll (`rng()^2.2`), FishBase Length (`W = a * L^b`), & Trophy Bonus (>70% max weight = +25% value)
  *   3. Post-Catch Options:
- *      - Option A (Direct Sale): Sell caught fish directly to Merchant Kai for CYON.
+ *      - Option A (Direct Sale): Sell caught fish directly to Merchant Kai for CERCOIN.
  *      - Option B (NFT Marketplace): Mint caught fish into a NEP-171 Fish NFT (with kg, cm, & Trophy metadata)
  *        and list it on Kai's P2P Marketplace for RESPITE.
  * ============================================================================
@@ -44,9 +44,9 @@ export interface FishSpeciesSpec {
   rarity: FishRarityTier;
   minWeightKg: number;
   maxWeightKg: number;
-  baseCyonPerKg: number;
-  baseLulPerKg: number;
-  mintFeeLul: number;
+  baseCercoinPerKg: number;
+  baseCerbuckPerKg: number;
+  mintFeeCerbuck: number;
   suggestedRespitePrice: number;
   dropWeight: number;
   colorHex: string;
@@ -74,9 +74,9 @@ export interface CaughtFishItem {
   lengthCm?: number;
   isTrophy?: boolean;
   castDistanceM?: number;
-  sellValueCyon: number;
-  sellValueLul: number;
-  mintFeeLul: number;
+  sellValueCercoin: number;
+  sellValueCerbuck: number;
+  mintFeeCerbuck: number;
   suggestedRespitePrice: number;
   colorHex: string;
   loreTag: string;
@@ -102,7 +102,7 @@ export interface FishNftMarketplaceListing {
   caughtByAccount: string;
   sellerNearAccount: string;
   priceRespite: number;
-  priceLul: number;
+  priceCerbuck: number;
   nearTxHash: string;
   listedAtIso: string;
 }
@@ -218,9 +218,9 @@ export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = [
     rarity: 'Common',
     minWeightKg: 0.4,
     maxWeightKg: 1.8,
-    baseCyonPerKg: 12,
-    baseLulPerKg: 12,
-    mintFeeLul: 0,
+    baseCercoinPerKg: 12,
+    baseCerbuckPerKg: 12,
+    mintFeeCerbuck: 0,
     suggestedRespitePrice: 100,
     dropWeight: 44,
     colorHex: '#38bdf8',
@@ -238,9 +238,9 @@ export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = [
     rarity: 'Common',
     minWeightKg: 0.9,
     maxWeightKg: 3.4,
-    baseCyonPerKg: 14,
-    baseLulPerKg: 14,
-    mintFeeLul: 0,
+    baseCercoinPerKg: 14,
+    baseCerbuckPerKg: 14,
+    mintFeeCerbuck: 0,
     suggestedRespitePrice: 250,
     dropWeight: 30,
     colorHex: '#60a5fa',
@@ -258,9 +258,9 @@ export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = [
     rarity: 'Uncommon',
     minWeightKg: 1.8,
     maxWeightKg: 6.2,
-    baseCyonPerKg: 20,
-    baseLulPerKg: 20,
-    mintFeeLul: 0,
+    baseCercoinPerKg: 20,
+    baseCerbuckPerKg: 20,
+    mintFeeCerbuck: 0,
     suggestedRespitePrice: 400,
     dropWeight: 16,
     colorHex: '#2dd4bf',
@@ -278,9 +278,9 @@ export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = [
     rarity: 'Rare',
     minWeightKg: 5.5,
     maxWeightKg: 16.0,
-    baseCyonPerKg: 30,
-    baseLulPerKg: 30,
-    mintFeeLul: 0,
+    baseCercoinPerKg: 30,
+    baseCerbuckPerKg: 30,
+    mintFeeCerbuck: 0,
     suggestedRespitePrice: 900,
     dropWeight: 7,
     colorHex: '#facc15',
@@ -298,9 +298,9 @@ export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = [
     rarity: 'Mythic',
     minWeightKg: 12.0,
     maxWeightKg: 34.0,
-    baseCyonPerKg: 55,
-    baseLulPerKg: 55,
-    mintFeeLul: 0,
+    baseCercoinPerKg: 55,
+    baseCerbuckPerKg: 55,
+    mintFeeCerbuck: 0,
     suggestedRespitePrice: 2600,
     dropWeight: 3,
     colorHex: '#c084fc',
@@ -320,9 +320,9 @@ export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = [
     rarity: 'Common',
     minWeightKg: 0.6,
     maxWeightKg: 2.4,
-    baseCyonPerKg: 12,
-    baseLulPerKg: 12,
-    mintFeeLul: 0,
+    baseCercoinPerKg: 12,
+    baseCerbuckPerKg: 12,
+    mintFeeCerbuck: 0,
     suggestedRespitePrice: 150,
     dropWeight: 42,
     colorHex: '#94a3b8',
@@ -340,9 +340,9 @@ export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = [
     rarity: 'Common',
     minWeightKg: 0.8,
     maxWeightKg: 3.1,
-    baseCyonPerKg: 15,
-    baseLulPerKg: 15,
-    mintFeeLul: 0,
+    baseCercoinPerKg: 15,
+    baseCerbuckPerKg: 15,
+    mintFeeCerbuck: 0,
     suggestedRespitePrice: 250,
     dropWeight: 28,
     colorHex: '#4ade80',
@@ -360,9 +360,9 @@ export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = [
     rarity: 'Uncommon',
     minWeightKg: 2.0,
     maxWeightKg: 6.8,
-    baseCyonPerKg: 22,
-    baseLulPerKg: 22,
-    mintFeeLul: 0,
+    baseCercoinPerKg: 22,
+    baseCerbuckPerKg: 22,
+    mintFeeCerbuck: 0,
     suggestedRespitePrice: 450,
     dropWeight: 18,
     colorHex: '#fb7185',
@@ -380,9 +380,9 @@ export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = [
     rarity: 'Rare',
     minWeightKg: 6.5,
     maxWeightKg: 19.5,
-    baseCyonPerKg: 34,
-    baseLulPerKg: 34,
-    mintFeeLul: 0,
+    baseCercoinPerKg: 34,
+    baseCerbuckPerKg: 34,
+    mintFeeCerbuck: 0,
     suggestedRespitePrice: 1100,
     dropWeight: 8,
     colorHex: '#38bdf8',
@@ -400,9 +400,9 @@ export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = [
     rarity: 'Mythic',
     minWeightKg: 11.0,
     maxWeightKg: 29.0,
-    baseCyonPerKg: 60,
-    baseLulPerKg: 60,
-    mintFeeLul: 0,
+    baseCercoinPerKg: 60,
+    baseCerbuckPerKg: 60,
+    mintFeeCerbuck: 0,
     suggestedRespitePrice: 3000,
     dropWeight: 4,
     colorHex: '#f59e0b',
@@ -418,7 +418,7 @@ export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = [
 /**
  * Explicit RESPITE standard price for a species (the catalog's
  * `suggestedRespitePrice`). Market UIs use this as the listing-price
- * basis — a RESPITE price is never derived by formula from a LUL
+ * basis — a RESPITE price is never derived by formula from a CERBUCK
  * value. Returns null when the species is unknown.
  */
 export function getFishSpeciesRespiteStandardPrice(
@@ -560,9 +560,9 @@ export function rollRandomCaughtFish(params: {
           ? 1.1
           : 1.0;
 
-  const sellValueCyon = Math.max(
+  const sellValueCercoin = Math.max(
     10,
-    Math.round(weightKg * chosen.baseCyonPerKg * rarityMultiplier * trophyBonusMultiplier),
+    Math.round(weightKg * chosen.baseCercoinPerKg * rarityMultiplier * trophyBonusMultiplier),
   );
   const suggestedRespitePrice = Math.max(
     1,
@@ -583,9 +583,9 @@ export function rollRandomCaughtFish(params: {
     lengthCm,
     isTrophy,
     castDistanceM,
-    sellValueCyon,
-    sellValueLul: sellValueCyon,
-    mintFeeLul: 0,
+    sellValueCercoin,
+    sellValueCerbuck: sellValueCercoin,
+    mintFeeCerbuck: 0,
     suggestedRespitePrice,
     colorHex: chosen.colorHex,
     loreTag: chosen.loreTag,

@@ -11,7 +11,7 @@ import { CAFE_MENU_ITEMS, type CafeMenuItemId } from './cerriaCafeRules';
 import { CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS } from './npcGiftEngine';
 import {
   getWardrobeCatalogItemCurrency,
-  getWardrobeCatalogItemPriceCyon,
+  getWardrobeCatalogItemPriceCercoin,
   getWardrobeCatalogItemPriceRespite,
   partitionWardrobeCategoryItems,
   shouldFlipWardrobeThumbY,
@@ -101,13 +101,13 @@ export interface StoreCatalogItem {
   basePriceRespite: number;
   /**
    * Settlement currency for this listing. Absent means 'RESPITE' (the
-   * storefront escrow default). Wardrobe outfit listings are 'CYON':
-   * clothing settles in CYON through the wardrobe purchase path, never
+   * storefront escrow default). Wardrobe outfit listings are 'CERCOIN':
+   * clothing settles in CERCOIN through the wardrobe purchase path, never
    * in RESPITE.
    */
-  priceCurrency?: 'RESPITE' | 'CYON';
-  /** Explicit CYON shelf price when `priceCurrency` is 'CYON'. */
-  basePriceCyon?: number;
+  priceCurrency?: 'RESPITE' | 'CERCOIN';
+  /** Explicit CERCOIN shelf price when `priceCurrency` is 'CERCOIN'. */
+  basePriceCercoin?: number;
   /** Number of units locked in the Store Escrow Vault available for instant purchase. */
   escrowStockCount: number;
   /** Optional linked wallet / My Things catalog item id when stocked from owner's inventory. */
@@ -339,16 +339,16 @@ export function buildWestPlazaDepartments(): Record<
   ): StoreCatalogItem => {
     const fitLabel =
       w.gender === 'female' ? 'Female Rig' : w.gender === 'male' ? 'Male Rig' : 'Unisex Rig';
-    const isFreeWear = w.priceLul <= 0;
-    // Wardrobe outfits are clothing: they settle in CYON through the
-    // wardrobe purchase path, never in RESPITE. The CYON shelf price is
+    const isFreeWear = w.priceCerbuck <= 0;
+    // Wardrobe outfits are clothing: they settle in CERCOIN through the
+    // wardrobe purchase path, never in RESPITE. The CERCOIN shelf price is
     // the wardrobe's own price for the same item
-    // (getWardrobeCatalogItemPriceCyon — the LUL->CYON conversion the
+    // (getWardrobeCatalogItemPriceCercoin — the CERBUCK->CERCOIN conversion the
     // wardrobe purchase path and its server catalog apply); free wear
     // stays free. basePriceRespite is 0 so no RESPITE charge can be
-    // derived from this listing — settlement must use basePriceCyon.
+    // derived from this listing — settlement must use basePriceCercoin.
     const outfitCurrency = getWardrobeCatalogItemCurrency(w);
-    const outfitPriceCyon = outfitCurrency === 'CYON' ? getWardrobeCatalogItemPriceCyon(w) : 0;
+    const outfitPriceCercoin = outfitCurrency === 'CERCOIN' ? getWardrobeCatalogItemPriceCercoin(w) : 0;
     const outfitPriceRespite =
       outfitCurrency === 'RESPITE' ? getWardrobeCatalogItemPriceRespite(w) : 0;
     return {
@@ -363,7 +363,7 @@ export function buildWestPlazaDepartments(): Record<
       }`,
       basePriceRespite: outfitPriceRespite,
       priceCurrency: outfitCurrency,
-      basePriceCyon: outfitPriceCyon,
+      basePriceCercoin: outfitPriceCercoin,
       escrowStockCount: 99,
       linkedInventoryItemId: w.id,
       archetype3d: w.gender === 'female' ? def.femaleArchetype : def.maleArchetype,
@@ -779,7 +779,7 @@ export function buildCentralPlazaDepartments(): Record<
       'all',
       'featured',
     ).allVisible.filter(
-      (w) => !w.isStarterDefault && ((w.priceRespite ?? 0) > 0 || w.priceLul > 0),
+      (w) => !w.isStarterDefault && ((w.priceRespite ?? 0) > 0 || w.priceCerbuck > 0),
     );
 
     return rawItems.map((w, idx) => {
@@ -807,8 +807,8 @@ export function buildCentralPlazaDepartments(): Record<
           ? { basePriceRespite: w.priceRespite }
           : {
               basePriceRespite: 0,
-              priceCurrency: 'CYON' as const,
-              basePriceCyon: getWardrobeCatalogItemPriceCyon(w),
+              priceCurrency: 'CERCOIN' as const,
+              basePriceCercoin: getWardrobeCatalogItemPriceCercoin(w),
             }),
         escrowStockCount: 99,
         linkedInventoryItemId: w.id,
@@ -862,8 +862,8 @@ export function buildCentralPlazaDepartments(): Record<
       // formulation locked 30 Nov 2026. A future special-edition gift can
       // carry a RESPITE price via the spec instead.
       basePriceRespite: 0,
-      priceCurrency: 'CYON' as const,
-      basePriceCyon: gift.priceCyon,
+      priceCurrency: 'CERCOIN' as const,
+      basePriceCercoin: gift.priceCercoin,
       escrowStockCount: 30,
       linkedInventoryItemId: gift.id,
       archetype3d: gift.subCategory === 'flower' ? 'flower_bouquet' : 'gift_box',
@@ -1007,7 +1007,7 @@ export function buildCentralPlazaDepartments(): Record<
       'all',
       'featured',
     ).allVisible.filter(
-      (w) => !w.isStarterDefault && ((w.priceRespite ?? 0) > 0 || w.priceLul > 0),
+      (w) => !w.isStarterDefault && ((w.priceRespite ?? 0) > 0 || w.priceCerbuck > 0),
     );
 
     return rawItems.map((w, idx) => {
@@ -1027,8 +1027,8 @@ export function buildCentralPlazaDepartments(): Record<
           ? { basePriceRespite: w.priceRespite }
           : {
               basePriceRespite: 0,
-              priceCurrency: 'CYON' as const,
-              basePriceCyon: getWardrobeCatalogItemPriceCyon(w),
+              priceCurrency: 'CERCOIN' as const,
+              basePriceCercoin: getWardrobeCatalogItemPriceCercoin(w),
             }),
         escrowStockCount: 99,
         linkedInventoryItemId: w.id,

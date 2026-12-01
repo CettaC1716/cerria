@@ -48,7 +48,7 @@ test('QA Director availability flag respects explicit override and initial state
   assert.equal(devState.previewVehicles, true);
   assert.equal(devState.previewMerchantAndShops, true);
   assert.equal(devState.previewCafeGifts, true);
-  assert.equal(devState.qaBonusLul, 0);
+  assert.equal(devState.qaBonusCerbuck, 0);
   assert.equal(devState.freeBuyAndLotSim, true);
   assert.equal(devState.previewAllShopBuildings, false);
   assert.equal(devState.debugShopBounds3D, false);

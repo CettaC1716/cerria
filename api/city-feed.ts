@@ -161,13 +161,37 @@ export async function handleCityFeedGetRequest(): Promise<{
   };
 }
 
+async function verifyCityFeedBearer(authHeader: string | undefined): Promise<{ id: string } | null> {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice('Bearer '.length).trim();
+  if (!token) return null;
+  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    '';
+  if (!url || !key) return null;
+  const resp = await fetch(`${url}/auth/v1/user`, {
+    headers: { apikey: key, Authorization: `Bearer ${token}` },
+  });
+  if (!resp.ok) return null;
+  const user = (await resp.json()) as { id?: string };
+  return user?.id ? { id: user.id } : null;
+}
+
 export async function handleCityFeedActionRequest(
   body: Record<string, unknown>,
+  authHeader?: string,
 ): Promise<{ status: number; payload: unknown }> {
   await ensureLoaded();
   const action = sanitizeText(body.action, 32);
 
   if (action === 'publish') {
+    const authedUser = await verifyCityFeedBearer(authHeader);
+    if (!authedUser) {
+      return { status: 401, payload: { ok: false, error: 'Authentication required to publish' } };
+    }
     const candidate = normalizePost(body.post);
     if (!candidate) {
       return { status: 400, payload: { ok: false, error: 'Invalid post payload' } };
@@ -240,6 +264,10 @@ export async function handleCityFeedActionRequest(
   }
 
   if (action === 'delete') {
+    const authedUser = await verifyCityFeedBearer(authHeader);
+    if (!authedUser) {
+      return { status: 401, payload: { ok: false, error: 'Authentication required to delete' } };
+    }
     const postId = sanitizeText(body.postId, 96);
     const actorId = sanitizeText(body.actorId, 96);
     if (!postId || !actorId) {
@@ -279,20 +307,34 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     res.status(204).end();
     return;
   }
-  if (req.method === 'GET') {
-    const result = await handleCityFeedGetRequest();
-    res.status(result.status).json(result.payload);
-    return;
+  try {
+    if (req.method === 'GET') {
+      const result = await handleCityFeedGetRequest();
+      res.status(result.status).json(result.payload);
+      return;
+    }
+    if (req.method === 'POST') {
+      let body: Record<string, unknown>;
+      try {
+        body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+      } catch {
+        res.status(400).json({ ok: false, error: 'Invalid JSON body' });
+        return;
+      }
+      const authHeader = typeof req.headers?.authorization === 'string' ? req.headers.authorization : undefined;
+      const result = await handleCityFeedActionRequest(body, authHeader);
+      res.status(result.status).json(result.payload);
+      return;
+    }
+    res.status(405).json({ ok: false, error: 'Method Not Allowed' });
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unexpected server error',
+    });
   }
-  if (req.method === 'POST') {
-    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
-    const result = await handleCityFeedActionRequest(body);
-    res.status(result.status).json(result.payload);
-    return;
-  }
-  res.status(405).json({ ok: false, error: 'Method Not Allowed' });
 }

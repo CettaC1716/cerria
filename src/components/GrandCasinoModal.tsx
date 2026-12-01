@@ -23,14 +23,14 @@ export interface GrandCasinoModalProps {
   onClose: () => void;
   initialTab?: CasinoTab;
   slotVariant?: CasinoSlotGameVariant;
-  lulBalance: number;
+  cerbuckBalance: number;
   levelProgress: PlayerLevelProgress;
-  onDebitStake: (stakeLul: number) => { ok: boolean; message: string };
+  onDebitStake: (stakeCerbuck: number) => { ok: boolean; message: string };
   onSettleSlots: (evaluation: ArcadeSlotEvaluation) => void;
-  onSettleTableGame: (payoutLul: number, xpGained: number, announceHeadline?: string) => void;
+  onSettleTableGame: (payoutCerbuck: number, xpGained: number, announceHeadline?: string) => void;
   onOrderLoungeDrink?: (
     drinkName: string,
-    costLul: number,
+    costCerbuck: number,
     xpReward: number,
   ) => { ok: boolean; message: string };
 }
@@ -39,7 +39,7 @@ const LOUNGE_BAR_MENU: ReadonlyArray<{
   id: string;
   name: string;
   subtitle: string;
-  costLul: number;
+  costCerbuck: number;
   xpReward: number;
   glassFill: string;
   garnishFill: string;
@@ -48,7 +48,7 @@ const LOUNGE_BAR_MENU: ReadonlyArray<{
     id: 'espresso_martini',
     name: 'Vintage Espresso Martini',
     subtitle: 'Single-origin roast shaken with Madagascar vanilla cream',
-    costLul: 15,
+    costCerbuck: 15,
     xpReward: 24,
     glassFill: '#92400e',
     garnishFill: '#fde68a',
@@ -57,7 +57,7 @@ const LOUNGE_BAR_MENU: ReadonlyArray<{
     id: 'monte_carlo_spritz',
     name: 'Monte Carlo Gold Spritz',
     subtitle: 'Sparkling blood-orange aperitif garnished with gold citrus',
-    costLul: 25,
+    costCerbuck: 25,
     xpReward: 40,
     glassFill: '#f97316',
     garnishFill: '#fec83e',
@@ -66,7 +66,7 @@ const LOUNGE_BAR_MENU: ReadonlyArray<{
     id: 'velvet_negroni_zero',
     name: 'Velvet Negroni Reserve',
     subtitle: 'Botanical cedar & hibiscus infusion over crystal sphere ice',
-    costLul: 35,
+    costCerbuck: 35,
     xpReward: 58,
     glassFill: '#e11d48',
     garnishFill: '#fda4af',
@@ -75,7 +75,7 @@ const LOUNGE_BAR_MENU: ReadonlyArray<{
     id: 'royal_champagne_flute',
     name: 'Salon Privé Grand Brut',
     subtitle: 'Chilled Grand Cru flute for high-roller celebrations',
-    costLul: 50,
+    costCerbuck: 50,
     xpReward: 90,
     glassFill: '#facc15',
     garnishFill: '#b8ff3c',
@@ -106,7 +106,7 @@ export const GrandCasinoModal: React.FC<GrandCasinoModalProps> = ({
   onClose,
   initialTab = 'slots',
   slotVariant = 'lucky_draw',
-  lulBalance,
+  cerbuckBalance,
   levelProgress,
   onDebitStake,
   onSettleSlots,
@@ -187,15 +187,15 @@ export const GrandCasinoModal: React.FC<GrandCasinoModalProps> = ({
     } catch {
       // ignore storage errors
     }
-    const bonusLul = 25 + Math.min(50, levelProgress.level * 5);
+    const bonusCerbuck = 25 + Math.min(50, levelProgress.level * 5);
     soundEngine.playCasinoJackpotFanfare(false);
-    onSettleTableGame(bonusLul, 15, `CASHIER CAGE VIP VOUCHER +${bonusLul} CerBucks!`);
-    setCashierStatusMsg(`ISSUED +${bonusLul} CerBucks COMPLIMENTARY VIP VOUCHER!`);
+    onSettleTableGame(bonusCerbuck, 15, `CASHIER CAGE VIP VOUCHER +${bonusCerbuck} CerBucks!`);
+    setCashierStatusMsg(`ISSUED +${bonusCerbuck} CerBucks COMPLIMENTARY VIP VOUCHER!`);
   };
 
   const handleOrderDrink = (drink: (typeof LOUNGE_BAR_MENU)[number]) => {
     if (onOrderLoungeDrink) {
-      const res = onOrderLoungeDrink(drink.name, drink.costLul, drink.xpReward);
+      const res = onOrderLoungeDrink(drink.name, drink.costCerbuck, drink.xpReward);
       if (!res.ok) {
         soundEngine.playHit();
         setBarStatusMsg(res.message.toUpperCase());
@@ -205,7 +205,7 @@ export const GrandCasinoModal: React.FC<GrandCasinoModalProps> = ({
       setBarStatusMsg(res.message.toUpperCase());
       return;
     }
-    const debit = onDebitStake(drink.costLul);
+    const debit = onDebitStake(drink.costCerbuck);
     if (!debit.ok) {
       soundEngine.playHit();
       setBarStatusMsg(debit.message.toUpperCase());
@@ -241,10 +241,10 @@ export const GrandCasinoModal: React.FC<GrandCasinoModalProps> = ({
           <CasinoSlotMachinesPanel
             variant={slotVariant}
             isActive={isOpen && activeStation === 'slots'}
-            lulBalance={lulBalance}
+            cerbuckBalance={cerbuckBalance}
             onClose={onClose}
-            onDebitLul={onDebitStake}
-            onSettleLul={onSettleTableGame}
+            onDebitCerbuck={onDebitStake}
+            onSettleCerbuck={onSettleTableGame}
             onSettleClassicEvaluation={onSettleSlots}
           />
         </div>
@@ -275,7 +275,7 @@ export const GrandCasinoModal: React.FC<GrandCasinoModalProps> = ({
         >
           <CasinoRouletteInteractivePanel
             isActive={isOpen && activeStation === 'roulette'}
-            lulBalance={lulBalance}
+            cerbuckBalance={cerbuckBalance}
             onClose={onClose}
             onDebitStake={onDebitStake}
             onSettleTableGame={onSettleTableGame}
@@ -308,7 +308,7 @@ export const GrandCasinoModal: React.FC<GrandCasinoModalProps> = ({
         >
           <CasinoBlackjackInteractivePanel
             isActive={isOpen && activeStation === 'blackjack'}
-            lulBalance={lulBalance}
+            cerbuckBalance={cerbuckBalance}
             onClose={onClose}
             onDebitStake={onDebitStake}
             onSettleTableGame={onSettleTableGame}
@@ -353,7 +353,7 @@ export const GrandCasinoModal: React.FC<GrandCasinoModalProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-300/15 text-amber-300 border border-amber-300/30 font-mono-tabular font-bold text-xs">
               <CasinoCoinCrestSvg className="w-4 h-4 shrink-0" />
-              <span>{lulBalance.toLocaleString()} CerBucks</span>
+              <span>{cerbuckBalance.toLocaleString()} CerBucks</span>
             </div>
             <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-400/15 text-emerald-300 border border-emerald-400/30 font-bold text-xs">
               <CasinoTrophyCrestSvg className="w-4 h-4 shrink-0" />
@@ -391,7 +391,7 @@ export const GrandCasinoModal: React.FC<GrandCasinoModalProps> = ({
                       TABLE CHIPS (CerBucks)
                     </div>
                     <div className="text-xl font-extrabold font-mono-tabular text-amber-300 mt-0.5">
-                      {lulBalance.toLocaleString()} CerBucks
+                      {cerbuckBalance.toLocaleString()} CerBucks
                     </div>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-white/[0.05] border border-emerald-400/25">
@@ -399,7 +399,7 @@ export const GrandCasinoModal: React.FC<GrandCasinoModalProps> = ({
                       3D ROYALE SLOTS (CerBucks)
                     </div>
                     <div className="text-xl font-extrabold font-mono-tabular text-emerald-400 mt-0.5">
-                      {lulBalance.toLocaleString()} CerBucks
+                      {cerbuckBalance.toLocaleString()} CerBucks
                     </div>
                   </div>
                 </div>
@@ -471,7 +471,7 @@ export const GrandCasinoModal: React.FC<GrandCasinoModalProps> = ({
                         onClick={() => handleOrderDrink(drink)}
                         className="px-4 py-1.5 rounded-full bg-amber-300 hover:bg-amber-200 text-slate-950 font-bold text-[11px] uppercase tracking-wide cursor-pointer active:scale-95 transition-all"
                       >
-                        ORDER ({drink.costLul} CerBucks)
+                        ORDER ({drink.costCerbuck} CerBucks)
                       </button>
                     </div>
                   </div>

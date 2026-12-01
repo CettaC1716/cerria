@@ -96,7 +96,7 @@ const ROYALE_3X4_PAYLINES: ReadonlyArray<readonly [number, number, number]> = [
   [3, 2, 3],
 ];
 
-export const LUL_SLOT_BET_TIERS = [1, 2, 5, 10, 25, 50, 100, 250] as const;
+export const CERBUCK_SLOT_BET_TIERS = [1, 2, 5, 10, 25, 50, 100, 250] as const;
 
 interface WinningBeamLine {
   coords: Array<{ col: number; row: number }>;
@@ -105,21 +105,21 @@ interface WinningBeamLine {
 
 interface RecentWinnerEntry {
   initials: string;
-  amountLul: number;
+  amountCerbuck: number;
 }
 
 const INITIAL_RECENT_WINNERS: RecentWinnerEntry[] = [
-  { initials: 'D.K.', amountLul: 846 },
-  { initials: 'B.E.', amountLul: 320 },
-  { initials: 'M.W.', amountLul: 135 },
-  { initials: 'V.T.', amountLul: 445 },
+  { initials: 'D.K.', amountCerbuck: 846 },
+  { initials: 'B.E.', amountCerbuck: 320 },
+  { initials: 'M.W.', amountCerbuck: 135 },
+  { initials: 'V.T.', amountCerbuck: 445 },
 ];
 
 function pickRandomRoyaleSymbol(): RoyaleSymbolId {
   return ROYALE_WEIGHTED_POOL[Math.floor(Math.random() * ROYALE_WEIGHTED_POOL.length)] ?? 'ACE';
 }
 
-function formatLulReadout(val: number): string {
+function formatCerbuckReadout(val: number): string {
   return val.toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -593,11 +593,11 @@ const GrandRoyaleSymbolTile: React.FC<{
 export interface CasinoSlotMachinesPanelProps {
   variant: CasinoSlotGameVariant;
   isActive: boolean;
-  lulBalance: number;
+  cerbuckBalance: number;
   onClose?: () => void;
-  onDebitLul: (stakeLul: number) => { ok: boolean; message: string };
-  onSettleLul: (
-    payoutLul: number,
+  onDebitCerbuck: (stakeCerbuck: number) => { ok: boolean; message: string };
+  onSettleCerbuck: (
+    payoutCerbuck: number,
     xpGained: number,
     announceHeadline?: string,
   ) => void;
@@ -607,10 +607,10 @@ export interface CasinoSlotMachinesPanelProps {
 export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = ({
   variant,
   isActive,
-  lulBalance,
+  cerbuckBalance,
   onClose,
-  onDebitLul,
-  onSettleLul,
+  onDebitCerbuck,
+  onSettleCerbuck,
 }) => {
   const jackpotGradId = useId();
   const variantMeta = CASINO_SLOT_VARIANT_META[variant];
@@ -619,9 +619,9 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
   const rafIdsRef = useRef<number[]>([]);
   const pendingSettlementRef = useRef<(() => void) | null>(null);
 
-  // Cabinet controls & HUD states (default to 1 LUL when low balance, 5 LUL otherwise)
-  const [betIndex, setBetIndex] = useState<number>(() => (lulBalance >= 5 ? 2 : 0));
-  const [lastWinLul, setLastWinLul] = useState<number>(0);
+  // Cabinet controls & HUD states (default to 1 CERBUCK when low balance, 5 CERBUCK otherwise)
+  const [betIndex, setBetIndex] = useState<number>(() => (cerbuckBalance >= 5 ? 2 : 0));
+  const [lastWinCerbuck, setLastWinCerbuck] = useState<number>(0);
   const [isSpinning, setIsSpinning] = useState<boolean>(false);
   const [isTurbo, setIsTurbo] = useState<boolean>(false);
   const [isAutoSpin, setIsAutoSpin] = useState<boolean>(false);
@@ -631,7 +631,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
   const [statusMessage, setStatusMessage] = useState<string>('READY · SPIN TO WIN!');
   const [recentWinners, setRecentWinners] = useState<RecentWinnerEntry[]>(INITIAL_RECENT_WINNERS);
 
-  // Progressive Jackpot Display Tickers (scaled cleanly in LUL)
+  // Progressive Jackpot Display Tickers (scaled cleanly in CERBUCK)
   const [jackpots, setJackpots] = useState({
     grand: 125091.48,
     major: 4522.39,
@@ -640,7 +640,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
 
   // VIP Active Boost Multiplier (3X base, surges to 5X during Free Spins!)
   const activeMultiplier = freeSpinsLeft > 0 ? 5 : 3;
-  const currentBet = LUL_SLOT_BET_TIERS[betIndex] ?? 5;
+  const currentBet = CERBUCK_SLOT_BET_TIERS[betIndex] ?? 5;
 
   // Refs for auto-spin & canvas overlays
   const isAutoSpinRef = useRef(false);
@@ -825,7 +825,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
   const recordWinnerFeed = useCallback((payout: number) => {
     if (payout <= 0) return;
     setRecentWinners((prev) => [
-      { initials: 'YOU', amountLul: Math.round(payout * 100) / 100 },
+      { initials: 'YOU', amountCerbuck: Math.round(payout * 100) / 100 },
       ...prev.slice(0, 3),
     ]);
   }, []);
@@ -995,7 +995,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
   const wheelAngleRef = useRef<number>(0);
 
   // ===========================================================================
-  // UNIFIED SPIN DISPATCHER (Powered 100% by Real LUL Currency)
+  // UNIFIED SPIN DISPATCHER (Powered 100% by Real CERBUCK Currency)
   // ===========================================================================
   const handleSpinRef = useRef<() => void>(() => {});
 
@@ -1014,11 +1014,11 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
     if (isSpinning || isPaytableOpen) return;
 
     const usingFreeSpin = freeSpinsLeft > 0;
-    const stakeLul = currentBet;
+    const stakeCerbuck = currentBet;
     const multUsed = usingFreeSpin ? 5 : 3;
 
     if (!usingFreeSpin) {
-      const debit = onDebitLul(stakeLul);
+      const debit = onDebitCerbuck(stakeCerbuck);
       if (!debit.ok) {
         soundEngine.playHit();
         setStatusMessage(debit.message.toUpperCase());
@@ -1031,11 +1031,11 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
 
     clearAllAnimations();
     setIsSpinning(true);
-    setLastWinLul(0);
+    setLastWinCerbuck(0);
     setJackpots((prev) => ({
-      grand: prev.grand + stakeLul * 0.08,
-      major: prev.major + stakeLul * 0.03,
-      mini: prev.mini + stakeLul * 0.01,
+      grand: prev.grand + stakeCerbuck * 0.08,
+      major: prev.major + stakeCerbuck * 0.03,
+      mini: prev.mini + stakeCerbuck * 0.01,
     }));
 
     if (soundEnabledRef.current) {
@@ -1096,7 +1096,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
         const allMatch = nonWilds.every((s) => s.id === resolvedSym.id);
 
         if (allMatch) {
-          baseWin += stakeLul * (resolvedSym.payout3x / 6);
+          baseWin += stakeCerbuck * (resolvedSym.payout3x / 6);
           hitKeys.add(`0-${pattern[0]}`);
           hitKeys.add(`1-${pattern[1]}`);
           hitKeys.add(`2-${pattern[2]}`);
@@ -1125,19 +1125,19 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
       let awardedFreeSpins = 0;
       if (scatterCount >= 3) {
         awardedFreeSpins = 5;
-        baseWin += stakeLul * 3;
+        baseWin += stakeCerbuck * 3;
         scatterCoords.forEach((sc) => hitKeys.add(`${sc.col}-${sc.row}`));
       } else if (scatterCount === 2) {
         awardedFreeSpins = 2;
         scatterCoords.forEach((sc) => hitKeys.add(`${sc.col}-${sc.row}`));
       }
 
-      const finalWinLul = Math.round(baseWin * multUsed);
+      const finalWinCerbuck = Math.round(baseWin * multUsed);
       const xpGained =
-        finalWinLul >= stakeLul * 8 ? 30 : finalWinLul > 0 ? 10 : 3;
+        finalWinCerbuck >= stakeCerbuck * 8 ? 30 : finalWinCerbuck > 0 ? 10 : 3;
 
       pendingSettlementRef.current = () => {
-        onSettleLul(finalWinLul, xpGained);
+        onSettleCerbuck(finalWinCerbuck, xpGained);
       };
 
       const intermediateLen = isTurboRef.current ? 12 : 22;
@@ -1216,7 +1216,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
             next[colIdx] = targetCols[colIdx];
             return next;
           });
-          playCabinetReelLock(colIdx, colIdx === 2 && finalWinLul > 0);
+          playCabinetReelLock(colIdx, colIdx === 2 && finalWinCerbuck > 0);
 
           stoppedCount += 1;
           if (stoppedCount === 3) {
@@ -1231,25 +1231,25 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
             }
 
             const headline =
-              finalWinLul > 0
-                ? `WINNER! +${finalWinLul} CerBucks`
+              finalWinCerbuck > 0
+                ? `WINNER! +${finalWinCerbuck} CerBucks`
                 : awardedFreeSpins > 0
                   ? `+${awardedFreeSpins} FREE SPINS UNLOCKED!`
                   : 'SPIN AGAIN!';
 
             setStatusMessage(headline);
-            setLastWinLul(finalWinLul);
-            onSettleLul(
-              finalWinLul,
+            setLastWinCerbuck(finalWinCerbuck);
+            onSettleCerbuck(
+              finalWinCerbuck,
               xpGained,
-              finalWinLul >= stakeLul * 5
-                ? `GRAND ROYALE WIN +${finalWinLul} CerBucks!`
+              finalWinCerbuck >= stakeCerbuck * 5
+                ? `GRAND ROYALE WIN +${finalWinCerbuck} CerBucks!`
                 : undefined,
             );
 
-            if (finalWinLul > 0) {
-              recordWinnerFeed(finalWinLul);
-              const big = finalWinLul >= stakeLul * 6;
+            if (finalWinCerbuck > 0) {
+              recordWinnerFeed(finalWinCerbuck);
+              const big = finalWinCerbuck >= stakeCerbuck * 6;
               playCabinetWin(big);
               triggerCoinParticleBurst(big ? 65 : 32);
             }
@@ -1280,7 +1280,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
         cherry: 'RUBY',
       };
 
-      const spinRes = spinArcadeSlotReels(Math.max(2, stakeLul), 9999999);
+      const spinRes = spinArcadeSlotReels(Math.max(2, stakeCerbuck), 9999999);
       const evalClassic = spinRes.evaluation!;
       const centerLine: [RoyaleSymbolId, RoyaleSymbolId, RoyaleSymbolId] = [
         mapArcadeToRoyale[evalClassic.reels[0]],
@@ -1295,12 +1295,12 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
       ];
 
       const rawBaseWin =
-        evalClassic.multiplier > 0 ? Math.round(stakeLul * evalClassic.multiplier * 0.5) : 0;
-      const finalWinLul = rawBaseWin > 0 ? Math.max(stakeLul, rawBaseWin * multUsed) : 0;
+        evalClassic.multiplier > 0 ? Math.round(stakeCerbuck * evalClassic.multiplier * 0.5) : 0;
+      const finalWinCerbuck = rawBaseWin > 0 ? Math.max(stakeCerbuck, rawBaseWin * multUsed) : 0;
       const xpGained = evalClassic.xpGained;
 
       pendingSettlementRef.current = () => {
-        onSettleLul(finalWinLul, xpGained);
+        onSettleCerbuck(finalWinCerbuck, xpGained);
       };
 
       const intermediateLen = isTurboRef.current ? 10 : 18;
@@ -1378,7 +1378,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
             pendingSettlementRef.current = null;
             setIsSpinning(false);
 
-            if (finalWinLul > 0) {
+            if (finalWinCerbuck > 0) {
               const hitKeys = new Set<string>(['0-1', '1-1', '2-1']);
               setWinningCellKeys(hitKeys);
               setWinningBeams([
@@ -1394,20 +1394,20 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
               if (evalClassic.outcomeKind === 'jackpot') {
                 setFreeSpinsLeft((prev) => prev + 3);
               }
-              setStatusMessage(`WINNER! +${finalWinLul} CerBucks`);
-              setLastWinLul(finalWinLul);
-              recordWinnerFeed(finalWinLul);
-              playCabinetWin(finalWinLul >= stakeLul * 6);
-              triggerCoinParticleBurst(finalWinLul >= stakeLul * 6 ? 60 : 28);
+              setStatusMessage(`WINNER! +${finalWinCerbuck} CerBucks`);
+              setLastWinCerbuck(finalWinCerbuck);
+              recordWinnerFeed(finalWinCerbuck);
+              playCabinetWin(finalWinCerbuck >= stakeCerbuck * 6);
+              triggerCoinParticleBurst(finalWinCerbuck >= stakeCerbuck * 6 ? 60 : 28);
             } else {
               setStatusMessage('SPIN AGAIN!');
             }
 
-            onSettleLul(
-              finalWinLul,
+            onSettleCerbuck(
+              finalWinCerbuck,
               xpGained,
-              finalWinLul >= stakeLul * 5
-                ? `RUBY 777 JACKPOT +${finalWinLul} CerBucks!`
+              finalWinCerbuck >= stakeCerbuck * 5
+                ? `RUBY 777 JACKPOT +${finalWinCerbuck} CerBucks!`
                 : undefined,
             );
             scheduleAutoSpinNext();
@@ -1426,16 +1426,16 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
     if (variant === 'lucky_draw') {
       setStatusMessage(usingFreeSpin ? 'FREE CHASE ACTIVE!' : 'CHASING VAULT MATRIX...');
       const evaluation: LuckyDrawSpinEvaluation = spinLuckyDrawTile(
-        Math.max(2, stakeLul),
+        Math.max(2, stakeCerbuck),
         ldVaultPct,
         usingFreeSpin,
       );
       const scaledWin = evaluation.vaultJackpotTriggered
-        ? stakeLul * 777
-        : Math.round(stakeLul * evaluation.resolvedMultiplier * (multUsed / 3));
+        ? stakeCerbuck * 777
+        : Math.round(stakeCerbuck * evaluation.resolvedMultiplier * (multUsed / 3));
 
       pendingSettlementRef.current = () => {
-        onSettleLul(scaledWin, evaluation.xpGained);
+        onSettleCerbuck(scaledWin, evaluation.xpGained);
       };
 
       let chaseTick = 0;
@@ -1476,7 +1476,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
             if (evaluation.grantsFreeRespin) {
               setFreeSpinsLeft((prev) => prev + 1);
             }
-            setLastWinLul(scaledWin);
+            setLastWinCerbuck(scaledWin);
             setStatusMessage(
               scaledWin > 0
                 ? `WINNER! +${scaledWin} CerBucks`
@@ -1484,7 +1484,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                   ? '+1 FREE SPIN UNLOCKED!'
                   : 'SPIN AGAIN!',
             );
-            onSettleLul(
+            onSettleCerbuck(
               scaledWin,
               evaluation.xpGained,
               evaluation.vaultJackpotTriggered
@@ -1493,7 +1493,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
             );
             if (scaledWin > 0) {
               recordWinnerFeed(scaledWin);
-              playCabinetWin(evaluation.vaultJackpotTriggered || scaledWin >= stakeLul * 5);
+              playCabinetWin(evaluation.vaultJackpotTriggered || scaledWin >= stakeCerbuck * 5);
               triggerCoinParticleBurst(evaluation.vaultJackpotTriggered ? 75 : 30);
             }
             scheduleAutoSpinNext();
@@ -1515,14 +1515,14 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
     // MODE D: EMERALD 50X FORTUNE WHEEL — EMERALD EAST BANK
     // -------------------------------------------------------------------------
     setStatusMessage('SPINNING FORTUNE WHEEL...');
-    const wheelRes = spinEmeraldFortuneWheel(Math.max(2, stakeLul));
+    const wheelRes = spinEmeraldFortuneWheel(Math.max(2, stakeCerbuck));
     const wheelWin =
       wheelRes.sector.multiplier > 0
-        ? Math.round(stakeLul * wheelRes.sector.multiplier * (multUsed / 3))
+        ? Math.round(stakeCerbuck * wheelRes.sector.multiplier * (multUsed / 3))
         : 0;
 
     pendingSettlementRef.current = () => {
-      onSettleLul(wheelWin, wheelRes.xpGained);
+      onSettleCerbuck(wheelWin, wheelRes.xpGained);
     };
 
     const sectorCenter = wheelRes.sector.index * 45 + 22.5;
@@ -1571,24 +1571,24 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
       pendingSettlementRef.current = null;
       setFlapperTiltDeg(0);
       setIsSpinning(false);
-      setLastWinLul(wheelWin);
+      setLastWinCerbuck(wheelWin);
       if (wheelRes.sector.multiplier >= 50) {
         setFreeSpinsLeft((prev) => prev + 3);
       }
       setStatusMessage(
         wheelWin > 0 ? `WINNER! +${wheelWin} CerBucks` : 'LANDED ON MISS · SPIN AGAIN!',
       );
-      onSettleLul(
+      onSettleCerbuck(
         wheelWin,
         wheelRes.xpGained,
-        wheelWin >= stakeLul * 10
+        wheelWin >= stakeCerbuck * 10
           ? `EMERALD WHEEL +${wheelWin} CerBucks!`
           : undefined,
       );
       if (wheelWin > 0) {
         recordWinnerFeed(wheelWin);
-        playCabinetWin(wheelWin >= stakeLul * 8);
-        triggerCoinParticleBurst(wheelWin >= stakeLul * 8 ? 65 : 28);
+        playCabinetWin(wheelWin >= stakeCerbuck * 8);
+        triggerCoinParticleBurst(wheelWin >= stakeCerbuck * 8 ? 65 : 28);
       }
       scheduleAutoSpinNext();
     };
@@ -1602,8 +1602,8 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
     variant,
     ldVaultPct,
     cellHeightPx,
-    onDebitLul,
-    onSettleLul,
+    onDebitCerbuck,
+    onSettleCerbuck,
     clearAllAnimations,
     playCabinetTick,
     playCabinetReelLock,
@@ -1690,7 +1690,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                 MAJOR:
               </span>
               <span className="font-mono-tabular text-base sm:text-lg font-extrabold text-white tracking-wide">
-                {formatLulReadout(jackpots.major)} CerBucks
+                {formatCerbuckReadout(jackpots.major)} CerBucks
               </span>
             </div>
 
@@ -1708,7 +1708,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                 viewBox="0 0 460 40"
                 className="w-full max-w-[400px] h-8 sm:h-9 mx-auto overflow-visible"
                 role="img"
-                aria-label={`Grand Jackpot ${formatLulReadout(jackpots.grand)} CerBucks`}
+                aria-label={`Grand Jackpot ${formatCerbuckReadout(jackpots.grand)} CerBucks`}
               >
                 <defs>
                   <linearGradient id={`${jackpotGradId}-jp`} x1="0" y1="0" x2="0" y2="1">
@@ -1726,7 +1726,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                   fontSize="30"
                   fill={`url(#${jackpotGradId}-jp)`}
                 >
-                  {formatLulReadout(jackpots.grand)} CerBucks
+                  {formatCerbuckReadout(jackpots.grand)} CerBucks
                 </text>
               </svg>
             </div>
@@ -1737,7 +1737,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                 MINI:
               </span>
               <span className="font-mono-tabular text-base sm:text-lg font-extrabold text-white tracking-wide">
-                {formatLulReadout(jackpots.mini)} CerBucks
+                {formatCerbuckReadout(jackpots.mini)} CerBucks
               </span>
             </div>
           </div>
@@ -1865,7 +1865,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                 </>
               )}
 
-              {/* BANK 1: LUCKY DRAW 4x4 CHASE + x777 LUL VAULT */}
+              {/* BANK 1: LUCKY DRAW 4x4 CHASE + x777 CERBUCK VAULT */}
               {variant === 'lucky_draw' && (
                 <div className="relative z-20 h-full grid grid-cols-4 grid-rows-4 gap-2 p-3 bg-[#090d17]">
                   {Array.from({ length: 16 }).map((_, flatIdx) => {
@@ -2059,7 +2059,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                       <span className={w.initials === 'YOU' ? 'text-amber-300 font-bold' : ''}>
                         {w.initials}
                       </span>
-                      <span className="text-emerald-400 font-bold">+{w.amountLul} CerBucks</span>
+                      <span className="text-emerald-400 font-bold">+{w.amountCerbuck} CerBucks</span>
                     </div>
                   ))}
                 </div>
@@ -2095,7 +2095,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                 </span>
               </div>
               <span className="font-mono-tabular text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-                {formatLulReadout(lulBalance)} CerBucks
+                {formatCerbuckReadout(cerbuckBalance)} CerBucks
               </span>
             </div>
 
@@ -2104,7 +2104,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                 WIN:
               </span>
               <span className="font-mono-tabular text-xl sm:text-2xl font-extrabold text-emerald-400 tracking-tight">
-                {formatLulReadout(lastWinLul)} CerBucks
+                {formatCerbuckReadout(lastWinCerbuck)} CerBucks
               </span>
             </div>
           </section>
@@ -2184,10 +2184,10 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
 
                 <button
                   type="button"
-                  disabled={isSpinning || betIndex >= LUL_SLOT_BET_TIERS.length - 1}
+                  disabled={isSpinning || betIndex >= CERBUCK_SLOT_BET_TIERS.length - 1}
                   onClick={() => {
                     playCabinetClick();
-                    setBetIndex((prev) => Math.min(LUL_SLOT_BET_TIERS.length - 1, prev + 1));
+                    setBetIndex((prev) => Math.min(CERBUCK_SLOT_BET_TIERS.length - 1, prev + 1));
                   }}
                   aria-label="Increase Bet"
                   className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center disabled:opacity-35 cursor-pointer transition-colors"
@@ -2203,8 +2203,8 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                 onClick={() => {
                   playCabinetClick();
                   let bestIdx = 0;
-                  for (let i = 0; i < LUL_SLOT_BET_TIERS.length; i++) {
-                    if (lulBalance >= LUL_SLOT_BET_TIERS[i]) {
+                  for (let i = 0; i < CERBUCK_SLOT_BET_TIERS.length; i++) {
+                    if (cerbuckBalance >= CERBUCK_SLOT_BET_TIERS[i]) {
                       bestIdx = i;
                     }
                   }

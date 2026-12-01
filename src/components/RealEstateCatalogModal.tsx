@@ -57,7 +57,7 @@ export interface RealEstateCatalogModalProps {
   onClose: () => void;
   marketState: MerchantAgentMarketState;
   respiteBalance: number;
-  cyonBalance: number;
+  cercoinBalance: number;
   nearTestnetBalance?: number;
   walletConnected: boolean;
   playerNearAccount?: string;
@@ -147,7 +147,7 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
   onClose,
   marketState,
   respiteBalance,
-  cyonBalance,
+  cercoinBalance,
   nearTestnetBalance = 0,
   walletConnected,
   playerNearAccount = '',
@@ -584,7 +584,7 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
     ? ownedItemCounts[selectedFurnitureItem.id] ?? 0
     : 0;
   const furnitureBalance =
-    selectedFurnitureItem?.currency === 'CYON' ? cyonBalance : respiteBalance;
+    selectedFurnitureItem?.currency === 'CERCOIN' ? cercoinBalance : respiteBalance;
   const furnitureNeedsHouse = Boolean(
     selectedFurnitureItem?.category === 'nft_collector_furniture' &&
       !hasHouseOwnership &&
@@ -602,7 +602,7 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
       (!isFurnitureOwned || Boolean(selectedFurnitureItem.interiorSlot)) &&
       furnitureQuote.stock > 0 &&
       canAffordFurniture &&
-      (qaFreeBuyActive || selectedFurnitureItem.currency === 'CYON' || walletConnected),
+      (qaFreeBuyActive || selectedFurnitureItem.currency === 'CERCOIN' || walletConnected),
   );
   const furnitureNftExplorerUrl = selectedFurnitureItem
     ? getNearBlocksNftTokenUrl(
@@ -703,7 +703,7 @@ export const RealEstateCatalogModal: React.FC<RealEstateCatalogModalProps> = ({
                 /
               </span>
               <span className="font-semibold text-sky-300">
-                {cyonBalance.toLocaleString()} CerCoins
+                {cercoinBalance.toLocaleString()} CerCoins
               </span>
             </div>
 

@@ -73,7 +73,7 @@ function makeMockPairedItem(id: string): WardrobeCatalogItem {
     name: id,
     subtitle: 'Paired',
     collection: 'Test',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     pairedAnim: {

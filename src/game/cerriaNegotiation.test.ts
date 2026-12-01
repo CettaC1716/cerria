@@ -12,7 +12,7 @@ import {
   countOwnedMerchantItems,
   createNegotiationSessionWithMemory,
   createNegotiationSessionFromBounds,
-  quickDealBonusLul,
+  quickDealBonusCerbuck,
   createNpcTreasuryLedger,
   rollNpcTreasuryDay,
   evaluateNpcPurchase,
@@ -99,7 +99,7 @@ test('walkaway TAKE IT: accepting a walked-away session revives the last offer',
 test('chat intent: bare numbers and offer verbs are counter-offers', () => {
   assert.deepEqual(parseTradeChatIntent('50'), { kind: 'counter', ask: 50 });
   assert.deepEqual(parseTradeChatIntent('50k'), { kind: 'counter', ask: 50000 });
-  assert.deepEqual(parseTradeChatIntent('50 LUL'), { kind: 'counter', ask: 50 });
+  assert.deepEqual(parseTradeChatIntent('50 CERBUCK'), { kind: 'counter', ask: 50 });
   assert.deepEqual(parseTradeChatIntent('tawar 45'), { kind: 'counter', ask: 45 });
 });
 
@@ -244,10 +244,10 @@ test('patience: a player walk-away can still be taken back, an NPC closing canno
 });
 
 test('quick-deal bonus: only for accepting the first offer untouched', () => {
-  assert.equal(quickDealBonusLul(100, 0), 2);
-  assert.equal(quickDealBonusLul(100, 1), 0);
-  assert.equal(quickDealBonusLul(1000, 0), 3); // capped small
-  assert.equal(quickDealBonusLul(10, 0), 1); // never zero when it applies
+  assert.equal(quickDealBonusCerbuck(100, 0), 2);
+  assert.equal(quickDealBonusCerbuck(100, 1), 0);
+  assert.equal(quickDealBonusCerbuck(1000, 0), 3); // capped small
+  assert.equal(quickDealBonusCerbuck(10, 0), 1); // never zero when it applies
 });
 
 test('owned item counts: the ownership list is a multiset', () => {

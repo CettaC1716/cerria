@@ -352,9 +352,9 @@ import {
 } from './game/shopStorefrontCatalogEngine';
 import {
   createInitialMerchantMarketState,
-  executeLulToCyonExchange,
-  executeLulToCyonExchangePackets,
-  evaluateLulToCyonExchangeQuote,
+  executeCerbuckToCercoinExchange,
+  executeCerbuckToCercoinExchangePackets,
+  evaluateCerbuckToCercoinExchangeQuote,
   formatWalletHistoryActionLabel,
   formatWalletHistoryAmountDisplay,
   getHouseStyleDisplaySpec,
@@ -365,7 +365,7 @@ import {
   evaluateNpcPurchase,
   recordNpcPurchase,
   getNpcMemoryFinalOffer,
-  quickDealBonusLul,
+  quickDealBonusCerbuck,
   NPC_TREASURY_RULES,
   type NpcTreasuryLedger,
   type NpcPurchaseRefusal,
@@ -536,6 +536,7 @@ import {
   connectWithNearConnectorModal,
   disconnectNearWallet,
   executeMarketContractCallOnChain,
+  purchaseCatalogItemOnChain,
   executeNearTestnetAndRespiteSwap,
   fetchCerriaMarketEstate,
   fetchCerriaMarketFishListings,
@@ -652,7 +653,7 @@ import {
   DEFAULT_WARDROBE_ANIM_SET_ID,
   EMPTY_WARDROBE_DRAFT,
   WARDROBE_STUDIO_ITEMS,
-  convertWardrobeLulPriceToCyon,
+  convertWardrobeCerbuckPriceToCercoin,
   getWardrobeCatalogItemById,
   getWardrobeDraftStorageKey,
   getOwnedPairedAnimationItems,
@@ -1895,9 +1896,7 @@ export default function App() {
         stored = [];
       }
     }
-    return QA_UNLOCK_ALL_PURCHASABLE_ITEMS
-      ? Array.from(new Set([...QA_ALL_UNLOCKED_SCOOTER_IDS, ...stored]))
-      : stored;
+    return stored;
   }, []);
   const [ownedScooterIds, setOwnedScooterIds] = useState<string[]>(() =>
     loadOwnedScootersFromStorage('guest'),
@@ -2116,7 +2115,7 @@ export default function App() {
     marketStateRef.current = marketState;
   }, [marketState]);
   // Kai's treasury discipline ledger (plan Bagian 13, Fase 1): persisted in
-  // bb_npc_treasury; the LUL pool itself stays in the merchant market state.
+  // bb_npc_treasury; the CERBUCK pool itself stays in the merchant market state.
   const kaiLedgerRef = useRef<NpcTreasuryLedger | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -2127,12 +2126,12 @@ export default function App() {
       cancelled = true;
     };
   }, []);
-  const cafeExchangeQuote = evaluateLulToCyonExchangeQuote(marketState);
-  const [cyonBalance, setCyonBalance] = useState<number>(0);
-  const cyonBalanceRef = useRef<number>(0);
+  const cafeExchangeQuote = evaluateCerbuckToCercoinExchangeQuote(marketState);
+  const [cercoinBalance, setCercoinBalance] = useState<number>(0);
+  const cercoinBalanceRef = useRef<number>(0);
   useEffect(() => {
-    cyonBalanceRef.current = cyonBalance;
-  }, [cyonBalance]);
+    cercoinBalanceRef.current = cercoinBalance;
+  }, [cercoinBalance]);
   const [respiteBalance, setRespiteBalance] = useState<number>(0);
   const respiteBalanceRef = useRef<number>(0);
   useEffect(() => {
@@ -2288,7 +2287,7 @@ export default function App() {
   const [houseInviteFriendInput, setHouseInviteFriendInput] = useState<string>('');
   const [houseInviteFeedback, setHouseInviteFeedback] = useState<string | null>(null);
   const [walletHistoryFilter, setWalletHistoryFilter] = useState<
-    'ALL' | 'LUL' | 'CYON' | 'RESPITE' | 'NEAR'
+    'ALL' | 'CERBUCK' | 'CERCOIN' | 'RESPITE' | 'NEAR'
   >('ALL');
   const [walletTransactions, setWalletTransactions] = useState<DbMarketTransactionRow[]>([]);
   const [isLoadingWalletTransactions, setIsLoadingWalletTransactions] = useState<boolean>(false);
@@ -2468,7 +2467,7 @@ export default function App() {
     ],
   );
   const effectiveGold =
-    hud.gold + (qaDirectorAvailable && qaDirectorState.enabled ? qaDirectorState.qaBonusLul : 0);
+    hud.gold + (qaDirectorAvailable && qaDirectorState.enabled ? qaDirectorState.qaBonusCerbuck : 0);
   const effectiveHasHouseOwnership = Boolean(
     hasHouseOwnership ||
       hud.nearHasGamepassNft ||
@@ -2829,7 +2828,7 @@ export default function App() {
       previewVehicles: false,
       previewMerchantAndShops: false,
       previewCafeGifts: false,
-      qaBonusLul: 0,
+      qaBonusCerbuck: 0,
       freeBuyAndLotSim: false,
       debugPathfinder3D: false,
       previewAllShopBuildings: false,
@@ -3536,7 +3535,7 @@ export default function App() {
         caughtByAccount: row.seller_id,
         sellerNearAccount: row.seller_id,
         priceRespite,
-        priceLul: priceRespite,
+        priceCerbuck: priceRespite,
         nearTxHash: '',
         listedAtIso: new Date(row.listed_at_ms || Date.now()).toISOString(),
       };
@@ -3567,9 +3566,9 @@ export default function App() {
           const spec = FISH_SPECIES_CATALOG.find((s) => s.speciesId === nft.speciesId);
           const waterZone = spec?.waterZone || nft.waterZone;
           const isTrophy = spec ? nft.weightKg >= spec.maxWeightKg * 0.7 : false;
-          const sellLul = Math.max(
+          const sellCerbuck = Math.max(
             15,
-            Math.round((spec?.baseLulPerKg || 14) * nft.weightKg * (isTrophy ? 1.25 : 1)),
+            Math.round((spec?.baseCerbuckPerKg || 14) * nft.weightKg * (isTrophy ? 1.25 : 1)),
           );
           const suggestedRespite = Math.max(
             4,
@@ -3586,9 +3585,9 @@ export default function App() {
             weightKg: nft.weightKg,
             lengthCm: computeLengthCmFromWeightKg(nft.weightKg, spec?.lwA, spec?.lwB),
             isTrophy,
-            sellValueCyon: sellLul,
-            sellValueLul: sellLul,
-            mintFeeLul: 0,
+            sellValueCercoin: sellCerbuck,
+            sellValueCerbuck: sellCerbuck,
+            mintFeeCerbuck: 0,
             suggestedRespitePrice: suggestedRespite,
             colorHex: spec?.colorHex || '#38bdf8',
             loreTag: spec?.loreTag || 'Caught in Cerria Safezone waters.',
@@ -3694,7 +3693,7 @@ export default function App() {
       if (activeRow) {
         setMarketState((prev) => ({
           ...prev,
-          treasuryCyon: activeRow.cyon_treasury,
+          treasuryCercoin: activeRow.cercoin_treasury,
           isShopBroke: activeRow.is_bankrupt,
           dayCounter: activeRow.simulated_day,
           lastMarketHeadline: activeRow.last_headline || prev.lastMarketHeadline,
@@ -4749,30 +4748,30 @@ export default function App() {
 
   const handlePurchaseFashionApparelToBag = useCallback(
     (item: FashionApparelCatalogItem): { ok: boolean; errorMessage?: string } => {
-      // Boutique apparel settles in CYON (converted shop currency), never in
-      // $LUL wages: CYON price = clamp(round(priceLul / 5), 20, 300), mirroring
+      // Boutique apparel settles in CERCOIN (converted shop currency), never in
+      // $CERBUCK wages: CERCOIN price = clamp(round(priceCerbuck / 5), 20, 300), mirroring
       // the Wardrobe Studio conversion in cerriaWardrobeStudioRules.
       if (ownedApparelIds.includes(item.id)) {
         return { ok: true };
       }
-      const priceCyon = convertWardrobeLulPriceToCyon(item.priceLul);
-      const currentCyon = cyonBalanceRef.current;
-      if (currentCyon < priceCyon) {
+      const priceCercoin = convertWardrobeCerbuckPriceToCercoin(item.priceCerbuck);
+      const currentCercoin = cercoinBalanceRef.current;
+      if (currentCercoin < priceCercoin) {
         return {
           ok: false,
-          errorMessage: `Insufficient CerCoins (${Math.floor(currentCyon).toLocaleString()} / ${priceCyon} CerCoins). Exchange CerBucks for CerCoins in your Wallet, or claim Hana's starter pack.`,
+          errorMessage: `Insufficient CerCoins (${Math.floor(currentCercoin).toLocaleString()} / ${priceCercoin} CerCoins). Exchange CerBucks for CerCoins in your Wallet, or claim Hana's starter pack.`,
         };
       }
-      const nextCyonBalance = currentCyon - priceCyon;
-      if (priceCyon > 0) {
-        handleRecordMerchantPurchaseCloseness('nadia', priceCyon, 'CYON');
-        setCyonBalance(nextCyonBalance);
+      const nextCercoinBalance = currentCercoin - priceCercoin;
+      if (priceCercoin > 0) {
+        handleRecordMerchantPurchaseCloseness('nadia', priceCercoin, 'CERCOIN');
+        setCercoinBalance(nextCercoinBalance);
         const buyerAcct = hudRef.current.nearWalletId || '';
         if (buyerAcct) {
           void syncPlayerBalancesToSupabase({
             nearAccountId: buyerAcct,
-            lulBalance: hudRef.current.gold,
-            cyonBalance: nextCyonBalance,
+            cerbuckBalance: hudRef.current.gold,
+            cercoinBalance: nextCercoinBalance,
             respiteBalance: respiteBalanceRef.current,
           });
         }
@@ -4799,20 +4798,20 @@ export default function App() {
 
   const handlePurchaseWardrobeStudioItem = useCallback(
     (item: WardrobeCatalogItem): { ok: boolean; errorMessage?: string } => {
-      const res = purchaseWardrobeCatalogItem(ownedApparelIds, cyonBalanceRef.current, item.id);
+      const res = purchaseWardrobeCatalogItem(ownedApparelIds, cercoinBalanceRef.current, item.id);
       if (!res.ok) {
         return { ok: false, errorMessage: res.errorMessage };
       }
       if (!res.alreadyOwned) {
-        if (res.priceChargedCyon > 0) {
-          handleRecordMerchantPurchaseCloseness('nadia', res.priceChargedCyon, 'CYON');
-          setCyonBalance(res.nextCyonBalance);
+        if (res.priceChargedCercoin > 0) {
+          handleRecordMerchantPurchaseCloseness('nadia', res.priceChargedCercoin, 'CERCOIN');
+          setCercoinBalance(res.nextCercoinBalance);
           const buyerAcct = hudRef.current.nearWalletId || '';
           if (buyerAcct) {
             void syncPlayerBalancesToSupabase({
               nearAccountId: buyerAcct,
-              lulBalance: hudRef.current.gold,
-              cyonBalance: res.nextCyonBalance,
+              cerbuckBalance: hudRef.current.gold,
+              cercoinBalance: res.nextCercoinBalance,
               respiteBalance: respiteBalanceRef.current,
             });
           }
@@ -4956,8 +4955,8 @@ export default function App() {
             );
             void syncPlayerBalancesToSupabase({
               nearAccountId: acct,
-              lulBalance: hudRef.current.gold,
-              cyonBalance,
+              cerbuckBalance: hudRef.current.gold,
+              cercoinBalance,
               respiteBalance,
               unlockedSkins: buildProfileUnlockedSkins(characterGender, style),
             });
@@ -4971,7 +4970,7 @@ export default function App() {
     [
       buildProfileUnlockedSkins,
       characterGender,
-      cyonBalance,
+      cercoinBalance,
       dispatchBuddyAction,
       persistHouseStyleLocally,
       playerUid,
@@ -4979,14 +4978,14 @@ export default function App() {
     ],
   );
 
-  // LUL lives in the Arena as gold and can only be adjusted by delta, so a
+  // CERBUCK lives in the Arena as gold and can only be adjusted by delta, so a
   // stored profile balance is restored by dispatching the difference once.
-  const restoreLulFromProfile = useCallback(
-    (storedLul: number) => {
-      const target = Math.max(0, Math.min(1_000_000, Math.floor(storedLul || 0)));
+  const restoreCerbuckFromProfile = useCallback(
+    (storedCerbuck: number) => {
+      const target = Math.max(0, Math.min(1_000_000, Math.floor(storedCerbuck || 0)));
       const current = Math.max(0, Math.floor(hudRef.current?.gold ?? 0));
       const delta = target - current;
-      if (delta !== 0) dispatchBuddyAction(`adjustPlayerLul:${delta}`);
+      if (delta !== 0) dispatchBuddyAction(`adjustPlayerCerbuck:${delta}`);
     },
     [dispatchBuddyAction],
   );
@@ -6064,7 +6063,7 @@ export default function App() {
       const capEval = recordDailyCerbuckEarned(requestedCerbucks);
       setDailyEarnCapLedger(capEval.nextLedger);
       if (capEval.grantedCerbucks > 0) {
-        dispatchBuddyAction(`adjustPlayerLul:${capEval.grantedCerbucks}`);
+        dispatchBuddyAction(`adjustPlayerCerbuck:${capEval.grantedCerbucks}`);
       }
       return capEval;
     },
@@ -6201,7 +6200,7 @@ export default function App() {
       if (!res.claimed) return;
       soundEngine.playPowerCore();
       saveDailyMissions(res.nextState);
-      const coinCap = grantPlayerCerbucks(res.rewardLul);
+      const coinCap = grantPlayerCerbucks(res.rewardCerbuck);
       grantPlayerXp(res.rewardXp, `${res.definition.title} (+${coinCap.grantedCerbucks} CerBucks)`);
       dispatchBuddyAction(
         `socialTalk:Claimed ${res.definition.title}! +${coinCap.grantedCerbucks} CerBucks & +${res.rewardXp} XP`,
@@ -6216,7 +6215,7 @@ export default function App() {
     if (!res.claimed) return;
     soundEngine.playPowerCore();
     saveDailyMissions(res.nextState);
-    const coinCap = grantPlayerCerbucks(res.rewardLul);
+    const coinCap = grantPlayerCerbucks(res.rewardCerbuck);
     grantPlayerXp(res.rewardXp, `ALL-CLEAR DAILY BONUS (+${coinCap.grantedCerbucks} CerBucks)`);
     dispatchBuddyAction(
       `socialTalk:Claimed Daily All-Clear Bonus! +${coinCap.grantedCerbucks} CerBucks & +${res.rewardXp} XP`,
@@ -6230,7 +6229,7 @@ export default function App() {
       if (res.claimedCount <= 0) return;
       soundEngine.playPowerCore();
       saveDailyMissions(res.nextState);
-      const coinCap = grantPlayerCerbucks(res.totalRewardLul);
+      const coinCap = grantPlayerCerbucks(res.totalRewardCerbuck);
       const label =
         scope === 'daily' ? 'Daily Missions' : 'City Milestones';
       grantPlayerXp(res.totalRewardXp, `${label} (+${coinCap.grantedCerbucks} CerBucks)`);
@@ -6611,7 +6610,7 @@ export default function App() {
       const now = Date.now();
       const res = purchaseCafeOrderBatch(
         entries,
-        cyonBalanceRef.current,
+        cercoinBalanceRef.current,
         cafeConsumerStateRef.current,
         now,
       );
@@ -6624,10 +6623,10 @@ export default function App() {
             message: `Finish ${activeName} in your hand before ordering again!`,
           };
         }
-        if (res.reason === 'insufficient_cyon') {
+        if (res.reason === 'insufficient_cercoin') {
           return {
             ok: false,
-            message: `Not enough CerCoins! Need ${res.totalPriceCyon} CerCoins (convert CerBucks at the cafe ATM).`,
+            message: `Not enough CerCoins! Need ${res.totalPriceCercoin} CerCoins (convert CerBucks at the cafe ATM).`,
           };
         }
         return { ok: false, message: 'Select at least 1 item to order.' };
@@ -6637,13 +6636,13 @@ export default function App() {
       soundEngine.playPickup();
       setCafeConsumerTickMs(now);
       setCafeConsumerState(res.nextConsumerState);
-      setCyonBalance(res.nextCyon);
-      const cyonBuyerAccount = hudRef.current.nearWalletId || '';
-      if (cyonBuyerAccount) {
+      setCercoinBalance(res.nextCercoin);
+      const cercoinBuyerAccount = hudRef.current.nearWalletId || '';
+      if (cercoinBuyerAccount) {
         void syncPlayerBalancesToSupabase({
-          nearAccountId: cyonBuyerAccount,
-          lulBalance: hudRef.current.gold,
-          cyonBalance: res.nextCyon,
+          nearAccountId: cercoinBuyerAccount,
+          cerbuckBalance: hudRef.current.gold,
+          cercoinBalance: res.nextCercoin,
           respiteBalance,
         });
       }
@@ -6680,32 +6679,32 @@ export default function App() {
 
   const handlePurchaseCafeItem = useCallback(
     (item: CafeMenuItemSpec): { ok: boolean; message: string } => {
-      const checkLegacy = purchaseCafeMenuItem(item.id, cyonBalanceRef.current);
+      const checkLegacy = purchaseCafeMenuItem(item.id, cercoinBalanceRef.current);
       if (!checkLegacy.item) return { ok: false, message: 'Item not found' };
       return handlePurchaseCafeBatch([{ itemId: item.id, quantity: 1 }]);
     },
     [handlePurchaseCafeBatch],
   );
 
-  const handleCafeExchangeLulToCyonPackets = useCallback(
+  const handleCafeExchangeCerbuckToCercoinPackets = useCallback(
     (packets: number): { ok: boolean; message: string } => {
-      const res = executeLulToCyonExchangePackets(marketState, hudRef.current.gold, cyonBalance, packets);
+      const res = executeCerbuckToCercoinExchangePackets(marketState, hudRef.current.gold, cercoinBalance, packets);
       if (!res.ok) {
         soundEngine.playHit();
         return { ok: false, message: res.message };
       }
-      const lulSpent = Math.max(0, hudRef.current.gold - res.updatedLul);
+      const cerbuckSpent = Math.max(0, hudRef.current.gold - res.updatedCerbuck);
       soundEngine.playPickup();
-      dispatchBuddyAction(`adjustPlayerLul:${-lulSpent}`);
-      setCyonBalance(res.updatedCyon);
+      dispatchBuddyAction(`adjustPlayerCerbuck:${-cerbuckSpent}`);
+      setCercoinBalance(res.updatedCercoin);
       setMarketState(res.updatedState);
       const actorAccount = hudRef.current.nearWalletId || playerUid;
       // The merchant treasury is shared: its row is debited for every
-      // exchange, including guests, or the same CYON could be farmed again
+      // exchange, including guests, or the same CERCOIN could be farmed again
       // next session from a restored treasury.
       void syncNpcMerchantToSupabase({
         merchant_id: merchantLocation === 'beach_house' ? 'beach_house' : 'lobby_cafe',
-        cyon_treasury: res.updatedState.treasuryCyon,
+        cercoin_treasury: res.updatedState.treasuryCercoin,
         is_bankrupt: res.updatedState.isShopBroke,
         last_headline: res.updatedState.lastMarketHeadline,
       });
@@ -6714,58 +6713,58 @@ export default function App() {
           merchant_id: merchantLocation === 'beach_house' ? 'beach_house' : 'lobby_cafe',
           actor_near_account: actorAccount,
           action_type: 'exchange',
-          currency: 'CYON',
-          amount: res.updatedCyon - cyonBalance,
-          unit_price: lulSpent,
+          currency: 'CERCOIN',
+          amount: res.updatedCercoin - cercoinBalance,
+          unit_price: cerbuckSpent,
           reasoning_summary: `Cafe ATM exchange: ${res.updatedState.lastMarketHeadline}`,
         });
         void syncPlayerBalancesToSupabase({
           nearAccountId: actorAccount,
-          lulBalance: res.updatedLul,
-          cyonBalance: res.updatedCyon,
+          cerbuckBalance: res.updatedCerbuck,
+          cercoinBalance: res.updatedCercoin,
           respiteBalance,
         });
       }
       return { ok: true, message: res.message };
     },
-    [marketState, cyonBalance, merchantLocation, playerUid, respiteBalance, dispatchBuddyAction],
+    [marketState, cercoinBalance, merchantLocation, playerUid, respiteBalance, dispatchBuddyAction],
   );
 
   const handleArcadeSlotDebitStake = useCallback(
-    (betLul: number): { ok: boolean; message: string } => {
-      const safeBet = Math.max(0, Math.floor(betLul));
+    (betCerbuck: number): { ok: boolean; message: string } => {
+      const safeBet = Math.max(0, Math.floor(betCerbuck));
       if (safeBet < 2 || hudRef.current.gold < safeBet) {
         return { ok: false, message: `Need ${safeBet} CerBucks to spin.` };
       }
-      const nextLul = Math.max(0, hudRef.current.gold - safeBet);
-      dispatchBuddyAction(`adjustPlayerLul:${-safeBet}`);
-      setHud((prev) => ({ ...prev, gold: nextLul }));
+      const nextCerbuck = Math.max(0, hudRef.current.gold - safeBet);
+      dispatchBuddyAction(`adjustPlayerCerbuck:${-safeBet}`);
+      setHud((prev) => ({ ...prev, gold: nextCerbuck }));
       const account = hudRef.current.nearWalletId || '';
       if (account) {
         void syncPlayerBalancesToSupabase({
           nearAccountId: account,
-          lulBalance: nextLul,
-          cyonBalance,
+          cerbuckBalance: nextCerbuck,
+          cercoinBalance,
           respiteBalance,
         });
       }
       return { ok: true, message: `Staked ${safeBet} CerBucks` };
     },
-    [dispatchBuddyAction, cyonBalance, respiteBalance],
+    [dispatchBuddyAction, cercoinBalance, respiteBalance],
   );
 
   const handleArcadeSlotSettleSpin = useCallback(
     (evaluation: ArcadeSlotEvaluation) => {
-      if (evaluation.payoutLul > 0) {
-        const nextLul = hudRef.current.gold + evaluation.payoutLul;
-        dispatchBuddyAction(`adjustPlayerLul:${evaluation.payoutLul}`);
-        setHud((prev) => ({ ...prev, gold: nextLul }));
+      if (evaluation.payoutCerbuck > 0) {
+        const nextCerbuck = hudRef.current.gold + evaluation.payoutCerbuck;
+        dispatchBuddyAction(`adjustPlayerCerbuck:${evaluation.payoutCerbuck}`);
+        setHud((prev) => ({ ...prev, gold: nextCerbuck }));
         const account = hudRef.current.nearWalletId || '';
         if (account) {
           void syncPlayerBalancesToSupabase({
             nearAccountId: account,
-            lulBalance: nextLul,
-            cyonBalance,
+            cerbuckBalance: nextCerbuck,
+            cercoinBalance,
             respiteBalance,
           });
         }
@@ -6777,12 +6776,12 @@ export default function App() {
         grantPlayerXp(evaluation.xpGained, 'ARCADE SLOTS');
       }
     },
-    [dispatchBuddyAction, grantPlayerXp, cyonBalance, respiteBalance],
+    [dispatchBuddyAction, grantPlayerXp, cercoinBalance, respiteBalance],
   );
 
   const handleOrderCasinoLoungeDrink = useCallback(
-    (drinkName: string, costLul: number, xpReward: number): { ok: boolean; message: string } => {
-      const safeCost = Math.max(0, Math.floor(costLul));
+    (drinkName: string, costCerbuck: number, xpReward: number): { ok: boolean; message: string } => {
+      const safeCost = Math.max(0, Math.floor(costCerbuck));
       if (hudRef.current.gold < safeCost) {
         soundEngine.playHit();
         return {
@@ -6790,17 +6789,17 @@ export default function App() {
           message: `Need ${safeCost} CerBucks to order ${drinkName}.`,
         };
       }
-      const nextLul = Math.max(0, hudRef.current.gold - safeCost);
+      const nextCerbuck = Math.max(0, hudRef.current.gold - safeCost);
       soundEngine.playUiConfirm();
       soundEngine.playPickup();
-      dispatchBuddyAction(`adjustPlayerLul:${-safeCost}`);
-      setHud((prev) => ({ ...prev, gold: nextLul }));
+      dispatchBuddyAction(`adjustPlayerCerbuck:${-safeCost}`);
+      setHud((prev) => ({ ...prev, gold: nextCerbuck }));
       const account = hudRef.current.nearWalletId || '';
       if (account) {
         void syncPlayerBalancesToSupabase({
           nearAccountId: account,
-          lulBalance: nextLul,
-          cyonBalance,
+          cerbuckBalance: nextCerbuck,
+          cercoinBalance,
           respiteBalance,
         });
       }
@@ -6810,21 +6809,21 @@ export default function App() {
       dispatchBuddyAction(`socialTalk:Ordered ${drinkName} (+${xpReward} XP)!`);
       return { ok: true, message: `Served ${drinkName}! +${xpReward} XP` };
     },
-    [dispatchBuddyAction, grantPlayerXp, cyonBalance, respiteBalance],
+    [dispatchBuddyAction, grantPlayerXp, cercoinBalance, respiteBalance],
   );
 
   const handleCasinoSettleTableGame = useCallback(
-    (payoutLul: number, xpGained: number, announceHeadline?: string) => {
-      if (payoutLul > 0) {
-        const nextLul = hudRef.current.gold + payoutLul;
-        dispatchBuddyAction(`adjustPlayerLul:${payoutLul}`);
-        setHud((prev) => ({ ...prev, gold: nextLul }));
+    (payoutCerbuck: number, xpGained: number, announceHeadline?: string) => {
+      if (payoutCerbuck > 0) {
+        const nextCerbuck = hudRef.current.gold + payoutCerbuck;
+        dispatchBuddyAction(`adjustPlayerCerbuck:${payoutCerbuck}`);
+        setHud((prev) => ({ ...prev, gold: nextCerbuck }));
         const account = hudRef.current.nearWalletId || '';
         if (account) {
           void syncPlayerBalancesToSupabase({
             nearAccountId: account,
-            lulBalance: nextLul,
-            cyonBalance,
+            cerbuckBalance: nextCerbuck,
+            cercoinBalance,
             respiteBalance: respiteBalanceRef.current,
           });
         }
@@ -6836,7 +6835,7 @@ export default function App() {
         grantPlayerXp(xpGained, 'GRAND CASINO');
       }
     },
-    [dispatchBuddyAction, grantPlayerXp, cyonBalance],
+    [dispatchBuddyAction, grantPlayerXp, cercoinBalance],
   );
 
   useEffect(() => {
@@ -7624,8 +7623,8 @@ export default function App() {
             }
             void syncPlayerBalancesToSupabase({
               nearAccountId: normalizedWallet,
-              lulBalance: remoteProfile.lul_balance,
-              cyonBalance: remoteProfile.cyon_balance,
+              cerbuckBalance: remoteProfile.cerbuck_balance,
+              cercoinBalance: remoteProfile.cercoin_balance,
               respiteBalance: hasAuthoritativeOnChainBalance
                 ? onChainRespite
                 : remoteProfile.respite_balance,
@@ -7640,8 +7639,8 @@ export default function App() {
             });
           }
         });
-        setCyonBalance(remoteProfile.cyon_balance);
-        restoreLulFromProfile(remoteProfile.lul_balance);
+        setCercoinBalance(remoteProfile.cercoin_balance);
+        restoreCerbuckFromProfile(remoteProfile.cerbuck_balance);
         const expectedHouseSkinTag = ownsHouseVerified ? `house_style:${restoredHouseStyle}` : null;
         const needsHouseSkinSync = Boolean(
           expectedHouseSkinTag &&
@@ -7654,8 +7653,8 @@ export default function App() {
         if ((hasAuthoritativeOnChainBalance && remoteProfile.respite_balance !== onChainRespite) || needsHouseSkinSync) {
           void syncPlayerBalancesToSupabase({
             nearAccountId: normalizedWallet,
-            lulBalance: remoteProfile.lul_balance,
-            cyonBalance: remoteProfile.cyon_balance,
+            cerbuckBalance: remoteProfile.cerbuck_balance,
+            cercoinBalance: remoteProfile.cercoin_balance,
             respiteBalance: hasAuthoritativeOnChainBalance ? onChainRespite : remoteProfile.respite_balance,
             unlockedSkins: needsHouseSkinSync
               ? buildProfileUnlockedSkins(finalGender, restoredHouseStyle, remoteProfile.unlocked_skins)
@@ -8066,8 +8065,8 @@ export default function App() {
         void syncPlayerBalancesToSupabase({
           nearAccountId: activeUid,
           displayName: cleanName,
-          lulBalance: hudRef.current.gold,
-          cyonBalance,
+          cerbuckBalance: hudRef.current.gold,
+          cercoinBalance,
           respiteBalance,
           unlockedSkins: buildProfileUnlockedSkins(characterGender, ownedHouseStyleRef.current),
         });
@@ -8076,7 +8075,7 @@ export default function App() {
     [
       buildProfileUnlockedSkins,
       characterGender,
-      cyonBalance,
+      cercoinBalance,
       dispatchBuddyAction,
       nep171Ledger.ownerNearAccount,
       persistWalletProfileLocally,
@@ -8101,8 +8100,8 @@ export default function App() {
         void syncPlayerBalancesToSupabase({
           nearAccountId: activeUid,
           displayName: playerDisplayName || 'CITIZEN',
-          lulBalance: hudRef.current.gold,
-          cyonBalance,
+          cerbuckBalance: hudRef.current.gold,
+          cercoinBalance,
           respiteBalance,
           unlockedSkins: buildProfileUnlockedSkins(
             characterGender,
@@ -8116,7 +8115,7 @@ export default function App() {
     [
       buildProfileUnlockedSkins,
       characterGender,
-      cyonBalance,
+      cercoinBalance,
       dispatchBuddyAction,
       nep171Ledger.ownerNearAccount,
       playerDisplayName,
@@ -8173,8 +8172,8 @@ export default function App() {
         void syncPlayerBalancesToSupabase({
           nearAccountId: activeUid,
           displayName: playerDisplayName || 'CITIZEN',
-          lulBalance: hudRef.current.gold,
-          cyonBalance,
+          cerbuckBalance: hudRef.current.gold,
+          cercoinBalance,
           respiteBalance,
           unlockedSkins: buildProfileUnlockedSkins(
             characterGender,
@@ -8189,7 +8188,7 @@ export default function App() {
     [
       buildProfileUnlockedSkins,
       characterGender,
-      cyonBalance,
+      cercoinBalance,
       dispatchBuddyAction,
       nep171Ledger.ownerNearAccount,
       playerDisplayName,
@@ -8212,8 +8211,8 @@ export default function App() {
         void syncPlayerBalancesToSupabase({
           nearAccountId: activeUid,
           displayName: playerDisplayName || 'CITIZEN',
-          lulBalance: hudRef.current.gold,
-          cyonBalance,
+          cerbuckBalance: hudRef.current.gold,
+          cercoinBalance,
           respiteBalance,
           unlockedSkins: buildProfileUnlockedSkins(
             characterGender,
@@ -8229,7 +8228,7 @@ export default function App() {
     [
       buildProfileUnlockedSkins,
       characterGender,
-      cyonBalance,
+      cercoinBalance,
       nep171Ledger.ownerNearAccount,
       playerDisplayName,
       playerUid,
@@ -8513,7 +8512,7 @@ export default function App() {
       nearTestnetBalanceRef.current = resolvedInitialNear;
       setNearTestnetBalance(resolvedInitialNear);
       setRespiteBalance(0);
-      setCyonBalance(0);
+      setCercoinBalance(0);
       setHasHouseOwnership(false);
       setOwnedHouseStyle(null);
       setIsOnChainHouseStyleLocked(false);
@@ -8548,15 +8547,15 @@ export default function App() {
         if (profile) {
           setSupabaseConnected(true);
           // Restore the stored balances locally and write back the SAME
-          // values: signing in on a new browser must never wipe LUL/CYON.
-          setCyonBalance(profile.cyon_balance);
-          restoreLulFromProfile(profile.lul_balance);
+          // values: signing in on a new browser must never wipe CERBUCK/CERCOIN.
+          setCercoinBalance(profile.cercoin_balance);
+          restoreCerbuckFromProfile(profile.cerbuck_balance);
           void loadSavedHouseInterior(walletId, profile.owned_token_ids ?? []);
           void syncPlayerBalancesToSupabase({
             nearAccountId: walletId,
             displayName: cleanCitizenName,
-            lulBalance: profile.lul_balance,
-            cyonBalance: profile.cyon_balance,
+            cerbuckBalance: profile.cerbuck_balance,
+            cercoinBalance: profile.cercoin_balance,
             respiteBalance: profile.respite_balance,
             unlockedSkins: buildProfileUnlockedSkins(
               characterGender,
@@ -8606,8 +8605,8 @@ export default function App() {
       void syncPlayerBalancesToSupabase({
         nearAccountId: connectedExternalWalletId,
         displayName: cleanGuestName,
-        lulBalance: hudRef.current.gold,
-        cyonBalance,
+        cerbuckBalance: hudRef.current.gold,
+        cercoinBalance,
         respiteBalance,
         unlockedSkins: buildProfileUnlockedSkins(characterGender, ownedHouseStyleRef.current),
       });
@@ -8630,7 +8629,7 @@ export default function App() {
     const guestRespite = Math.max(0, readCasinoRespiteDelta('guest'));
     respiteBalanceRef.current = guestRespite;
     setRespiteBalance(guestRespite);
-    setCyonBalance(0);
+    setCercoinBalance(0);
     setNearTestnetBalance(0);
     setHasHouseOwnership(false);
     setOwnedHouseStyle(null);
@@ -8641,7 +8640,7 @@ export default function App() {
     setOnboardingLoadingProgress(10);
     setOnboardingStep('entering_lobby');
     dispatchBuddyAction('nearDisconnectSession');
-    dispatchBuddyAction(`adjustPlayerLul:${-Math.max(0, hudRef.current.gold)}`);
+    dispatchBuddyAction(`adjustPlayerCerbuck:${-Math.max(0, hudRef.current.gold)}`);
     dispatchBuddyAction(`setCharacterGender:${characterGender}`);
     dispatchBuddyAction(`setPlayerDisplayName:${cleanGuestName}`);
     setHud((prev) => ({
@@ -8657,7 +8656,7 @@ export default function App() {
     characterGender,
     connectedExternalWalletId,
     connectedGoogleEmail,
-    cyonBalance,
+    cercoinBalance,
     dispatchBuddyAction,
     handleProvisionSubWalletAndShowWelcome,
     onboardingAuthMode,
@@ -8745,17 +8744,17 @@ export default function App() {
     });
 
     // Starter pack: the Hana welcome claim also seeds the off-chain city
-    // currencies, so a new citizen can immediately eat at the cafe (LUL)
-    // and use CYON services. The claim itself is once-per-account on-chain,
+    // currencies, so a new citizen can immediately eat at the cafe (CERBUCK)
+    // and use CERCOIN services. The claim itself is once-per-account on-chain,
     // so this grant can only ever run once for the same account.
-    const starterLul = 100;
-    const starterCyon = 20;
-    setHud((prev) => ({ ...prev, gold: prev.gold + starterLul }));
-    setCyonBalance((prev) => prev + starterCyon);
+    const starterCerbuck = 100;
+    const starterCercoin = 20;
+    setHud((prev) => ({ ...prev, gold: prev.gold + starterCerbuck }));
+    setCercoinBalance((prev) => prev + starterCercoin);
     void syncPlayerBalancesToSupabase({
       nearAccountId: actorAccount,
-      lulBalance: hudRef.current.gold + starterLul,
-      cyonBalance: cyonBalanceRef.current + starterCyon,
+      cerbuckBalance: hudRef.current.gold + starterCerbuck,
+      cercoinBalance: cercoinBalanceRef.current + starterCercoin,
       respiteBalance: respiteBalanceRef.current,
     });
 
@@ -8804,14 +8803,14 @@ export default function App() {
           /* ignore — the repair log in the market table is the durable gate */
         }
         if (alreadySeeded) return;
-        const starterLul = 100;
-        const starterCyon = 20;
-        setHud((prev) => ({ ...prev, gold: prev.gold + starterLul }));
-        setCyonBalance((prev) => prev + starterCyon);
+        const starterCerbuck = 100;
+        const starterCercoin = 20;
+        setHud((prev) => ({ ...prev, gold: prev.gold + starterCerbuck }));
+        setCercoinBalance((prev) => prev + starterCercoin);
         void syncPlayerBalancesToSupabase({
           nearAccountId: account,
-          lulBalance: hudRef.current.gold + starterLul,
-          cyonBalance: cyonBalanceRef.current + starterCyon,
+          cerbuckBalance: hudRef.current.gold + starterCerbuck,
+          cercoinBalance: cercoinBalanceRef.current + starterCercoin,
           respiteBalance: respiteBalanceRef.current,
         });
         void logMarketTransactionToSupabase({
@@ -8819,8 +8818,8 @@ export default function App() {
           actor_near_account: account,
           action_type: 'starter_seed_repair',
           item_id: 'hana_welcome_seed_repair',
-          currency: 'CYON',
-          amount: starterCyon,
+          currency: 'CERCOIN',
+          amount: starterCercoin,
           unit_price: 1,
           reasoning_summary:
             'Starter seed repair: on-chain claim verified but the +100 CerBucks + 20 CerCoins seed was never recorded; credited once.',
@@ -9398,20 +9397,20 @@ export default function App() {
     lightingPreset,
   ]);
 
-  const handleSellRawFishForLul = useCallback(
+  const handleSellRawFishForCerbuck = useCallback(
     (fish: CaughtFishItem) => {
       soundEngine.playPickup();
       const actorAccount = hudRef.current.nearWalletId || playerUid;
-      const earnedLul = Math.max(5, fish.sellValueLul || fish.sellValueCyon || 25);
+      const earnedCerbuck = Math.max(5, fish.sellValueCerbuck || fish.sellValueCercoin || 25);
       setCaughtFishBucket((prev) => prev.filter((f) => f.id !== fish.id));
       setLastCaughtFishToast((prev) => (prev?.id === fish.id ? null : prev));
-      const nextLul = Math.max(0, (hudRef.current.gold ?? 0) + earnedLul);
-      dispatchBuddyAction(`adjustPlayerLul:${earnedLul}`);
+      const nextCerbuck = Math.max(0, (hudRef.current.gold ?? 0) + earnedCerbuck);
+      dispatchBuddyAction(`adjustPlayerCerbuck:${earnedCerbuck}`);
       if (actorAccount) {
         void syncPlayerBalancesToSupabase({
           nearAccountId: actorAccount,
-          lulBalance: nextLul,
-          cyonBalance,
+          cerbuckBalance: nextCerbuck,
+          cercoinBalance,
           respiteBalance,
         });
         void logMarketTransactionToSupabase({
@@ -9419,14 +9418,14 @@ export default function App() {
           actor_near_account: actorAccount,
           action_type: 'sell_fish',
           item_id: fish.speciesId,
-          currency: 'LUL',
-          amount: earnedLul,
-          unit_price: earnedLul,
-          reasoning_summary: `Sold ${fish.speciesName} (${fish.weightKg} kg, ${fish.rarity}) to Kai · +${earnedLul} CerBucks.`,
+          currency: 'CERBUCK',
+          amount: earnedCerbuck,
+          unit_price: earnedCerbuck,
+          reasoning_summary: `Sold ${fish.speciesName} (${fish.weightKg} kg, ${fish.rarity}) to Kai · +${earnedCerbuck} CerBucks.`,
         });
       }
     },
-    [cyonBalance, dispatchBuddyAction, playerUid, respiteBalance],
+    [cercoinBalance, dispatchBuddyAction, playerUid, respiteBalance],
   );
 
   // Chat-negotiated variant (F1 pilot): Kai pays the price agreed in the
@@ -9566,7 +9565,7 @@ export default function App() {
         Date.now(),
       );
       let patience = memoryFinalPrice != null ? 2 : 3;
-      const poolNow = Math.max(0, Math.round(marketStateRef.current.treasuryLulPool));
+      const poolNow = Math.max(0, Math.round(marketStateRef.current.treasuryCerbuckPool));
       const dayKey = new Date().toISOString().slice(0, 10);
       const rolled = rollNpcTreasuryDay(ledger, dayKey, poolNow);
       const dailyBudget = Math.floor(
@@ -9586,25 +9585,25 @@ export default function App() {
   const handleSellRawFishNegotiated = useCallback(
     (
       fish: CaughtFishItem,
-      agreedPriceLul: number,
+      agreedPriceCerbuck: number,
       roundsUsed: number = 99,
     ): { ok: true } | { ok: false; reason: NpcPurchaseRefusal } => {
       const actorAccount = hudRef.current.nearWalletId || playerUid;
-      const standardLul = Math.max(5, fish.sellValueLul || fish.sellValueCyon || 25);
+      const standardCerbuck = Math.max(5, fish.sellValueCerbuck || fish.sellValueCercoin || 25);
       // Defense in depth: whatever reached this handler, a negotiated price
       // never settles above the negotiation ceiling for this fish. Accepting
       // the first offer untouched earns the quick-deal bonus inside it.
-      const envelope = evaluateNegotiationEnvelope(standardLul);
-      const earnedLul = Math.min(
+      const envelope = evaluateNegotiationEnvelope(standardCerbuck);
+      const earnedCerbuck = Math.min(
         envelope.ceiling,
-        Math.max(1, Math.round(agreedPriceLul)) +
-          quickDealBonusLul(standardLul, roundsUsed),
+        Math.max(1, Math.round(agreedPriceCerbuck)) +
+          quickDealBonusCerbuck(standardCerbuck, roundsUsed),
       );
-      // Treasury discipline (plan Bagian 13): Kai pays out of his LUL pool,
+      // Treasury discipline (plan Bagian 13): Kai pays out of his CERBUCK pool,
       // inside the daily velocity budget, per-player cap, locked reserve,
       // and circuit breaker. A refusal changes nothing — the player keeps
       // the fish and Kai says why, in character.
-      const poolNow = Math.max(0, Math.round(marketStateRef.current.treasuryLulPool));
+      const poolNow = Math.max(0, Math.round(marketStateRef.current.treasuryCerbuckPool));
       const dayKey = new Date().toISOString().slice(0, 10);
       const nowIso = new Date().toISOString();
       const playerKey = actorAccount || 'guest';
@@ -9615,7 +9614,7 @@ export default function App() {
       );
       const verdict = evaluateNpcPurchase(rolled, poolNow, {
         playerKey,
-        price: earnedLul,
+        price: earnedCerbuck,
         dayKey,
         nowIso,
       });
@@ -9625,27 +9624,27 @@ export default function App() {
         return { ok: false, reason: verdict.reason ?? 'pool' };
       }
       soundEngine.playPickup();
-      const poolAfter = Math.max(0, poolNow - earnedLul);
+      const poolAfter = Math.max(0, poolNow - earnedCerbuck);
       const recorded = recordNpcPurchase(rolled, poolAfter, {
         playerKey,
-        price: earnedLul,
+        price: earnedCerbuck,
         dayKey,
         nowIso,
         speciesId: fish.speciesId,
-        baseValue: standardLul,
+        baseValue: standardCerbuck,
       });
       kaiLedgerRef.current = recorded;
       void saveNpcTreasuryLedgerToSupabase('beach_house', recorded);
-      setMarketState((prev) => ({ ...prev, treasuryLulPool: poolAfter }));
+      setMarketState((prev) => ({ ...prev, treasuryCerbuckPool: poolAfter }));
       setCaughtFishBucket((prev) => prev.filter((f) => f.id !== fish.id));
       setLastCaughtFishToast((prev) => (prev?.id === fish.id ? null : prev));
-      const nextLul = Math.max(0, (hudRef.current.gold ?? 0) + earnedLul);
-      dispatchBuddyAction(`adjustPlayerLul:${earnedLul}`);
+      const nextCerbuck = Math.max(0, (hudRef.current.gold ?? 0) + earnedCerbuck);
+      dispatchBuddyAction(`adjustPlayerCerbuck:${earnedCerbuck}`);
       if (actorAccount) {
         void syncPlayerBalancesToSupabase({
           nearAccountId: actorAccount,
-          lulBalance: nextLul,
-          cyonBalance,
+          cerbuckBalance: nextCerbuck,
+          cercoinBalance,
           respiteBalance,
         });
         void logMarketTransactionToSupabase({
@@ -9653,15 +9652,15 @@ export default function App() {
           actor_near_account: actorAccount,
           action_type: 'sell_fish',
           item_id: fish.speciesId,
-          currency: 'LUL',
-          amount: earnedLul,
-          unit_price: earnedLul,
-          reasoning_summary: `Sold ${fish.speciesName} (${fish.weightKg} kg, ${fish.rarity}) to Kai · +${earnedLul} CerBucks.`,
+          currency: 'CERBUCK',
+          amount: earnedCerbuck,
+          unit_price: earnedCerbuck,
+          reasoning_summary: `Sold ${fish.speciesName} (${fish.weightKg} kg, ${fish.rarity}) to Kai · +${earnedCerbuck} CerBucks.`,
         });
       }
       return { ok: true };
     },
-    [cyonBalance, dispatchBuddyAction, playerUid, respiteBalance],
+    [cercoinBalance, dispatchBuddyAction, playerUid, respiteBalance],
   );
 
   const handleMintCaughtFishNft = useCallback(
@@ -9745,8 +9744,8 @@ export default function App() {
       if (resolvedActor) {
         void syncPlayerBalancesToSupabase({
           nearAccountId: resolvedActor,
-          lulBalance: hudRef.current.gold ?? 0,
-          cyonBalance,
+          cerbuckBalance: hudRef.current.gold ?? 0,
+          cercoinBalance,
           respiteBalance,
           ownedTokenIds: nextOwned,
         });
@@ -9765,7 +9764,7 @@ export default function App() {
       }
       return true;
     },
-    [cyonBalance, ownedMerchantItemIds, playerUid, respiteBalance],
+    [cercoinBalance, ownedMerchantItemIds, playerUid, respiteBalance],
   );
 
   // Keyboard support (KeyF or Space while fishing) for Shoreline Hold-to-Charge, Strike & Hold-to-Reel
@@ -10046,8 +10045,8 @@ export default function App() {
     if (resolvedActor) {
       void syncPlayerBalancesToSupabase({
         nearAccountId: resolvedActor,
-        lulBalance: hud.gold,
-        cyonBalance,
+        cerbuckBalance: hud.gold,
+        cercoinBalance,
         respiteBalance: nextRespite,
         ownedTokenIds: [...ownedMerchantItemIds, deedTokenId],
         unlockedSkins: buildProfileUnlockedSkins(characterGender, chosenStyle),
@@ -10242,13 +10241,13 @@ export default function App() {
       setIsNearWalletSelectorOpen(true);
       return { ok: false };
     }
-    let nextCyon = cyonBalance;
+    let nextCercoin = cercoinBalance;
     let nextRespite = respiteBalance;
     let onChainBuyReceipt: { txHash?: string; explorerUrl?: string } = {};
-    if (item.currency === 'CYON') {
-      if (cyonBalance < finalPrice) return { ok: false };
-      nextCyon = Math.max(0, cyonBalance - finalPrice);
-      setCyonBalance(nextCyon);
+    if (item.currency === 'CERCOIN') {
+      if (cercoinBalance < finalPrice) return { ok: false };
+      nextCercoin = Math.max(0, cercoinBalance - finalPrice);
+      setCercoinBalance(nextCercoin);
     } else {
       if (respiteBalance < finalPrice) return { ok: false };
       const buyRes = await executeMarketContractCallOnChain({
@@ -10309,7 +10308,7 @@ export default function App() {
       handleRecordMerchantPurchaseCloseness(
         merchantNpcForPurchase,
         finalPrice,
-        item.currency === 'CYON' ? 'CYON' : 'RESPITE',
+        item.currency === 'CERCOIN' ? 'CERCOIN' : 'RESPITE',
       );
     }
     if (item.category === 'nft_house_theme') {
@@ -10336,13 +10335,13 @@ export default function App() {
         [item.id]: Math.min(5, (prev.demandByItemId[item.id] ?? 0) + 1),
       };
       const nextTreasury =
-        prev.treasuryCyon + (item.currency === 'CYON' ? finalPrice : finalPrice * 12);
+        prev.treasuryCercoin + (item.currency === 'CERCOIN' ? finalPrice : finalPrice * 12);
       const headline = `You purchased ${item.name} (${finalPrice} ${item.currency}). Stock decreased, demand trend rising!`;
 
       if (actorAccount) {
         void syncNpcMerchantToSupabase({
           merchant_id: merchantLocation === 'beach_house' ? 'beach_house' : 'lobby_cafe',
-          cyon_treasury: nextTreasury,
+          cercoin_treasury: nextTreasury,
           stock_by_item: nextStock,
           recent_demand_by_item: nextDemand,
           last_headline: headline,
@@ -10365,15 +10364,15 @@ export default function App() {
         ...prev,
         stockByItemId: nextStock,
         demandByItemId: nextDemand,
-        treasuryCyon: nextTreasury,
+        treasuryCercoin: nextTreasury,
         lastMarketHeadline: headline,
       };
     });
     if (actorAccount) {
       void syncPlayerBalancesToSupabase({
         nearAccountId: actorAccount,
-        lulBalance: hud.gold,
-        cyonBalance: nextCyon,
+        cerbuckBalance: hud.gold,
+        cercoinBalance: nextCercoin,
         respiteBalance: nextRespite,
         ownedTokenIds: nextOwned,
       });
@@ -10442,8 +10441,8 @@ export default function App() {
     if (resolvedActor) {
       void syncPlayerBalancesToSupabase({
         nearAccountId: resolvedActor,
-        lulBalance: hud.gold,
-        cyonBalance,
+        cerbuckBalance: hud.gold,
+        cercoinBalance,
         respiteBalance: nextRespite,
       });
       void logMarketTransactionToSupabase({
@@ -10498,7 +10497,7 @@ export default function App() {
       caughtByAccount: fish.caughtByAccount,
       sellerNearAccount: resolvedActor || fish.caughtByAccount,
       priceRespite: cleanRespitePrice,
-      priceLul: cleanRespitePrice,
+      priceCerbuck: cleanRespitePrice,
       nearTxHash: res.txHash,
       listedAtIso: new Date().toISOString(),
     };
@@ -10538,9 +10537,9 @@ export default function App() {
     const listingPriceRespite = Math.max(
       1,
       listing.priceRespite ||
-        (listing.priceLul > 200
-          ? Math.round(listing.priceLul / 50)
-          : listing.priceLul),
+        (listing.priceCerbuck > 200
+          ? Math.round(listing.priceCerbuck / 50)
+          : listing.priceCerbuck),
     );
     if (
       !isOwnListing &&
@@ -10587,15 +10586,15 @@ export default function App() {
       if (resolvedActor) {
         void syncPlayerBalancesToSupabase({
           nearAccountId: resolvedActor,
-          lulBalance: hud.gold,
-          cyonBalance,
+          cerbuckBalance: hud.gold,
+          cercoinBalance,
           respiteBalance: nextRespite,
           ownedTokenIds: [...ownedMerchantItemIds, listing.nftTokenId],
         });
       }
     }
 
-    const sellCyonFallback = Math.max(15, Math.round(listingPriceRespite * 2));
+    const sellCercoinFallback = Math.max(15, Math.round(listingPriceRespite * 2));
     const reclaimedFish: CaughtFishItem = {
       id: `fish-nft-${Date.now()}`,
       speciesId: listing.speciesId,
@@ -10604,9 +10603,9 @@ export default function App() {
       waterZoneLabel: listing.waterZoneLabel,
       rarity: listing.rarity,
       weightKg: listing.weightKg,
-      sellValueCyon: sellCyonFallback,
-      sellValueLul: sellCyonFallback,
-      mintFeeLul: 0,
+      sellValueCercoin: sellCercoinFallback,
+      sellValueCerbuck: sellCercoinFallback,
+      mintFeeCerbuck: 0,
       suggestedRespitePrice: listingPriceRespite,
       colorHex: listing.colorHex,
       loreTag: `Acquired on P2P Fish NFT Marketplace (Original Angler: ${listing.caughtByAccount}).`,
@@ -10703,8 +10702,8 @@ export default function App() {
       hideBalancesDefault={playerPrivacySettings.hideBalances}
       respiteBalance={respiteBalance}
       nearBalance={nearTestnetBalance}
-      lulBalance={effectiveGold}
-      cyonBalance={cyonBalance}
+      cerbuckBalance={effectiveGold}
+      cercoinBalance={cercoinBalance}
       onLogOut={() => handleLogOutAccount(embeddedInPhone)}
       onOpenWalletSelector={() => {
         setIsPersonalWalletModalOpen(false);
@@ -10795,8 +10794,8 @@ export default function App() {
         });
         void syncPlayerBalancesToSupabase({
           nearAccountId: senderId,
-          lulBalance: hud.gold,
-          cyonBalance,
+          cerbuckBalance: hud.gold,
+          cercoinBalance,
           respiteBalance: nextRespite,
         });
         void logMarketTransactionToSupabase({
@@ -10840,45 +10839,45 @@ export default function App() {
       nowMs={pendingTxNowMs}
       onConfirmPendingTx={handleConfirmPendingWalletTx}
       onRejectPendingTx={handleRejectPendingWalletTx}
-      lulCostFor10Cyon={evaluateLulToCyonExchangeQuote(marketState).lulCostFor10Cyon}
-      onExchangeLulToCyon={(customLulSpent, customCyonGranted) => {
+      cerbuckCostFor10Cercoin={evaluateCerbuckToCercoinExchangeQuote(marketState).cerbuckCostFor10Cercoin}
+      onExchangeCerbuckToCercoin={(customCerbuckSpent, customCercoinGranted) => {
         soundEngine.playUiClick();
         const actorAccount = hud.nearWalletId || playerUid;
         if (
-          typeof customLulSpent === 'number' &&
-          typeof customCyonGranted === 'number' &&
-          customLulSpent > 0 &&
-          customCyonGranted > 0
+          typeof customCerbuckSpent === 'number' &&
+          typeof customCercoinGranted === 'number' &&
+          customCerbuckSpent > 0 &&
+          customCercoinGranted > 0
         ) {
-          const quoteNow = evaluateLulToCyonExchangeQuote(marketState);
-          const packets = Math.floor(customLulSpent / Math.max(1, quoteNow.lulCostFor10Cyon));
+          const quoteNow = evaluateCerbuckToCercoinExchangeQuote(marketState);
+          const packets = Math.floor(customCerbuckSpent / Math.max(1, quoteNow.cerbuckCostFor10Cercoin));
           if (packets >= 1) {
-            const res = executeLulToCyonExchangePackets(
+            const res = executeCerbuckToCercoinExchangePackets(
               marketState,
               hud.gold,
-              cyonBalance,
+              cercoinBalance,
               packets,
             );
             if (res.ok) {
-              const lulSpent = Math.max(0, hud.gold - res.updatedLul);
-              const cyonGranted = res.updatedCyon - cyonBalance;
-              dispatchBuddyAction(`adjustPlayerLul:${-lulSpent}`);
-              setCyonBalance(res.updatedCyon);
+              const cerbuckSpent = Math.max(0, hud.gold - res.updatedCerbuck);
+              const cercoinGranted = res.updatedCercoin - cercoinBalance;
+              dispatchBuddyAction(`adjustPlayerCerbuck:${-cerbuckSpent}`);
+              setCercoinBalance(res.updatedCercoin);
               setMarketState(res.updatedState);
               if (actorAccount) {
                 void logMarketTransactionToSupabase({
                   merchant_id: 'lobby_cafe',
                   actor_near_account: actorAccount,
                   action_type: 'exchange',
-                  currency: 'CYON',
-                  amount: cyonGranted,
-                  unit_price: Number((lulSpent / Math.max(1, cyonGranted)).toFixed(2)),
-                  reasoning_summary: `Exchanged ${lulSpent} CerBucks for ${cyonGranted} CerCoins via Smartphone Wallet`,
+                  currency: 'CERCOIN',
+                  amount: cercoinGranted,
+                  unit_price: Number((cerbuckSpent / Math.max(1, cercoinGranted)).toFixed(2)),
+                  reasoning_summary: `Exchanged ${cerbuckSpent} CerBucks for ${cercoinGranted} CerCoins via Smartphone Wallet`,
                 });
                 void syncPlayerBalancesToSupabase({
                   nearAccountId: actorAccount,
-                  lulBalance: res.updatedLul,
-                  cyonBalance: res.updatedCyon,
+                  cerbuckBalance: res.updatedCerbuck,
+                  cercoinBalance: res.updatedCercoin,
                   respiteBalance,
                 });
               }
@@ -10886,20 +10885,20 @@ export default function App() {
           }
           return;
         }
-        const res = executeLulToCyonExchange(marketState, hud.gold, cyonBalance);
+        const res = executeCerbuckToCercoinExchange(marketState, hud.gold, cercoinBalance);
         if (res.ok) {
-          const lulSpent = Math.max(0, hud.gold - res.updatedLul);
-          dispatchBuddyAction(`adjustPlayerLul:${-lulSpent}`);
-          setCyonBalance(res.updatedCyon);
+          const cerbuckSpent = Math.max(0, hud.gold - res.updatedCerbuck);
+          dispatchBuddyAction(`adjustPlayerCerbuck:${-cerbuckSpent}`);
+          setCercoinBalance(res.updatedCercoin);
           setMarketState(res.updatedState);
           if (actorAccount) {
             void logMarketTransactionToSupabase({
               merchant_id: 'lobby_cafe',
               actor_near_account: actorAccount,
               action_type: 'exchange',
-              currency: 'CYON',
-              amount: res.updatedCyon - cyonBalance,
-              unit_price: lulSpent,
+              currency: 'CERCOIN',
+              amount: res.updatedCercoin - cercoinBalance,
+              unit_price: cerbuckSpent,
               reasoning_summary: res.updatedState.lastMarketHeadline,
             });
           }
@@ -11442,7 +11441,7 @@ export default function App() {
     listedFishCount: playerListedFishCount,
     playerLevel: levelProgress.level,
     playerXpLabel: `${levelProgress.currentLevelXp}/${levelProgress.xpForNextLevel} XP`,
-    lulBalance: hud.gold,
+    cerbuckBalance: hud.gold,
     onChangePlayerName: handleUpdatePlayerUsername,
     profileIdentity: playerProfileIdentity,
     onChangeProfileIdentity: handleUpdatePlayerProfileIdentity,
@@ -14982,8 +14981,8 @@ export default function App() {
         npcOpenSeq={npcOpenSeq}
         isSampleHouseView={isSampleHouseView}
         marketState={marketState}
-        lulBalance={effectiveGold}
-        cyonBalance={cyonBalance}
+        cerbuckBalance={effectiveGold}
+        cercoinBalance={cercoinBalance}
         respiteBalance={respiteBalance}
         nearTestnetBalance={nearTestnetBalance}
         walletConnected={Boolean(hud.nearWalletConnected)}
@@ -15051,36 +15050,36 @@ export default function App() {
         onTeleportToDestination={(destination, originStationId) => {
           handleStartCityTransitTravel(destination, originStationId);
         }}
-        onEarnSafezoneLul={(amount: number) => {
+        onEarnSafezoneCerbuck={(amount: number) => {
           soundEngine.playUiClick();
-          dispatchBuddyAction(`adjustPlayerLul:${amount}`);
+          dispatchBuddyAction(`adjustPlayerCerbuck:${amount}`);
         }}
-        onExchangeLulToCyon={(customLulSpent?: number, customCyonGranted?: number) => {
+        onExchangeCerbuckToCercoin={(customCerbuckSpent?: number, customCercoinGranted?: number) => {
           soundEngine.playUiClick();
           const actorAccount = hud.nearWalletId || playerUid;
           if (
-            typeof customLulSpent === 'number' &&
-            typeof customCyonGranted === 'number' &&
-            customLulSpent > 0 &&
-            customCyonGranted > 0
+            typeof customCerbuckSpent === 'number' &&
+            typeof customCercoinGranted === 'number' &&
+            customCerbuckSpent > 0 &&
+            customCercoinGranted > 0
           ) {
             // Custom-amount exchange runs through the SAME packet engine as
             // the cafe ATM: whole packets at the current quote, treasury and
             // shop-broke state enforced, local market state always updated.
             // The amounts the modal computed are a preview only.
-            const quoteNow = evaluateLulToCyonExchangeQuote(marketState);
-            const packets = Math.floor(customLulSpent / Math.max(1, quoteNow.lulCostFor10Cyon));
+            const quoteNow = evaluateCerbuckToCercoinExchangeQuote(marketState);
+            const packets = Math.floor(customCerbuckSpent / Math.max(1, quoteNow.cerbuckCostFor10Cercoin));
             if (packets >= 1) {
-              const res = executeLulToCyonExchangePackets(marketState, hud.gold, cyonBalance, packets);
+              const res = executeCerbuckToCercoinExchangePackets(marketState, hud.gold, cercoinBalance, packets);
               if (res.ok) {
-                const lulSpent = Math.max(0, hud.gold - res.updatedLul);
-                const cyonGranted = res.updatedCyon - cyonBalance;
-                dispatchBuddyAction(`adjustPlayerLul:${-lulSpent}`);
-                setCyonBalance(res.updatedCyon);
+                const cerbuckSpent = Math.max(0, hud.gold - res.updatedCerbuck);
+                const cercoinGranted = res.updatedCercoin - cercoinBalance;
+                dispatchBuddyAction(`adjustPlayerCerbuck:${-cerbuckSpent}`);
+                setCercoinBalance(res.updatedCercoin);
                 setMarketState(res.updatedState);
                 void syncNpcMerchantToSupabase({
                   merchant_id: merchantLocation === 'beach_house' ? 'beach_house' : 'lobby_cafe',
-                  cyon_treasury: res.updatedState.treasuryCyon,
+                  cercoin_treasury: res.updatedState.treasuryCercoin,
                   is_bankrupt: res.updatedState.isShopBroke,
                   last_headline: res.updatedState.lastMarketHeadline,
                 });
@@ -15089,15 +15088,15 @@ export default function App() {
                     merchant_id: merchantLocation === 'beach_house' ? 'beach_house' : 'lobby_cafe',
                     actor_near_account: actorAccount,
                     action_type: 'exchange',
-                    currency: 'CYON',
-                    amount: cyonGranted,
-                    unit_price: Number((lulSpent / Math.max(1, cyonGranted)).toFixed(2)),
-                    reasoning_summary: `Exchanged ${lulSpent} CerBucks for ${cyonGranted} CerCoins at ${merchantLocation}`,
+                    currency: 'CERCOIN',
+                    amount: cercoinGranted,
+                    unit_price: Number((cerbuckSpent / Math.max(1, cercoinGranted)).toFixed(2)),
+                    reasoning_summary: `Exchanged ${cerbuckSpent} CerBucks for ${cercoinGranted} CerCoins at ${merchantLocation}`,
                   });
                   void syncPlayerBalancesToSupabase({
                     nearAccountId: actorAccount,
-                    lulBalance: res.updatedLul,
-                    cyonBalance: res.updatedCyon,
+                    cerbuckBalance: res.updatedCerbuck,
+                    cercoinBalance: res.updatedCercoin,
                     respiteBalance,
                   });
                 }
@@ -15105,16 +15104,16 @@ export default function App() {
             }
             return;
           }
-          const res = executeLulToCyonExchange(marketState, hud.gold, cyonBalance);
+          const res = executeCerbuckToCercoinExchange(marketState, hud.gold, cercoinBalance);
           if (res.ok) {
-            const lulSpent = Math.max(0, hud.gold - res.updatedLul);
-            dispatchBuddyAction(`adjustPlayerLul:${-lulSpent}`);
-            setCyonBalance(res.updatedCyon);
+            const cerbuckSpent = Math.max(0, hud.gold - res.updatedCerbuck);
+            dispatchBuddyAction(`adjustPlayerCerbuck:${-cerbuckSpent}`);
+            setCercoinBalance(res.updatedCercoin);
             setMarketState(res.updatedState);
             if (actorAccount) {
               void syncNpcMerchantToSupabase({
                 merchant_id: merchantLocation === 'beach_house' ? 'beach_house' : 'lobby_cafe',
-                cyon_treasury: res.updatedState.treasuryCyon,
+                cercoin_treasury: res.updatedState.treasuryCercoin,
                 is_bankrupt: res.updatedState.isShopBroke,
                 last_headline: res.updatedState.lastMarketHeadline,
               });
@@ -15122,9 +15121,9 @@ export default function App() {
                 merchant_id: merchantLocation === 'beach_house' ? 'beach_house' : 'lobby_cafe',
                 actor_near_account: actorAccount,
                 action_type: 'exchange',
-                currency: 'CYON',
-                amount: res.updatedCyon - cyonBalance,
-                unit_price: lulSpent,
+                currency: 'CERCOIN',
+                amount: res.updatedCercoin - cercoinBalance,
+                unit_price: cerbuckSpent,
                 reasoning_summary: res.updatedState.lastMarketHeadline,
               });
             }
@@ -15133,16 +15132,16 @@ export default function App() {
         onInvestInMerchant={() => {
           soundEngine.playUiClick();
           const actorAccount = hud.nearWalletId || playerUid;
-          const res = investInMerchantShop(marketState, hud.gold, cyonBalance);
+          const res = investInMerchantShop(marketState, hud.gold, cercoinBalance);
           if (res.ok) {
-            const lulSpent = Math.max(0, hud.gold - res.updatedLul);
-            dispatchBuddyAction(`adjustPlayerLul:${-lulSpent}`);
-            setCyonBalance(res.updatedCyon);
+            const cerbuckSpent = Math.max(0, hud.gold - res.updatedCerbuck);
+            dispatchBuddyAction(`adjustPlayerCerbuck:${-cerbuckSpent}`);
+            setCercoinBalance(res.updatedCercoin);
             setMarketState(res.updatedState);
             if (actorAccount) {
               void syncNpcMerchantToSupabase({
                 merchant_id: merchantLocation === 'beach_house' ? 'beach_house' : 'lobby_cafe',
-                cyon_treasury: res.updatedState.treasuryCyon,
+                cercoin_treasury: res.updatedState.treasuryCercoin,
                 is_bankrupt: res.updatedState.isShopBroke,
                 last_headline: res.updatedState.lastMarketHeadline,
               });
@@ -15150,8 +15149,8 @@ export default function App() {
                 merchant_id: merchantLocation === 'beach_house' ? 'beach_house' : 'lobby_cafe',
                 actor_near_account: actorAccount,
                 action_type: 'invest_shop',
-                currency: 'LUL',
-                amount: lulSpent,
+                currency: 'CERBUCK',
+                amount: cerbuckSpent,
                 unit_price: 1,
                 reasoning_summary: res.updatedState.lastMarketHeadline,
               });
@@ -15167,12 +15166,12 @@ export default function App() {
           const ownedCount = ownedMerchantItemIds.filter((id) => id === item.id).length;
           const placedCount = placedFurnitureCounts[item.id] ?? 0;
           if (ownedCount - placedCount < 1) return false;
-          let nextCyon = cyonBalance;
+          let nextCercoin = cercoinBalance;
           let nextRespite = respiteBalance;
           let sellTxHash: string | undefined;
-          if (item.currency === 'CYON') {
-            nextCyon = cyonBalance + refund;
-            setCyonBalance(nextCyon);
+          if (item.currency === 'CERCOIN') {
+            nextCercoin = cercoinBalance + refund;
+            setCercoinBalance(nextCercoin);
           } else {
             // RESPITE buybacks settle on-chain first (the merchant pays the
             // seller and restocks the item in one transaction); local state
@@ -15229,13 +15228,13 @@ export default function App() {
             };
             const nextTreasury = Math.max(
               0,
-              prev.treasuryCyon - (item.currency === 'CYON' ? refund : refund * 8),
+              prev.treasuryCercoin - (item.currency === 'CERCOIN' ? refund : refund * 8),
             );
             const headline = `You sold back ${item.name} (+${refund} ${item.currency}). Shop stock increased!`;
 
             void syncNpcMerchantToSupabase({
               merchant_id: merchantLocation === 'beach_house' ? 'beach_house' : 'lobby_cafe',
-              cyon_treasury: nextTreasury,
+              cercoin_treasury: nextTreasury,
               stock_by_item: nextStock,
               recent_demand_by_item: nextDemand,
               last_headline: headline,
@@ -15257,14 +15256,14 @@ export default function App() {
               ...prev,
               stockByItemId: nextStock,
               demandByItemId: nextDemand,
-              treasuryCyon: nextTreasury,
+              treasuryCercoin: nextTreasury,
               lastMarketHeadline: headline,
             };
           });
           void syncPlayerBalancesToSupabase({
             nearAccountId: actorAccount,
-            lulBalance: hud.gold,
-            cyonBalance: nextCyon,
+            cerbuckBalance: hud.gold,
+            cercoinBalance: nextCercoin,
             respiteBalance: nextRespite,
             ownedTokenIds: nextOwned,
           });
@@ -15339,7 +15338,7 @@ export default function App() {
         fishMarketListings={fishMarketListings}
         fishSalesStats={fishSalesStats}
         playerNearAccount={hud.nearWalletId || playerUid || ''}
-        onSellCaughtFish={handleSellRawFishForLul}
+        onSellCaughtFish={handleSellRawFishForCerbuck}
         onSellCaughtFishNegotiated={handleSellRawFishNegotiated}
         getKaiTradeContext={getKaiTradeContext}
         onRequestKaiNftTradeSession={handleRequestKaiNftTradeSession}
@@ -16790,7 +16789,7 @@ export default function App() {
       <GlasshouseCafeOrderModal
         isOpen={isInsideGlasshouseCafe && activeCafeModal === 'order'}
         onClose={() => setActiveCafeModal('none')}
-        cyonBalance={cyonBalance}
+        cercoinBalance={cercoinBalance}
         levelProgress={levelProgress}
         consumerSummary={cafeConsumerSummary}
         onPurchaseItem={handlePurchaseCafeItem}
@@ -16799,16 +16798,16 @@ export default function App() {
       <GlasshouseCafeAtmModal
         isOpen={isInsideGlasshouseCafe && activeCafeModal === 'atm'}
         onClose={() => setActiveCafeModal('none')}
-        lulBalance={effectiveGold}
-        cyonBalance={cyonBalance}
-        lulCostFor10Cyon={cafeExchangeQuote.lulCostFor10Cyon}
-        treasuryCyon={marketState.treasuryCyon}
-        onExchangePackets={handleCafeExchangeLulToCyonPackets}
+        cerbuckBalance={effectiveGold}
+        cercoinBalance={cercoinBalance}
+        cerbuckCostFor10Cercoin={cafeExchangeQuote.cerbuckCostFor10Cercoin}
+        treasuryCercoin={marketState.treasuryCercoin}
+        onExchangePackets={handleCafeExchangeCerbuckToCercoinPackets}
       />
       <GlasshouseCafeSlotModal
         isOpen={isInsideGlasshouseCafe && activeCafeModal === 'arcade_slot'}
         onClose={() => setActiveCafeModal('none')}
-        lulBalance={effectiveGold}
+        cerbuckBalance={effectiveGold}
         levelProgress={levelProgress}
         onDebitStake={handleArcadeSlotDebitStake}
         onSettleSpin={handleArcadeSlotSettleSpin}
@@ -16818,7 +16817,7 @@ export default function App() {
         onClose={() => setIsGrandCasinoModalOpen(false)}
         initialTab={grandCasinoInitialTab}
         slotVariant={grandCasinoSlotVariant}
-        lulBalance={effectiveGold}
+        cerbuckBalance={effectiveGold}
         levelProgress={levelProgress}
         onDebitStake={handleArcadeSlotDebitStake}
         onSettleSlots={handleArcadeSlotSettleSpin}
@@ -16972,7 +16971,7 @@ export default function App() {
       <FashionBoutiqueModal
         isOpen={isFashionBoutiqueModalOpen && hud.worldMode !== 'warzone'}
         onClose={() => setIsFashionBoutiqueModalOpen(false)}
-        cyonBalance={cyonBalance}
+        cercoinBalance={cercoinBalance}
         characterGender={characterGender}
         ownedApparelIds={effectiveOwnedApparelIds}
         equippedTorsoItemId={equippedTorsoItemId}
@@ -16985,7 +16984,7 @@ export default function App() {
         isOpen={isWardrobeStudioOpen && hud.worldMode !== 'warzone'}
         accountKey={dailyMissionsAccountKey}
         characterGender={characterGender}
-        lulBalance={effectiveGold}
+        cerbuckBalance={effectiveGold}
         ownedApparelIds={effectiveOwnedApparelIds}
         initialDraft={equippedWardrobeDraft}
         initialDraftByGender={equippedWardrobeDraftByGender}
@@ -17004,7 +17003,7 @@ export default function App() {
         onClose={() => setIsRealEstateCatalogModalOpen(false)}
         marketState={marketState}
         respiteBalance={respiteBalance}
-        cyonBalance={cyonBalance}
+        cercoinBalance={cercoinBalance}
         nearTestnetBalance={nearTestnetBalance}
         walletConnected={Boolean(hud.nearWalletConnected)}
         playerNearAccount={hud.nearWalletId || playerUid || ''}
@@ -17154,7 +17153,7 @@ export default function App() {
             ownerAccountId={ownerAccount}
             visitorAccountId={(hud.nearWalletId || playerUid || 'guest').trim()}
             respiteBalance={respiteBalance}
-            cyonBalance={cyonBalance}
+            cercoinBalance={cercoinBalance}
             ownedMerchantItemIds={effectiveOwnedMerchantItemIds}
             ownedApparelIds={effectiveOwnedApparelIds}
             playerAvatarGender={characterGender}
@@ -17173,7 +17172,32 @@ export default function App() {
             onExtendLease={() => {}}
             onEndLease={() => {}}
             onRemoveBuilding={() => {}}
-            onAtomicPurchase={(purchase) => {
+            onAtomicPurchase={async (purchase) => {
+              const buyerAccount = hud.nearWalletId || '';
+              if (purchase.grossRespite > 0) {
+                if (!buyerAccount) {
+                  dispatchBuddyAction(
+                    'socialTalk:Connect your NEAR wallet first to purchase with RESPITE.',
+                  );
+                  return false;
+                }
+                for (const line of purchase.items) {
+                  const lineRespite = line.unitPriceRespite * line.quantity;
+                  if (lineRespite <= 0) continue;
+                  const txRes = await purchaseCatalogItemOnChain({
+                    skuId: line.item.linkedInventoryItemId || line.item.id,
+                    quantity: line.quantity,
+                    amountRespite: lineRespite,
+                    signerAccountId: buyerAccount,
+                  });
+                  if (!txRes.ok) {
+                    dispatchBuddyAction(
+                      `socialTalk:Purchase failed: ${txRes.error || 'Transaction rejected'}`,
+                    );
+                    return false;
+                  }
+                }
+              }
               handleRecordMerchantPurchaseCloseness(
                 plazaId === 'WEST-PLAZA' ? 'hana' : 'nadia',
                 purchase.grossRespite,
@@ -17217,10 +17241,17 @@ export default function App() {
                 totalUnitsSold: config.totalUnitsSold + unitsBought,
               });
 
-              setRespiteBalance((prev) => {
-                const base = prev > 0 ? prev : 1250;
-                return Math.max(0, base - purchase.grossRespite);
-              });
+              const nextRespite = Math.max(0, respiteBalance - purchase.grossRespite);
+              setRespiteBalance(nextRespite);
+              const respiteBuyerAccount = hud.nearWalletId || '';
+              if (respiteBuyerAccount) {
+                void syncPlayerBalancesToSupabase({
+                  nearAccountId: respiteBuyerAccount,
+                  cerbuckBalance: hudRef.current.gold,
+                  cercoinBalance: cercoinBalanceRef.current,
+                  respiteBalance: nextRespite,
+                });
+              }
               if (purchasedGiftBagUnits.length > 0) {
                 setOwnedGiftBagItemIds((prev) => {
                   const next = [...prev, ...purchasedGiftBagUnits];
@@ -17281,11 +17312,11 @@ export default function App() {
                 }
               }
             }}
-            onCyonPurchase={(purchase) => {
+            onCercoinPurchase={(purchase) => {
               handleRecordMerchantPurchaseCloseness(
                 plazaId === 'WEST-PLAZA' ? 'hana' : 'nadia',
-                purchase.grossCyon,
-                'CYON',
+                purchase.grossCercoin,
+                'CERCOIN',
               );
               const qtyByItemId: Record<string, number> = {};
               const purchasedInventoryItemIds: string[] = [];
@@ -17321,15 +17352,15 @@ export default function App() {
                 totalUnitsSold: config.totalUnitsSold + unitsBought,
               });
 
-              if (purchase.grossCyon > 0) {
-                const nextCyon = Math.max(0, cyonBalanceRef.current - purchase.grossCyon);
-                setCyonBalance(nextCyon);
-                const cyonBuyerAccount = hud.nearWalletId || '';
-                if (cyonBuyerAccount) {
+              if (purchase.grossCercoin > 0) {
+                const nextCercoin = Math.max(0, cercoinBalanceRef.current - purchase.grossCercoin);
+                setCercoinBalance(nextCercoin);
+                const cercoinBuyerAccount = hud.nearWalletId || '';
+                if (cercoinBuyerAccount) {
                   void syncPlayerBalancesToSupabase({
-                    nearAccountId: cyonBuyerAccount,
-                    lulBalance: hudRef.current.gold,
-                    cyonBalance: nextCyon,
+                    nearAccountId: cercoinBuyerAccount,
+                    cerbuckBalance: hudRef.current.gold,
+                    cercoinBalance: nextCercoin,
                     respiteBalance,
                   });
                 }
@@ -18382,15 +18413,15 @@ export default function App() {
             lotRentalStore={lotRentalStore}
             telemetry={qaTelemetry}
             onUpdateQaState={handleQaUpdateState}
-            onAddQaWalletLul={(amount) =>
+            onAddQaWalletCerbuck={(amount) =>
               setQaDirectorState((prev) => ({
                 ...prev,
                 enabled: true,
-                qaBonusLul: Math.max(0, prev.qaBonusLul + amount),
+                qaBonusCerbuck: Math.max(0, prev.qaBonusCerbuck + amount),
               }))
             }
             onResetQaWalletBonus={() =>
-              setQaDirectorState((prev) => ({ ...prev, qaBonusLul: 0 }))
+              setQaDirectorState((prev) => ({ ...prev, qaBonusCerbuck: 0 }))
             }
             onRestoreOriginalSnapshot={handleQaRestoreOriginalSnapshot}
             onSetNpcClosenessPreset={handleQaSetNpcClosenessPreset}

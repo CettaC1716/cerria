@@ -357,7 +357,7 @@ export const DexMarketplaceModal: React.FC<DexMarketplaceModalProps> = ({
     [rawTransactions],
   );
 
-  // Strictly RESPITE-only NFT catalog (zero LUL / zero CYON items)
+  // Strictly RESPITE-only NFT catalog (zero CERBUCK / zero CERCOIN items)
   const collectorNftItems = useMemo(
     () =>
       MERCHANT_CATALOG_ITEMS.filter(
@@ -397,7 +397,7 @@ export const DexMarketplaceModal: React.FC<DexMarketplaceModalProps> = ({
   // Compute real baseline metrics for the selected pair
   const marketMetrics = useMemo(() => {
     const listingPrices = fishMarketListings
-      .map((l) => Math.max(1, l.priceRespite || l.priceLul || 0))
+      .map((l) => Math.max(1, l.priceRespite || l.priceCerbuck || 0))
       .filter((p) => p > 0);
     const floorRespite =
       listingPrices.length > 0 ? Math.min(...listingPrices) : 14;
@@ -1058,7 +1058,7 @@ export const DexMarketplaceModal: React.FC<DexMarketplaceModalProps> = ({
                     playerNearAccount.toLowerCase();
                 const priceRespite = Math.max(
                   1,
-                  listing.priceRespite || listing.priceLul || 1,
+                  listing.priceRespite || listing.priceCerbuck || 1,
                 );
                 const canAct =
                   walletConnected &&
@@ -1142,7 +1142,7 @@ export const DexMarketplaceModal: React.FC<DexMarketplaceModalProps> = ({
                               const ok = await onBuyFishNftFromMarket?.({
                                 ...listing,
                                 priceRespite,
-                                priceLul: priceRespite,
+                                priceCerbuck: priceRespite,
                               });
                               setMarketFeedback({
                                 ok: Boolean(ok),

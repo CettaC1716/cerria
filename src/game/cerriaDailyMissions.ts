@@ -18,7 +18,7 @@ export interface DailyMissionDefinition {
   description: string;
   hintText: string;
   targetCount: number;
-  rewardLul: number;
+  rewardCerbuck: number;
   rewardXp: number;
   shortcutStationId: CityTransitStationId;
   shortcutLabel: string;
@@ -55,7 +55,7 @@ export interface DailyMissionsSummary {
 }
 
 export const DAILY_ALL_CLEAR_BONUS = {
-  rewardLul: 60,
+  rewardCerbuck: 60,
   rewardXp: 80,
 } as const;
 
@@ -67,7 +67,7 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
     description: 'Say hello to coastal merchant Kai at Kai Fish Market or on the pier.',
     hintText: 'Head to Kai Fish Market at the east boardwalk and open a chat with Kai.',
     targetCount: 1,
-    rewardLul: 25,
+    rewardCerbuck: 25,
     rewardXp: 30,
     shortcutStationId: 'kai_fish_market',
     shortcutLabel: 'Go to Kai',
@@ -79,7 +79,7 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
     description: 'Clock in as a barista at Glasshouse Cafe and serve a customer order.',
     hintText: 'Enter Glasshouse Cafe in Central Plaza, start a shift, and serve 1 order.',
     targetCount: 1,
-    rewardLul: 35,
+    rewardCerbuck: 35,
     rewardXp: 40,
     shortcutStationId: 'central_plaza',
     shortcutLabel: 'Go to Cafe',
@@ -91,7 +91,7 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
     description: 'Cast your fishing rod and reel in a catch at Beachfront Harbor or NW Lake.',
     hintText: 'Equip your fishing rod near water and land 1 catch.',
     targetCount: 1,
-    rewardLul: 35,
+    rewardCerbuck: 35,
     rewardXp: 40,
     shortcutStationId: 'beachfront_harbor',
     shortcutLabel: 'Go to Pier',
@@ -103,7 +103,7 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
     description: 'Purchase the House Deed at the Real Estate Kiosk.',
     hintText: 'The deed costs 100 RESPITE — your starter pack already holds 400.',
     targetCount: 1,
-    rewardLul: 35,
+    rewardCerbuck: 35,
     rewardXp: 40,
     shortcutStationId: 'central_plaza',
     shortcutLabel: 'Go to Kiosk',
@@ -115,7 +115,7 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
     description: 'Use your House Deed in My Things or the Real Estate Kiosk to unlock your apartment.',
     hintText: 'Buy a House Deed first, then open My Things or the Real Estate Kiosk to enter your apartment.',
     targetCount: 1,
-    rewardLul: 40,
+    rewardCerbuck: 40,
     rewardXp: 45,
     shortcutStationId: 'central_plaza',
     shortcutLabel: 'Open Home',
@@ -127,7 +127,7 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
     description: 'Purchase any electric scooter at the Urban Scooter Showroom.',
     hintText: 'Kick Scooter 15 RESPITE, Scooter Bike 30 RESPITE — both are NFTs you truly own.',
     targetCount: 1,
-    rewardLul: 30,
+    rewardCerbuck: 30,
     rewardXp: 35,
     shortcutStationId: 'central_plaza',
     shortcutLabel: 'Showroom',
@@ -139,7 +139,7 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
     description: 'Step inside your private apartment from My Things or the Real Estate Kiosk.',
     hintText: 'Open My Things (Properties) or the Real Estate Kiosk and tap Enter Apartment.',
     targetCount: 1,
-    rewardLul: 45,
+    rewardCerbuck: 45,
     rewardXp: 50,
     shortcutStationId: 'central_plaza',
     shortcutLabel: 'Enter Home',
@@ -357,7 +357,7 @@ export function recordDailyMissionProgress(
 
 export interface ClaimMissionRewardResult {
   claimed: boolean;
-  rewardLul: number;
+  rewardCerbuck: number;
   rewardXp: number;
   definition: DailyMissionDefinition;
   nextState: DailyMissionsState;
@@ -375,7 +375,7 @@ export function claimDailyMissionReward(
   if (current.progress < definition.targetCount || current.claimed) {
     return {
       claimed: false,
-      rewardLul: 0,
+      rewardCerbuck: 0,
       rewardXp: 0,
       definition,
       nextState: dayState,
@@ -383,7 +383,7 @@ export function claimDailyMissionReward(
   }
   return {
     claimed: true,
-    rewardLul: definition.rewardLul,
+    rewardCerbuck: definition.rewardCerbuck,
     rewardXp: definition.rewardXp,
     definition,
     nextState: {
@@ -402,7 +402,7 @@ export function claimDailyMissionReward(
 
 export interface ClaimDailyBonusResult {
   claimed: boolean;
-  rewardLul: number;
+  rewardCerbuck: number;
   rewardXp: number;
   nextState: DailyMissionsState;
 }
@@ -417,14 +417,14 @@ export function claimDailyAllClearBonus(
   if (!summary.bonusReady || dayState.bonusClaimed) {
     return {
       claimed: false,
-      rewardLul: 0,
+      rewardCerbuck: 0,
       rewardXp: 0,
       nextState: dayState,
     };
   }
   return {
     claimed: true,
-    rewardLul: DAILY_ALL_CLEAR_BONUS.rewardLul,
+    rewardCerbuck: DAILY_ALL_CLEAR_BONUS.rewardCerbuck,
     rewardXp: DAILY_ALL_CLEAR_BONUS.rewardXp,
     nextState: {
       ...dayState,
@@ -436,7 +436,7 @@ export function claimDailyAllClearBonus(
 
 export interface ClaimAllReadyMissionsResult {
   claimedCount: number;
-  totalRewardLul: number;
+  totalRewardCerbuck: number;
   totalRewardXp: number;
   bonusClaimedNow: boolean;
   nextState: DailyMissionsState;
@@ -450,7 +450,7 @@ export function claimAllReadyMissions(
 ): ClaimAllReadyMissionsResult {
   let state = ensureDailyMissionsCurrentDay(prevState, currentDateKey);
   let claimedCount = 0;
-  let totalRewardLul = 0;
+  let totalRewardCerbuck = 0;
   let totalRewardXp = 0;
   let bonusClaimedNow = false;
 
@@ -464,7 +464,7 @@ export function claimAllReadyMissions(
     if (res.claimed) {
       state = res.nextState;
       claimedCount += 1;
-      totalRewardLul += res.rewardLul;
+      totalRewardCerbuck += res.rewardCerbuck;
       totalRewardXp += res.rewardXp;
     }
   }
@@ -474,7 +474,7 @@ export function claimAllReadyMissions(
     if (bonusRes.claimed) {
       state = bonusRes.nextState;
       claimedCount += 1;
-      totalRewardLul += bonusRes.rewardLul;
+      totalRewardCerbuck += bonusRes.rewardCerbuck;
       totalRewardXp += bonusRes.rewardXp;
       bonusClaimedNow = true;
     }
@@ -482,7 +482,7 @@ export function claimAllReadyMissions(
 
   return {
     claimedCount,
-    totalRewardLul,
+    totalRewardCerbuck,
     totalRewardXp,
     bonusClaimedNow,
     nextState: state,

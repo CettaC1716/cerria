@@ -139,7 +139,7 @@ export interface CentralPlazaSpecialGiftSpec {
   readonly subCategory: 'flower' | 'patisserie' | 'confection' | 'tea';
   readonly priceRespite: number;
   /** CerCoins shelf price at Nadia's gift shelf (gifts are consumables). */
-  readonly priceCyon: number;
+  readonly priceCercoin: number;
   readonly description: string;
   readonly previewGiftKind:
     | 'rose_bouquet'
@@ -160,7 +160,7 @@ export const CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS: readonly CentralPlazaSpecialGiftS
     category: 'gift_special',
     subCategory: 'flower',
     priceRespite: 90,
-    priceCyon: 30,
+    priceCercoin: 30,
     description:
       'Hand-tied crimson garden roses wrapped in linen paper and satin ribbon, ready to gift to any friend in Cerria.',
     previewGiftKind: 'rose_bouquet',
@@ -174,7 +174,7 @@ export const CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS: readonly CentralPlazaSpecialGiftS
     category: 'gift_special',
     subCategory: 'flower',
     priceRespite: 50,
-    priceCyon: 10,
+    priceCercoin: 10,
     description:
       'Bright golden sunflowers cut fresh from the plaza conservatory and wrapped in kraft parchment for warm daily gifting.',
     previewGiftKind: 'sunflower_bouquet',
@@ -188,7 +188,7 @@ export const CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS: readonly CentralPlazaSpecialGiftS
     category: 'gift_special',
     subCategory: 'flower',
     priceRespite: 70,
-    priceCyon: 20,
+    priceCercoin: 20,
     description:
       'Fragrant purple lavender stems paired with soft eucalyptus leaves, tied with cream twine for calming social gifts.',
     previewGiftKind: 'lavender_bouquet',
@@ -202,7 +202,7 @@ export const CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS: readonly CentralPlazaSpecialGiftS
     category: 'gift_consumable',
     subCategory: 'patisserie',
     priceRespite: 60,
-    priceCyon: 15,
+    priceCercoin: 15,
     description:
       'Six French almond macarons in rose, pistachio, and vanilla cream arranged in a ribboned keepsake box for NPC gifting.',
     previewGiftKind: 'macaron_box',
@@ -216,7 +216,7 @@ export const CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS: readonly CentralPlazaSpecialGiftS
     category: 'gift_consumable',
     subCategory: 'confection',
     priceRespite: 110,
-    priceCyon: 40,
+    priceCercoin: 40,
     description:
       'Velvety dark chocolate ganache dusted with ceremonial Kyoto matcha inside a brushed brass patisserie tin.',
     previewGiftKind: 'truffle_box',
@@ -230,7 +230,7 @@ export const CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS: readonly CentralPlazaSpecialGiftS
     category: 'gift_special',
     subCategory: 'tea',
     priceRespite: 150,
-    priceCyon: 50,
+    priceCercoin: 50,
     description:
       'Small-batch wildflower honey and loose chamomile petals paired with stoneware tasting cups for thoughtful gifting.',
     previewGiftKind: 'tea_set',

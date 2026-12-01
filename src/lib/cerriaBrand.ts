@@ -37,16 +37,16 @@ export const CERRIA_LOAD_BEARING_INVARIANTS = {
     openLotRental: OPEN_LOT_RENTAL_EVENT,
   },
   storageKeys: {
-    lotRentals: 'bb_lot_rentals_v1',
-    ownedScooters: 'bb_owned_scooters_v1',
-    walletPinHash: 'bb_wallet_pin_hash_v1',
-    hanaTourWelcomed: 'bb_hana_tour_welcomed_v1',
+    lotRentals: 'cerria_lot_rentals_v1',
+    ownedScooters: 'cerria_owned_scooters_v1',
+    walletPinHash: 'cerria_wallet_pin_hash_v1',
+    hanaTourWelcomed: 'cerria_hana_tour_welcomed_v1',
   },
   supabaseTables: {
-    houseInteriors: 'bb_house_interiors',
+    houseInteriors: 'cerria_house_interiors',
     houseInteriorsFurnitureColumn: 'placed_furniture',
-    profiles: 'bb_profiles',
-    profileContacts: 'bb_profile_contacts',
+    profiles: 'cerria_profiles',
+    profileContacts: 'cerria_profile_contacts',
   },
   nearAccounts: {
     marketContract: 'market.buddiesblitz.testnet',

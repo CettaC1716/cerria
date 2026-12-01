@@ -272,7 +272,7 @@ export interface CharacterProfileModalProps {
   earnedBadgeIds?: readonly string[];
   playerLevel?: number;
   playerXpLabel?: string;
-  lulBalance?: number;
+  cerbuckBalance?: number;
   onChangePlayerName?: (newName: string) => void;
   profileIdentity?: PlayerProfileIdentity;
   onChangeProfileIdentity?: (next: PlayerProfileIdentity) => void;
@@ -308,7 +308,7 @@ export const CharacterProfileModal: React.FC<CharacterProfileModalProps> = ({
   earnedBadgeIds,
   playerLevel = 1,
   playerXpLabel: _playerXpLabel,
-  lulBalance: _lulBalance = 0,
+  cerbuckBalance: _cerbuckBalance = 0,
   onChangePlayerName,
   profileIdentity: controlledProfileIdentity,
   onChangeProfileIdentity,
@@ -1297,11 +1297,22 @@ export const CharacterProfileModal: React.FC<CharacterProfileModalProps> = ({
                   data-profile-links-row="true"
                   className="flex items-center gap-1.5 flex-wrap pt-0.5"
                 >
-                  {resolvedProfileLinks.map((link) =>
-                    link.href ? (
+                  {resolvedProfileLinks.map((link) => {
+                    let safeHref: string | null = null;
+                    if (link.href) {
+                      try {
+                        const parsed = new URL(link.href, window.location.origin);
+                        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                          safeHref = parsed.href;
+                        }
+                      } catch {
+                        safeHref = null;
+                      }
+                    }
+                    return safeHref ? (
                       <a
                         key={link.kind}
-                        href={link.href}
+                        href={safeHref}
                         target="_blank"
                         rel="noopener noreferrer"
                         data-profile-link={link.kind}
@@ -1321,8 +1332,8 @@ export const CharacterProfileModal: React.FC<CharacterProfileModalProps> = ({
                         <span className="font-semibold text-slate-500 shrink-0">{link.label}</span>
                         <span className="truncate">{link.display}</span>
                       </span>
-                    ),
-                  )}
+                    );
+                  })}
                 </div>
               )}
 

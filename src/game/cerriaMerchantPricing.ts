@@ -5,9 +5,9 @@
  * Readable single-file economy engine for NEAR Hackathon Track: `games` & `nfts`.
  *
  * Three-Tier Currency Architecture (Non-Crypto vs NEAR Protocol Crypto):
- *  1. `LUL` (Lulling)   — Non-crypto activity currency earned from mini-games such as
- *                         East Beach Fishing and Warzone battles. Exchangeable into `CYON`.
- *  2. `CYON` (Halcyon)  — Non-crypto currency obtained by exchanging `LUL -> CYON`
+ *  1. `CERBUCK` (Cerbuckling)   — Non-crypto activity currency earned from mini-games such as
+ *                         East Beach Fishing and Warzone battles. Exchangeable into `CERCOIN`.
+ *  2. `CERCOIN` (Halcercoin)  — Non-crypto currency obtained by exchanging `CERBUCK -> CERCOIN`
  *                         at the Exchange Merchant. Used to buy non-NFT items such as
  *                         Outfits (future expansion) & standard interior furniture.
  *  3. `RESPITE`         — Crypto smart contract coin (`NEP-141` Fungible Token on NEAR Protocol:
@@ -34,7 +34,7 @@ export interface MerchantCatalogItem {
     | 'nft_collector_furniture'
     | 'nft_shop_building'
     | 'fishing_gear';
-  currency: 'CYON' | 'RESPITE';
+  currency: 'CERCOIN' | 'RESPITE';
   basePrice: number;
   targetStock: number;
   initialStock: number;
@@ -189,7 +189,7 @@ export const MERCHANT_CATALOG_ITEMS: readonly MerchantCatalogItem[] = [
     category: 'fishing_gear',
     merchantId: 'beach_house',
     isEquippableRod: true,
-    currency: 'CYON',
+    currency: 'CERCOIN',
     basePrice: 45,
     targetStock: 10,
     initialStock: 10,
@@ -202,7 +202,7 @@ export const MERCHANT_CATALOG_ITEMS: readonly MerchantCatalogItem[] = [
     name: 'Twin-Drag Saltwater Reel',
     category: 'fishing_gear',
     merchantId: 'beach_house',
-    currency: 'CYON',
+    currency: 'CERCOIN',
     basePrice: 60,
     targetStock: 8,
     initialStock: 8,
@@ -215,7 +215,7 @@ export const MERCHANT_CATALOG_ITEMS: readonly MerchantCatalogItem[] = [
     name: 'Luminous Minnow Lure Box',
     category: 'fishing_gear',
     merchantId: 'beach_house',
-    currency: 'CYON',
+    currency: 'CERCOIN',
     basePrice: 30,
     targetStock: 12,
     initialStock: 12,
@@ -228,7 +228,7 @@ export const MERCHANT_CATALOG_ITEMS: readonly MerchantCatalogItem[] = [
     name: 'Shoreline Marine Ice Cooler',
     category: 'fishing_gear',
     merchantId: 'beach_house',
-    currency: 'CYON',
+    currency: 'CERCOIN',
     basePrice: 55,
     targetStock: 8,
     initialStock: 8,
@@ -321,12 +321,12 @@ export interface MerchantAgentMarketState {
   beachWalletId: string;
   npcContractId: string;
   dayCounter: number;
-  treasuryCyon: number;
-  treasuryLulPool: number;
+  treasuryCercoin: number;
+  treasuryCerbuckPool: number;
   isShopBroke: boolean;
   investorDiscountActive: boolean;
   investorCount: number;
-  recentLulExchangedVolume: number;
+  recentCerbuckExchangedVolume: number;
   stockByItemId: Record<string, number>;
   demandByItemId: Record<string, number>;
   lastMarketHeadline: string;
@@ -344,12 +344,12 @@ export function createInitialMerchantMarketState(): MerchantAgentMarketState {
     beachWalletId: 'beach-merchant.buddiesblitz.near',
     npcContractId: 'items.buddiesblitz.near',
     dayCounter: 1,
-    treasuryCyon: 650,
-    treasuryLulPool: 5000,
+    treasuryCercoin: 650,
+    treasuryCerbuckPool: 5000,
     isShopBroke: false,
     investorDiscountActive: false,
     investorCount: 0,
-    recentLulExchangedVolume: 0,
+    recentCerbuckExchangedVolume: 0,
     stockByItemId,
     demandByItemId,
     lastMarketHeadline: 'Market is stable. CerBucks -> CerCoins exchange rate is normal and home furniture is in stock.',
@@ -357,26 +357,26 @@ export function createInitialMerchantMarketState(): MerchantAgentMarketState {
 }
 
 /**
- * Dynamic LUL -> CYON ATM Exchange Rate.
- * If players flood the merchant with LUL, LUL loses purchasing power (takes more LUL per 10 CYON).
+ * Dynamic CERBUCK -> CERCOIN ATM Exchange Rate.
+ * If players flood the merchant with CERBUCK, CERBUCK loses purchasing power (takes more CERBUCK per 10 CERCOIN).
  */
-export function evaluateLulToCyonExchangeQuote(state: MerchantAgentMarketState): {
-  lulCostFor10Cyon: number;
-  cyonGranted: number;
+export function evaluateCerbuckToCercoinExchangeQuote(state: MerchantAgentMarketState): {
+  cerbuckCostFor10Cercoin: number;
+  cercoinGranted: number;
   canExchange: boolean;
   reasoningTooltip: string;
 } {
-  const floodPressure = Math.floor(state.recentLulExchangedVolume / 400);
-  const scarcityPressure = state.treasuryCyon < 200 ? Math.round((200 - state.treasuryCyon) / 25) : 0;
-  const baseLulCost = 100;
-  const rawCost = baseLulCost + floodPressure * 12 + scarcityPressure * 10;
+  const floodPressure = Math.floor(state.recentCerbuckExchangedVolume / 400);
+  const scarcityPressure = state.treasuryCercoin < 200 ? Math.round((200 - state.treasuryCercoin) / 25) : 0;
+  const baseCerbuckCost = 100;
+  const rawCost = baseCerbuckCost + floodPressure * 12 + scarcityPressure * 10;
   const discountedCost = state.investorDiscountActive ? Math.round(rawCost * 0.85) : rawCost;
-  const lulCostFor10Cyon = Math.max(70, Math.min(260, discountedCost));
-  const canExchange = !state.isShopBroke && state.treasuryCyon >= 10;
+  const cerbuckCostFor10Cercoin = Math.max(70, Math.min(260, discountedCost));
+  const canExchange = !state.isShopBroke && state.treasuryCercoin >= 10;
 
   const reasons: string[] = [
-    `Agent Treasury: ${state.treasuryCyon} CerCoins`,
-    `CerBucks Pool: ${state.treasuryLulPool} CerBucks`,
+    `Agent Treasury: ${state.treasuryCercoin} CerCoins`,
+    `CerBucks Pool: ${state.treasuryCerbuckPool} CerBucks`,
   ];
   if (floodPressure > 0) {
     reasons.push(`Market flooded with CerBucks (+${floodPressure * 12} CerBucks anti-bot slippage)`);
@@ -394,8 +394,8 @@ export function evaluateLulToCyonExchangeQuote(state: MerchantAgentMarketState):
   }
 
   return {
-    lulCostFor10Cyon,
-    cyonGranted: 10,
+    cerbuckCostFor10Cercoin,
+    cercoinGranted: 10,
     canExchange,
     reasoningTooltip: reasons.join(' · '),
   };
@@ -431,7 +431,7 @@ export function evaluateMerchantItemQuote(
   const buyPrice = Math.max(1, Math.round(item.basePrice * multiplier));
   // RESPITE buybacks settle on-chain at a fixed 65% of the catalog base
   // price (the contract's buyback ceiling), so the quote must show exactly
-  // that figure; CYON items keep the dynamic 65%-of-quote sellback.
+  // that figure; CERCOIN items keep the dynamic 65%-of-quote sellback.
   const sellbackPrice =
     item.currency === 'RESPITE'
       ? Math.max(1, Math.floor(item.basePrice * 65 / 100))
@@ -547,7 +547,7 @@ export function formatWalletHistoryActionLabel(actionType?: string | null): stri
     .trim()
     .toUpperCase();
   if (!clean) return 'TX';
-  if (clean === 'EXCHANGE_LUL_CYON' || clean === 'EXCHANGE') {
+  if (clean === 'EXCHANGE_CERBUCK_CERCOIN' || clean === 'EXCHANGE') {
     return 'EXCHANGE';
   }
   return clean.replace(/_/g, ' ');
@@ -561,18 +561,18 @@ export function formatWalletHistoryAmountDisplay(tx: {
   unit_price: number;
 }): {
   amountText: string;
-  badgeCurrency: 'LUL' | 'CYON' | 'RESPITE' | 'NEAR';
+  badgeCurrency: 'CERBUCK' | 'CERCOIN' | 'RESPITE' | 'NEAR';
 } {
   const action = String(tx.action_type || '').toUpperCase();
-  const rawCurrency = String(tx.currency || 'LUL').toUpperCase();
-  const normalizedCurrency: 'LUL' | 'CYON' | 'RESPITE' | 'NEAR' =
-    rawCurrency === 'CYON'
-      ? 'CYON'
+  const rawCurrency = String(tx.currency || 'CERBUCK').toUpperCase();
+  const normalizedCurrency: 'CERBUCK' | 'CERCOIN' | 'RESPITE' | 'NEAR' =
+    rawCurrency === 'CERCOIN'
+      ? 'CERCOIN'
       : rawCurrency === 'RESPITE'
         ? 'RESPITE'
         : rawCurrency === 'NEAR'
           ? 'NEAR'
-          : 'LUL';
+          : 'CERBUCK';
   const amount = Math.max(0, Number(tx.amount) || 0);
   const unitPrice = Math.max(0, Number(tx.unit_price) || 0);
 
@@ -634,87 +634,87 @@ export function mergeOwnedCatalogWithChainNep245(
 }
 
 /**
- * Exchange LUL -> CYON at the NPC Merchant.
- * If NPC runs out of CYON (< 20 CYON), the merchant goes broke until someone invests!
+ * Exchange CERBUCK -> CERCOIN at the NPC Merchant.
+ * If NPC runs out of CERCOIN (< 20 CERCOIN), the merchant goes broke until someone invests!
  */
-export function executeLulToCyonExchange(
+export function executeCerbuckToCercoinExchange(
   state: MerchantAgentMarketState,
-  playerLul: number,
-  playerCyon: number,
+  playerCerbuck: number,
+  playerCercoin: number,
 ): {
   ok: boolean;
   updatedState: MerchantAgentMarketState;
-  updatedLul: number;
-  updatedCyon: number;
+  updatedCerbuck: number;
+  updatedCercoin: number;
   message: string;
 } {
   if (state.isShopBroke) {
     return {
       ok: false,
       updatedState: state,
-      updatedLul: playerLul,
-      updatedCyon: playerCyon,
+      updatedCerbuck: playerCerbuck,
+      updatedCercoin: playerCercoin,
       message: 'My shop CerCoins reserves are depleted! Please invest capital first to reopen the shop.',
     };
   }
-  const quote = evaluateLulToCyonExchangeQuote(state);
-  if (playerLul < quote.lulCostFor10Cyon) {
+  const quote = evaluateCerbuckToCercoinExchangeQuote(state);
+  if (playerCerbuck < quote.cerbuckCostFor10Cercoin) {
     return {
       ok: false,
       updatedState: state,
-      updatedLul: playerLul,
-      updatedCyon: playerCyon,
-      message: `Not enough CerBucks! Need ${quote.lulCostFor10Cyon} CerBucks to exchange for ${quote.cyonGranted} CerCoins.`,
+      updatedCerbuck: playerCerbuck,
+      updatedCercoin: playerCercoin,
+      message: `Not enough CerBucks! Need ${quote.cerbuckCostFor10Cercoin} CerBucks to exchange for ${quote.cercoinGranted} CerCoins.`,
     };
   }
 
-  const nextTreasuryCyon = Math.max(0, state.treasuryCyon - quote.cyonGranted);
-  const brokeNow = nextTreasuryCyon < 20;
+  const nextTreasuryCercoin = Math.max(0, state.treasuryCercoin - quote.cercoinGranted);
+  const brokeNow = nextTreasuryCercoin < 20;
 
   const updatedState: MerchantAgentMarketState = {
     ...state,
-    treasuryCyon: nextTreasuryCyon,
-    treasuryLulPool: state.treasuryLulPool + quote.lulCostFor10Cyon,
-    recentLulExchangedVolume: state.recentLulExchangedVolume + quote.lulCostFor10Cyon,
+    treasuryCercoin: nextTreasuryCercoin,
+    treasuryCerbuckPool: state.treasuryCerbuckPool + quote.cerbuckCostFor10Cercoin,
+    recentCerbuckExchangedVolume: state.recentCerbuckExchangedVolume + quote.cerbuckCostFor10Cercoin,
     isShopBroke: brokeNow,
     lastMarketHeadline: brokeNow
       ? 'NPC TREASURY DEPLETED! Excessive CerBucks exchanges drained shop CerCoins reserves.'
-      : `Exchange complete: ${quote.lulCostFor10Cyon} CerBucks -> +${quote.cyonGranted} CerCoins.`,
+      : `Exchange complete: ${quote.cerbuckCostFor10Cercoin} CerBucks -> +${quote.cercoinGranted} CerCoins.`,
   };
 
   return {
     ok: true,
     updatedState,
-    updatedLul: playerLul - quote.lulCostFor10Cyon,
-    updatedCyon: playerCyon + quote.cyonGranted,
+    updatedCerbuck: playerCerbuck - quote.cerbuckCostFor10Cercoin,
+    updatedCercoin: playerCercoin + quote.cercoinGranted,
     message: brokeNow
-      ? `Exchanged +${quote.cyonGranted} CerCoins! However, my shop CerCoins reserves are now depleted—investor needed!`
-      : `Successfully exchanged ${quote.lulCostFor10Cyon} CerBucks for +${quote.cyonGranted} CerCoins!`,
+      ? `Exchanged +${quote.cercoinGranted} CerCoins! However, my shop CerCoins reserves are now depleted—investor needed!`
+      : `Successfully exchanged ${quote.cerbuckCostFor10Cercoin} CerBucks for +${quote.cercoinGranted} CerCoins!`,
   };
 }
 
 /**
- * Multi-packet LUL -> CYON exchange (cafe ATM free-amount mode): exchanges exactly
- * `packets` packets of 10 CYON at the current quote, applying the market effects once.
+ * Multi-packet CERBUCK -> CERCOIN exchange (cafe ATM free-amount mode): exchanges exactly
+ * `packets` packets of 10 CERCOIN at the current quote, applying the market effects once.
  */
-export function executeLulToCyonExchangePackets(
+export function executeCerbuckToCercoinExchangePackets(
   state: MerchantAgentMarketState,
-  playerLul: number,
-  playerCyon: number,
+  playerCerbuck: number,
+  playerCercoin: number,
   packets: number,
 ): {
   ok: boolean;
   updatedState: MerchantAgentMarketState;
-  updatedLul: number;
-  updatedCyon: number;
+  updatedCerbuck: number;
+  updatedCercoin: number;
   packetsUsed: number;
   message: string;
 } {
   const fail = (message: string) => ({
     ok: false,
     updatedState: state,
-    updatedLul: playerLul,
-    updatedCyon: playerCyon,
+    updatedCerbuck: playerCerbuck,
+    updatedCercoin: playerCercoin,
     packetsUsed: 0,
     message,
   });
@@ -723,36 +723,36 @@ export function executeLulToCyonExchangePackets(
   if (state.isShopBroke) {
     return fail('My shop CerCoins reserves are depleted! Please invest capital first to reopen the shop.');
   }
-  const quote = evaluateLulToCyonExchangeQuote(state);
-  const totalCost = quote.lulCostFor10Cyon * want;
-  const totalCyon = quote.cyonGranted * want;
-  if (playerLul < totalCost) {
-    return fail(`Not enough CerBucks! Need ${totalCost} CerBucks to exchange for ${totalCyon} CerCoins.`);
+  const quote = evaluateCerbuckToCercoinExchangeQuote(state);
+  const totalCost = quote.cerbuckCostFor10Cercoin * want;
+  const totalCercoin = quote.cercoinGranted * want;
+  if (playerCerbuck < totalCost) {
+    return fail(`Not enough CerBucks! Need ${totalCost} CerBucks to exchange for ${totalCercoin} CerCoins.`);
   }
-  if (state.treasuryCyon < totalCyon) {
-    return fail(`The ATM only has ${state.treasuryCyon} CerCoins left in reserve.`);
+  if (state.treasuryCercoin < totalCercoin) {
+    return fail(`The ATM only has ${state.treasuryCercoin} CerCoins left in reserve.`);
   }
-  const nextTreasuryCyon = Math.max(0, state.treasuryCyon - totalCyon);
-  const brokeNow = nextTreasuryCyon < 20;
+  const nextTreasuryCercoin = Math.max(0, state.treasuryCercoin - totalCercoin);
+  const brokeNow = nextTreasuryCercoin < 20;
   const updatedState: MerchantAgentMarketState = {
     ...state,
-    treasuryCyon: nextTreasuryCyon,
-    treasuryLulPool: state.treasuryLulPool + totalCost,
-    recentLulExchangedVolume: state.recentLulExchangedVolume + totalCost,
+    treasuryCercoin: nextTreasuryCercoin,
+    treasuryCerbuckPool: state.treasuryCerbuckPool + totalCost,
+    recentCerbuckExchangedVolume: state.recentCerbuckExchangedVolume + totalCost,
     isShopBroke: brokeNow,
     lastMarketHeadline: brokeNow
       ? 'NPC TREASURY DEPLETED! Excessive CerBucks exchanges drained shop CerCoins reserves.'
-      : `Exchange complete: ${totalCost} CerBucks -> +${totalCyon} CerCoins.`,
+      : `Exchange complete: ${totalCost} CerBucks -> +${totalCercoin} CerCoins.`,
   };
   return {
     ok: true,
     updatedState,
-    updatedLul: playerLul - totalCost,
-    updatedCyon: playerCyon + totalCyon,
+    updatedCerbuck: playerCerbuck - totalCost,
+    updatedCercoin: playerCercoin + totalCercoin,
     packetsUsed: want,
     message: brokeNow
-      ? `Exchanged +${totalCyon} CerCoins! However, my shop CerCoins reserves are now depleted—investor needed!`
-      : `Successfully exchanged ${totalCost} CerBucks for +${totalCyon} CerCoins!`,
+      ? `Exchanged +${totalCercoin} CerCoins! However, my shop CerCoins reserves are now depleted—investor needed!`
+      : `Successfully exchanged ${totalCost} CerBucks for +${totalCercoin} CerCoins!`,
   };
 }
 
@@ -761,32 +761,32 @@ export function executeLulToCyonExchangePackets(
  */
 export function investInMerchantShop(
   state: MerchantAgentMarketState,
-  playerLul: number,
-  playerCyon: number,
+  playerCerbuck: number,
+  playerCercoin: number,
 ): {
   ok: boolean;
   updatedState: MerchantAgentMarketState;
-  updatedLul: number;
-  updatedCyon: number;
+  updatedCerbuck: number;
+  updatedCercoin: number;
   message: string;
 } {
-  const investCostLul = 300;
-  if (playerLul < investCostLul) {
+  const investCostCerbuck = 300;
+  if (playerCerbuck < investCostCerbuck) {
     return {
       ok: false,
       updatedState: state,
-      updatedLul: playerLul,
-      updatedCyon: playerCyon,
-      message: `Need ${investCostLul} CerBucks to inject investment capital into the NPC Merchant treasury.`,
+      updatedCerbuck: playerCerbuck,
+      updatedCercoin: playerCercoin,
+      message: `Need ${investCostCerbuck} CerBucks to inject investment capital into the NPC Merchant treasury.`,
     };
   }
 
-  const dividendCyon = 45;
+  const dividendCercoin = 45;
   const updatedState: MerchantAgentMarketState = {
     ...state,
-    treasuryCyon: state.treasuryCyon + 450,
-    treasuryLulPool: Math.max(1000, state.treasuryLulPool - 600),
-    recentLulExchangedVolume: Math.max(0, state.recentLulExchangedVolume - 400),
+    treasuryCercoin: state.treasuryCercoin + 450,
+    treasuryCerbuckPool: Math.max(1000, state.treasuryCerbuckPool - 600),
+    recentCerbuckExchangedVolume: Math.max(0, state.recentCerbuckExchangedVolume - 400),
     isShopBroke: false,
     investorDiscountActive: true,
     investorCount: state.investorCount + 1,
@@ -796,9 +796,9 @@ export function investInMerchantShop(
   return {
     ok: true,
     updatedState,
-    updatedLul: playerLul - investCostLul,
-    updatedCyon: playerCyon + dividendCyon,
-    message: `Thank you Investor! The shop is back open, and you received +${dividendCyon} CerCoins dividend & a -15% price discount!`,
+    updatedCerbuck: playerCerbuck - investCostCerbuck,
+    updatedCercoin: playerCercoin + dividendCercoin,
+    message: `Thank you Investor! The shop is back open, and you received +${dividendCercoin} CerCoins dividend & a -15% price discount!`,
   };
 }
 
@@ -834,32 +834,32 @@ export function stepFastForwardEconomyTick(
     }
   }
 
-  let nextTreasuryCyon = state.treasuryCyon;
-  let nextLulVolume = state.recentLulExchangedVolume;
+  let nextTreasuryCercoin = state.treasuryCercoin;
+  let nextCerbuckVolume = state.recentCerbuckExchangedVolume;
   let headline = '';
 
   if (nextDay % 4 === 0) {
-    // Simulate a market flood that drains merchant CYON reserves (triggers bankruptcy test case!)
-    nextTreasuryCyon = 12;
-    nextLulVolume += 900;
-    headline = `Day ${nextDay}: Players flooded the market with CerBucks! NPC CerCoins reserves drained (${nextTreasuryCyon} CerCoins) — Shop nearly bankrupt!`;
+    // Simulate a market flood that drains merchant CERCOIN reserves (triggers bankruptcy test case!)
+    nextTreasuryCercoin = 12;
+    nextCerbuckVolume += 900;
+    headline = `Day ${nextDay}: Players flooded the market with CerBucks! NPC CerCoins reserves drained (${nextTreasuryCercoin} CerCoins) — Shop nearly bankrupt!`;
   } else if (wave > 0) {
-    nextTreasuryCyon = Math.max(35, nextTreasuryCyon - 65);
-    nextLulVolume += 280;
+    nextTreasuryCercoin = Math.max(35, nextTreasuryCercoin - 65);
+    nextCerbuckVolume += 280;
     headline = `Day ${nextDay}: Demand for House Themes & Furniture surged! Item prices rose due to low stock.`;
   } else {
-    nextTreasuryCyon = Math.min(900, nextTreasuryCyon + 140);
-    nextLulVolume = Math.max(0, nextLulVolume - 220);
+    nextTreasuryCercoin = Math.min(900, nextTreasuryCercoin + 140);
+    nextCerbuckVolume = Math.max(0, nextCerbuckVolume - 220);
     headline = `Day ${nextDay}: Abundant supply in NPC warehouse. Furniture prices discounted!`;
   }
 
-  const isShopBroke = nextTreasuryCyon < 20;
+  const isShopBroke = nextTreasuryCercoin < 20;
 
   return {
     ...state,
     dayCounter: nextDay,
-    treasuryCyon: nextTreasuryCyon,
-    recentLulExchangedVolume: nextLulVolume,
+    treasuryCercoin: nextTreasuryCercoin,
+    recentCerbuckExchangedVolume: nextCerbuckVolume,
     isShopBroke,
     stockByItemId: nextStock,
     demandByItemId: nextDemand,
@@ -868,7 +868,7 @@ export function stepFastForwardEconomyTick(
 }
 
 /* ============================================================================
- * CHAT NEGOTIATION ENGINE (F1 pilot: raw fish sold to Kai for LUL)
+ * CHAT NEGOTIATION ENGINE (F1 pilot: raw fish sold to Kai for CERBUCK)
  * The AI negotiates words; this engine owns every number. Offers open below
  * the standard formula value, rise in shrinking steps, and can never pass a
  * hard ceiling — no dialogue, prompt, or modified client can move a price
@@ -1003,7 +1003,7 @@ export function negotiateAccept(session: NegotiationSession): NegotiationSession
  * choice instead of the lazy one. Paid from the same treasury pool and
  * still inside the negotiation ceiling at settlement.
  */
-export function quickDealBonusLul(baseValue: number, roundsUsed: number): number {
+export function quickDealBonusCerbuck(baseValue: number, roundsUsed: number): number {
   if (roundsUsed > 0) return 0;
   return Math.max(1, Math.min(3, Math.round(Math.max(1, baseValue) * 0.02)));
 }
@@ -1028,7 +1028,7 @@ export type TradeChatIntent =
  * - walking away needs an explicit cancel phrase as a whole word — an
  *   ordinary word like "sudah" must never kill a negotiation;
  * - a number counts as a counter-offer only when the message is basically
- *   the number itself ("50", "50k", "50 LUL") or pairs it with an offer
+ *   the number itself ("50", "50k", "50 CERBUCK") or pairs it with an offer
  *   verb ("tawar 45") — a number inside a normal sentence is not an ask;
  * - accepting requires the whole message to be the agreement ("ya",
  *   "oke", "deal") — "ya, mahal sekali" is a complaint, not a signature.
@@ -1042,10 +1042,10 @@ export function parseTradeChatIntent(text: string): TradeChatIntent {
     return { kind: 'walkaway' };
   }
   const suffixMul = (s?: string) => (s === 'k' || s === 'rb' || s === 'ribu' ? 1000 : 1);
-  const bareMatch = lower.match(/^(\d[\d.]*)\s*(k|rb|ribu|lul)?$/);
+  const bareMatch = lower.match(/^(\d[\d.]*)\s*(k|rb|ribu|cerbuck)?$/);
   const verbMatch = bareMatch
     ? null
-    : lower.match(/(?:tawar|minta|harga|jadi|angkut|ambil|deal)\D{0,12}?(\d[\d.]*)\s*(k|rb|ribu|lul)?/);
+    : lower.match(/(?:tawar|minta|harga|jadi|angkut|ambil|deal)\D{0,12}?(\d[\d.]*)\s*(k|rb|ribu|cerbuck)?/);
   const numRaw = bareMatch ? bareMatch[1] : verbMatch ? verbMatch[1] : null;
   const numSuffix = bareMatch ? bareMatch[2] : verbMatch ? verbMatch[2] : undefined;
   if (numRaw !== null) {
@@ -1139,7 +1139,7 @@ export function createNegotiationSessionWithMemory(
 }
 
 /* ============================================================================
- * NPC TREASURY DISCIPLINE (plan Bagian 13, Fase 1 scope: Kai's LUL pool)
+ * NPC TREASURY DISCIPLINE (plan Bagian 13, Fase 1 scope: Kai's CERBUCK pool)
  * The negotiation envelope decides what Kai may OFFER; this ledger decides
  * what his treasury may actually PAY. Enforced at settlement, where the
  * money moves: daily velocity cap, per-player daily cap, a locked profit
@@ -1167,13 +1167,13 @@ export interface NpcTreasuryLedger {
   dayKey: string;
   /** Pool size when the day began — the breaker's reference point. */
   poolStartOfDay: number;
-  /** LUL the NPC has paid out in purchases today. */
+  /** CERBUCK the NPC has paid out in purchases today. */
   spentToday: number;
   /** Ratcheted profit share. Spendable pool = pool - lockedReserve. */
   lockedReserve: number;
   /** True once the pool fell past the breaker threshold today. */
   breakerTripped: boolean;
-  /** LUL sold TO the NPC per player today (anti-sybil cap input). */
+  /** CERBUCK sold TO the NPC per player today (anti-sybil cap input). */
   playerSoldToday: Record<string, number>;
   /** Last agreed final price per `${player}|${speciesId}`, ISO timestamped. */
   lastFinalOffers: Record<string, { price: number; atIso: string }>;
@@ -1329,7 +1329,7 @@ export function generateNpcMerchantReply(
   userMessage: string,
   location: MerchantLocationId,
   state: MerchantAgentMarketState,
-  balances: { lul: number; cyon: number; respite: number; walletConnected: boolean },
+  balances: { cerbuck: number; cercoin: number; respite: number; walletConnected: boolean },
   liveContext?: NpcConciergeLiveContext,
 ): string {
   const q = userMessage.trim().toLowerCase();
@@ -1345,7 +1345,7 @@ export function generateNpcMerchantReply(
       : location === 'central_plaza'
         ? 'Nadia'
         : 'Hana';
-  const quote = evaluateLulToCyonExchangeQuote(state);
+  const quote = evaluateCerbuckToCercoinExchangeQuote(state);
   const guestNotice = !balances.walletConnected
     ? ' Sign in first to unlock the Exchange and Catalog.'
     : '';
@@ -1358,10 +1358,10 @@ export function generateNpcMerchantReply(
 
   // 1. Shop support / investor bailout when shop reserve is low
   if (
-    (state.isShopBroke || state.treasuryCyon < 250) &&
+    (state.isShopBroke || state.treasuryCercoin < 250) &&
     /\b(invest|bailout|support|reopen|modal|suntik)\b/.test(q)
   ) {
-    return `Our shop reserve at ${locName} is currently ${state.treasuryCyon} CerCoins. Investing 300 CerBucks restores 450 CerCoins to the shop, pays you a 45 CerCoins bonus, and unlocks a 15% catalog discount.${guestNotice}`;
+    return `Our shop reserve at ${locName} is currently ${state.treasuryCercoin} CerCoins. Investing 300 CerBucks restores 450 CerCoins to the shop, pays you a 45 CerCoins bonus, and unlocks a 15% catalog discount.${guestNotice}`;
   }
 
   // 2. Most Expensive / Record / Sold / Rarest Fish NFT (Live Market Data)
@@ -1491,16 +1491,16 @@ export function generateNpcMerchantReply(
       typeof liveContext?.nearBalance === 'number'
         ? `${liveContext.nearBalance.toFixed(2)} NEAR, `
         : '';
-    return `Your wallet${addr} is active with ${nearPart}${balances.lul} CerBucks, ${balances.cyon} CerCoins, and ${balances.respite} RESPITE. Open the Wallet button at the top right anytime to copy your address, send RESPITE, or check your items.`;
+    return `Your wallet${addr} is active with ${nearPart}${balances.cerbuck} CerBucks, ${balances.cercoin} CerCoins, and ${balances.respite} RESPITE. Open the Wallet button at the top right anytime to copy your address, send RESPITE, or check your items.`;
   }
 
-  // 8. Currencies & Exchange (LUL, CYON, RESPITE, NEAR)
+  // 8. Currencies & Exchange (CERBUCK, CERCOIN, RESPITE, NEAR)
   if (
-    /\b(lul|cyon|respite|near|coin|coins|money|currency|currencies|exchange|swap|rate|tukar|kurs|uang|koin)\b/.test(
+    /\b(cerbuck|cercoin|respite|near|coin|coins|money|currency|currencies|exchange|swap|rate|tukar|kurs|uang|koin)\b/.test(
       q,
     )
   ) {
-    return `Earn CerBucks at Glasshouse Cafe shifts, in the Warzone, or by selling regular fish to Kai, then exchange ${quote.lulCostFor10Cyon} CerBucks for ${quote.cyonGranted} CerCoins in the Exchange tab to buy standard gear and furniture. Swap NEAR into RESPITE (1 NEAR = 400 RESPITE) or sell Fish NFTs on Kai's market to use RESPITE for a Private House (100 RESPITE) and collector items. Balance: ${balances.lul} CerBucks, ${balances.cyon} CerCoins, ${balances.respite} RESPITE.${guestNotice}`;
+    return `Earn CerBucks at Glasshouse Cafe shifts, in the Warzone, or by selling regular fish to Kai, then exchange ${quote.cerbuckCostFor10Cercoin} CerBucks for ${quote.cercoinGranted} CerCoins in the Exchange tab to buy standard gear and furniture. Swap NEAR into RESPITE (1 NEAR = 400 RESPITE) or sell Fish NFTs on Kai's market to use RESPITE for a Private House (100 RESPITE) and collector items. Balance: ${balances.cerbuck} CerBucks, ${balances.cercoin} CerCoins, ${balances.respite} RESPITE.${guestNotice}`;
   }
 
   // 10. Private House, Plots & 3D Furniture Studio
@@ -1546,7 +1546,7 @@ export function generateNpcMerchantReply(
     const discountNote = state.investorDiscountActive
       ? ' A 15% supporter discount is currently active on catalog items.'
       : '';
-    return `We are on Market Day ${state.dayCounter} with ${state.treasuryCyon} CerCoins in shop reserve, and the current rate is ${quote.lulCostFor10Cyon} CerBucks for ${quote.cyonGranted} CerCoins. Catalog prices adjust dynamically with item stock and player demand.${discountNote}${guestNotice}`;
+    return `We are on Market Day ${state.dayCounter} with ${state.treasuryCercoin} CerCoins in shop reserve, and the current rate is ${quote.cerbuckCostFor10Cercoin} CerBucks for ${quote.cercoinGranted} CerCoins. Catalog prices adjust dynamically with item stock and player demand.${discountNote}${guestNotice}`;
   }
 
   // 14. About the Game & What Players Can Do
@@ -1973,7 +1973,7 @@ export function createPlacedHouseFurnitureItem(
 /**
  * Creates the initial cutaway room furniture layout.
  * Newly purchased Modern Japanese Wooden Pavilion houses start 100% empty
- * so citizens furnish them with their own CYON (regular) or RESPITE (NFT) items.
+ * so citizens furnish them with their own CERCOIN (regular) or RESPITE (NFT) items.
  */
 export function createInitialPlacedHouseFurniture(): PlacedHouseFurnitureItem[] {
   return [];
@@ -2368,7 +2368,7 @@ export function evaluateRoomMoodScores(params: {
 }
 
 export type NpcChatTransactionIntent =
-  | { kind: 'exchange_lul_cyon'; suggestedLulAmount: number | null }
+  | { kind: 'exchange_cerbuck_cercoin'; suggestedCerbuckAmount: number | null }
   | { kind: 'swap_near_respite'; suggestedNearAmount: number | null }
   | { kind: 'buy_house'; style?: 'glass_modern' }
   | { kind: 'buy_catalog_item'; itemId: string }
@@ -2448,10 +2448,10 @@ export function parseNpcChatTransactionIntent(
     return { kind: 'swap_near_respite', suggestedNearAmount: nearAmt };
   }
 
-  if (mentionsExchangeVerb && /\b(lul|cyon)\b/.test(q)) {
+  if (mentionsExchangeVerb && /\b(cerbuck|cercoin)\b/.test(q)) {
     return {
-      kind: 'exchange_lul_cyon',
-      suggestedLulAmount: amount != null ? Math.floor(amount) : null,
+      kind: 'exchange_cerbuck_cercoin',
+      suggestedCerbuckAmount: amount != null ? Math.floor(amount) : null,
     };
   }
 
@@ -2568,12 +2568,12 @@ export function buildOfflineChatTransactionAck(
   location: MerchantLocationId,
   state: MerchantAgentMarketState,
 ): string {
-  const quote = evaluateLulToCyonExchangeQuote(state);
+  const quote = evaluateCerbuckToCercoinExchangeQuote(state);
   const isId = detectHousingPromptLang(userMessage) === 'id';
 
   switch (intent.kind) {
-    case 'exchange_lul_cyon':
-      return `Sure! Today's rate is ${quote.lulCostFor10Cyon} CerBucks for ${quote.cyonGranted} CerCoins. I opened the quick exchange card right below—pick your amount and confirm.`;
+    case 'exchange_cerbuck_cercoin':
+      return `Sure! Today's rate is ${quote.cerbuckCostFor10Cercoin} CerBucks for ${quote.cercoinGranted} CerCoins. I opened the quick exchange card right below—pick your amount and confirm.`;
     case 'swap_near_respite':
       return `Got it! The rate is 1 NEAR = 400 RESPITE (0.25 NEAR = 100 RESPITE). Use the quick swap card right below to confirm cleanly.`;
     case 'buy_house':

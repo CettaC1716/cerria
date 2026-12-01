@@ -447,7 +447,7 @@ function resolveShowcaseItemsFromDepartmentMap(
       description: slot.description,
       basePriceRespite: slot.priceRespite,
       priceCurrency: 'RESPITE',
-      basePriceCyon: 0,
+      basePriceCercoin: 0,
       escrowStockCount: remainingMint,
       optionTiers: [{ id: 'edition', label: `${slot.editionCap} Editions`, priceDeltaRespite: 0 }],
     };

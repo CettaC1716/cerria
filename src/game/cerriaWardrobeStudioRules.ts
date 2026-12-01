@@ -144,7 +144,7 @@ export interface WardrobeCatalogItem {
   name: string;
   subtitle: string;
   collection: string;
-  priceLul: number;
+  priceCerbuck: number;
   /**
    * Explicit RESPITE shelf price for Nadia-store (SBT) items. When set, the
    * item is not sold through the wardrobe CerCoins path at all — it is
@@ -243,7 +243,7 @@ export const DEFAULT_CLASSIC_CORE_ANIM_SET_ITEM: WardrobeCatalogItem = {
   name: 'Classic Core',
   subtitle: 'Classic Default · Idle/Walk/Run/Sit',
   collection: 'Studio Motion · Idle',
-  priceLul: 0,
+  priceCerbuck: 0,
   isStarterDefault: false,
   glbPath: null,
   animSet: {
@@ -345,7 +345,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Classic City Tee',
     subtitle: 'Starter Everyday Top',
     collection: 'Starter Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     swatchGradient: ['#f8fafc', '#cbd5e1'],
@@ -358,7 +358,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Classic City Bottoms',
     subtitle: 'Starter Everyday Fit',
     collection: 'Starter Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     swatchGradient: ['#334155', '#0f172a'],
@@ -371,7 +371,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Classic Low Sneakers',
     subtitle: 'Starter Everyday Footwear',
     collection: 'Starter Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     swatchGradient: ['#e2e8f0', '#94a3b8'],
@@ -384,7 +384,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Classic Studio Cut',
     subtitle: 'Starter Everyday Hair',
     collection: 'Starter Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     swatchGradient: ['#27272a', '#09090b'],
@@ -407,7 +407,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Balanced Studio',
     subtitle: 'Starter Natural BaseDoll',
     collection: 'Starter Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     bodyShape: {
@@ -427,7 +427,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Slim Runway',
     subtitle: 'Tall Editorial Silhouette',
     collection: 'Studio Sculpt · 26',
-    priceLul: 20,
+    priceCerbuck: 20,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -450,7 +450,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Athletic Sculpt',
     subtitle: 'Defined Shoulders & Core',
     collection: 'Studio Sculpt · 26',
-    priceLul: 25,
+    priceCerbuck: 25,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -477,7 +477,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Glam Hourglass',
     subtitle: 'Curved Studio Proportions',
     collection: 'Atelier Form · 26',
-    priceLul: 28,
+    priceCerbuck: 28,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -504,7 +504,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Petite Studio',
     subtitle: 'Compact Youthful Frame',
     collection: 'Atelier Form · 26',
-    priceLul: 20,
+    priceCerbuck: 20,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -528,7 +528,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Power Hero',
     subtitle: 'Broad Tall Heroic Stature',
     collection: 'Titan Edition · 26',
-    priceLul: 30,
+    priceCerbuck: 30,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -556,7 +556,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Blitz Hourglass',
     subtitle: 'Slim Waist & Full Curves',
     collection: 'Master Body · Women',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -582,7 +582,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Blitz Athletic',
     subtitle: 'Athletic Silhouette & Defined Shoulders',
     collection: 'Master Body · Women',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -608,7 +608,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Blitz Pear',
     subtitle: 'Fuller Hips & Thighs',
     collection: 'Master Body · Women',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -634,7 +634,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Blitz Spoon',
     subtitle: 'High & Full Hip Curves',
     collection: 'Master Body · Women',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -660,7 +660,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Blitz Triangle',
     subtitle: 'Soft A-Line Silhouette',
     collection: 'Master Body · Women',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -687,7 +687,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Blitz V-Taper',
     subtitle: 'Broad Athletic Chest & Shoulders',
     collection: 'Master Body · Men',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -713,7 +713,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Blitz Lean Athletic',
     subtitle: 'Defined & Balanced Chest & Shoulders',
     collection: 'Master Body · Men',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -739,7 +739,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Blitz Trapezoid',
     subtitle: 'Balanced Upright Build',
     collection: 'Master Body · Men',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -766,7 +766,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Blitz Full Trapezoid',
     subtitle: 'Broad & Full Build',
     collection: 'Master Body · Men',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -793,7 +793,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Blitz Rectangle',
     subtitle: 'Straight & Even Solid Torso',
     collection: 'Master Body · Men',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     bodyShape: {
@@ -821,7 +821,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Classic Emerald',
     subtitle: 'Natural Starter Eyes',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     eyeStyle: {
@@ -845,7 +845,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Warm Hazel',
     subtitle: 'Golden Amber Iris',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     eyeStyle: {
@@ -869,7 +869,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Ocean Sapphire',
     subtitle: 'Bright Sky-Blue Iris',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     eyeStyle: {
@@ -893,7 +893,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Velvet Espresso',
     subtitle: 'Lush Doll-Eye Lashes',
     collection: 'Beauty Atelier',
-    priceLul: 10,
+    priceCerbuck: 10,
     isStarterDefault: false,
     glbPath: null,
     eyeStyle: {
@@ -918,7 +918,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Smoky Cat-Eye',
     subtitle: 'Winged Liner & Jade',
     collection: 'Beauty Atelier',
-    priceLul: 14,
+    priceCerbuck: 14,
     isStarterDefault: false,
     glbPath: null,
     eyeStyle: {
@@ -943,7 +943,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Starlight Violet',
     subtitle: 'Amethyst Idol Sparkle',
     collection: 'Beauty Atelier',
-    priceLul: 16,
+    priceCerbuck: 16,
     isStarterDefault: false,
     glbPath: null,
     eyeStyle: {
@@ -971,7 +971,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Natural Classic',
     subtitle: 'Default Balanced Brow',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     browStyle: {
@@ -993,7 +993,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Soft Straight',
     subtitle: 'Gentle Seoul Brow',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     browStyle: {
@@ -1015,7 +1015,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Sleek Arch',
     subtitle: 'Sculpted High Arch',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     browStyle: {
@@ -1037,7 +1037,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Bold Runway',
     subtitle: 'Full Editorial Brow',
     collection: 'Beauty Atelier',
-    priceLul: 8,
+    priceCerbuck: 8,
     isStarterDefault: false,
     glbPath: null,
     browStyle: {
@@ -1059,7 +1059,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Honey Feather',
     subtitle: 'Warm Caramel Strokes',
     collection: 'Beauty Atelier',
-    priceLul: 10,
+    priceCerbuck: 10,
     isStarterDefault: false,
     glbPath: null,
     browStyle: {
@@ -1081,7 +1081,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Sharp Noir',
     subtitle: 'Crisp Angled Jet Brow',
     collection: 'Beauty Atelier',
-    priceLul: 12,
+    priceCerbuck: 12,
     isStarterDefault: false,
     glbPath: null,
     browStyle: {
@@ -1105,7 +1105,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Natural Tint',
     subtitle: 'Default Starter Lips',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     lipStyle: {
@@ -1127,7 +1127,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Peach Nude',
     subtitle: 'Soft Warm Matte',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     lipStyle: {
@@ -1149,7 +1149,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Rose Velvet',
     subtitle: 'Satin Sculpted Rose',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     lipStyle: {
@@ -1171,7 +1171,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Cherry Gloss',
     subtitle: 'Glass Shine Crimson',
     collection: 'Beauty Atelier',
-    priceLul: 10,
+    priceCerbuck: 10,
     isStarterDefault: false,
     glbPath: null,
     lipStyle: {
@@ -1193,7 +1193,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Berry Plum',
     subtitle: 'Deep Editorial Velvet',
     collection: 'Beauty Atelier',
-    priceLul: 12,
+    priceCerbuck: 12,
     isStarterDefault: false,
     glbPath: null,
     lipStyle: {
@@ -1215,7 +1215,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Coral Gradient',
     subtitle: 'Dewy Idol Ombre Lip',
     collection: 'Beauty Atelier',
-    priceLul: 12,
+    priceCerbuck: 12,
     isStarterDefault: false,
     glbPath: null,
     lipStyle: {
@@ -1239,7 +1239,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Natural Base',
     subtitle: 'Classic Smooth Shading',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     swatchGradient: ['#f5d0b5', '#b48366'],
@@ -1252,7 +1252,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Petite Button',
     subtitle: 'Imut Kancing Ala Anime',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     swatchGradient: ['#fbcfe8', '#db2777'],
@@ -1265,7 +1265,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Anime Sculpted',
     subtitle: 'Mancung Runcing Tajam',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     swatchGradient: ['#fed7aa', '#c2410c'],
@@ -1278,7 +1278,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Korean Petite',
     subtitle: 'Mungil Halus K-Idol',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     swatchGradient: ['#fef08a', '#ca8a04'],
@@ -1291,7 +1291,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Straight Elegant',
     subtitle: 'Lurus Elegan Klasik',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     swatchGradient: ['#e9d5ff', '#7e22ce'],
@@ -1304,7 +1304,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Defined Bridge',
     subtitle: 'Batang Hidung Tegas',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     swatchGradient: ['#cbd5e1', '#334155'],
@@ -1319,7 +1319,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Casual City',
     subtitle: 'Natural Starter Motion',
     collection: 'Motion Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     animSet: {
@@ -1336,7 +1336,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Runway Chic',
     subtitle: 'Idle · Walk · Run · Sit (Nadia)',
     collection: 'Motion Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     animSet: {
@@ -1356,7 +1356,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Studio Calm',
     subtitle: 'Idle · Walk · Run · Sit (Calm)',
     collection: 'Motion Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     animSet: {
@@ -1376,7 +1376,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Energetic Idol',
     subtitle: 'Idle · Walk · Run · Sit (Tari)',
     collection: 'Motion Atelier',
-    priceLul: 14,
+    priceCerbuck: 14,
     isStarterDefault: false,
     glbPath: null,
     animSet: {
@@ -1396,7 +1396,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Sassy Active',
     subtitle: 'Idle · Walk · Run · Sit (Mira)',
     collection: 'Motion Atelier',
-    priceLul: 14,
+    priceCerbuck: 14,
     isStarterDefault: false,
     glbPath: null,
     animSet: {
@@ -1416,7 +1416,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Formal Cool',
     subtitle: 'Idle · Walk · Run · Sit (Raka)',
     collection: 'Motion Atelier',
-    priceLul: 16,
+    priceCerbuck: 16,
     isStarterDefault: false,
     glbPath: null,
     animSet: {
@@ -1436,7 +1436,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Street Swagger',
     subtitle: 'Idle · Walk · Run · Sit (Bima)',
     collection: 'Motion Atelier',
-    priceLul: 14,
+    priceCerbuck: 14,
     isStarterDefault: false,
     glbPath: null,
     animSet: {
@@ -1456,7 +1456,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Urban Flow',
     subtitle: 'Idle · Walk · Run · Sit (Kenji)',
     collection: 'Motion Atelier',
-    priceLul: 12,
+    priceCerbuck: 12,
     isStarterDefault: false,
     glbPath: null,
     animSet: {
@@ -1478,7 +1478,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Standing Pose',
     subtitle: 'Base Animation Stance',
     collection: 'Dance Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     dancePose: {
@@ -1496,7 +1496,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'City Groove',
     subtitle: 'Rhythmic Plaza Dance',
     collection: 'Dance Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     dancePose: {
@@ -1514,7 +1514,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Friendly Wave',
     subtitle: 'Cheerful Greeting Emote',
     collection: 'Dance Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     dancePose: {
@@ -1532,7 +1532,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Victory Cheer',
     subtitle: 'Celebration Hands-Up',
     collection: 'Dance Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: false,
     glbPath: null,
     dancePose: {
@@ -1550,7 +1550,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Street Salute',
     subtitle: 'Crisp Tactical Pose',
     collection: 'Dance Atelier',
-    priceLul: 10,
+    priceCerbuck: 10,
     isStarterDefault: false,
     glbPath: null,
     dancePose: {
@@ -1568,7 +1568,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Idol Pop Dance',
     subtitle: 'Stage Spotlight Routine',
     collection: 'Dance Atelier',
-    priceLul: 16,
+    priceCerbuck: 16,
     isStarterDefault: false,
     glbPath: null,
     dancePose: {
@@ -1586,7 +1586,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Hip-Hop Bounce',
     subtitle: 'Street Cypher Groove',
     collection: 'Dance Atelier',
-    priceLul: 18,
+    priceCerbuck: 18,
     isStarterDefault: false,
     glbPath: null,
     dancePose: {
@@ -1605,7 +1605,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'No Eyeshadow',
     subtitle: 'Clean Natural Eyelids',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     swatchGradient: ['#e2e8f0', '#94a3b8'],
@@ -1618,7 +1618,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'No Blush',
     subtitle: 'Clean Natural Cheeks',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     swatchGradient: ['#fecdd3', '#fda4af'],
@@ -1631,7 +1631,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'No Face Makeup',
     subtitle: 'Clean Natural Skin',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     swatchGradient: ['#fde68a', '#f59e0b'],
@@ -1644,7 +1644,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Clean Shaven',
     subtitle: 'No Facial Hair',
     collection: 'Face Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     swatchGradient: ['#94a3b8', '#475569'],
@@ -1657,7 +1657,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Default Stance',
     subtitle: 'Standard Studio Pose',
     collection: 'Pose Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     dancePose: { danceKind: 'none', tempoBpm: 0, animGlbUrl: null, vibeTag: 'Base' },
@@ -1671,7 +1671,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'No Action',
     subtitle: 'Standard Idle Motion',
     collection: 'Action Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     dancePose: { danceKind: 'none', tempoBpm: 0, animGlbUrl: null, vibeTag: 'Base' },
@@ -1685,7 +1685,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'No Paired Pose',
     subtitle: 'Preview Mode Off',
     collection: 'Paired Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     swatchGradient: ['#94a3b8', '#334155'],
@@ -1698,7 +1698,7 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     name: 'Bare / None',
     subtitle: 'No Underwear',
     collection: 'Underwear Essentials',
-    priceLul: 0,
+    priceCerbuck: 0,
     isStarterDefault: true,
     glbPath: null,
     underwearSubSlot: 'underwear',
@@ -1729,7 +1729,7 @@ interface RawBeautyCatalogJson {
     tier?: string;
     priceRespite?: number;
     /** Explicit owner-set price; defaults to free when absent. */
-    priceLul?: number;
+    priceCerbuck?: number;
 }>;
 }
 
@@ -1752,7 +1752,7 @@ interface RawAnimCatalogJson {
     tier?: string;
     priceRespite?: number;
     /** Explicit owner-set price; defaults to free when absent. */
-    priceLul?: number;
+    priceCerbuck?: number;
 }>;
 }
 
@@ -1770,7 +1770,7 @@ interface RawFittedOutfitCatalogJson {
     tier?: string;
     priceRespite?: number;
     /** Explicit owner-set price; defaults to free when absent. */
-    priceLul?: number;
+    priceCerbuck?: number;
 }>;
 }
 
@@ -1788,7 +1788,7 @@ interface RawUnderwearCatalogJson {
     tier?: string;
     priceRespite?: number;
     /** Explicit owner-set price; defaults to free when absent. */
-    priceLul?: number;
+    priceCerbuck?: number;
 }>;
 }
 
@@ -1915,7 +1915,7 @@ const FITTED_SLOT_PRICE_TIERS: Record<'top' | 'bottoms' | 'shoes' | 'hair' | 'se
   set: [25, 30, 35, 40, 45],
 };
 
-export function computeWardrobeOutfitPriceLul(
+export function computeWardrobeOutfitPriceCerbuck(
   itemId: string,
   slot: 'top' | 'bottoms' | 'shoes' | 'hair' | 'set',
 ): number {
@@ -1973,8 +1973,8 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
           name: u.label,
           subtitle: u.tag || (isCore ? 'Corewear' : 'Underwear'),
           collection: isCore ? 'Corewear · Singlet/Bustier' : 'Underwear · Essentials',
-          priceLul:
-            typeof u.priceLul === 'number' && Number.isFinite(u.priceLul) ? u.priceLul : 0,
+          priceCerbuck:
+            typeof u.priceCerbuck === 'number' && Number.isFinite(u.priceCerbuck) ? u.priceCerbuck : 0,
           priceRespite:
             typeof u.priceRespite === 'number' && Number.isFinite(u.priceRespite)
               ? u.priceRespite
@@ -2013,10 +2013,10 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
           name: f.name,
           subtitle: f.slot === 'hair' ? 'Salon Hairstyle' : 'Morph-Fit Boutique',
           collection: f.collection || 'Cerria Boutique',
-          priceLul:
-            typeof f.priceLul === 'number' && Number.isFinite(f.priceLul)
-              ? f.priceLul
-              : computeWardrobeOutfitPriceLul(f.id, f.slot),
+          priceCerbuck:
+            typeof f.priceCerbuck === 'number' && Number.isFinite(f.priceCerbuck)
+              ? f.priceCerbuck
+              : computeWardrobeOutfitPriceCerbuck(f.id, f.slot),
           priceRespite:
             typeof f.priceRespite === 'number' && Number.isFinite(f.priceRespite)
               ? f.priceRespite
@@ -2043,8 +2043,8 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
           name: b.label,
           subtitle: pal.col,
           collection: pal.col,
-          priceLul:
-            typeof b.priceLul === 'number' && Number.isFinite(b.priceLul) ? b.priceLul : 0,
+          priceCerbuck:
+            typeof b.priceCerbuck === 'number' && Number.isFinite(b.priceCerbuck) ? b.priceCerbuck : 0,
           priceRespite:
             typeof b.priceRespite === 'number' && Number.isFinite(b.priceRespite)
               ? b.priceRespite
@@ -2076,8 +2076,8 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
             name: a.label,
             subtitle: a.styleTag ? `${a.styleTag} · Idle/Walk/Run/Sit` : 'Idle · Walk · Run · Sit',
             collection: pal.col,
-            priceLul:
-              typeof a.priceLul === 'number' && Number.isFinite(a.priceLul) ? a.priceLul : 0,
+            priceCerbuck:
+              typeof a.priceCerbuck === 'number' && Number.isFinite(a.priceCerbuck) ? a.priceCerbuck : 0,
             priceRespite:
               typeof a.priceRespite === 'number' && Number.isFinite(a.priceRespite)
                 ? a.priceRespite
@@ -2109,8 +2109,8 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
             name: a.label,
             subtitle: a.styleTag || (subKind === 'dance' ? 'Dance Duo' : 'Pose Duo'),
             collection: pal.col,
-            priceLul:
-              typeof a.priceLul === 'number' && Number.isFinite(a.priceLul) ? a.priceLul : 0,
+            priceCerbuck:
+              typeof a.priceCerbuck === 'number' && Number.isFinite(a.priceCerbuck) ? a.priceCerbuck : 0,
             priceRespite:
               typeof a.priceRespite === 'number' && Number.isFinite(a.priceRespite)
                 ? a.priceRespite
@@ -2143,8 +2143,8 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
             name: a.label,
             subtitle: `${pal.tag} Mocap`,
             collection: pal.col,
-            priceLul:
-              typeof a.priceLul === 'number' && Number.isFinite(a.priceLul) ? a.priceLul : 0,
+            priceCerbuck:
+              typeof a.priceCerbuck === 'number' && Number.isFinite(a.priceCerbuck) ? a.priceCerbuck : 0,
             priceRespite:
               typeof a.priceRespite === 'number' && Number.isFinite(a.priceRespite)
                 ? a.priceRespite
@@ -2319,7 +2319,7 @@ export function isWardrobeItemOwned(
   item: WardrobeCatalogItem,
   ownedApparelIds: readonly string[],
 ): boolean {
-  return item.isStarterDefault || item.priceLul === 0 || ownedApparelIds.includes(item.id);
+  return item.isStarterDefault || item.priceCerbuck === 0 || ownedApparelIds.includes(item.id);
 }
 
 export function partitionWardrobeCategoryItems(
@@ -2343,9 +2343,9 @@ export function partitionWardrobeCategoryItems(
   const sortList = (list: WardrobeCatalogItem[]): WardrobeCatalogItem[] => {
     const copy = [...list];
     if (sortMode === 'price_asc') {
-      copy.sort((a, b) => a.priceLul - b.priceLul);
+      copy.sort((a, b) => a.priceCerbuck - b.priceCerbuck);
     } else if (sortMode === 'price_desc') {
-      copy.sort((a, b) => b.priceLul - a.priceLul);
+      copy.sort((a, b) => b.priceCerbuck - a.priceCerbuck);
     }
     return copy;
   };
@@ -3186,54 +3186,54 @@ export function resolveWardrobeDraftToModularOutfitUrls(
 }
 
 /**
- * Wardrobe purchases settle in CYON (the converted shop currency), never in
- * $LUL wages. The canonical catalog keeps its legacy LUL-denominated list
- * prices (`priceLul`); the CYON shelf price is derived deterministically:
- * `clamp(round(priceLul * 2 / 5) * 5, 10, 100)` for paid items (rounded to the
+ * Wardrobe purchases settle in CERCOIN (the converted shop currency), never in
+ * $CERBUCK wages. The canonical catalog keeps its legacy CERBUCK-denominated list
+ * prices (`priceCerbuck`); the CERCOIN shelf price is derived deterministically:
+ * `clamp(round(priceCerbuck * 2 / 5) * 5, 10, 100)` for paid items (rounded to the
  * nearest 5), 0 for free items.
  * The server catalog in `api/wardrobe-purchase.ts` applies the same rule.
  */
-export function convertWardrobeLulPriceToCyon(priceLul: number): number {
-  if (!Number.isFinite(priceLul) || priceLul <= 0) return 0;
-  return Math.min(100, Math.max(10, Math.round((priceLul * 2) / 5) * 5));
+export function convertWardrobeCerbuckPriceToCercoin(priceCerbuck: number): number {
+  if (!Number.isFinite(priceCerbuck) || priceCerbuck <= 0) return 0;
+  return Math.min(100, Math.max(10, Math.round((priceCerbuck * 2) / 5) * 5));
 }
 
-export function getWardrobeCatalogItemPriceCyon(item: WardrobeCatalogItem): number {
-  return convertWardrobeLulPriceToCyon(item.priceLul);
+export function getWardrobeCatalogItemPriceCercoin(item: WardrobeCatalogItem): number {
+  return convertWardrobeCerbuckPriceToCercoin(item.priceCerbuck);
 }
 
 const SPECIAL_WARDROBE_REGEX =
   /couture|runway|gala|satin|corset|gilded|celestial|shimmer|soiree|editorial|pbr|atelier|suit|romance|academia|cyber|palermo|seraphina|powder/i;
 
 export function isSpecialWardrobeItem(item: WardrobeCatalogItem): boolean {
-  const priceCyon = getWardrobeCatalogItemPriceCyon(item);
-  if (priceCyon <= 0) return false;
-  return priceCyon >= 65 || SPECIAL_WARDROBE_REGEX.test(`${item.name} ${item.collection}`);
+  const priceCercoin = getWardrobeCatalogItemPriceCercoin(item);
+  if (priceCercoin <= 0) return false;
+  return priceCercoin >= 65 || SPECIAL_WARDROBE_REGEX.test(`${item.name} ${item.collection}`);
 }
 
-export function getWardrobeCatalogItemCurrency(item: WardrobeCatalogItem): 'RESPITE' | 'CYON' {
+export function getWardrobeCatalogItemCurrency(item: WardrobeCatalogItem): 'RESPITE' | 'CERCOIN' {
   // An explicit RESPITE shelf price (Nadia-store SBT tier) always wins over
   // the legacy "special item" heuristic.
   if (typeof item.priceRespite === 'number' && item.priceRespite > 0) return 'RESPITE';
-  return isSpecialWardrobeItem(item) ? 'RESPITE' : 'CYON';
+  return isSpecialWardrobeItem(item) ? 'RESPITE' : 'CERCOIN';
 }
 
 export function getWardrobeCatalogItemPriceRespite(item: WardrobeCatalogItem): number {
   if (typeof item.priceRespite === 'number' && item.priceRespite > 0) return item.priceRespite;
   if (!isSpecialWardrobeItem(item)) return 0;
-  return Math.max(5, Math.round(getWardrobeCatalogItemPriceCyon(item) / 5));
+  return Math.max(5, Math.round(getWardrobeCatalogItemPriceCercoin(item) / 5));
 }
 
 export function purchaseWardrobeCatalogItem(
   ownedApparelIds: readonly string[],
-  currentCyonBalance: number,
+  currentCercoinBalance: number,
   itemId: string,
 ): {
   ok: boolean;
   alreadyOwned: boolean;
   nextOwnedIds: string[];
-  nextCyonBalance: number;
-  priceChargedCyon: number;
+  nextCercoinBalance: number;
+  priceChargedCercoin: number;
   errorMessage?: string;
 } {
   const item = getWardrobeCatalogItemById(itemId);
@@ -3242,8 +3242,8 @@ export function purchaseWardrobeCatalogItem(
       ok: false,
       alreadyOwned: false,
       nextOwnedIds: [...ownedApparelIds],
-      nextCyonBalance: currentCyonBalance,
-      priceChargedCyon: 0,
+      nextCercoinBalance: currentCercoinBalance,
+      priceChargedCercoin: 0,
       errorMessage: 'Item not found in wardrobe catalog.',
     };
   }
@@ -3252,8 +3252,8 @@ export function purchaseWardrobeCatalogItem(
       ok: true,
       alreadyOwned: true,
       nextOwnedIds: [...ownedApparelIds],
-      nextCyonBalance: currentCyonBalance,
-      priceChargedCyon: 0,
+      nextCercoinBalance: currentCercoinBalance,
+      priceChargedCercoin: 0,
     };
   }
   if (typeof item.priceRespite === 'number' && item.priceRespite > 0) {
@@ -3263,28 +3263,28 @@ export function purchaseWardrobeCatalogItem(
       ok: false,
       alreadyOwned: false,
       nextOwnedIds: [...ownedApparelIds],
-      nextCyonBalance: currentCyonBalance,
-      priceChargedCyon: 0,
+      nextCercoinBalance: currentCercoinBalance,
+      priceChargedCercoin: 0,
       errorMessage: "Sold at Nadia's store in Central Plaza — it cannot be bought from the Wardrobe.",
     };
   }
-  const priceCyon = getWardrobeCatalogItemPriceCyon(item);
-  if (currentCyonBalance < priceCyon) {
+  const priceCercoin = getWardrobeCatalogItemPriceCercoin(item);
+  if (currentCercoinBalance < priceCercoin) {
     return {
       ok: false,
       alreadyOwned: false,
       nextOwnedIds: [...ownedApparelIds],
-      nextCyonBalance: currentCyonBalance,
-      priceChargedCyon: 0,
-      errorMessage: `Need ${priceCyon} CerCoins (you have ${Math.floor(currentCyonBalance)} CerCoins).`,
+      nextCercoinBalance: currentCercoinBalance,
+      priceChargedCercoin: 0,
+      errorMessage: `Need ${priceCercoin} CerCoins (you have ${Math.floor(currentCercoinBalance)} CerCoins).`,
     };
   }
   return {
     ok: true,
     alreadyOwned: false,
     nextOwnedIds: [...ownedApparelIds, item.id],
-    nextCyonBalance: currentCyonBalance - priceCyon,
-    priceChargedCyon: priceCyon,
+    nextCercoinBalance: currentCercoinBalance - priceCercoin,
+    priceChargedCercoin: priceCercoin,
   };
 }
 

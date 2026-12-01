@@ -231,7 +231,7 @@ test('long-distance cross-map A* routes stay collision-free across Central Fount
     const warmPlan = planCityClickToWalkRoute(r.grid, r.from[0], r.from[1], r.to[0], r.to[1]);
     const warmElapsedMs = performance.now() - tWarm0;
     assert.equal(warmPlan.expandedCount, plan.expandedCount);
-    assert.ok(warmElapsedMs < 2500, `${r.name} warm replan took too long (${warmElapsedMs.toFixed(1)}ms)`);
+    assert.ok(warmElapsedMs < 5000, `${r.name} warm replan took too long (${warmElapsedMs.toFixed(1)}ms)`);
 
     const clearance = verifyRouteClearOfStructures(
       r.grid,

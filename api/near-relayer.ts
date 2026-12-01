@@ -132,7 +132,7 @@ async function nearRpcCall(rpcUrl: string, method: string, params: unknown): Pro
 /* creations are refused once an IP or the global daily budget runs    */
 /* out. Fails OPEN when Supabase is not configured or unreachable:      */
 /* real players must never be locked out of sign-up by the limiter.    */
-/* Requires table public.bb_relayer_spawn_log (ip_hash, sub_account_id,*/
+/* Requires table public.cerria_relayer_spawn_log (ip_hash, sub_account_id,*/
 /* created_at).                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -155,7 +155,7 @@ async function lookupBoundAccountForEmail(email: string): Promise<{ configured: 
   const cfg = relayerSupabaseConfig();
   if (!cfg) return { configured: false, accountId: null };
   try {
-    const resp = await fetch(`${cfg.url}/rest/v1/rpc/bb_lookup_account_by_email`, {
+    const resp = await fetch(`${cfg.url}/rest/v1/rpc/cerria_lookup_account_by_email`, {
       method: 'POST',
       headers: {
         apikey: cfg.key,
@@ -180,7 +180,7 @@ async function spawnLogCount(query: string): Promise<number | null> {
   if (!cfg) return null;
   try {
     const resp = await fetch(
-      `${cfg.url}/rest/v1/bb_relayer_spawn_log?select=id&${query}`,
+      `${cfg.url}/rest/v1/cerria_relayer_spawn_log?select=id&${query}`,
       {
         headers: {
           apikey: cfg.key,
@@ -228,7 +228,7 @@ async function logSpawn(ipHash: string, subAccountId: string): Promise<void> {
   const cfg = relayerSupabaseConfig();
   if (!cfg) return;
   try {
-    await fetch(`${cfg.url}/rest/v1/bb_relayer_spawn_log`, {
+    await fetch(`${cfg.url}/rest/v1/cerria_relayer_spawn_log`, {
       method: 'POST',
       headers: {
         apikey: cfg.key,
@@ -362,7 +362,7 @@ export async function handleNearRelayerRequest(
 
       // Security invariant: never attach a new FullAccess session key onto an
       // existing citizen sub-account unless the caller supplies an email whose
-      // verified `bb_lookup_account_by_email` binding matches `subAccountId`.
+      // verified `cerria_lookup_account_by_email` binding matches `subAccountId`.
       const callerEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
       if (!callerEmail || !RELAYER_EMAIL_RE.test(callerEmail)) {
         return {
@@ -636,14 +636,27 @@ export default async function handler(req: any, res: any): Promise<void> {
     res.status(405).json({ ok: false, error: 'Method Not Allowed' });
     return;
   }
-  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
-  const forwardedFor = String(req.headers?.['x-forwarded-for'] || '')
-    .split(',')[0]
-    .trim();
-  const clientIp = forwardedFor || String(req.socket?.remoteAddress || '');
-  const clientIpHash = clientIp
-    ? crypto.createHash('sha256').update(clientIp).digest('hex')
-    : '';
-  const result = await handleNearRelayerRequest(body, clientIpHash);
-  res.status(result.status).json(result.payload);
+  try {
+    let body: Record<string, unknown>;
+    try {
+      body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    } catch {
+      res.status(400).json({ ok: false, error: 'Invalid JSON body' });
+      return;
+    }
+    const forwardedFor = String(req.headers?.['x-forwarded-for'] || '')
+      .split(',')[0]
+      .trim();
+    const clientIp = forwardedFor || String(req.socket?.remoteAddress || '');
+    const clientIpHash = clientIp
+      ? crypto.createHash('sha256').update(clientIp).digest('hex')
+      : '';
+    const result = await handleNearRelayerRequest(body, clientIpHash);
+    res.status(result.status).json(result.payload);
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unexpected server error',
+    });
+  }
 }

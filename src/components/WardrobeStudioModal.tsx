@@ -67,7 +67,7 @@ import {
   getExternalWardrobeCatalogCount,
   getVisibleBuiltInWardrobePresets,
   getWardrobeCatalogItemById,
-  getWardrobeCatalogItemPriceCyon,
+  getWardrobeCatalogItemPriceCercoin,
   isWardrobeItemOwned,
   loadExternalWardrobeCatalogs,
   loadSavedWardrobePresets,
@@ -111,7 +111,7 @@ export interface WardrobeStudioModalProps {
   isOpen: boolean;
   accountKey: string;
   characterGender: 'male' | 'female';
-  lulBalance: number;
+  cerbuckBalance: number;
   ownedApparelIds: string[];
   initialDraft: WardrobeOutfitDraft;
   initialDraftByGender?: Record<'male' | 'female', WardrobeOutfitDraft>;
@@ -1995,7 +1995,7 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
         data-wardrobe-item-btn={item.id}
         onClick={() => handleSelectItem(item)}
         className="group flex flex-col items-center gap-1.5 text-center cursor-pointer focus-visible:outline-none"
-        title={`${item.name} · ${owned ? 'Owned' : `${getWardrobeCatalogItemPriceCyon(item)} CerCoins`}`}
+        title={`${item.name} · ${owned ? 'Owned' : `${getWardrobeCatalogItemPriceCercoin(item)} CerCoins`}`}
       >
         <div
           className={`relative ${orbSizeClass} rounded-full overflow-hidden flex items-center justify-center transition-transform duration-150 group-hover:scale-[1.04] group-active:scale-95 ${
@@ -2071,10 +2071,10 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
             {owned
               ? item.isStarterDefault
                 ? 'Starter'
-                : item.priceLul === 0
+                : item.priceCerbuck === 0
                   ? 'Free'
                   : 'Owned'
-              : `${getWardrobeCatalogItemPriceCyon(item)} CerCoins`}
+              : `${getWardrobeCatalogItemPriceCercoin(item)} CerCoins`}
           </div>
         </div>
       </button>
@@ -3562,7 +3562,7 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
                 {unownedPreviewItems.length > 1 ? ` +${unownedPreviewItems.length - 1}` : ''}
               </div>
               <div className="text-[10px] text-white/60 tabular-nums">
-                Unlock to wear in city · {getWardrobeCatalogItemPriceCyon(unownedPreviewItems[0])} CerCoins
+                Unlock to wear in city · {getWardrobeCatalogItemPriceCercoin(unownedPreviewItems[0])} CerCoins
               </div>
             </div>
             <button
@@ -3571,7 +3571,7 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
               onClick={() => handleBuyPreviewItem(unownedPreviewItems[0])}
               className="px-3.5 py-1.5 rounded-full bg-amber-300 hover:bg-amber-200 text-slate-950 text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
-              Buy · {getWardrobeCatalogItemPriceCyon(unownedPreviewItems[0])} CerCoins
+              Buy · {getWardrobeCatalogItemPriceCercoin(unownedPreviewItems[0])} CerCoins
             </button>
           </div>
         )}

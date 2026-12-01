@@ -7,19 +7,19 @@ import {
 } from './phoneHomeCityNews';
 
 describe('phoneHomeCityNews & balance ordering', () => {
-  it('orders wallet balances as RESPITE first, then NEAR, then LUL', () => {
-    assert.deepEqual(CANONICAL_BALANCE_ORDER.slice(0, 3), ['RESPITE', 'NEAR', 'LUL']);
+  it('orders wallet balances as RESPITE first, then NEAR, then CERBUCK', () => {
+    assert.deepEqual(CANONICAL_BALANCE_ORDER.slice(0, 3), ['RESPITE', 'NEAR', 'CERBUCK']);
 
     const rows = buildOrderedWalletBalances({
       respiteBalance: 420,
       nearBalance: 1.5,
-      lulBalance: 980,
-      cyonBalance: 35,
-      includeCyon: true,
+      cerbuckBalance: 980,
+      cercoinBalance: 35,
+      includeCercoin: true,
     });
     assert.deepEqual(
       rows.map((r) => r.id),
-      ['RESPITE', 'NEAR', 'LUL', 'CYON'],
+      ['RESPITE', 'NEAR', 'CERBUCK', 'CERCOIN'],
     );
     assert.equal(rows[0].formattedAmount, '420');
     assert.equal(rows[1].formattedAmount, '1.50');

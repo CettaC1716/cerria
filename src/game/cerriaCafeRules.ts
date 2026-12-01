@@ -16,12 +16,12 @@ export interface CafeMenuItemSpec {
     | 'hot_mocha';
   name: string;
   category: 'drink' | 'pastry';
-  priceLul: number;
+  priceCerbuck: number;
   /**
    * Explicit RESPITE shelf price when this item is sold as a giftable
    * treat in the Central Plaza Bites & Sips storefront (price reset,
    * respite-price-list.md §6). RESPITE prices are explicit values —
-   * never derived by formula from priceLul.
+   * never derived by formula from priceCerbuck.
    */
   priceRespite: number;
   xpReward: number;
@@ -35,7 +35,7 @@ export const CAFE_MENU_ITEMS: ReadonlyArray<CafeMenuItemSpec> = [
     id: 'latte',
     name: 'Caramel Latte',
     category: 'drink',
-    priceLul: 10,
+    priceCerbuck: 10,
     priceRespite: 60,
     xpReward: 35,
     shiftBucksReward: 24,
@@ -46,7 +46,7 @@ export const CAFE_MENU_ITEMS: ReadonlyArray<CafeMenuItemSpec> = [
     id: 'croissant',
     name: 'Butter Croissant',
     category: 'pastry',
-    priceLul: 3,
+    priceCerbuck: 3,
     priceRespite: 50,
     xpReward: 12,
     shiftBucksReward: 12,
@@ -57,7 +57,7 @@ export const CAFE_MENU_ITEMS: ReadonlyArray<CafeMenuItemSpec> = [
     id: 'sandwich',
     name: 'Club Sandwich',
     category: 'pastry',
-    priceLul: 10,
+    priceCerbuck: 10,
     priceRespite: 60,
     xpReward: 35,
     shiftBucksReward: 24,
@@ -68,7 +68,7 @@ export const CAFE_MENU_ITEMS: ReadonlyArray<CafeMenuItemSpec> = [
     id: 'espresso',
     name: 'Double Espresso',
     category: 'drink',
-    priceLul: 3,
+    priceCerbuck: 3,
     priceRespite: 50,
     xpReward: 12,
     shiftBucksReward: 12,
@@ -79,7 +79,7 @@ export const CAFE_MENU_ITEMS: ReadonlyArray<CafeMenuItemSpec> = [
     id: 'cinnamon_roll',
     name: 'Cinnamon Roll',
     category: 'pastry',
-    priceLul: 6,
+    priceCerbuck: 6,
     priceRespite: 50,
     xpReward: 22,
     shiftBucksReward: 16,
@@ -90,7 +90,7 @@ export const CAFE_MENU_ITEMS: ReadonlyArray<CafeMenuItemSpec> = [
     id: 'donut',
     name: 'Glazed Donut',
     category: 'pastry',
-    priceLul: 2,
+    priceCerbuck: 2,
     priceRespite: 50,
     xpReward: 8,
     shiftBucksReward: 10,
@@ -101,7 +101,7 @@ export const CAFE_MENU_ITEMS: ReadonlyArray<CafeMenuItemSpec> = [
     id: 'muffin',
     name: 'Blueberry Muffin',
     category: 'pastry',
-    priceLul: 4,
+    priceCerbuck: 4,
     priceRespite: 50,
     xpReward: 16,
     shiftBucksReward: 14,
@@ -112,7 +112,7 @@ export const CAFE_MENU_ITEMS: ReadonlyArray<CafeMenuItemSpec> = [
     id: 'iced_latte',
     name: 'Botanical Iced Latte',
     category: 'drink',
-    priceLul: 3,
+    priceCerbuck: 3,
     priceRespite: 50,
     xpReward: 14,
     shiftBucksReward: 12,
@@ -123,7 +123,7 @@ export const CAFE_MENU_ITEMS: ReadonlyArray<CafeMenuItemSpec> = [
     id: 'hot_mocha',
     name: 'Hot Choco Mocha',
     category: 'drink',
-    priceLul: 6,
+    priceCerbuck: 6,
     priceRespite: 50,
     xpReward: 24,
     shiftBucksReward: 18,
@@ -354,7 +354,7 @@ export function computeCafeSeatStandUpPosition(
 export const CAFE_SHIFT_MAX_ORDERS = 3;
 export const CAFE_SHIFT_COMPLETION_BONUS_XP = 30;
 export const CAFE_SHIFT_COMPLETION_BONUS_BUCKS = 25;
-export const CAFE_BUCKS_TO_LUL_RATE = 1; // 1 Shift Buck = 1 LUL
+export const CAFE_BUCKS_TO_CERBUCK_RATE = 1; // 1 Shift Buck = 1 CERBUCK
 
 export interface PlayerLevelProgress {
   level: number;
@@ -887,17 +887,17 @@ export interface PurchaseCafeOrderBatchResult {
     | 'empty_batch'
     | 'exceeds_max_batch'
     | 'invalid_item'
-    | 'insufficient_cyon';
+    | 'insufficient_cercoin';
   items: CafeMenuItemSpec[];
-  totalPriceCyon: number;
-  nextCyon: number;
+  totalPriceCercoin: number;
+  nextCercoin: number;
   xpGained: number;
   nextConsumerState: CafeConsumerQueueState;
 }
 
 export function purchaseCafeOrderBatch(
   entries: ReadonlyArray<CafeBatchOrderEntry | CafeMenuItemId>,
-  currentCyon: number,
+  currentCercoin: number,
   consumerState: CafeConsumerQueueState,
   nowMs = Date.now(),
 ): PurchaseCafeOrderBatchResult {
@@ -907,8 +907,8 @@ export function purchaseCafeOrderBatch(
       purchased: false,
       reason: 'still_consuming',
       items: [],
-      totalPriceCyon: 0,
-      nextCyon: currentCyon,
+      totalPriceCercoin: 0,
+      nextCercoin: currentCercoin,
       xpGained: 0,
       nextConsumerState: advancedState,
     };
@@ -925,8 +925,8 @@ export function purchaseCafeOrderBatch(
         purchased: false,
         reason: 'invalid_item',
         items: [],
-        totalPriceCyon: 0,
-        nextCyon: currentCyon,
+        totalPriceCercoin: 0,
+        nextCercoin: currentCercoin,
         xpGained: 0,
         nextConsumerState: advancedState,
       };
@@ -938,8 +938,8 @@ export function purchaseCafeOrderBatch(
           purchased: false,
           reason: 'exceeds_max_batch',
           items: [],
-          totalPriceCyon: 0,
-          nextCyon: currentCyon,
+          totalPriceCercoin: 0,
+          nextCercoin: currentCercoin,
           xpGained: 0,
           nextConsumerState: advancedState,
         };
@@ -952,27 +952,27 @@ export function purchaseCafeOrderBatch(
       purchased: false,
       reason: 'empty_batch',
       items: [],
-      totalPriceCyon: 0,
-      nextCyon: currentCyon,
+      totalPriceCercoin: 0,
+      nextCercoin: currentCercoin,
       xpGained: 0,
       nextConsumerState: advancedState,
     };
   }
 
-  let totalPriceCyon = 0;
+  let totalPriceCercoin = 0;
   let xpGained = 0;
   for (const it of expanded) {
-    totalPriceCyon += it.priceLul;
+    totalPriceCercoin += it.priceCerbuck;
     xpGained += it.xpReward;
   }
 
-  if (currentCyon < totalPriceCyon) {
+  if (currentCercoin < totalPriceCercoin) {
     return {
       purchased: false,
-      reason: 'insufficient_cyon',
+      reason: 'insufficient_cercoin',
       items: expanded,
-      totalPriceCyon,
-      nextCyon: currentCyon,
+      totalPriceCercoin,
+      nextCercoin: currentCercoin,
       xpGained: 0,
       nextConsumerState: advancedState,
     };
@@ -981,8 +981,8 @@ export function purchaseCafeOrderBatch(
   return {
     purchased: true,
     items: expanded,
-    totalPriceCyon,
-    nextCyon: currentCyon - totalPriceCyon,
+    totalPriceCercoin,
+    nextCercoin: currentCercoin - totalPriceCercoin,
     xpGained,
     nextConsumerState: {
       activeItem: expanded[0],
@@ -997,16 +997,16 @@ export function purchaseCafeOrderBatch(
 
 export interface PurchaseCafeFoodResult {
   purchased: boolean;
-  reason?: 'insufficient_cyon' | 'item_not_found' | 'still_consuming';
+  reason?: 'insufficient_cercoin' | 'item_not_found' | 'still_consuming';
   item: CafeMenuItemSpec | null;
-  nextCyon: number;
+  nextCercoin: number;
   xpGained: number;
   nextConsumerState?: CafeConsumerQueueState;
 }
 
 export function purchaseCafeMenuItem(
   itemId: CafeMenuItemSpec['id'],
-  currentCyon: number,
+  currentCercoin: number,
   consumerState?: CafeConsumerQueueState,
   nowMs = Date.now(),
 ): PurchaseCafeFoodResult {
@@ -1016,24 +1016,24 @@ export function purchaseCafeMenuItem(
       purchased: false,
       reason: 'item_not_found',
       item: null,
-      nextCyon: currentCyon,
+      nextCercoin: currentCercoin,
       xpGained: 0,
       nextConsumerState: consumerState,
     };
   }
   const activeState = consumerState ?? createInitialCafeConsumerState();
-  const batchRes = purchaseCafeOrderBatch([itemId], currentCyon, activeState, nowMs);
+  const batchRes = purchaseCafeOrderBatch([itemId], currentCercoin, activeState, nowMs);
   if (!batchRes.purchased) {
     return {
       purchased: false,
       reason:
         batchRes.reason === 'still_consuming'
           ? 'still_consuming'
-          : batchRes.reason === 'insufficient_cyon'
-            ? 'insufficient_cyon'
+          : batchRes.reason === 'insufficient_cercoin'
+            ? 'insufficient_cercoin'
             : 'item_not_found',
       item,
-      nextCyon: currentCyon,
+      nextCercoin: currentCercoin,
       xpGained: 0,
       nextConsumerState: batchRes.nextConsumerState,
     };
@@ -1041,7 +1041,7 @@ export function purchaseCafeMenuItem(
   return {
     purchased: true,
     item,
-    nextCyon: batchRes.nextCyon,
+    nextCercoin: batchRes.nextCercoin,
     xpGained: batchRes.xpGained,
     nextConsumerState: batchRes.nextConsumerState,
   };
@@ -1050,15 +1050,15 @@ export function purchaseCafeMenuItem(
 export interface ExchangeCafeBucksResult {
   exchanged: boolean;
   bucksSpent: number;
-  lulReceived: number;
+  cerbuckReceived: number;
   nextBucks: number;
-  nextLul: number;
+  nextCerbuck: number;
 }
 
-export function exchangeCafeBucksToLul(
+export function exchangeCafeBucksToCerbuck(
   requestedBucks: number,
   currentBucks: number,
-  currentLul: number,
+  currentCerbuck: number,
 ): ExchangeCafeBucksResult {
   const cleanBucks = Math.min(
     Math.max(0, Math.floor(requestedBucks)),
@@ -1068,18 +1068,18 @@ export function exchangeCafeBucksToLul(
     return {
       exchanged: false,
       bucksSpent: 0,
-      lulReceived: 0,
+      cerbuckReceived: 0,
       nextBucks: currentBucks,
-      nextLul: currentLul,
+      nextCerbuck: currentCerbuck,
     };
   }
-  const lulReceived = cleanBucks * CAFE_BUCKS_TO_LUL_RATE;
+  const cerbuckReceived = cleanBucks * CAFE_BUCKS_TO_CERBUCK_RATE;
   return {
     exchanged: true,
     bucksSpent: cleanBucks,
-    lulReceived,
+    cerbuckReceived,
     nextBucks: currentBucks - cleanBucks,
-    nextLul: currentLul + lulReceived,
+    nextCerbuck: currentCerbuck + cerbuckReceived,
   };
 }
 
