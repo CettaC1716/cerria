@@ -239,6 +239,8 @@ export interface NpcChatCapabilities {
   isRidingWithPlayer?: boolean;
   isSittingNow?: boolean;
   isInsideGlasshouseCafe?: boolean;
+  /** False for Tari until the player completes their first Glasshouse Cafe barista shift. */
+  tariCafeShiftCompleted?: boolean;
 }
 
 /**
@@ -253,6 +255,7 @@ export function buildNpcChatCapabilities(params: {
   playerScooterKind: UrbanScooterKind | null;
   inPerson: boolean;
   isInsideGlasshouseCafe?: boolean;
+  tariCafeShiftCompleted?: boolean;
 }): NpcChatCapabilities {
   const {
     npcId,
@@ -261,61 +264,73 @@ export function buildNpcChatCapabilities(params: {
     playerScooterKind,
     inPerson,
     isInsideGlasshouseCafe = false,
+    tariCafeShiftCompleted,
   } = params;
   const isMerchantOnDuty = isHighTierMerchantNpc(npcId);
+  const isTariStrangerLocked = npcId === 'tari' && tariCafeShiftCompleted === false;
   const isWalkingWithPlayer = togethernessState.walkingNpcId === npcId;
   const isRidingWithPlayer = togethernessState.ridingNpcId === npcId;
   const isSittingNow = togethernessState.sittingNpcId === npcId;
 
-  const walkDecision = inPerson
-    ? evaluateTogethernessInvitation({
-        store: closenessStore,
-        npcId,
-        kind: 'walk',
-        playerScooterKind,
-      })
-    : null;
-  const rideDecision = inPerson
-    ? evaluateTogethernessInvitation({
-        store: closenessStore,
-        npcId,
-        kind: 'ride',
-        playerScooterKind,
-      })
-    : null;
+  const walkDecision =
+    inPerson && !isTariStrangerLocked
+      ? evaluateTogethernessInvitation({
+          store: closenessStore,
+          npcId,
+          kind: 'walk',
+          playerScooterKind,
+        })
+      : null;
+  const rideDecision =
+    inPerson && !isTariStrangerLocked
+      ? evaluateTogethernessInvitation({
+          store: closenessStore,
+          npcId,
+          kind: 'ride',
+          playerScooterKind,
+        })
+      : null;
 
   return {
     inPerson,
     isMerchantOnDuty,
     canWalkNow:
-      Boolean(walkDecision?.accepted) && !isWalkingWithPlayer && !isRidingWithPlayer,
+      !isTariStrangerLocked &&
+      Boolean(walkDecision?.accepted) &&
+      !isWalkingWithPlayer &&
+      !isRidingWithPlayer,
     walkBlockedReason: !inPerson
       ? 'phone_chat'
-      : isWalkingWithPlayer || isRidingWithPlayer
-        ? 'already_active'
-        : walkDecision?.reason === 'merchant_role_restricted'
-          ? 'merchant_duty'
-          : walkDecision?.reason === 'closeness_too_low'
-            ? 'not_close_enough'
-            : null,
-    canRideNow: Boolean(rideDecision?.accepted) && !isRidingWithPlayer,
-    rideBlockedReason: !inPerson
-      ? 'phone_chat'
-      : isRidingWithPlayer
-        ? 'already_active'
-        : rideDecision?.reason === 'requires_electric_scooter_bike'
-          ? 'no_scooter_bike'
-          : rideDecision?.reason === 'merchant_role_restricted'
+      : isTariStrangerLocked
+        ? 'not_close_enough'
+        : isWalkingWithPlayer || isRidingWithPlayer
+          ? 'already_active'
+          : walkDecision?.reason === 'merchant_role_restricted'
             ? 'merchant_duty'
-            : rideDecision?.reason === 'closeness_too_low'
+            : walkDecision?.reason === 'closeness_too_low'
               ? 'not_close_enough'
               : null,
+    canRideNow: !isTariStrangerLocked && Boolean(rideDecision?.accepted) && !isRidingWithPlayer,
+    rideBlockedReason: !inPerson
+      ? 'phone_chat'
+      : isTariStrangerLocked
+        ? 'not_close_enough'
+        : isRidingWithPlayer
+          ? 'already_active'
+          : rideDecision?.reason === 'requires_electric_scooter_bike'
+            ? 'no_scooter_bike'
+            : rideDecision?.reason === 'merchant_role_restricted'
+              ? 'merchant_duty'
+              : rideDecision?.reason === 'closeness_too_low'
+                ? 'not_close_enough'
+                : null,
     canSitNow: inPerson && Boolean(togethernessState.hasFreeSeatNearby) && !isSittingNow,
     nearestSeatLabel: togethernessState.nearestFreeSeatLabel ?? null,
     isWalkingWithPlayer,
     isRidingWithPlayer,
     isSittingNow,
     isInsideGlasshouseCafe,
+    tariCafeShiftCompleted: npcId === 'tari' ? tariCafeShiftCompleted : undefined,
   };
 }
 

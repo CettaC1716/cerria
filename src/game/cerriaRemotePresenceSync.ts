@@ -1037,6 +1037,8 @@ export interface ReconcilablePeerPacket {
   apartmentVisits?: string;
   showWalletAddressOnProfile?: boolean;
   showThingsOnProfile?: boolean;
+  /** Compact serialized modular outfit + tint + face/body shape synced live across multiplayer peers. */
+  outfitJson?: string;
 }
 
 /**
@@ -1134,6 +1136,7 @@ export function reconcileWorldPeerPacket<T extends ReconcilablePeerPacket>(
     showWalletAddressOnProfile:
       incoming.showWalletAddressOnProfile ?? existing.showWalletAddressOnProfile,
     showThingsOnProfile: incoming.showThingsOnProfile ?? existing.showThingsOnProfile,
+    outfitJson: incoming.outfitJson ?? existing.outfitJson,
   };
 }
 

@@ -159,6 +159,8 @@ export interface CitizenDialogueModalProps {
   onLeadToPlaceNpc?: (npcId: NpcId, destination: NpcWorldDestination) => void;
   /** True when the player is currently inside Glasshouse Cafe interior. */
   isInsideGlasshouseCafe?: boolean;
+  /** False until the player completes their first Glasshouse Cafe shift order (gates Tari's progressive closeness). */
+  tariCafeShiftCompleted?: boolean;
   /** Autonomous worldAction: Tari opens the real Glasshouse Cafe Order Menu so the player can order and watch her brew & serve in 3D. */
   onOpenCafeOrderMenu?: () => void;
   onVisitDirectoryCitizen: (profile: CitizenProfile) => void;
@@ -217,6 +219,7 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
   onWalkAwayNpc,
   onLeadToPlaceNpc,
   isInsideGlasshouseCafe = false,
+  tariCafeShiftCompleted = true,
   onOpenCafeOrderMenu,
   onVisitDirectoryCitizen,
 }) => {
@@ -268,6 +271,12 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
 
   const buildOpeningGreeting = (targetProfile: CitizenProfile): string => {
     const resolvedNamed = resolveNpcId(targetProfile.id);
+    if (resolvedNamed === 'tari' && !tariCafeShiftCompleted) {
+      if (isInsideGlasshouseCafe) {
+        return "Hi! Welcome to Glasshouse Cafe — I'm Tari. You're welcome to work a part-time barista shift here: tap Start Work on the counter board to serve orders and earn CerBucks & XP. You can exchange CerBucks at the Cafe ATM right here (or in Smartphone → Wallet → Exchange) and spend them on cafe treats, outfits, furniture, gifts, or save up for a scooter and apartment at Hana's West Plaza Catalog!";
+      }
+      return "Hi there! I'm Tari from Glasshouse Cafe on West Plaza. Drop by the cafe if you'd like a coffee or want to try a barista shift for CerBucks.";
+    }
     if (resolvedNamed) {
       const band = getNpcClosenessBand(effectiveClosenessStore, resolvedNamed);
       const situation = buildNpcChatSituation({
@@ -548,6 +557,7 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
       playerScooterKind,
       inPerson: !isPhoneChat,
       isInsideGlasshouseCafe,
+      tariCafeShiftCompleted: namedNpcId === 'tari' ? tariCafeShiftCompleted : undefined,
     });
     const recentOpenings = extractRecentNpcReplyOpenings(historyTurns, 3);
 

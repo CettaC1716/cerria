@@ -1,12 +1,13 @@
 import type { CityTransitStationId } from './cerriaRules';
 
 export type DailyMissionId =
-  | 'meet_kai'
+  | 'meet_hana'
   | 'work_cafe'
   | 'go_fishing'
+  | 'meet_kai'
+  | 'buy_scooter'
   | 'buy_house'
   | 'claim_plot_house'
-  | 'buy_scooter'
   | 'visit_claimed_house';
 
 export type DailyMissionCategory = 'daily' | 'milestone';
@@ -61,11 +62,47 @@ export const DAILY_ALL_CLEAR_BONUS = {
 
 export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
   {
+    id: 'meet_hana',
+    category: 'daily',
+    title: 'Meet Hana at West Plaza',
+    description: 'Say hello to Hana on West Plaza to browse apartments, scooters, outfits, and furniture.',
+    hintText: 'Walk over to Hana on West Plaza right beside spawn and start a chat with her.',
+    targetCount: 1,
+    rewardCerbuck: 25,
+    rewardXp: 30,
+    shortcutStationId: 'central_plaza',
+    shortcutLabel: 'Go to Hana',
+  },
+  {
+    id: 'work_cafe',
+    category: 'daily',
+    title: 'Work a Shift at Glasshouse Cafe',
+    description: 'Clock in as a barista at Glasshouse Cafe on West Plaza and serve a customer order.',
+    hintText: 'Enter Glasshouse Cafe on West Plaza, start a shift, and serve 1 order.',
+    targetCount: 1,
+    rewardCerbuck: 35,
+    rewardXp: 40,
+    shortcutStationId: 'glasshouse_cafe',
+    shortcutLabel: 'Go to Cafe',
+  },
+  {
+    id: 'go_fishing',
+    category: 'daily',
+    title: 'Catch a Fish',
+    description: 'Cast your fishing rod at NW Fishing Lake or Beachfront Harbor and reel in a catch.',
+    hintText: 'Walk east from West Plaza to NW Fishing Lake, equip your starter fishing rod, and land 1 catch.',
+    targetCount: 1,
+    rewardCerbuck: 35,
+    rewardXp: 40,
+    shortcutStationId: 'nw_fishing_lake',
+    shortcutLabel: 'Go to Lake',
+  },
+  {
     id: 'meet_kai',
     category: 'daily',
     title: 'Meet Kai at Beachfront Harbor',
     description: 'Say hello to coastal merchant Kai at Kai Fish Market or on the pier.',
-    hintText: 'Head to Kai Fish Market at the east boardwalk and open a chat with Kai.',
+    hintText: 'Take a City Transit Kiosk to Kai Fish Market at the east boardwalk and open a chat with Kai.',
     targetCount: 1,
     rewardCerbuck: 25,
     rewardXp: 30,
@@ -73,47 +110,35 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
     shortcutLabel: 'Go to Kai',
   },
   {
-    id: 'work_cafe',
-    category: 'daily',
-    title: 'Work a Shift at Glasshouse Cafe',
-    description: 'Clock in as a barista at Glasshouse Cafe and serve a customer order.',
-    hintText: 'Enter Glasshouse Cafe in Central Plaza, start a shift, and serve 1 order.',
+    id: 'buy_scooter',
+    category: 'milestone',
+    title: 'Upgrade to Electric Scooter Bike',
+    description: 'Talk to Hana at West Plaza Catalog (Vehicles) to unlock the 2-seat Electric Scooter Bike.',
+    hintText: 'You start with a free Push Scooter. Visit Hana on West Plaza to upgrade to the 2-seat Electric Scooter Bike (30 RESPITE) and ride together.',
     targetCount: 1,
-    rewardCerbuck: 35,
-    rewardXp: 40,
+    rewardCerbuck: 30,
+    rewardXp: 35,
     shortcutStationId: 'central_plaza',
-    shortcutLabel: 'Go to Cafe',
-  },
-  {
-    id: 'go_fishing',
-    category: 'daily',
-    title: 'Catch a Fish',
-    description: 'Cast your fishing rod and reel in a catch at Beachfront Harbor or NW Lake.',
-    hintText: 'Equip your fishing rod near water and land 1 catch.',
-    targetCount: 1,
-    rewardCerbuck: 35,
-    rewardXp: 40,
-    shortcutStationId: 'beachfront_harbor',
-    shortcutLabel: 'Go to Pier',
+    shortcutLabel: 'Go to Hana',
   },
   {
     id: 'buy_house',
     category: 'milestone',
-    title: 'Buy Your House Deed',
-    description: 'Purchase the House Deed at the Real Estate Kiosk.',
-    hintText: 'The deed costs 100 RESPITE — your starter pack already holds 400.',
+    title: 'Buy Your Apartment Deed',
+    description: 'Talk to Hana at West Plaza Catalog (Apartments) to purchase your private Apartment Deed.',
+    hintText: 'Apartment Deeds cost 100 RESPITE in Hana’s West Plaza Catalog. Get RESPITE via Smartphone → Wallet → Exchange or the optional 1 NEAR Starter Pack.',
     targetCount: 1,
     rewardCerbuck: 35,
     rewardXp: 40,
     shortcutStationId: 'central_plaza',
-    shortcutLabel: 'Go to Kiosk',
+    shortcutLabel: 'Go to Hana',
   },
   {
     id: 'claim_plot_house',
     category: 'milestone',
     title: 'Activate Your Apartment',
-    description: 'Use your House Deed in My Things or the Real Estate Kiosk to unlock your apartment.',
-    hintText: 'Buy a House Deed first, then open My Things or the Real Estate Kiosk to enter your apartment.',
+    description: 'Open Smartphone → My Apartment or My Things to unlock and step inside your apartment.',
+    hintText: 'Buy an Apartment Deed from Hana first, then open Smartphone → My Apartment or My Things to enter your private apartment.',
     targetCount: 1,
     rewardCerbuck: 40,
     rewardXp: 45,
@@ -121,23 +146,11 @@ export const DAILY_MISSIONS_CATALOG: readonly DailyMissionDefinition[] = [
     shortcutLabel: 'Open Home',
   },
   {
-    id: 'buy_scooter',
-    category: 'milestone',
-    title: 'Buy a Scooter',
-    description: 'Purchase any electric scooter at the Urban Scooter Showroom.',
-    hintText: 'Kick Scooter 15 RESPITE, Scooter Bike 30 RESPITE — both are NFTs you truly own.',
-    targetCount: 1,
-    rewardCerbuck: 30,
-    rewardXp: 35,
-    shortcutStationId: 'central_plaza',
-    shortcutLabel: 'Showroom',
-  },
-  {
     id: 'visit_claimed_house',
-    category: 'daily',
+    category: 'milestone',
     title: 'Visit Your Private Apartment',
-    description: 'Step inside your private apartment from My Things or the Real Estate Kiosk.',
-    hintText: 'Open My Things (Properties) or the Real Estate Kiosk and tap Enter Apartment.',
+    description: 'Step inside your private apartment from Smartphone → My Apartment or My Things.',
+    hintText: 'Once you own an Apartment Deed from Hana, open Smartphone → My Apartment or My Things and tap Enter Apartment.',
     targetCount: 1,
     rewardCerbuck: 45,
     rewardXp: 50,
@@ -155,13 +168,14 @@ export const CITY_MILESTONE_MISSIONS = DAILY_MISSIONS_CATALOG.filter(
 );
 
 const MISSION_MAP: Record<DailyMissionId, DailyMissionDefinition> = {
-  meet_kai: DAILY_MISSIONS_CATALOG[0],
+  meet_hana: DAILY_MISSIONS_CATALOG[0],
   work_cafe: DAILY_MISSIONS_CATALOG[1],
   go_fishing: DAILY_MISSIONS_CATALOG[2],
-  buy_house: DAILY_MISSIONS_CATALOG[3],
-  claim_plot_house: DAILY_MISSIONS_CATALOG[4],
-  buy_scooter: DAILY_MISSIONS_CATALOG[5],
-  visit_claimed_house: DAILY_MISSIONS_CATALOG[6],
+  meet_kai: DAILY_MISSIONS_CATALOG[3],
+  buy_scooter: DAILY_MISSIONS_CATALOG[4],
+  buy_house: DAILY_MISSIONS_CATALOG[5],
+  claim_plot_house: DAILY_MISSIONS_CATALOG[6],
+  visit_claimed_house: DAILY_MISSIONS_CATALOG[7],
 };
 
 function createEmptyEntry(): DailyMissionProgressEntry {
@@ -211,12 +225,13 @@ export function createInitialDailyMissionsState(
   return {
     dateKey,
     missions: {
-      meet_kai: createEmptyEntry(),
+      meet_hana: createEmptyEntry(),
       work_cafe: createEmptyEntry(),
       go_fishing: createEmptyEntry(),
+      meet_kai: createEmptyEntry(),
+      buy_scooter: createEmptyEntry(),
       buy_house: createEmptyEntry(),
       claim_plot_house: createEmptyEntry(),
-      buy_scooter: createEmptyEntry(),
       visit_claimed_house: createEmptyEntry(),
     },
     bonusClaimed: false,

@@ -197,6 +197,7 @@ export interface NpcChatCapabilitiesPayload {
   isRidingWithPlayer?: boolean;
   isSittingNow?: boolean;
   isInsideGlasshouseCafe?: boolean;
+  tariCafeShiftCompleted?: boolean;
 }
 
 export interface NpcChatRequestPayload {
@@ -1099,9 +1100,18 @@ export function clampNpcWorldAction(
   const isMerchantPost =
     npcId === 'hana' || npcId === 'nadia' || Boolean(capabilities?.isMerchantOnDuty);
   const insideCafe = Boolean(capabilities?.isInsideGlasshouseCafe);
+  const isTariStrangerLocked =
+    npcId === 'tari' && capabilities?.tariCafeShiftCompleted === false;
   if (proposed === 'open_cafe_menu') {
     if (npcId === 'tari' && insideCafe) {
       return { worldAction: 'open_cafe_menu', worldDestination: null };
+    }
+    return { worldAction: 'none', worldDestination: null };
+  }
+  if (isTariStrangerLocked) {
+    if (proposed === 'end_chat') return { worldAction: 'end_chat', worldDestination: null };
+    if (proposed === 'walk_away' && !insideCafe) {
+      return { worldAction: 'walk_away', worldDestination: null };
     }
     return { worldAction: 'none', worldDestination: null };
   }
@@ -1496,6 +1506,11 @@ export function buildNpcChatSystemInstruction(
     '- "none": stay and keep talking.',
     '- "end_chat": wrap up the conversation naturally (e.g. friendly goodbye like "sampai ketemu lagi" / "see you later"). Chat closes shortly after.',
   ];
+  if (pack.npcId === 'tari' && cap?.tariCafeShiftCompleted === false) {
+    actionHints.push(
+      '- STRANGER / CAFE ONBOARDING GATE (CRITICAL — PLAYER HAS NOT WORKED THEIR FIRST SHIFT WITH YOU YET): You do NOT know this player well yet — they are still a stranger/new cafe visitor. Keep every reply polite, helpful, and brief (1–2 concise sentences max, no personal oversharing, no flirting, no hanging out or walking together yet). If they chat with you or ask about working/money/CerBucks/getting closer, naturally explain how Glasshouse Cafe works: they can take a part-time barista shift here (tap Start Work on the counter board) to earn CerBucks & XP, exchange CerBucks at the Glasshouse Cafe ATM · Exchange (or Smartphone → Wallet → Exchange), and use their earnings for cafe drinks/pastries, outfits, apartment furniture, gifts, or saving up toward an Electric Scooter Bike and Apartment Deed at Hana’s West Plaza Catalog. Let them know warmly that once they finish their first shift with you, you’ll be glad to chat more freely as shift buddies.',
+    );
+  }
   if (inPerson && pack.npcId === 'tari' && insideCafe) {
     actionHints.push(
       '- GLASSHOUSE CAFE BARISTA MODE (YOU ARE ALREADY INSIDE GLASSHOUSE CAFE AT THE COUNTER): Do NOT invite the player to enter Glasshouse Cafe (you are already inside!) and do NOT mention outdoor plaza benches or outdoor walks/scooters right now.',

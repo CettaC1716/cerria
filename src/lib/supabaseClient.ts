@@ -1599,6 +1599,7 @@ export interface WorldMultiplayerPeerState {
   apartmentVisits?: ApartmentVisitPermission;
   showWalletAddressOnProfile?: boolean;
   showThingsOnProfile?: boolean;
+  outfitJson?: string;
 }
 
 export interface WorldMultiplayerEmoteEvent {
@@ -1840,6 +1841,10 @@ export function subscribeToWorldMultiplayer(handlers: {
         typeof raw.showThingsOnProfile === 'boolean'
           ? raw.showThingsOnProfile
           : existingFallback?.showThingsOnProfile ?? true,
+      outfitJson:
+        typeof raw.outfitJson === 'string' && raw.outfitJson.length > 0 && raw.outfitJson.length <= 2400
+          ? raw.outfitJson
+          : existingFallback?.outfitJson,
     };
   };
 
@@ -2169,10 +2174,12 @@ export function subscribeToWorldMultiplayer(handlers: {
           packet.apartmentVisits ?? '',
           packet.showWalletAddressOnProfile ? '1' : '0',
           packet.showThingsOnProfile ? '1' : '0',
+          packet.outfitJson ?? '',
         ].join('|');
+        const profileDidChange = profileSignature !== lastProfileSignature;
         const sendFullProfileInBroadcast =
           forcePresenceTrack ||
-          profileSignature !== lastProfileSignature ||
+          profileDidChange ||
           now - lastFullProfileBroadcastMs >= 2500;
         if (isSuperseded || !isSubscribed) return;
         const acct = (packet.nearAccountId ?? '').trim().toLowerCase();
@@ -2209,6 +2216,7 @@ export function subscribeToWorldMultiplayer(handlers: {
             apartmentVisits: _apartmentVisits,
             showWalletAddressOnProfile: _showWalletAddressOnProfile,
             showThingsOnProfile: _showThingsOnProfile,
+            outfitJson: _outfitJson,
             ...compactPose
           } = packet;
           broadcastPayload = compactPose;
@@ -2225,7 +2233,8 @@ export function subscribeToWorldMultiplayer(handlers: {
           packet.zoneKey !== lastTrackedZoneKey ||
           packet.displayName !== lastTrackedName ||
           packet.gender !== lastTrackedGender ||
-          packet.inWorld !== lastTrackedInWorld;
+          packet.inWorld !== lastTrackedInWorld ||
+          profileDidChange;
 
         if (forcePresenceTrack || metaChanged || now - lastPresenceTrackMs >= 6000) {
           lastPresenceTrackMs = now;

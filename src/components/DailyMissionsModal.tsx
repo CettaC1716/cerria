@@ -179,8 +179,22 @@ export const DailyMissionsModal: React.FC<DailyMissionsModalProps> = ({
     return defaultStationId;
   };
 
+  const goFishingEntry = missionsState.missions.go_fishing;
+  const meetKaiEntry = missionsState.missions.meet_kai;
+  const visibleDailyMissions = REPEATABLE_DAILY_MISSIONS.filter((def) => {
+    // Progressive chain: `meet_kai` unlocks after catching a fish (or immediately if player met Kai early).
+    if (def.id === 'meet_kai') {
+      return goFishingEntry.progress >= 1 || meetKaiEntry.progress >= 1;
+    }
+    // Once `go_fishing` has been claimed, `meet_kai` cleanly takes its slot in the progressive list.
+    if (def.id === 'go_fishing') {
+      return !goFishingEntry.claimed;
+    }
+    return true;
+  });
+
   const activeMissions: readonly DailyMissionDefinition[] =
-    activeTab === 'daily' ? REPEATABLE_DAILY_MISSIONS : CITY_MILESTONE_MISSIONS;
+    activeTab === 'daily' ? visibleDailyMissions : CITY_MILESTONE_MISSIONS;
 
   const activeTabClaimableCount =
     activeTab === 'daily'
@@ -214,7 +228,10 @@ export const DailyMissionsModal: React.FC<DailyMissionsModalProps> = ({
     const isExpanded = expandedHintId === def.id;
     const targetStationId = resolveStationForMission(def.id, def.shortcutStationId);
     const needsHouseDeedFirst =
-      def.id === 'claim_plot_house' && !buyHouseDone && !isComplete && entry.progress === 0;
+      (def.id === 'claim_plot_house' || def.id === 'visit_claimed_house') &&
+      !buyHouseDone &&
+      !isComplete &&
+      entry.progress === 0;
     const isStruckThrough = isComplete || isClaimed;
 
     return (
@@ -305,7 +322,7 @@ export const DailyMissionsModal: React.FC<DailyMissionsModalProps> = ({
                   <span className="text-slate-400" aria-hidden="true">
                     ·
                   </span>
-                  <span className="text-slate-500 font-sans">Needs House Deed</span>
+                  <span className="text-slate-500 font-sans">Needs Apartment Deed</span>
                 </>
               )}
               {def.id === 'visit_claimed_house' &&

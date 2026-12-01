@@ -8,6 +8,54 @@ export const DailyMissionArtwork: React.FC<{
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 
   switch (missionId) {
+    case 'meet_hana':
+      return (
+        <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id={`${uid}_bag`} x1="16" y1="22" x2="48" y2="54" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#fda4af" />
+              <stop offset="55%" stopColor="#f43f5e" />
+              <stop offset="100%" stopColor="#be123c" />
+            </linearGradient>
+            <linearGradient id={`${uid}_star`} x1="38" y1="10" x2="54" y2="26" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#fef08a" />
+              <stop offset="100%" stopColor="#f59e0b" />
+            </linearGradient>
+          </defs>
+          {/* Boutique Shopping Bag */}
+          <path
+            d="M23 24v-4.5c0-5 4-9 9-9s9 4 9 9V24"
+            stroke="#0f172a"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+          />
+          <path
+            d="M15 24h34l3 27a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4l3-27Z"
+            fill={`url(#${uid}_bag)`}
+            stroke="#0f172a"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <circle cx="24" cy="30" r="2" fill="#ffe4e6" stroke="#0f172a" strokeWidth="1.5" />
+          <circle cx="40" cy="30" r="2" fill="#ffe4e6" stroke="#0f172a" strokeWidth="1.5" />
+          {/* Greeting Sparkle Badge */}
+          <path
+            d="M47 10l2.2 5.2L54.5 17l-5.3 1.8L47 24l-2.2-5.2L39.5 17l5.3-1.8L47 10Z"
+            fill={`url(#${uid}_star)`}
+            stroke="#0f172a"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          {/* Subtle Emblem */}
+          <path
+            d="M25.5 41.5c2.2 2.4 10.8 2.4 13 0"
+            stroke="#fff1f2"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+
     case 'meet_kai':
       return (
         <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">

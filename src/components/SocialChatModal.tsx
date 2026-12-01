@@ -894,6 +894,69 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
     });
   }, [normalizedMessages, validSelectedPrivateUser]);
 
+  const privateConversationThreads = useMemo(() => {
+    interface ThreadSummary {
+      key: string;
+      targetUser: NearbyEntityUser;
+      onlineMatch: NearbyEntityUser | undefined;
+      lastText: string;
+      lastTimestamp: string;
+      lastIsSelf: boolean;
+      lastOrder: number;
+      messageCount: number;
+    }
+    const byPeerKey = new Map<string, ThreadSummary>();
+    normalizedMessages.forEach((m, idx) => {
+      if (m.type !== 'private') return;
+      const peerIdRaw = m.isSelf ? (m.recipientId ?? '') : (m.senderId ?? '');
+      const peerNameRaw = m.isSelf ? (m.recipientName ?? '') : m.senderName;
+      const cleanName = simplifyDisplayName(peerNameRaw || peerIdRaw).trim();
+      const normalizedId = normalizePlayerPrivacyKey(peerIdRaw);
+      const normalizedName = normalizePlayerPrivacyKey(cleanName);
+      const key = normalizedId || normalizedName;
+      if (!key) return;
+
+      const onlineMatch = realHumanOnlinePeers.find(
+        (p) =>
+          (normalizedId &&
+            (normalizePlayerPrivacyKey(p.nearAccountId || p.id) === normalizedId ||
+              normalizePlayerPrivacyKey(String(p.id)) === normalizedId)) ||
+          (normalizedName &&
+            normalizePlayerPrivacyKey(simplifyDisplayName(p.name)) === normalizedName),
+      );
+      const friendMatch = socialGraph.friends.find(
+        (f) =>
+          (normalizedId && normalizePlayerPrivacyKey(f.id) === normalizedId) ||
+          (normalizedName && normalizePlayerPrivacyKey(f.name) === normalizedName),
+      );
+
+      const resolvedUser: NearbyEntityUser = onlineMatch ?? {
+        id: peerIdRaw || friendMatch?.id || cleanName,
+        nearAccountId:
+          (peerIdRaw && peerIdRaw.includes('.') ? peerIdRaw : undefined) ??
+          friendMatch?.id,
+        name: cleanName || friendMatch?.name || peerIdRaw || 'Player',
+        distance: 999,
+        isNpc: false,
+        roleBadge: friendMatch?.roleBadge,
+        buildingProject: friendMatch?.buildingProject,
+      };
+
+      const prev = byPeerKey.get(key);
+      byPeerKey.set(key, {
+        key,
+        targetUser: onlineMatch ?? prev?.targetUser ?? resolvedUser,
+        onlineMatch: onlineMatch ?? prev?.onlineMatch,
+        lastText: m.text,
+        lastTimestamp: m.timestamp,
+        lastIsSelf: Boolean(m.isSelf),
+        lastOrder: m.createdAtMs ?? idx,
+        messageCount: (prev?.messageCount ?? 0) + 1,
+      });
+    });
+    return Array.from(byPeerKey.values()).sort((a, b) => b.lastOrder - a.lastOrder);
+  }, [normalizedMessages, realHumanOnlinePeers, socialGraph.friends]);
+
   if (embeddedInPhone && !isOpen) {
     return null;
   }
@@ -944,18 +1007,40 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
     },
   };
 
+  const resolvePeerPortraitUrl = (peer: NearbyEntityUser): string => {
+    const npcCid = resolveNpcCitizenIdFromEntity(peer);
+    if (npcCid) return resolveNpcPhotoUrl(npcCid, 'avatar');
+    const onlineLookup = realHumanOnlinePeers.find(
+      (p) =>
+        normalizePlayerPrivacyKey(p.nearAccountId || p.id) ===
+          normalizePlayerPrivacyKey(peer.nearAccountId || String(peer.id)) ||
+        normalizePlayerPrivacyKey(simplifyDisplayName(p.name)) ===
+          normalizePlayerPrivacyKey(simplifyDisplayName(peer.name)),
+    );
+    const resolvedGender = peer.gender ?? onlineLookup?.gender;
+    const isFemale =
+      resolvedGender === 'female' ||
+      simplifyDisplayName(peer.name).toLowerCase().includes('nadia') ||
+      simplifyDisplayName(peer.name).toLowerCase().includes('hana');
+    return resolveDefaultPlayerPhotoUrl(isFemale ? 'female' : 'male', 'avatar');
+  };
+
   const activeStandaloneHeaderMeta = lockedHeaderMeta[effectiveTab];
   const standalonePeerPortraitUrl = validSelectedPrivateUser
-    ? (() => {
-        const npcCid = resolveNpcCitizenIdFromEntity(validSelectedPrivateUser);
-        if (npcCid) return resolveNpcPhotoUrl(npcCid, 'avatar');
-        const isFemale =
-          validSelectedPrivateUser.gender === 'female' ||
-          simplifyDisplayName(validSelectedPrivateUser.name).toLowerCase().includes('nadia') ||
-          simplifyDisplayName(validSelectedPrivateUser.name).toLowerCase().includes('hana');
-        return resolveDefaultPlayerPhotoUrl(isFemale ? 'female' : 'male', 'avatar');
-      })()
+    ? resolvePeerPortraitUrl(validSelectedPrivateUser)
     : null;
+  const isSelectedPrivatePeerOnline = Boolean(
+    validSelectedPrivateUser &&
+      realHumanOnlinePeers.some(
+        (p) =>
+          normalizePlayerPrivacyKey(p.nearAccountId || p.id) ===
+            normalizePlayerPrivacyKey(
+              validSelectedPrivateUser.nearAccountId || String(validSelectedPrivateUser.id),
+            ) ||
+          normalizePlayerPrivacyKey(simplifyDisplayName(p.name)) ===
+            normalizePlayerPrivacyKey(simplifyDisplayName(validSelectedPrivateUser.name)),
+      ),
+  );
 
   const innerPanel = (
       <div
@@ -1028,19 +1113,54 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
         ) : isPhoneGlassMode && lockedTab ? (
           <div className="flex items-center justify-between gap-2.5 border-b border-white/12 bg-transparent px-3.5 py-2.5 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span
-                className={`w-7 h-7 rounded-xl bg-gradient-to-br ${lockedHeaderMeta[lockedTab].badgeBg} shadow-sm flex items-center justify-center shrink-0`}
-              >
-                {lockedHeaderMeta[lockedTab].icon}
-              </span>
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-white leading-tight truncate">
-                  {lockedHeaderMeta[lockedTab].title}
-                </div>
-                <div className="text-[10px] text-white/65 leading-tight truncate">
-                  {lockedHeaderMeta[lockedTab].subtitle}
-                </div>
-              </div>
+              {lockedTab === 'private' && validSelectedPrivateUser && standalonePeerPortraitUrl ? (
+                <button
+                  type="button"
+                  data-private-header-profile-btn="true"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onOpenPlayerProfile?.(validSelectedPrivateUser);
+                  }}
+                  title={`View ${simplifyDisplayName(validSelectedPrivateUser.name)}'s profile`}
+                  className="flex items-center gap-2.5 min-w-0 text-left group cursor-pointer"
+                >
+                  <span className="relative shrink-0">
+                    <img
+                      src={standalonePeerPortraitUrl}
+                      alt={lockedHeaderMeta[lockedTab].title}
+                      draggable={false}
+                      className="w-8 h-8 rounded-full object-cover object-top ring-1 ring-white/30 group-hover:ring-sky-300 transition-all"
+                    />
+                    {isSelectedPrivatePeerOnline && (
+                      <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#111622]" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-white group-hover:text-sky-200 leading-tight truncate transition-colors">
+                      {lockedHeaderMeta[lockedTab].title}
+                    </div>
+                    <div className="text-[10px] text-white/65 leading-tight truncate">
+                      {isSelectedPrivatePeerOnline ? 'Online · Tap for profile' : 'Private Whisper'}
+                    </div>
+                  </div>
+                </button>
+              ) : (
+                <>
+                  <span
+                    className={`w-7 h-7 rounded-xl bg-gradient-to-br ${lockedHeaderMeta[lockedTab].badgeBg} shadow-sm flex items-center justify-center shrink-0`}
+                  >
+                    {lockedHeaderMeta[lockedTab].icon}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-white leading-tight truncate">
+                      {lockedHeaderMeta[lockedTab].title}
+                    </div>
+                    <div className="text-[10px] text-white/65 leading-tight truncate">
+                      {lockedHeaderMeta[lockedTab].subtitle}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
             {lockedTab === 'online' && (
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-300/25 text-[10px] font-semibold shrink-0">
@@ -1983,14 +2103,16 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                         }`}
                       >
                         <ArrowLeft className="w-3 h-3" aria-hidden="true" />
-                        <span>Friends</span>
+                        <span>Inbox</span>
                       </button>
                       <span className="truncate">
                         {simplifyDisplayName(validSelectedPrivateUser.name)}
                       </span>
                     </>
                   ) : (
-                    <span>Friends ({socialGraph.friends.length})</span>
+                    <span>
+                      Chats ({privateConversationThreads.length}) · Friends ({socialGraph.friends.length})
+                    </span>
                   )}
                 </span>
                 {realHumanOnlinePeers.length > 0 && (
@@ -2019,12 +2141,95 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                 <div className="flex-1 flex flex-col min-h-0">
                   {renderPeopleSearchBox()}
 
-                  {/* Confirmed Friends List */}
+                  {/* Multi-Person Private Conversations Inbox + Confirmed Friends List */}
                   <div
                     data-private-friends-list="true"
                     className="flex-1 overflow-y-auto space-y-2 pr-0.5"
                   >
-                    {socialGraph.friends.length === 0 ? (
+                    {privateConversationThreads.length > 0 && (
+                      <div className="space-y-1.5" data-private-conversations-inbox="true">
+                        <div
+                          className={`text-[10px] font-semibold uppercase tracking-wide px-1 ${
+                            isPhoneGlassMode ? 'text-white/55' : 'text-slate-400'
+                          }`}
+                        >
+                          Private Messages ({privateConversationThreads.length})
+                        </div>
+                        {privateConversationThreads.map((thread) => {
+                          const avatarUrl = resolvePeerPortraitUrl(thread.targetUser);
+                          return (
+                            <div
+                              key={thread.key}
+                              data-private-conversation-row={thread.key}
+                              onClick={() => {
+                                soundEngine.playUiClick();
+                                onSelectPrivateUser(thread.targetUser);
+                              }}
+                              className={`p-2.5 rounded-2xl border flex items-center gap-2.5 cursor-pointer transition-colors ${
+                                isPhoneGlassMode
+                                  ? 'bg-white/[0.08] hover:bg-white/[0.14] border-white/12 text-white'
+                                  : 'bg-white hover:bg-slate-50 border-slate-200/80 shadow-xs text-slate-900'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  soundEngine.playUiClick();
+                                  onOpenPlayerProfile?.(thread.targetUser);
+                                }}
+                                title={`View ${simplifyDisplayName(thread.targetUser.name)}'s profile`}
+                                className="relative shrink-0 cursor-pointer"
+                              >
+                                <img
+                                  src={avatarUrl}
+                                  alt={simplifyDisplayName(thread.targetUser.name)}
+                                  draggable={false}
+                                  className={`w-9 h-9 rounded-full object-cover object-top ${
+                                    isPhoneGlassMode
+                                      ? 'ring-1 ring-white/25'
+                                      : 'ring-1 ring-slate-200'
+                                  }`}
+                                />
+                                <span
+                                  className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ${
+                                    isPhoneGlassMode ? 'ring-[#141a28]' : 'ring-white'
+                                  } ${thread.onlineMatch ? 'bg-emerald-400' : 'bg-slate-400'}`}
+                                />
+                              </button>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span
+                                    className={`text-xs font-semibold truncate ${
+                                      isPhoneGlassMode ? 'text-white' : 'text-slate-900'
+                                    }`}
+                                  >
+                                    {simplifyDisplayName(thread.targetUser.name)}
+                                  </span>
+                                  <span
+                                    className={`text-[9.5px] shrink-0 tabular-nums ${
+                                      isPhoneGlassMode ? 'text-white/50' : 'text-slate-400'
+                                    }`}
+                                  >
+                                    {thread.lastTimestamp}
+                                  </span>
+                                </div>
+                                <div
+                                  className={`text-[11px] truncate mt-0.5 ${
+                                    isPhoneGlassMode ? 'text-white/70' : 'text-slate-500'
+                                  }`}
+                                >
+                                  {thread.lastIsSelf ? 'You: ' : ''}
+                                  {thread.lastText}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {socialGraph.friends.length === 0 && privateConversationThreads.length === 0 ? (
                       <div
                         data-social-private-empty="true"
                         className={`rounded-2xl p-4 border border-dashed text-center space-y-2 text-xs font-medium ${
@@ -2033,14 +2238,24 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                             : 'bg-white/80 border-slate-300 text-slate-500'
                         }`}
                       >
-                        <div className="font-semibold">No friends yet</div>
+                        <div className="font-semibold">No private chats or friends yet</div>
                         <p className="text-[11px] opacity-80 leading-relaxed">
                           Search for a player above, tap someone in the city, or check the Online
-                          list to send a friend request.
+                          list to start a private whisper.
                         </p>
                       </div>
-                    ) : (
-                      socialGraph.friends.map((friend) => {
+                    ) : socialGraph.friends.length > 0 ? (
+                      <>
+                        {privateConversationThreads.length > 0 && (
+                          <div
+                            className={`pt-1 text-[10px] font-semibold uppercase tracking-wide px-1 ${
+                              isPhoneGlassMode ? 'text-white/55' : 'text-slate-400'
+                            }`}
+                          >
+                            Friends ({socialGraph.friends.length})
+                          </div>
+                        )}
+                        {socialGraph.friends.map((friend) => {
                         const onlineMatch = realHumanOnlinePeers.find(
                           (p) =>
                             normalizePlayerPrivacyKey(p.nearAccountId || p.id) ===
@@ -2068,7 +2283,12 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                             className="p-2.5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-colors"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <RoleBadgeCircle roleId={targetUser.roleBadge} size="sm" />
+                              <img
+                                src={resolvePeerPortraitUrl(targetUser)}
+                                alt={friend.name}
+                                draggable={false}
+                                className="w-8 h-8 rounded-full object-cover object-top ring-1 ring-slate-200 shrink-0"
+                              />
                               <div className="min-w-0">
                                 <div className="text-xs font-semibold text-slate-900 truncate flex items-center gap-1.5">
                                   <span className="truncate">{friend.name}</span>
@@ -2115,8 +2335,9 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                             </div>
                           </div>
                         );
-                      })
-                    )}
+                      })}
+                      </>
+                    ) : null}
 
                     {/* Quick online players strip if any non-friend peers are online */}
                     {realHumanOnlinePeers.length > 0 && (

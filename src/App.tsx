@@ -1283,6 +1283,41 @@ export default function App() {
   const [cafeShiftState, setCafeShiftState] = useState<CafeWorkShiftState>(() =>
     createInitialCafeWorkShiftState(),
   );
+  const isInsideGlasshouseCafeRef = useRef<boolean>(isInsideGlasshouseCafe);
+  isInsideGlasshouseCafeRef.current = isInsideGlasshouseCafe;
+  const [tariCafeOnboarding, setTariCafeOnboarding] = useState<{
+    metInCafe: boolean;
+    shiftCompleted: boolean;
+  }>({ metInCafe: false, shiftCompleted: false });
+  const tariCafeOnboardingRef = useRef(tariCafeOnboarding);
+  tariCafeOnboardingRef.current = tariCafeOnboarding;
+  const persistTariCafeOnboarding = useCallback(
+    (
+      updater:
+        | { metInCafe: boolean; shiftCompleted: boolean }
+        | ((prev: { metInCafe: boolean; shiftCompleted: boolean }) => {
+            metInCafe: boolean;
+            shiftCompleted: boolean;
+          }),
+    ) => {
+      setTariCafeOnboarding((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        tariCafeOnboardingRef.current = next;
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(
+              `bb_tari_cafe_onboarding_v1:${dailyMissionsAccountRef.current}`,
+              JSON.stringify(next),
+            );
+          } catch {
+            // ignore storage errors
+          }
+        }
+        return next;
+      });
+    },
+    [],
+  );
   const [cafePrepStatus, setCafePrepStatus] = useState<{
     stage: 'preparing' | 'moving' | 'serving';
     itemName: string;
@@ -1396,17 +1431,29 @@ export default function App() {
         return;
       }
 
-      const talkRes = recordCitizenDailyTalk(citizenFriendshipStoreRef.current, canonical);
-      citizenFriendshipStoreRef.current = talkRes.store;
-      setCitizenFriendshipStore(talkRes.store);
-      saveCitizenFriendshipStore(talkRes.store);
-      setCitizenTalkedBonusJustAwarded(talkRes.awardedTodayBonus);
+      if (canonical === 'citizen_tari' && isInsideGlasshouseCafeRef.current) {
+        if (!tariCafeOnboardingRef.current.metInCafe) {
+          persistTariCafeOnboarding((prev) => ({ ...prev, metInCafe: true }));
+        }
+      }
+
+      const isTariClosenessLocked =
+        canonical === 'citizen_tari' && !tariCafeOnboardingRef.current.shiftCompleted;
+      if (!isTariClosenessLocked) {
+        const talkRes = recordCitizenDailyTalk(citizenFriendshipStoreRef.current, canonical);
+        citizenFriendshipStoreRef.current = talkRes.store;
+        setCitizenFriendshipStore(talkRes.store);
+        saveCitizenFriendshipStore(talkRes.store);
+        setCitizenTalkedBonusJustAwarded(talkRes.awardedTodayBonus);
+      } else {
+        setCitizenTalkedBonusJustAwarded(false);
+      }
       setActiveCitizenId(canonical);
       setCitizenInitialTab(initialTab);
       setCitizenOpenSeq((prev) => prev + 1);
       setIsCitizenDialogueOpen(true);
     },
-    [openMerchantInChatSession],
+    [openMerchantInChatSession, persistTariCafeOnboarding],
   );
   const dailyMissionsAccountKey =
     (hud.nearWalletId || playerUid || 'guest').trim().toLowerCase() || 'guest';
@@ -1453,6 +1500,29 @@ export default function App() {
     realNpcClosenessSnapshotRef.current = cloneNpcClosenessStore(loaded);
     qaClosenessDirtyRef.current = false;
     setNpcClosenessStore(loaded);
+    // Hydrate Tari Glasshouse Cafe onboarding gate (accounts already past stranger with Tari stay unlocked).
+    let savedTariOnboarding = { metInCafe: false, shiftCompleted: false };
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(
+          `bb_tari_cafe_onboarding_v1:${dailyMissionsAccountKey}`,
+        );
+        if (raw) {
+          const parsed = JSON.parse(raw) as { metInCafe?: boolean; shiftCompleted?: boolean };
+          savedTariOnboarding = {
+            metInCafe: Boolean(parsed.metInCafe),
+            shiftCompleted: Boolean(parsed.shiftCompleted),
+          };
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (getNpcClosenessBand(loaded, 'tari') !== 'stranger') {
+      savedTariOnboarding = { metInCafe: true, shiftCompleted: true };
+    }
+    tariCafeOnboardingRef.current = savedTariOnboarding;
+    setTariCafeOnboarding(savedTariOnboarding);
     const loadedTreasury = loadNpcTreasuryStore(dailyMissionsAccountKey);
     npcTreasuryStoreRef.current = loadedTreasury;
     setNpcTreasuryStore(loadedTreasury);
@@ -1487,12 +1557,17 @@ export default function App() {
   const handleNpcConversationTurn = useCallback(
     (npcId: NpcId, closenessDelta: number, emotion: NpcEmotionTag) => {
       dispatchNpcEmotionReaction(npcId, emotion);
+      const isQaOverride = qaDirectorAvailable && qaDirectorStateRef.current.enabled;
+      const effectiveDelta =
+        npcId === 'tari' && !tariCafeOnboardingRef.current.shiftCompleted && !isQaOverride
+          ? 0
+          : closenessDelta;
       const result = recordNpcConversation(npcClosenessStoreRef.current, npcId, {
-        closenessDelta,
+        closenessDelta: effectiveDelta,
       });
       npcClosenessStoreRef.current = result.store;
       setNpcClosenessStore(result.store);
-      if (qaDirectorAvailable && qaDirectorStateRef.current.enabled) {
+      if (isQaOverride) {
         qaClosenessDirtyRef.current = true;
       } else {
         realNpcClosenessSnapshotRef.current = cloneNpcClosenessStore(result.store);
@@ -1547,6 +1622,17 @@ export default function App() {
 
   const handleGiveNpcOwnedGift = useCallback(
     (npcId: NpcId, itemInput: GiftItemInput, fishInstanceId?: string) => {
+      const isQaOverride = qaDirectorAvailable && qaDirectorStateRef.current.enabled;
+      if (npcId === 'tari' && !tariCafeOnboardingRef.current.shiftCompleted && !isQaOverride) {
+        dispatchNpcEmotionReaction('tari', 'shy');
+        return {
+          accepted: false,
+          reactionLine:
+            "That's really sweet of you, though we just met! Work a shift with me at Glasshouse Cafe first so we can get to know each other.",
+          itemName: typeof itemInput === 'string' ? itemInput : itemInput.speciesId,
+          emotion: 'shy' as const,
+        };
+      }
       const outcome = evaluateNpcGiftSubmission({
         store: npcClosenessStoreRef.current,
         npcId,
@@ -1813,7 +1899,7 @@ export default function App() {
     useState<CasinoSlotGameVariant>('lucky_draw');
   const [isRealEstateCatalogModalOpen, setIsRealEstateCatalogModalOpen] =
     useState<boolean>(false);
-  const [realEstateCatalogTab, setRealEstateCatalogTab] =
+  const [realEstateCatalogTab] =
     useState<RealEstateCatalogTabId>('house');
   const [lotRentalStore, setLotRentalStore] = useState<LotRentalStore>(() =>
     loadPersistedLotRentalStore(),
@@ -1838,6 +1924,12 @@ export default function App() {
     useState<DistrictPlazaStoreId | null>(null);
   const [westPlazaInitialDept, setWestPlazaInitialDept] =
     useState<WestPlazaDepartmentId | null>(null);
+  const openWestPlazaCatalog = useCallback((dept: WestPlazaDepartmentId | null = null) => {
+    setIsRealEstateCatalogModalOpen(false);
+    setWestPlazaInitialDept(dept);
+    setDistrictStorefrontMap(loadPersistedStorefrontCatalogMap());
+    setActiveDistrictPlazaCatalog('WEST-PLAZA');
+  }, []);
   const [districtStorefrontMap, setDistrictStorefrontMap] = useState<StorefrontCatalogMap>(() =>
     loadPersistedStorefrontCatalogMap(),
   );
@@ -3428,6 +3520,8 @@ export default function App() {
     finalX: number;
     finalZ: number;
     stationId: CityTransitStationId | null;
+    acceptStationIds?: CityTransitStationId[];
+    stationLabel?: string;
     roadRoute?: boolean;
   } | null>(null);
   const missionGuideRef = useRef<typeof missionGuide>(null);
@@ -5061,6 +5155,38 @@ export default function App() {
     setGameState('playing');
   }, []);
 
+  const preparePlazaReturnForAuth = useCallback(() => {
+    setIsSmartphoneOsOpen(false);
+    setSmartphoneNavStack(['home']);
+    setIsWalletPinUnlocked(false);
+    setIsCitizenDialogueOpen(false);
+    setActiveSpecialModal('none');
+    setActiveTeleportKioskModal('none');
+    setIsKioskModalOpen(false);
+    setIsDailyMissionsModalOpen(false);
+    setIsSocialChatModalOpen(false);
+    setActiveCafeModal('none');
+    setIsCafeRotaMenuExpanded(false);
+    if (isInsideGlasshouseCafeRef.current) {
+      setIsInsideGlasshouseCafe(false);
+      dispatchBuddyAction('exitGlasshouseCafe');
+    }
+    if (isInsideGrandCasino) {
+      setIsInsideGrandCasino(false);
+      dispatchBuddyAction('exitGrandCasino');
+    }
+    if (isInsidePrivateHouse) {
+      setIsInsidePrivateHouse(false);
+      dispatchBuddyAction('exitPrivateHouseInterior');
+    }
+    if (missionGuideRef.current) {
+      clearMissionGuide();
+      window.dispatchEvent(
+        new CustomEvent('set-tutorial-waypoint', { detail: { target: 'none' } }),
+      );
+    }
+  }, [dispatchBuddyAction, isInsideGrandCasino, isInsidePrivateHouse]);
+
   const beginPlazaFlyToOnboarding = useCallback(
     (targetMode: 'character_select' | 'gameplay', nextStep: 'guest_character_select' | 'completed') => {
       // A second fly request while one is already pending (duplicate login /
@@ -5068,6 +5194,7 @@ export default function App() {
       // arena completion event would carry a session id the fallback timer
       // no longer matches, deadlooking the player on the FLYING banner.
       if (pendingPlazaFlightRef.current) return;
+      preparePlazaReturnForAuth();
       const nextSid = plazaFlySessionIdRef.current + 1;
       plazaFlySessionIdRef.current = nextSid;
       pendingPlazaFlightRef.current = {
@@ -5079,7 +5206,7 @@ export default function App() {
       document.body.dataset.state = 'playing';
       setGameState('playing');
     },
-    [],
+    [preparePlazaReturnForAuth],
   );
 
   useEffect(() => {
@@ -5089,6 +5216,12 @@ export default function App() {
       if (typeof sid === 'number' && sid !== pending.sessionId) return;
       pendingPlazaFlightRef.current = null;
       setOnboardingStep(pending.nextStep);
+      if (
+        pending.nextStep === 'completed' &&
+        dailyMissionsStateRef.current.missions.meet_hana.progress < 1
+      ) {
+        setTutorialStage('go_to_hana');
+      }
     };
     const onFlyComplete = (ev: Event) => {
       const detail = (ev as CustomEvent<{ flySessionId?: number }>).detail;
@@ -5708,7 +5841,6 @@ export default function App() {
     const onOpenRealEstateCatalogModal = (e: Event) => {
       if (hudRef.current.worldMode === 'warzone') return;
       const tab = (e as CustomEvent<{ tab?: RealEstateCatalogTabId }>).detail?.tab;
-      setRealEstateCatalogTab(tab === 'furniture' || tab === 'market' ? tab : 'house');
       setIsKioskModalOpen(false);
       setIsCitizenDialogueOpen(false);
       setIsProfileModalOpen(false);
@@ -5720,7 +5852,13 @@ export default function App() {
       setIsFashionBoutiqueModalOpen(false);
       setActiveSpecialModal('none');
       setActiveTeleportKioskModal('none');
-      setIsRealEstateCatalogModalOpen(true);
+      const targetDept: WestPlazaDepartmentId =
+        tab === 'furniture'
+          ? 'furniture'
+          : tab === 'shops'
+            ? 'shop_buildings'
+            : 'apartments';
+      openWestPlazaCatalog(targetDept);
     };
     const onCloseRealEstateCatalogModal = () => {
       setIsRealEstateCatalogModalOpen(false);
@@ -5804,16 +5942,40 @@ export default function App() {
           cityArenaMode: detail.worldMode === 'warzone' ? 'warzone' : 'safezone',
           playerTeam: detail.team ?? prev.playerTeam,
         }));
-        // Mission guide leg 2: the tram reached the mission's station, so the
-        // waypoint switches from the teleport kiosk to the final target.
+        // Mission guide leg 2: the tram reached any matching station for this mission,
+        // so the waypoint switches from the transit kiosk to the exact final target.
         const guide = missionGuideRef.current;
+        const acceptedStations =
+          guide?.acceptStationIds && guide.acceptStationIds.length > 0
+            ? guide.acceptStationIds
+            : guide?.stationId
+              ? [guide.stationId]
+              : [];
         if (
           guide &&
           guide.stage === 'to_kiosk' &&
-          guide.stationId &&
-          detail.destinationStationId === guide.stationId
+          acceptedStations.includes(detail.destinationStationId)
         ) {
-          const nextGuide = { ...guide, stage: 'direct' as const };
+          let nextFinalX = guide.finalX;
+          let nextFinalZ = guide.finalZ;
+          if (guide.missionId === 'go_fishing') {
+            if (detail.destinationStationId === 'nw_fishing_lake') {
+              nextFinalX = -42.2;
+              nextFinalZ = -6.5;
+            } else if (
+              detail.destinationStationId === 'kai_fish_market' ||
+              detail.destinationStationId === 'beachfront_harbor'
+            ) {
+              nextFinalX = 86.85;
+              nextFinalZ = 65.65;
+            }
+          }
+          const nextGuide = {
+            ...guide,
+            stage: 'direct' as const,
+            finalX: nextFinalX,
+            finalZ: nextFinalZ,
+          };
           missionGuideRef.current = nextGuide;
           setMissionGuide(nextGuide);
           setMissionGuideDistanceM(null);
@@ -5821,8 +5983,8 @@ export default function App() {
             new CustomEvent('set-tutorial-waypoint', {
               detail: {
                 target: 'coord',
-                x: guide.finalX,
-                z: guide.finalZ,
+                x: nextFinalX,
+                z: nextFinalZ,
                 color: '#22ff5e',
               },
             }),
@@ -5953,6 +6115,7 @@ export default function App() {
   }, [openMerchantInChatSession, openCitizenDialogueForId]);
 
   useEffect(() => {
+    if (missionGuideRef.current) return;
     window.dispatchEvent(
       new CustomEvent('set-tutorial-waypoint', {
         detail: { target: tutorialStage === 'go_to_hana' ? 'hana' : 'none' },
@@ -6068,7 +6231,7 @@ export default function App() {
     }
     return { called: false, met: false };
   });
-  const [kaiIncomingCall, setKaiIncomingCall] = useState(false);
+  const [kaiIncomingCall, setKaiIncomingCall] = useState<'idle' | 'ringing' | 'answered'>('idle');
   const persistKaiPhoneState = (next: { called: boolean; met: boolean }) => {
     setKaiPhoneState(next);
     try {
@@ -6079,7 +6242,7 @@ export default function App() {
   };
   const openKaiChatFromPhone = useCallback(() => {
     soundEngine.stopPhoneRing();
-    setKaiIncomingCall(false);
+    setKaiIncomingCall('idle');
     setIsKioskModalOpen(false);
     setIsSocialChatModalOpen(false);
     setIsDailyMissionsModalOpen(false);
@@ -6322,9 +6485,33 @@ export default function App() {
   useEffect(() => {
     if (cafeShiftState.totalOrdersServedEver > prevCafeOrdersServedRef.current) {
       completeDailyMission('work_cafe');
+      if (!tariCafeOnboardingRef.current.shiftCompleted) {
+        persistTariCafeOnboarding({ metInCafe: true, shiftCompleted: true });
+        // Unlock progressive closeness with Tari permanently + award shift-buddy opening warmth.
+        const boostRes = recordNpcConversation(npcClosenessStoreRef.current, 'tari', {
+          closenessDelta: 12,
+        });
+        npcClosenessStoreRef.current = boostRes.store;
+        setNpcClosenessStore(boostRes.store);
+        realNpcClosenessSnapshotRef.current = cloneNpcClosenessStore(boostRes.store);
+        saveNpcClosenessStore(dailyMissionsAccountRef.current, boostRes.store);
+        const talkRes = recordCitizenDailyTalk(citizenFriendshipStoreRef.current, 'citizen_tari');
+        citizenFriendshipStoreRef.current = talkRes.store;
+        setCitizenFriendshipStore(talkRes.store);
+        saveCitizenFriendshipStore(talkRes.store);
+        dispatchNpcEmotionReaction('tari', 'happy');
+        dispatchBuddyAction(
+          "socialTalk:Tari: Great job on your first shift! Now that we're shift buddies, come chat with me anytime!",
+        );
+      }
     }
     prevCafeOrdersServedRef.current = cafeShiftState.totalOrdersServedEver;
-  }, [cafeShiftState.totalOrdersServedEver, completeDailyMission]);
+  }, [
+    cafeShiftState.totalOrdersServedEver,
+    completeDailyMission,
+    dispatchBuddyAction,
+    persistTariCafeOnboarding,
+  ]);
 
   // claim_plot_house: snapshot whether the account already owned a plot when
   // the session started, then complete the mission when a NEW claim appears
@@ -6376,10 +6563,10 @@ export default function App() {
     }
   }, [hasHouseOwnership, completeDailyMission]);
 
-  // buy_scooter completes when the account owns any scooter (purchase or
-  // chain hydration of ownedScooterIds).
+  // buy_scooter completes when the account owns the upgraded 2-seat Electric Scooter Bike
+  // (every new player already starts with the free Push Scooter).
   useEffect(() => {
-    if (ownedScooterIds.length > 0) {
+    if (ownedScooterIds.includes('nft_urban_electric_scooter_bike')) {
       completeDailyMission('buy_scooter');
     }
   }, [ownedScooterIds, completeDailyMission]);
@@ -6401,6 +6588,19 @@ export default function App() {
   }, [hud.worldMode]);
 
   const handleStartCafeWorkShift = useCallback(() => {
+    // First time trying to work at Glasshouse Cafe: introduce Tari first so she explains
+    // barista shifts, CerBucks earnings, ATM/Wallet exchange, and what to spend them on!
+    if (
+      !tariCafeOnboardingRef.current.metInCafe &&
+      !tariCafeOnboardingRef.current.shiftCompleted
+    ) {
+      soundEngine.playUiClick();
+      setActiveCafeModal('none');
+      setIsCafeRotaMenuExpanded(false);
+      persistTariCafeOnboarding((prev) => ({ ...prev, metInCafe: true }));
+      openCitizenDialogueForId('citizen_tari', 'sesi_chat');
+      return;
+    }
     soundEngine.playUiConfirm();
     soundEngine.playPickup();
     setActiveCafeModal('none');
@@ -6416,7 +6616,12 @@ export default function App() {
       }
       return res.nextState;
     });
-  }, [dispatchBuddyAction, playerDisplayName]);
+  }, [
+    dispatchBuddyAction,
+    openCitizenDialogueForId,
+    persistTariCafeOnboarding,
+    playerDisplayName,
+  ]);
 
   const handleLeaveCafeWorkShiftQueue = useCallback(() => {
     soundEngine.playUiClick();
@@ -7435,6 +7640,7 @@ export default function App() {
       if (!options?.silentRestore) {
         soundEngine.playUiClick();
       }
+      const wasGuestBeforeLogin = !hudRef.current.nearWalletId;
       setWalletConnectError(null);
       const cleanInput = rawWalletInput.trim().toLowerCase();
       if (!cleanInput) {
@@ -7765,8 +7971,8 @@ export default function App() {
       }
 
       setIsNearWalletSelectorOpen(false);
-      if (onboardingStepRef.current !== 'completed') {
-        // Fly camera smoothly from live city tour into Central Plaza!
+      if (onboardingStepRef.current !== 'completed' || wasGuestBeforeLogin) {
+        // Fly camera smoothly from live city tour (or guest tour location) back into West Plaza spawn!
         beginPlazaFlyToOnboarding(entryDecision.flyTargetMode, entryDecision.nextStepAfterFly);
       } else {
         setOnboardingStep('completed');
@@ -9127,24 +9333,28 @@ export default function App() {
       : rawWaterZone;
   const canCastWithEquippedRod = nearbyWaterZone.canFish && isJoranEquipped;
 
-  // Kai phone: opening Kai's merchant chat (in person or by phone) counts as
-  // having met him today, completes the daily Kai mission, and silences calls.
+  // Hana & Kai chat completion: opening Hana or Kai merchant chat counts as
+  // having met them today and completes the corresponding daily mission.
   useEffect(() => {
+    if (activeSpecialModal === 'npc_merchant' && merchantLocation === 'lobby_cafe') {
+      completeDailyMission('meet_hana');
+    }
     if (activeSpecialModal === 'npc_merchant' && merchantLocation === 'beach_house') {
       completeDailyMission('meet_kai');
       if (!kaiPhoneState.met) {
         persistKaiPhoneState({ ...kaiPhoneState, met: true });
-        setKaiIncomingCall(false);
+        setKaiIncomingCall('idle');
         soundEngine.stopPhoneRing();
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSpecialModal, merchantLocation, kaiPhoneState.met, completeDailyMission]);
 
-  // Kai phone: once the player first has a fish to sell, Kai calls — once per
-  // device, and only when no other UI is in the way.
+  // Kai phone: once the player first catches a fish, Kai calls — with a first-time
+  // Hana-referral intro if they haven't met yet, or a friendly "looks like you're
+  // fishing, bring your catch to me" call if they already met Kai at Harbor.
   useEffect(() => {
-    if (kaiPhoneState.called || kaiPhoneState.met || kaiIncomingCall) return;
+    if (kaiPhoneState.called || kaiIncomingCall !== 'idle') return;
     if (gameState !== 'playing' || onboardingStep !== 'completed') return;
     if (hud.worldMode === 'warzone') return;
     if (caughtFishBucket.length === 0) return;
@@ -9159,7 +9369,7 @@ export default function App() {
     }
     if (lastCaughtFishToast) return;
     persistKaiPhoneState({ ...kaiPhoneState, called: true });
-    setKaiIncomingCall(true);
+    setKaiIncomingCall('ringing');
     soundEngine.playPhoneRing();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -11314,57 +11524,103 @@ export default function App() {
       dispatchBuddyAction('exitGrandCasino');
     }
     if (missionId === 'claim_plot_house' || missionId === 'visit_claimed_house') {
-      // WS20: Reroute apartment missions directly to the player's apartment (or Real Estate Catalog if no deed yet).
+      // Reroute apartment missions directly to the player's apartment (or Hana's West Plaza Catalog → Apartments if no deed yet).
       if (hasHouseOwnership || Boolean(hud.nearHasGamepassNft)) {
         handleEnterOwnHouse();
       } else {
-        setRealEstateCatalogTab('house');
-        setIsRealEstateCatalogModalOpen(true);
+        openWestPlazaCatalog('apartments');
       }
       return;
     }
     if (hud.worldMode === 'warzone') return;
     const def = DAILY_MISSIONS_CATALOG.find((m) => m.id === missionId);
+    const isHanaMission =
+      missionId === 'meet_hana' || missionId === 'buy_house' || missionId === 'buy_scooter';
+    if (isHanaMission) {
+      const nextGuide = {
+        missionId,
+        title: def?.title ?? 'Meet Hana at West Plaza',
+        stage: 'direct' as const,
+        finalX: 0,
+        finalZ: 0,
+        stationId: null as CityTransitStationId | null,
+        roadRoute: false,
+      };
+      missionGuideRef.current = nextGuide;
+      setMissionGuide(nextGuide);
+      setMissionGuideDistanceM(null);
+      window.dispatchEvent(
+        new CustomEvent('set-tutorial-waypoint', {
+          detail: {
+            target: 'hana',
+            color: '#22ff5e',
+            trackMissionGuide: true,
+          },
+        }),
+      );
+      return;
+    }
     let finalX = 0;
     let finalZ = 0;
     let guideStationId: CityTransitStationId | null = null;
+    let acceptStationIds: CityTransitStationId[] | undefined;
+    let stationLabel: string | undefined;
     if (missionId === 'meet_kai') {
       finalX = 85.8;
       finalZ = 60.0;
       guideStationId = 'kai_fish_market';
+      acceptStationIds = ['kai_fish_market', 'beachfront_harbor'];
+      stationLabel = 'Kai Fish Market';
     } else if (missionId === 'go_fishing') {
-      finalX = 86.85;
-      finalZ = 65.65;
-      guideStationId = 'kai_fish_market';
+      // Primary beginner fishing spot: NW Fishing Lake (walkable directly from West Plaza / Central Park).
+      finalX = -42.2;
+      finalZ = -6.5;
+      guideStationId = 'nw_fishing_lake';
+      acceptStationIds = ['nw_fishing_lake', 'kai_fish_market', 'beachfront_harbor'];
+      stationLabel = 'NW Fishing Lake';
     } else if (missionId === 'work_cafe') {
       finalX = -88.3;
       finalZ = 22.35;
-    } else if (missionId === 'buy_house') {
-      // Real Estate Kiosk A-frame trigger (west plaza).
-      finalX = -97.414;
-      finalZ = -17.322;
-    } else if (missionId === 'buy_scooter') {
-      // Urban Scooter Showroom A-frame trigger (west plaza).
-      finalX = -97.355;
-      finalZ = -4.574;
     } else {
       const dest = getCityTransitDestinationById(stationId);
       finalX = dest.spawnX;
       finalZ = dest.spawnZ;
       guideStationId = stationId;
+      acceptStationIds = [stationId];
+      stationLabel = dest.shortTitle;
     }
-    // Scooter owners ride instead of teleporting: far missions and the
-    // trip home follow the asphalt road network straight to the target
-    // (no kiosk, no tram), which also lands them at their own plot door
-    // instead of a station spawn they then have to search from.
-    const hasScooter = ownedScooterIds.length > 0;
+    // If the player is already close to the destination (e.g. West Plaza / Central Park for NW Lake,
+    // or already at Beachfront Harbor), guide straight to the spot without routing through a Transit Kiosk.
+    const livePlayerDot = hudRef.current.radarDots.find((d) => d.kind === 'player');
+    if (livePlayerDot && guideStationId !== null) {
+      if (missionId === 'go_fishing') {
+        const distToNwLake = Math.hypot(livePlayerDot.x - -42.2, livePlayerDot.z - -6.5);
+        const distToHarborPier = Math.hypot(livePlayerDot.x - 86.85, livePlayerDot.z - 65.65);
+        if (distToHarborPier <= 85 && distToHarborPier < distToNwLake) {
+          finalX = 86.85;
+          finalZ = 65.65;
+          guideStationId = null;
+        } else if (distToNwLake <= 105) {
+          guideStationId = null;
+        }
+      } else if (Math.hypot(livePlayerDot.x - finalX, livePlayerDot.z - finalZ) <= 85) {
+        guideStationId = null;
+      }
+    }
+    // Electric Scooter Bike owners ride instead of teleporting via kiosk;
+    // players with only the starter Push Scooter are guided to the nearest City Transit Kiosk.
+    const hasElectricScooterBike = ownedScooterIds.includes('nft_urban_electric_scooter_bike');
     let roadRoute = false;
-    if (hasScooter && (missionId === 'meet_kai' || missionId === 'go_fishing')) {
+    if (
+      guideStationId !== null &&
+      hasElectricScooterBike &&
+      (missionId === 'meet_kai' || missionId === 'go_fishing')
+    ) {
       guideStationId = null;
       roadRoute = true;
     }
-    // Far missions guide to a teleport kiosk first (leg 1); when the
-    // tram arrives at the mission station, leg 2 guides to the target.
+    // Far missions guide to the nearest transit kiosk first (leg 1); when the
+    // tram arrives at a matching mission station, leg 2 guides directly to the target.
     const farGuide = guideStationId !== null;
     const nextGuide = {
       missionId,
@@ -11373,6 +11629,8 @@ export default function App() {
       finalX,
       finalZ,
       stationId: guideStationId,
+      acceptStationIds,
+      stationLabel,
       roadRoute,
     };
     missionGuideRef.current = nextGuide;
@@ -14121,58 +14379,90 @@ export default function App() {
           )}
 
           {/* =================================================================
-              3E2. KAI INCOMING PHONE CALL (first fish to sell, once per device)
+              3E2. KAI INCOMING PHONE CALL (after first fish, if player hasn't met Kai yet)
              ================================================================= */}
-          {playMode !== 'editor' && kaiIncomingCall && (
+          {playMode !== 'editor' && kaiIncomingCall !== 'idle' && (
             <div className="fixed inset-x-0 bottom-24 z-40 flex justify-center px-3 pointer-events-none">
               <div
                 data-kai-incoming-call="true"
-                className="pointer-events-auto w-full max-w-[320px] bg-white text-black border-[3px] border-black shadow-[5px_5px_0px_#000] p-3"
+                className="pointer-events-auto w-full max-w-[340px] rounded-3xl bg-[#111622]/92 backdrop-blur-xl text-white border border-white/20 shadow-[0_18px_48px_rgba(0,0,0,0.55)] p-4"
               >
-                <div className="flex items-center justify-between gap-2 border-b-2 border-black pb-1.5 mb-2">
-                  <span className="px-1.5 py-0.5 bg-[#0284c7] text-white border border-black text-[9px] font-black uppercase tracking-wider">
-                    Incoming Call
-                  </span>
-                  <span className="text-[9px] font-black uppercase tracking-wider text-slate-500">
-                    Phone
+                <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-white/12">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300">
+                      {kaiIncomingCall === 'ringing' ? 'Incoming Call' : 'On Call · Cerria OS'}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-medium text-white/55">
+                    Beachfront Harbor
                   </span>
                 </div>
+
                 <div className="flex items-center gap-3 mb-3">
-                  <div className="w-11 h-11 shrink-0 rounded-full bg-[#0284c7] border-2 border-black flex items-center justify-center text-white font-black">
+                  <div className="w-11 h-11 shrink-0 rounded-2xl bg-gradient-to-br from-sky-400 to-teal-500 border border-white/25 flex items-center justify-center text-white font-extrabold text-base shadow-sm">
                     K
                   </div>
                   <div className="min-w-0">
-                    <div className="font-black text-sm uppercase leading-tight">Kai</div>
-                    <div className="text-[10px] font-bold text-slate-600 leading-snug">
-                      Fisherman · East Beach — wants to buy your catch
+                    <div className="font-bold text-sm text-white leading-tight">Kai</div>
+                    <div className="text-[11px] text-white/68 leading-snug">
+                      Fisherman · Kai Fish Market
                     </div>
                   </div>
                 </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    data-kai-call-accept="true"
-                    onClick={() => {
-                      soundEngine.playUiClick();
-                      openKaiChatFromPhone();
-                    }}
-                    className="flex-1 px-3 py-2 bg-[#b8ff3c] hover:bg-[#c9ff5e] text-black border-2 border-black shadow-[3px_3px_0px_#000] font-black text-[11px] uppercase tracking-wider cursor-pointer active:translate-x-[1px] active:translate-y-[1px]"
-                  >
-                    Accept
-                  </button>
-                  <button
-                    type="button"
-                    data-kai-call-later="true"
-                    onClick={() => {
-                      soundEngine.playUiClick();
-                      soundEngine.stopPhoneRing();
-                      setKaiIncomingCall(false);
-                    }}
-                    className="flex-1 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-black border-2 border-black shadow-[3px_3px_0px_#000] font-black text-[11px] uppercase tracking-wider cursor-pointer active:translate-x-[1px] active:translate-y-[1px]"
-                  >
-                    Later
-                  </button>
-                </div>
+
+                {kaiIncomingCall === 'ringing' ? (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      data-kai-call-accept="true"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        soundEngine.stopPhoneRing();
+                        setKaiIncomingCall('answered');
+                      }}
+                      className="flex-1 py-2.5 px-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs tracking-wide shadow-sm cursor-pointer transition-colors active:scale-95"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      data-kai-call-later="true"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        soundEngine.stopPhoneRing();
+                        setKaiIncomingCall('idle');
+                      }}
+                      className="flex-1 py-2.5 px-3 rounded-2xl bg-white/10 hover:bg-white/18 text-white/85 font-semibold text-xs tracking-wide border border-white/12 cursor-pointer transition-colors active:scale-95"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <p className="text-[12.5px] leading-relaxed text-white/90 bg-white/[0.06] border border-white/10 rounded-2xl px-3.5 py-2.5">
+                      {kaiPhoneState.met
+                        ? '“Whoa, looks like you’ve been out fishing — nice catch! Whenever you’re ready, you can sell your fish to me over at Beachfront Harbor!”'
+                        : '“Hey! I heard from Hana we have a new neighbor in Cerria! I’m Kai — I run the fish market over at Beachfront Harbor. Drop by anytime whenever you want to hang out or sell your catch!”'}
+                    </p>
+                    {!kaiPhoneState.met && (
+                      <div className="text-[10.5px] font-medium text-emerald-300/90 px-1">
+                        New daily mission unlocked: Meet Kai at Beachfront Harbor
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      data-kai-call-end="true"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setKaiIncomingCall('idle');
+                      }}
+                      className="w-full py-2.5 px-3 rounded-2xl bg-rose-500/85 hover:bg-rose-500 text-white font-bold text-xs tracking-wide shadow-sm cursor-pointer transition-colors active:scale-95"
+                    >
+                      End Call
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -14494,7 +14784,9 @@ export default function App() {
                 <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-400 animate-pulse" />
                 <span className="text-[11px] font-medium tracking-tight whitespace-nowrap text-white/92">
                   {missionGuide.stage === 'to_kiosk'
-                    ? 'Go to a Teleport Kiosk'
+                    ? missionGuide.stationLabel
+                      ? `Transit Kiosk → ${missionGuide.stationLabel}`
+                      : 'Go to Nearest Transit Kiosk'
                     : missionGuide.title}
                 </span>
                 {missionGuide.stage === 'direct' && missionGuideDistanceM != null && (
@@ -15079,9 +15371,9 @@ export default function App() {
         onViewModelHouse={handleViewModelHouse}
         onEnterOwnHouse={handleEnterOwnHouse}
         onOpenExternalCatalog={(tab) => {
-          setRealEstateCatalogTab(tab === 'furniture' || tab === 'market' ? tab : 'house');
+          soundEngine.playUiClick();
           setActiveSpecialModal('none');
-          setIsRealEstateCatalogModalOpen(true);
+          openWestPlazaCatalog(tab === 'furniture' ? 'furniture' : 'apartments');
         }}
         onOpenWestPlazaCatalog={() => {
           soundEngine.playUiClick();
@@ -15548,8 +15840,7 @@ export default function App() {
           soundEngine.playUiClick();
           setIsKioskModalOpen(false);
           window.dispatchEvent(new CustomEvent('close-kiosk-ui'));
-          setRealEstateCatalogTab('house');
-          setIsRealEstateCatalogModalOpen(true);
+          openWestPlazaCatalog('apartments');
         }}
         onOpenPersonalWallet={() => {
           soundEngine.playUiClick();
@@ -15650,8 +15941,7 @@ export default function App() {
           window.dispatchEvent(new CustomEvent('close-teleport-kiosk-ui'));
           setIsKioskModalOpen(false);
           setIsSocialChatModalOpen(false);
-          setRealEstateCatalogTab('house');
-          setIsRealEstateCatalogModalOpen(true);
+          openWestPlazaCatalog('apartments');
         }}
         onOpenShopAndExchange={() => {
           soundEngine.playUiClick();
@@ -15665,6 +15955,11 @@ export default function App() {
           soundEngine.playUiConfirm();
           window.dispatchEvent(new CustomEvent('enter-glasshouse-cafe'));
         }}
+        missionTargetStationId={missionGuide?.stage === 'to_kiosk' ? missionGuide.stationId : null}
+        missionAcceptedStationIds={
+          missionGuide?.stage === 'to_kiosk' ? missionGuide.acceptStationIds : undefined
+        }
+        missionTitle={missionGuide?.stage === 'to_kiosk' ? missionGuide.title : null}
       />
 
       {/* =====================================================================
@@ -15867,7 +16162,9 @@ export default function App() {
         activeMissionTitle={
           missionGuide
             ? missionGuide.stage === 'to_kiosk'
-              ? 'Go to a Teleport Kiosk'
+              ? missionGuide.stationLabel
+                ? `Transit Kiosk → ${missionGuide.stationLabel}`
+                : 'Go to Nearest Transit Kiosk'
               : missionGuide.title
             : null
         }
@@ -16305,7 +16602,10 @@ export default function App() {
                 icon: <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />,
                 iconWrapClassName: 'bg-emerald-100 text-emerald-700',
                 pillAccentClassName: 'border-emerald-300/90 text-emerald-950',
-                badgeText: `0/${CAFE_SHIFT_MAX_ORDERS}`,
+                badgeText:
+                  !tariCafeOnboarding.metInCafe && !tariCafeOnboarding.shiftCompleted
+                    ? 'Meet Tari'
+                    : `0/${CAFE_SHIFT_MAX_ORDERS}`,
                 badgeClassName: 'bg-emerald-100 text-emerald-800',
                 dataAttr: { 'data-cafe-rota-mulai-kerja-btn': 'true' },
                 onSelect: () => {
@@ -17162,8 +17462,7 @@ export default function App() {
             setPreviewBuildingFormByLotId((prev) => ({ ...prev, [selectedRentalLotId]: null }));
           }
           setIsLotRentalModalOpen(false);
-          setRealEstateCatalogTab('shops');
-          setIsRealEstateCatalogModalOpen(true);
+          openWestPlazaCatalog('shop_buildings');
         }}
         onConnectWallet={() => {
           setIsLotRentalModalOpen(false);
@@ -17690,6 +17989,9 @@ export default function App() {
           dispatchNpcTogethernessCommand({ type: 'lead_to_place', npcId, destination });
         }}
         isInsideGlasshouseCafe={isInsideGlasshouseCafe}
+        tariCafeShiftCompleted={
+          tariCafeOnboarding.shiftCompleted || cafeShiftState.totalOrdersServedEver >= 1
+        }
         onOpenCafeOrderMenu={() => {
           window.dispatchEvent(new CustomEvent('open-cafe-order-modal'));
         }}
@@ -18610,7 +18912,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   soundEngine.playUiClick();
-                  closeSmartphone();
+                  preparePlazaReturnForAuth();
                   setOnboardingStep('auth_choice');
                 }}
                 className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-extrabold tracking-wide cursor-pointer transition-colors"
@@ -18651,7 +18953,7 @@ export default function App() {
                 onClick={() => {
                   soundEngine.playUiClick();
                   setGuestLockedPrompt(null);
-                  closeSmartphone();
+                  preparePlazaReturnForAuth();
                   setOnboardingStep('auth_choice');
                 }}
                 className="flex-1 py-2.5 px-4 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-sm cursor-pointer transition-colors"

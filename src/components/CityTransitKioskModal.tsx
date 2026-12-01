@@ -45,6 +45,10 @@ export interface CityTransitKioskModalProps {
   /** Live cafe job status peeked from the shift channel (null = unknown). */
   cafeJobStatus?: { workerName: string | null; queueCount: number } | null;
   onEnterGlasshouseCafe?: () => void;
+  /** Active mission transit guidance: auto-opens Travel & Districts on this target station. */
+  missionTargetStationId?: CityTransitStationId | null;
+  missionAcceptedStationIds?: readonly CityTransitStationId[];
+  missionTitle?: string | null;
 }
 
 const RECENT_STATIONS_STORAGE_KEY = 'buddies_blitz_recent_transit_stations_v1';
@@ -65,6 +69,9 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
   onOpenShopAndExchange,
   cafeJobStatus = null,
   onEnterGlasshouseCafe,
+  missionTargetStationId = null,
+  missionAcceptedStationIds,
+  missionTitle = null,
 }) => {
   void hasOwnedHouse;
   void onEnterMyHouseStudio;
@@ -163,22 +170,56 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
     worldMode === 'warzone' ? 'warzone_arena' : originStationId;
   const originSpec = getCityTransitDestinationById(activeOriginId);
 
+  const missionStationSet = useMemo(() => {
+    const set = new Set<CityTransitStationId>();
+    if (missionTargetStationId) set.add(missionTargetStationId);
+    if (missionAcceptedStationIds) {
+      for (const id of missionAcceptedStationIds) set.add(id);
+    }
+    return set;
+  }, [missionTargetStationId, missionAcceptedStationIds]);
+
+  const primaryMissionDest = useMemo(
+    () => (missionTargetStationId ? getCityTransitDestinationById(missionTargetStationId) : null),
+    [missionTargetStationId],
+  );
+
   useEffect(() => {
     if (isOpen) {
-      setLevelView('grid');
       setSearchQuery('');
       setApartmentSearchQuery('');
       setShowRecentOnly(false);
-      const defaultTarget: CityTransitStationId =
-        activeOriginId === 'central_plaza' ? 'beachfront_harbor' : 'central_plaza';
-      setSelectedStationId(defaultTarget);
+      const validMissionTarget =
+        missionTargetStationId &&
+        missionTargetStationId !== activeOriginId &&
+        travelDistrictDestinations.some((d) => d.id === missionTargetStationId)
+          ? missionTargetStationId
+          : null;
+      if (validMissionTarget) {
+        setLevelView('browser');
+        setBrowserSectionTitle('TRAVEL & DISTRICTS');
+        setSelectedStationId(validMissionTarget);
+        if (typeof window !== 'undefined') {
+          window.requestAnimationFrame(() => {
+            const row = document.querySelector(
+              `[data-transit-destination-row="${validMissionTarget}"]`,
+            );
+            row?.scrollIntoView({ block: 'nearest' });
+          });
+        }
+      } else {
+        setLevelView('grid');
+        const defaultTarget: CityTransitStationId =
+          activeOriginId === 'central_plaza' ? 'beachfront_harbor' : 'central_plaza';
+        setSelectedStationId(defaultTarget);
+      }
       if (publicApartments.length > 0) {
         setSelectedApartmentId(publicApartments[0].id);
       }
     }
-    // Only reset navigation state when modal opens or origin station changes
+    // Only reset navigation state when modal opens, origin changes, or mission target changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, activeOriginId]);
+  }, [isOpen, activeOriginId, missionTargetStationId]);
 
   useEffect(() => {
     if (!isOpen || publicApartments.length === 0) return;
@@ -988,6 +1029,7 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
                 filteredDestinations.map((dest) => {
                   const isSelected = dest.id === selectedDestination.id;
                   const isHere = dest.id === activeOriginId;
+                  const isMissionMatch = missionStationSet.has(dest.id);
 
                   return (
                     <button
@@ -1000,8 +1042,12 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
                       }}
                       className={`w-full p-2.5 rounded-2xl flex items-center gap-2.5 text-left transition-all cursor-pointer border ${
                         isSelected
-                          ? 'bg-sky-500/20 border-sky-400/70 ring-1 ring-sky-400/35 shadow-sm'
-                          : 'bg-white/[0.06] hover:bg-white/[0.11] border-white/10'
+                          ? isMissionMatch
+                            ? 'bg-emerald-500/20 border-emerald-400/80 ring-1 ring-emerald-400/40 shadow-sm'
+                            : 'bg-sky-500/20 border-sky-400/70 ring-1 ring-sky-400/35 shadow-sm'
+                          : isMissionMatch
+                            ? 'bg-emerald-500/10 hover:bg-emerald-500/18 border-emerald-400/40'
+                            : 'bg-white/[0.06] hover:bg-white/[0.11] border-white/10'
                       }`}
                     >
                       <img
@@ -1013,7 +1059,12 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
                         <div className="text-xs font-bold uppercase tracking-tight text-white truncate">
                           {dest.shortTitle}
                         </div>
-                        <div className="mt-1 flex items-center gap-1.5">
+                        <div className="mt-1 flex items-center flex-wrap gap-1">
+                          {isMissionMatch && !isHere && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/30 text-emerald-200 border border-emerald-400/50 text-[9px] font-bold uppercase">
+                              MISSION
+                            </span>
+                          )}
                           {isHere ? (
                             <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300 border border-emerald-400/30 text-[9px] font-bold uppercase">
                               HERE
@@ -1050,16 +1101,41 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-slate-950/15" />
 
               {/* Top Badges inside Right Showcase */}
-              <div className="relative z-10 p-4 flex items-center justify-between gap-2">
-                <span
-                  className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider shadow-sm ${
-                    selectedDestination.id === 'warzone_arena'
-                      ? 'bg-rose-500/90 text-white'
-                      : 'bg-sky-500/90 text-white'
-                  }`}
-                >
-                  {selectedDestination.tag}
-                </span>
+              <div className="relative z-10 p-4 flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span
+                    className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider shadow-sm ${
+                      selectedDestination.id === 'warzone_arena'
+                        ? 'bg-rose-500/90 text-white'
+                        : 'bg-sky-500/90 text-white'
+                    }`}
+                  >
+                    {selectedDestination.tag}
+                  </span>
+                  {missionStationSet.has(selectedDestination.id) && (
+                    <span className="px-3 py-1 rounded-full bg-emerald-500/90 text-white text-xs font-bold uppercase tracking-wider shadow-sm">
+                      MISSION{missionTitle ? ` · ${missionTitle}` : ''}
+                    </span>
+                  )}
+                  {!missionStationSet.has(selectedDestination.id) &&
+                    primaryMissionDest &&
+                    primaryMissionDest.id !== activeOriginId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          setSelectedStationId(primaryMissionDest.id);
+                          const row = document.querySelector(
+                            `[data-transit-destination-row="${primaryMissionDest.id}"]`,
+                          );
+                          row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                        }}
+                        className="px-3 py-1 rounded-full bg-emerald-500/25 hover:bg-emerald-500/40 text-emerald-200 border border-emerald-400/50 text-[11px] font-bold uppercase tracking-wide shadow-sm transition-colors cursor-pointer"
+                      >
+                        Mission Target: {primaryMissionDest.shortTitle} ↗
+                      </button>
+                    )}
+                </div>
 
                 {selectedDestination.id === 'warzone_arena' ? (
                   <div className="flex items-center gap-2">
@@ -1102,7 +1178,9 @@ export const CityTransitKioskModal: React.FC<CityTransitKioskModalProps> = ({
                   className={`px-6 py-3 rounded-full font-bold text-xs sm:text-sm uppercase tracking-wider shrink-0 transition-all ${
                     isAlreadyAtSelected
                       ? 'bg-white/15 text-slate-300 border border-white/15 cursor-not-allowed'
-                      : 'bg-sky-500 hover:bg-sky-400 text-white shadow-md cursor-pointer active:scale-95'
+                      : missionStationSet.has(selectedDestination.id)
+                        ? 'bg-emerald-500 hover:bg-emerald-400 text-white shadow-md cursor-pointer active:scale-95'
+                        : 'bg-sky-500 hover:bg-sky-400 text-white shadow-md cursor-pointer active:scale-95'
                   }`}
                 >
                   {isAlreadyAtSelected ? 'CURRENT LOCATION' : 'ENTER >'}

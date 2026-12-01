@@ -1300,6 +1300,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       renderJumpOffset: number;
       walkCycle: number;
       appliedGender: CharacterGender | null;
+      appliedOutfitJson?: string;
       hasGlbUpgraded: boolean;
       scooterKind: UrbanScooterKind | null;
       scooterHandle: ScooterRideHandle | null;
@@ -9954,6 +9955,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     let mpOnboardingCompleted = initialMpAppSync?.onboardingCompleted ?? false;
     let mpLocalGender: CharacterGender =
       initialMpAppSync?.characterGender ?? getDefaultCharacterGender();
+    let latestLocalOutfitJson = '';
     let mpIsSampleHouse = Boolean(initialMpAppSync?.isSampleHouse);
     let mpHouseOwnerKey = initialMpAppSync?.houseOwnerKey ?? 'sample';
     let mpNearWalletId: string | null = initialMpAppSync?.nearWalletId ?? null;
@@ -9971,6 +9973,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     let flyStartCamPos: Vec3 = { x: -64, y: 12.8, z: 16 };
     let flyStartLookAtPos: Vec3 = { x: -75, y: 1.6, z: 0 };
     let flyStartFov = 44;
+    let pendingPlazaSpawnReset = false;
     let lastLandingCameraPose = computeLandingCityTourPose(0);
 
     // Interactive Cerria-Style City View State (Top-Down Overview & District Group Spotlight)
@@ -10280,10 +10283,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             if (playerUnit && !devRealEstateSpawnActive) {
               playerUnit.x = LOBBY_SAFEZONE_BOUNDS.spawnX;
               playerUnit.z = LOBBY_SAFEZONE_BOUNDS.spawnZ;
+              playerUnit.y = getTerrainElevation(
+                LOBBY_SAFEZONE_BOUNDS.spawnX,
+                LOBBY_SAFEZONE_BOUNDS.spawnZ,
+              );
               playerUnit.vx = 0;
               playerUnit.vz = 0;
               playerUnit.vy = 0;
               playerUnit.yaw = 0;
+              pendingPlazaSpawnReset = true;
             }
           }
         }
@@ -11025,6 +11033,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     let tutorialWaypointCoord = { x: 0, z: 0 };
     let tutorialWaypointPath: Array<{ x: number; z: number }> | null = null;
     let tutorialWaypointPathIdx = 0;
+    let tutorialWaypointMissionGuide = false;
     let missionGuideLastProgressAt = 0;
 
     const onSetTutorialWaypoint = (ev: Event) => {
@@ -11035,6 +11044,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           z?: number;
           color?: string;
           roadRoute?: boolean;
+          trackMissionGuide?: boolean;
         }>
       ).detail;
       const nextTarget = detail?.target ?? 'none';
@@ -11049,6 +11059,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         activeTutorialWaypointTarget = 'coord';
         tutorialWaypointPath = null;
         tutorialWaypointPathIdx = 0;
+        tutorialWaypointMissionGuide = true;
         if (detail?.roadRoute && playerUnit) {
           const route = findRoadRoute(playerUnit.x, playerUnit.z, detail.x, detail.z);
           if (route.length >= 3) tutorialWaypointPath = route;
@@ -11056,6 +11067,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       } else {
         activeTutorialWaypointTarget =
           nextTarget === 'hana' || nextTarget === 'kiosk' ? nextTarget : 'none';
+        tutorialWaypointPath = null;
+        tutorialWaypointPathIdx = 0;
+        tutorialWaypointMissionGuide =
+          activeTutorialWaypointTarget === 'hana' && Boolean(detail?.trackMissionGuide);
       }
       const hex =
         typeof detail?.color === 'string' && detail.color.length > 0
@@ -11067,6 +11082,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
       if (activeTutorialWaypointTarget === 'none') {
         tutorialWaypointPath = null;
+        tutorialWaypointMissionGuide = false;
         tutorialWaypointGroup.visible = false;
       }
     };
@@ -13010,6 +13026,16 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         if (ev.kind === 'invite') {
           window.dispatchEvent(new CustomEvent('paired-interaction-invite', { detail: ev }));
         } else if (ev.kind === 'accept') {
+          // Deduplicate idempotent accept retries if we are already playing this exact paired pose.
+          if (
+            activePairedSession &&
+            activePairedSession.partnerKind === 'remote_peer' &&
+            activePairedSession.partnerSessionId === ev.fromSessionId &&
+            activePairedSession.animId === ev.animId &&
+            Date.now() - activePairedSession.startedAtMs < 3500
+          ) {
+            return;
+          }
           void beginSynchronizedPairedPose({
             partnerKind: 'remote_peer',
             targetId: ev.fromSessionId,
@@ -13036,7 +13062,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             }),
           );
         } else if (ev.kind === 'stop') {
-          stopActivePairedInteraction(false);
+          // Ignore stale stop broadcasts from a previous pose or a different peer.
+          if (
+            activePairedSession &&
+            activePairedSession.partnerKind === 'remote_peer' &&
+            activePairedSession.partnerSessionId === ev.fromSessionId &&
+            ev.sentAtMs + 400 >= activePairedSession.startedAtMs
+          ) {
+            stopActivePairedInteraction(false);
+          }
         }
       },
     });
@@ -13237,7 +13271,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       activeSitSession = null;
       endWalkTogetherNow();
       endRideTogetherNow();
-      stopActivePairedInteraction(true);
+      // Never broadcast a cancelling `stop` when seamlessly replacing/starting a pose with the SAME remote partner.
+      const shouldBroadcastPrevStop = !(
+        activePairedSession &&
+        activePairedSession.partnerKind === 'remote_peer' &&
+        params.partnerKind === 'remote_peer' &&
+        activePairedSession.partnerSessionId === params.partnerSessionId
+      );
+      stopActivePairedInteraction(shouldBroadcastPrevStop);
 
       const seq = ++pairedSessionSeq;
       let savedMerchantPos: { x: number; y: number; z: number; rotY: number } | undefined;
@@ -20276,6 +20317,21 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               sitClipKey?: string | null;
             } | null;
           };
+          try {
+            latestLocalOutfitJson = JSON.stringify({
+              costumeUrl: parsed.costumeUrl ?? null,
+              torsoUrl: parsed.torsoUrl ?? null,
+              legsUrl: parsed.legsUrl ?? null,
+              feetUrl: parsed.feetUrl ?? null,
+              hairUrl: parsed.hairUrl ?? null,
+              hideOuterClothes: Boolean(parsed.hideOuterClothes),
+              clothingTintHex: parsed.clothingTintHex ?? null,
+              bodyShape: parsed.bodyShape ?? null,
+              faceCustomization: parsed.faceCustomization ?? null,
+            });
+          } catch {
+            // ignore serialization errors
+          }
           const applyToRig = (rig: BuddyCharacterRig | undefined, isPrimaryPlayerRig = false) => {
             if (!rig) return;
             void setBuddyRigModularOutfitUrls(rig, {
@@ -21079,11 +21135,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             act.slice('acceptPairedPose:'.length),
           ) as WorldMultiplayerPairedPoseEvent;
           if (!ev.fromSessionId || !ev.initiateGlbUrl || !ev.receiveGlbUrl) return;
-          worldMultiplayer.broadcastPairedPose?.({
+          const acceptPayload = {
             fromDisplayName: playerCustomDisplayName,
             targetSessionId: ev.fromSessionId,
             zoneKey: getLocalMultiplayerZoneKey(),
-            kind: 'accept',
+            kind: 'accept' as const,
             animId: ev.animId,
             animLabel: ev.animLabel,
             initiateGlbUrl: ev.initiateGlbUrl,
@@ -21092,7 +21148,22 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             anchorZ: ev.anchorZ,
             anchorYaw: ev.anchorYaw,
             sentAtMs: Date.now(),
-          });
+          };
+          worldMultiplayer.broadcastPairedPose?.(acceptPayload);
+          // Idempotent retry 280ms later guards against dropped single-packet broadcast frames on the inviter's client.
+          window.setTimeout(() => {
+            if (
+              activePairedSession &&
+              activePairedSession.partnerKind === 'remote_peer' &&
+              activePairedSession.partnerSessionId === ev.fromSessionId &&
+              activePairedSession.animId === ev.animId
+            ) {
+              worldMultiplayer.broadcastPairedPose?.({
+                ...acceptPayload,
+                sentAtMs: Date.now(),
+              });
+            }
+          }, 280);
           void beginSynchronizedPairedPose({
             partnerKind: 'remote_peer',
             targetId: ev.fromSessionId,
@@ -24701,18 +24772,26 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         characterSelectViewOffsetState.active = false;
       }
       if (
-        wasInCharacterSelectShowcase &&
+        (wasInCharacterSelectShowcase || pendingPlazaSpawnReset) &&
         npcCameraMode !== 'character_select' &&
         !(npcCameraMode === 'fly_to_plaza' && flyTargetMode === 'character_select')
       ) {
-        wasInCharacterSelectShowcase = false;
-        if (playerUnit && !devRealEstateCamSpawn && npcCameraMode === 'none') {
-          playerUnit.x = plazaSpawnX;
-          playerUnit.z = plazaSpawnZ;
-          playerUnit.vx = 0;
-          playerUnit.vz = 0;
-          camFollowPos = { x: plazaSpawnX, y: plazaSpawnY + 1.0, z: plazaSpawnZ };
-          camFollowVel = { x: 0, y: 0, z: 0 };
+        if (wasInCharacterSelectShowcase || npcCameraMode === 'none') {
+          wasInCharacterSelectShowcase = false;
+          pendingPlazaSpawnReset = false;
+          if (playerUnit && !devRealEstateCamSpawn && npcCameraMode === 'none') {
+            playerUnit.x = plazaSpawnX;
+            playerUnit.z = plazaSpawnZ;
+            playerUnit.y = plazaSpawnY;
+            playerUnit.vx = 0;
+            playerUnit.vz = 0;
+            playerUnit.vy = 0;
+            playerUnit.yaw = 0;
+            camFollowPos = { x: plazaSpawnX, y: plazaSpawnY + 1.0, z: plazaSpawnZ };
+            camFollowVel = { x: 0, y: 0, z: 0 };
+            clickToWalkState = createIdleClickToWalkState();
+            clickToWalkIndicator3D.root.visible = false;
+          }
         }
       }
 
@@ -29236,32 +29315,33 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                       camFollowPos.x,
                       camFollowPos.z,
                     );
+                const isPlayerInPairedPose = Boolean(b.isPlayer && activePairedSession);
                 updateCharacterWeaponStance(
                   b.rig,
-                  b.weaponId,
+                  isPlayerInPairedPose ? 'unarmed' : b.weaponId,
                   b.walkCycle,
-                  isMoving,
-                  b.carryingCrate !== 'none',
-                  b.saluteTimer,
-                  b.weaponRecoil,
-                  b.punchTimer,
+                  isPlayerInPairedPose ? false : isMoving,
+                  isPlayerInPairedPose ? false : b.carryingCrate !== 'none',
+                  isPlayerInPairedPose ? 0 : b.saluteTimer,
+                  isPlayerInPairedPose ? 0 : b.weaponRecoil,
+                  isPlayerInPairedPose ? 0 : b.punchTimer,
                   b.punchHand,
-                  b.kickTimer,
-                  b.jumpOffset,
-                  walkSync.legSwingAmplitude,
-                  unitStrafeDir,
+                  isPlayerInPairedPose ? 0 : b.kickTimer,
+                  isPlayerInPairedPose ? 0 : b.jumpOffset,
+                  isPlayerInPairedPose ? 0 : walkSync.legSwingAmplitude,
+                  isPlayerInPairedPose ? 0 : unitStrafeDir,
                   true,
                   'front',
                   unitForwardDir,
                   b.yaw,
-                  speedMag,
-                  unitIsSitting,
-                  unitIsDriving,
-                  unitIsSleeping,
-                  scooterPose,
-                  unitCafeWorkAction,
+                  isPlayerInPairedPose ? 0 : speedMag,
+                  isPlayerInPairedPose ? false : unitIsSitting,
+                  isPlayerInPairedPose ? false : unitIsDriving,
+                  isPlayerInPairedPose ? false : unitIsSleeping,
+                  isPlayerInPairedPose ? null : scooterPose,
+                  isPlayerInPairedPose ? 'idle' : unitCafeWorkAction,
                   b.isPlayer && activeSeatedSpot?.sitVariant ? activeSeatedSpot.sitVariant : 'chair',
-                  b.isPlayer ? activeCafeConsumeItemId : null,
+                  isPlayerInPairedPose ? null : b.isPlayer ? activeCafeConsumeItemId : null,
                   unitSecondaryLod,
                 );
               }
@@ -32507,15 +32587,31 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             targetX = scratchLiveObjPos.x;
             targetZ = scratchLiveObjPos.z;
           } else {
-            const centralKiosk = getCityTransitKioskMeshById('central_plaza');
-            if (centralKiosk) {
-              centralKiosk.getWorldPosition(scratchLiveObjPos);
-              targetX = scratchLiveObjPos.x;
-              targetZ = scratchLiveObjPos.z;
-            } else {
-              targetX = -59.18;
-              targetZ = 4.6;
+            // Guide to the nearest active City Transit Kiosk instead of always pointing back to West Plaza.
+            const kioskTargets = getTransitKioskVisualTargets();
+            let nearestX = -59.18;
+            let nearestZ = 4.6;
+            let bestDistSq = Infinity;
+            for (let ki = 0; ki < kioskTargets.length; ki++) {
+              const kt = kioskTargets[ki];
+              let kx = kt.kioskX;
+              let kz = kt.kioskZ;
+              if (kt.mesh) {
+                kt.mesh.getWorldPosition(scratchLiveObjPos);
+                kx = scratchLiveObjPos.x;
+                kz = scratchLiveObjPos.z;
+              }
+              const dSq =
+                (kx - playerUnit.x) * (kx - playerUnit.x) +
+                (kz - playerUnit.z) * (kz - playerUnit.z);
+              if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                nearestX = kx;
+                nearestZ = kz;
+              }
             }
+            targetX = nearestX;
+            targetZ = nearestZ;
           }
 
           // Road-following guides (scooter owners): aim the chevrons at the
@@ -32550,9 +32646,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           const dist = Math.hypot(dx, dz);
           const yaw = Math.atan2(dx, dz);
 
-          // Mission guide (`coord` target): report distance to App and
+          // Mission guide (`coord` or live `hana` target): report distance to App and
           // auto-complete the guide when the player reaches the destination.
-          if (activeTutorialWaypointTarget === 'coord') {
+          if (
+            activeTutorialWaypointTarget === 'coord' ||
+            (activeTutorialWaypointTarget === 'hana' && tutorialWaypointMissionGuide)
+          ) {
             const finalDist = Math.hypot(guideFinalX - playerUnit.x, guideFinalZ - playerUnit.z);
             let reportDist = finalDist;
             if (roadPath) {
@@ -32564,9 +32663,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 );
               }
             }
-            if (finalDist <= 6) {
+            const arrivalRadius = activeTutorialWaypointTarget === 'hana' ? 4.5 : 6;
+            if (finalDist <= arrivalRadius) {
               activeTutorialWaypointTarget = 'none';
               tutorialWaypointPath = null;
+              tutorialWaypointMissionGuide = false;
               tutorialWaypointGroup.visible = false;
               window.dispatchEvent(new CustomEvent('mission-guide-arrived'));
             } else if (now - missionGuideLastProgressAt >= 250) {
@@ -33681,6 +33782,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 apartmentVisits: localPrivacy.apartmentVisits,
                 showWalletAddressOnProfile: localPrivacy.showWalletAddressOnProfile,
                 showThingsOnProfile: localPrivacy.showThingsOnProfile,
+                outfitJson: latestLocalOutfitJson || undefined,
               },
               zoneChanged || chatChanged || emoteChanged,
             );
@@ -33803,9 +33905,50 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               loadedBlitzAssets?.ar99AssaultGltf,
             );
             av.appliedGender = peer.gender;
+            av.appliedOutfitJson = undefined;
             av.hasGlbUpgraded = Boolean(
               peer.gender === 'male' ? manGltfForPeers : charGltfForPeers,
             );
+          }
+
+          // Live multiplayer outfit sync: apply remote player's modular outfit, tint, body shape & face whenever it updates.
+          if (av.hasGlbUpgraded && peer.outfitJson && av.appliedOutfitJson !== peer.outfitJson) {
+            av.appliedOutfitJson = peer.outfitJson;
+            try {
+              const parsedOutfit = JSON.parse(peer.outfitJson) as {
+                costumeUrl?: string | null;
+                torsoUrl?: string | null;
+                legsUrl?: string | null;
+                feetUrl?: string | null;
+                hairUrl?: string | null;
+                hideOuterClothes?: boolean;
+                clothingTintHex?: string | null;
+                bodyShape?: BuddyBodyShapeProfile | null;
+                faceCustomization?: BuddyFaceCustomizationProfile | null;
+              };
+              const targetRig = av.rig;
+              void setBuddyRigModularOutfitUrls(targetRig, {
+                costumeUrl: parsedOutfit.costumeUrl ?? null,
+                torsoUrl: parsedOutfit.torsoUrl ?? null,
+                legsUrl: parsedOutfit.legsUrl ?? null,
+                feetUrl: parsedOutfit.feetUrl ?? null,
+                hairUrl: parsedOutfit.hairUrl ?? null,
+                hideOuterClothes: Boolean(parsedOutfit.hideOuterClothes),
+              }).then(() => {
+                applyBuddyRigBodyShape(targetRig, parsedOutfit.bodyShape ?? null);
+                applyBuddyRigFaceCustomization(targetRig, parsedOutfit.faceCustomization ?? null);
+                if (parsedOutfit.clothingTintHex) {
+                  applyCitizenClothingTint(targetRig, parsedOutfit.clothingTintHex, 0.45);
+                } else {
+                  if (targetRig.bodyGroupRef) {
+                    targetRig.bodyGroupRef.userData.citizenClothingTintHex = undefined;
+                  }
+                  applyCitizenClothingTint(targetRig, '#ffffff', 0.0);
+                }
+              });
+            } catch {
+              // ignore malformed remote outfit JSON
+            }
           }
 
           const peerInFlatIndoor = isFlatIndoorZoneKey(localZoneKey);
@@ -34074,7 +34217,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               frameTickCount,
               peerSeed,
               false,
-              peerWalk.isMoving ||
+              isPairedRemotePeer ||
+                peerWalk.isMoving ||
                 av.remotePunchTimer > 0 ||
                 av.remoteKickTimer > 0 ||
                 av.fishingCastRecoilTimer > 0 ||
@@ -34093,30 +34237,34 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               );
               updateCharacterWeaponStance(
                 av.rig,
-                peerWeaponId,
+                isPairedRemotePeer ? 'unarmed' : peerWeaponId,
                 av.walkCycle,
-                peerWalk.isMoving,
-                peer.carryingCrate !== 'none' && peer.carryingCrate !== '',
+                isPairedRemotePeer ? false : peerWalk.isMoving,
+                isPairedRemotePeer
+                  ? false
+                  : peer.carryingCrate !== 'none' && peer.carryingCrate !== '',
                 0,
-                av.fishingCastRecoilTimer > 0 ? 0.4 : 0,
-                av.remotePunchTimer,
+                isPairedRemotePeer ? 0 : av.fishingCastRecoilTimer > 0 ? 0.4 : 0,
+                isPairedRemotePeer ? 0 : av.remotePunchTimer,
                 'right',
-                av.remoteKickTimer,
-                av.renderJumpOffset,
-                peerWalk.legSwingAmplitude,
+                isPairedRemotePeer ? 0 : av.remoteKickTimer,
+                isPairedRemotePeer ? 0 : av.renderJumpOffset,
+                isPairedRemotePeer ? 0 : peerWalk.legSwingAmplitude,
                 0,
                 true,
                 'front',
                 1,
                 av.renderYaw,
-                peerSpeed,
-                peer.isSitting || peer.scooterKind === 'electric_scooter_bike',
-                peer.isDriving,
-                activeEmoteClip === 'bed:sleep',
-                peer.scooterKind ? av.scooterPose : null,
-                peerCafeWorkAction,
+                isPairedRemotePeer ? 0 : peerSpeed,
+                isPairedRemotePeer
+                  ? false
+                  : peer.isSitting || peer.scooterKind === 'electric_scooter_bike',
+                isPairedRemotePeer ? false : peer.isDriving,
+                isPairedRemotePeer ? false : activeEmoteClip === 'bed:sleep',
+                isPairedRemotePeer ? null : peer.scooterKind ? av.scooterPose : null,
+                isPairedRemotePeer ? 'idle' : peerCafeWorkAction,
                 resolvePeerSitVariantAndLift(activeEmoteClip, peer.isSitting).variant,
-                parsePeerEatEmoteItemId(activeEmoteClip),
+                isPairedRemotePeer ? null : parsePeerEatEmoteItemId(activeEmoteClip),
                 peerSecondaryLod,
               );
               if (
