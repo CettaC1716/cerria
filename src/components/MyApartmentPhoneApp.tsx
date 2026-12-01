@@ -22,7 +22,7 @@ const ApartmentSpiralRings: React.FC = () => (
       <svg
         key={slot}
         viewBox="0 0 18 24"
-        className="w-[15px] h-[22px] drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)]"
+        className="w-[15px] h-[22px] drop-shadow-[0_2px_2px_rgba(0,0,0,0.4)]"
       >
         <defs>
           <linearGradient id={`aptSpiralWire-${slot}`} x1="0" y1="0" x2="1" y2="1">
@@ -65,8 +65,8 @@ export const MyApartmentPhoneApp: React.FC<MyApartmentPhoneAppProps> = ({
       data-my-apartment-phone-app="true"
       className="flex-1 min-h-0 flex flex-col text-white overflow-hidden"
     >
-      {/* App Header */}
-      <div className="px-4 pt-2 pb-3 border-b border-white/10 flex items-center justify-between shrink-0">
+      {/* Clean App Header */}
+      <div className="px-4 pt-2 pb-2.5 border-b border-white/10 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-400 to-orange-500 flex items-center justify-center shadow-sm shrink-0">
             <Building2 className="w-4 h-4 text-white" aria-hidden="true" />
@@ -78,35 +78,48 @@ export const MyApartmentPhoneApp: React.FC<MyApartmentPhoneAppProps> = ({
             </p>
           </div>
         </div>
-        {hasOwnedHouse && (
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border bg-emerald-500/20 text-emerald-200 border-emerald-400/35 shrink-0">
-            OWNED
+        {hasOwnedHouse && deedBadgeLabel && (
+          <span className="px-2.5 py-0.5 rounded-full text-[9.5px] font-mono font-bold bg-[#22293b] text-emerald-300 border border-white/15 shrink-0">
+            {deedBadgeLabel}
           </span>
         )}
       </div>
 
-      {/* Body */}
-      {!hasOwnedHouse ? (
-        <div
-          data-my-apartment-empty-state="true"
-          className="flex-1 min-h-0 flex flex-col items-center justify-center text-center px-6 py-8 select-none"
-        >
-          <div className="w-12 h-12 rounded-2xl bg-white/[0.05] border border-white/10 flex items-center justify-center mb-3 text-white/40">
-            <Building2 className="w-6 h-6" aria-hidden="true" />
-          </div>
-          <div className="text-base font-bold tracking-tight text-white/85">No Deed</div>
-          <p className="text-[11px] text-white/50 mt-1 max-w-[220px] leading-relaxed">
-            Purchase an Apartment Deed from Hana at West Plaza Commercial Hub.
-          </p>
-        </div>
-      ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5">
-          {/* Spiral-Bound Apartment Card — Clean Photo + Text Only in Footer */}
-          <div className="relative pt-2.5">
-            <ApartmentSpiralRings />
-            <div className="rounded-2xl overflow-hidden border border-white/15 bg-slate-900 shadow-lg">
-              {/* Unobstructed Apartment Image */}
-              <div className="h-44 w-full overflow-hidden bg-slate-950">
+      {/* Body — Signature Metal Spiral-Ring Bound Porcelain Residence Pass */}
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 flex flex-col justify-center">
+        <div className="relative pt-3">
+          <ApartmentSpiralRings />
+
+          {!hasOwnedHouse ? (
+            <div
+              data-my-apartment-empty-state="true"
+              style={{
+                background: 'linear-gradient(180deg, #fafafa 0%, #f2f3f6 100%)',
+                boxShadow: '0 14px 30px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.9)',
+              }}
+              className="rounded-[22px] p-6 border border-white/80 text-center text-neutral-900 space-y-2.5 select-none"
+            >
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-neutral-200/80 text-neutral-600 flex items-center justify-center">
+                <Building2 className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <div className="text-sm font-black tracking-tight text-neutral-900">
+                No Deed Yet
+              </div>
+              <p className="text-[11px] text-neutral-600 leading-relaxed max-w-[230px] mx-auto">
+                Visit Hana at West Plaza Commercial Hub to purchase your first Glass Modern House or
+                Spring Courtyard Villa.
+              </p>
+            </div>
+          ) : (
+            <div
+              style={{
+                background: 'linear-gradient(180deg, #fafafa 0%, #f2f3f6 100%)',
+                boxShadow: '0 14px 30px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.9)',
+              }}
+              className="rounded-[22px] overflow-hidden border border-white/80 text-neutral-900"
+            >
+              {/* Real Apartment Exterior Image */}
+              <div className="h-44 w-full overflow-hidden bg-slate-200 relative">
                 <img
                   src={architectureImageSrc || '/assets/kiosk/glass_modern_exterior.jpg'}
                   alt={architectureTitle}
@@ -114,23 +127,27 @@ export const MyApartmentPhoneApp: React.FC<MyApartmentPhoneAppProps> = ({
                 />
               </div>
 
-              {/* Card Footer (All Text & CTA Below Image) */}
-              <div className="p-3.5 bg-[#151b2b] border-t border-white/10 space-y-2.5">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-sm font-extrabold tracking-tight text-white leading-tight truncate">
+              {/* Clean Porcelain Footer */}
+              <div className="p-3.5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                      Private Residence
+                    </div>
+                    <div className="text-[15px] font-black tracking-tight text-neutral-950 leading-tight mt-0.5 truncate">
                       {architectureTitle}
                     </div>
-                    {deedBadgeLabel && (
-                      <span className="text-[10px] font-mono font-semibold text-emerald-300 shrink-0">
-                        {deedBadgeLabel}
-                      </span>
-                    )}
                   </div>
-                  <p className="text-[11px] text-white/65 leading-snug">
-                    Enter your apartment to customize decor and manage visitor access inside.
-                  </p>
+                  {deedBadgeLabel && (
+                    <span className="px-2 py-0.5 rounded-md bg-neutral-900 text-white font-mono text-[9.5px] font-bold shrink-0">
+                      {deedBadgeLabel}
+                    </span>
+                  )}
                 </div>
+
+                <p className="text-[11px] text-neutral-600 leading-snug">
+                  Enter your apartment anytime to decorate rooms and manage visitor access.
+                </p>
 
                 <button
                   type="button"
@@ -139,17 +156,16 @@ export const MyApartmentPhoneApp: React.FC<MyApartmentPhoneAppProps> = ({
                     soundEngine.playUiConfirm();
                     onEnterMyApartment();
                   }}
-                  className="w-full py-2.5 px-4 rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white font-extrabold text-xs tracking-wide flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-all cursor-pointer"
                 >
                   <DoorOpen className="w-4 h-4" aria-hidden="true" />
                   <span>Enter My Apartment</span>
                 </button>
               </div>
             </div>
-          </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 };
-

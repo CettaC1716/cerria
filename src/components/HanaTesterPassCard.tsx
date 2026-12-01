@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeftRight, Check, ShoppingBag, Wallet } from 'lucide-react';
 import { soundEngine } from '../game/audio';
+import { CerriaSakuraTreeMark } from './WalletCurrencyCardStack';
 
 export interface HanaTesterPassCardProps {
   walletConnected: boolean;
@@ -335,27 +336,15 @@ export const HanaTesterPassCard: React.FC<HanaTesterPassCardProps> = ({
                 <line x1="0" y1="24" x2="0" y2="18.5" stroke="#18181b" strokeWidth="1.3" />
                 <line x1="-21" y1="12" x2="-16" y2="9.2" stroke="#18181b" strokeWidth="1.3" />
                 <line x1="-21" y1="-12" x2="-16" y2="-9.2" stroke="#18181b" strokeWidth="1.3" />
-                {/* Carved Sakura Tree inside Hexagon */}
-                <path
-                  d="M-11.5 -1 C-13.5 -4.5 -11 -9 -7 -9.5 C-5.5 -13.5 0 -14.8 4 -12.5 C8 -13.5 12.2 -10 11.5 -5.5 C13.5 -2.5 11.8 2.2 8.2 2.8 L-8 2.8 C-11.5 2.4 -13.2 0.8 -11.5 -1 Z"
-                  fill="#ffd23f"
-                />
-                <path
-                  d="M-2.2 13.5 C-1 8.5 -0.8 4.8 -1.5 1.5 L-5.2 -2.2 M0.6 13.5 C1.2 8.8 1.5 5 2.4 1.8 L5.8 -1.8 M0 3 L0 -3.5"
-                  stroke="#ffd23f"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                  fill="none"
-                />
-                <path
-                  d="M-3.4 13.5 L3.8 13.5"
-                  stroke="#ffd23f"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-                <circle cx="0" cy="-7.2" r="2.2" fill="#18181b" />
-                <circle cx="-6.2" cy="-2.2" r="1.8" fill="#18181b" />
-                <circle cx="6.2" cy="-2.6" r="1.8" fill="#18181b" />
+                {/* Canonical Cerria Sakura Tree inside Hexagon Stamp */}
+                <g transform="translate(-26.4, -26.4) scale(0.55)">
+                  <CerriaSakuraTreeMark
+                    treeFill="#ffd23f"
+                    cutColor="#18181b"
+                    dotColor="#ffd23f"
+                    trunkStrokeWidth={2.2}
+                  />
+                </g>
               </g>
               <text
                 x="0"

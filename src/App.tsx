@@ -6262,7 +6262,7 @@ export default function App() {
       const rows = await fetchLettersForAccount(letterAccount, 50);
       if (!cancelled) {
         setInboxLetters(rows);
-        const unread = rows.filter((row) => !row.isRead);
+        const unread = rows.filter((row) => !row.isRead && row.kind !== 'friend_request');
         setUnreadLetterCount(unread.length);
         setLatestUnreadLetter(unread[0] ?? null);
         const { nextGraph, newlyAddedFriends } = reconcileAcceptedFriendLetters(
@@ -6331,7 +6331,7 @@ export default function App() {
         soundEngine.playUiTabSwitch(1);
         void fetchLettersForAccount(localAccount, 50).then((rows) => {
           setInboxLetters(rows);
-          const unread = rows.filter((row) => !row.isRead);
+          const unread = rows.filter((row) => !row.isRead && row.kind !== 'friend_request');
           setUnreadLetterCount(unread.length);
           setLatestUnreadLetter(unread[0] ?? null);
         });
@@ -8924,7 +8924,9 @@ export default function App() {
                 ? { ...l, isRead: true, decisionState: decision, payload: updatedPayload }
                 : l,
             );
-            setUnreadLetterCount(next.filter((l) => !l.isRead).length);
+            setUnreadLetterCount(
+              next.filter((l) => !l.isRead && l.kind !== 'friend_request').length,
+            );
             return next;
           });
         }

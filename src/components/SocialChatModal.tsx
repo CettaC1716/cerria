@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
+  Award,
   Check,
   Clock,
   Globe,
@@ -17,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { soundEngine } from '../game/audio';
+import { CerriaSakuraTreeMark } from './WalletCurrencyCardStack';
 import {
   resolveDefaultPlayerPhotoUrl,
   resolveNpcCitizenIdFromEntity,
@@ -443,8 +445,18 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
   const [publicChatProfileDockUser, setPublicChatProfileDockUser] =
     useState<NearbyEntityUser | null>(null);
   const [onlineSubView, setOnlineSubView] = useState<'online' | 'friends' | 'requests'>('online');
-  const lettersUnreadCount = letters.filter((l) => !l.isRead).length;
-  const lettersNeedsAnswerCount = letters.filter((l) => letterNeedsAnswer(l)).length;
+  const [lettersFilter, setLettersFilter] = useState<'all' | 'unread'>('all');
+  // Official Letters exclude friend_request rows (which are routed cleanly to Online -> Requests)
+  const officialLetters = useMemo(
+    () => letters.filter((l) => l.kind !== 'friend_request'),
+    [letters],
+  );
+  const filteredOfficialLetters = useMemo(
+    () => (lettersFilter === 'unread' ? officialLetters.filter((l) => !l.isRead) : officialLetters),
+    [officialLetters, lettersFilter],
+  );
+  const lettersUnreadCount = officialLetters.filter((l) => !l.isRead).length;
+  const lettersNeedsAnswerCount = officialLetters.filter((l) => letterNeedsAnswer(l)).length;
   const effectivePendingIncomingRequests = useMemo(
     () =>
       pendingIncomingFriendRequestsProp ??
@@ -470,7 +482,9 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
     void fetchLettersForAccount(account).then((rows) => {
       if (!cancelled) {
         setLetters(rows);
-        onUnreadLettersCountChange?.(rows.filter((l) => !l.isRead).length);
+        onUnreadLettersCountChange?.(
+          rows.filter((l) => !l.isRead && l.kind !== 'friend_request').length,
+        );
         onLettersLoaded?.(rows);
       }
     });
@@ -497,7 +511,9 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
     if (!letter.isRead) {
       setLetters((prev) => {
         const next = prev.map((l) => (l.id === letter.id ? { ...l, isRead: true } : l));
-        onUnreadLettersCountChange?.(next.filter((l) => !l.isRead).length);
+        onUnreadLettersCountChange?.(
+          next.filter((l) => !l.isRead && l.kind !== 'friend_request').length,
+        );
         return next;
       });
       void markLetterRead(letter.id);
@@ -1330,8 +1346,8 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                 data-letter-reader="true"
                 data-letter-certificate={openLetter.kind === 'certificate' ? 'true' : undefined}
                 data-letter-kind={openLetter.kind}
-                className={`absolute inset-0 z-20 flex flex-col px-4 py-3.5 overflow-y-auto ${
-                  isPhoneGlassMode ? 'bg-[#111622]/86' : 'bg-[#fbfaf7]'
+                className={`absolute inset-0 z-20 flex flex-col px-3.5 py-3 overflow-y-auto ${
+                  isPhoneGlassMode ? 'bg-[#141925]' : 'bg-[#fbfaf7]'
                 }`}
               >
                 <button
@@ -1340,9 +1356,9 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                     soundEngine.playUiClick();
                     setOpenLetter(null);
                   }}
-                  className={`self-start inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer mb-3.5 transition-colors ${
+                  className={`self-start inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold cursor-pointer mb-3 transition-colors shrink-0 ${
                     isPhoneGlassMode
-                      ? 'bg-white/12 hover:bg-white/20 text-white border border-white/20'
+                      ? 'bg-[#252d40] hover:bg-[#303a52] text-white border border-white/15'
                       : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/90 shadow-xs'
                   }`}
                 >
@@ -1350,11 +1366,165 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                   <span>Back to Letters</span>
                 </button>
 
+                {openLetter.kind === 'certificate' ? (
+                  <div
+                    data-letter-paper="true"
+                    style={{
+                      background: 'radial-gradient(circle at 50% 0%, #fffef9 0%, #faf3e2 100%)',
+                      boxShadow: '0 12px 28px rgba(0,0,0,0.42)',
+                    }}
+                    className="rounded-[20px] p-2 border border-amber-300/80 text-slate-900"
+                  >
+                    <div className="rounded-[14px] border-2 border-amber-600/35 p-3.5 space-y-3">
+                      {/* Header Crest */}
+                      <div className="text-center border-b border-amber-800/15 pb-2.5">
+                        <div className="text-[8.5px] font-extrabold uppercase tracking-[0.22em] text-amber-800/75">
+                          {CERRIA_CITY_NAME} Land &amp; Asset Registry
+                        </div>
+                        <div
+                          className="text-[15px] font-black tracking-tight text-slate-900 mt-0.5"
+                          style={{ fontFamily: 'Georgia, serif' }}
+                        >
+                          Certificate of Ownership
+                        </div>
+                        <div className="inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-full bg-amber-100/90 border border-amber-300/80 text-[9.5px] font-mono font-bold text-amber-900">
+                          {openLetter.payload.deedTokenId ? (
+                            <span>
+                              DEED #{String(openLetter.payload.deedTokenId).replace(/^.*-0*/, '')}
+                            </span>
+                          ) : openLetter.payload.tokenId ? (
+                            <span>REF {openLetter.payload.tokenId}</span>
+                          ) : (
+                            <span>OFFICIAL DEED</span>
+                          )}
+                          <span>·</span>
+                          <span>{formattedDate}</span>
+                        </div>
+                      </div>
+
+                      {/* Structured Official Invoice / Deed Ledger */}
+                      <div className="rounded-xl bg-white/85 border border-stone-200/90 px-3 py-2.5 space-y-1.5 text-[11px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-stone-500 font-medium">Property / Asset</span>
+                          <span className="font-extrabold text-slate-900 text-right">
+                            {openLetter.payload.itemName || openLetter.title || 'Purchased Asset'}
+                          </span>
+                        </div>
+                        <div className="border-t border-dashed border-stone-200" />
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-stone-500 font-medium">Registered Owner</span>
+                          <span className="font-bold text-slate-800 text-right">
+                            {openLetter.payload.buyerName || openLetter.payload.buyerAccount || 'Owner'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-stone-500 font-medium">Issued By</span>
+                          <span className="font-semibold text-slate-700 text-right">
+                            {openLetter.payload.sellerName || openLetter.payload.sellerAccount || senderName}
+                          </span>
+                        </div>
+                        {typeof openLetter.payload.priceAmount === 'number' && (
+                          <>
+                            <div className="border-t border-dashed border-stone-200" />
+                            <div className="flex items-center justify-between gap-2 pt-0.5">
+                              <span className="text-stone-600 font-bold uppercase text-[9.5px] tracking-wider">
+                                Amount Settled
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-violet-100 border border-violet-300 text-violet-900 font-mono font-black text-[11px]">
+                                {openLetter.payload.priceAmount}{' '}
+                                {openLetter.payload.priceCurrency || 'RESPITE'}
+                              </span>
+                            </div>
+                          </>
+                        )}
+                      </div>
+
+                      {/* Signature, On-Chain Receipt & Embossed Gold Sakura Wax Seal */}
+                      <div className="flex items-end justify-between gap-2 pt-0.5">
+                        <div className="space-y-1 min-w-0">
+                          <div
+                            className="text-[12.5px] italic font-bold text-slate-800 leading-none"
+                            style={{ fontFamily: 'Georgia, serif' }}
+                          >
+                            Hana · Cerria Registrar
+                          </div>
+                          <div className="w-28 border-t border-stone-400/70 pt-0.5 text-[8.5px] uppercase tracking-wider text-stone-500 font-semibold">
+                            Verified Proof of Title
+                          </div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {openLetter.txHash && (
+                              <a
+                                href={getNearBlocksTxUrl(openLetter.txHash, 'testnet')}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[9.5px] font-mono font-bold text-sky-700 hover:underline"
+                              >
+                                On-Chain Receipt ↗
+                              </a>
+                            )}
+                            {openLetter.payload.paymentTx && (
+                              <a
+                                href={getNearBlocksTxUrl(openLetter.payload.paymentTx, 'testnet')}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[9.5px] font-mono font-bold text-sky-700 hover:underline"
+                              >
+                                Payment Receipt ↗
+                              </a>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Embossed Gold Cerria Sakura Wax Seal */}
+                        <svg
+                          viewBox="0 0 96 96"
+                          className="w-12 h-12 shrink-0"
+                          style={{ filter: 'drop-shadow(0 3px 5px rgba(120,70,10,0.35))' }}
+                          fill="none"
+                          aria-hidden="true"
+                        >
+                          <defs>
+                            <radialGradient id="cerriaDeedWaxSealGrad" cx="38%" cy="32%" r="68%">
+                              <stop offset="0%" stopColor="#fde68a" />
+                              <stop offset="48%" stopColor="#d99a1e" />
+                              <stop offset="100%" stopColor="#8c5408" />
+                            </radialGradient>
+                          </defs>
+                          <circle
+                            cx="48"
+                            cy="48"
+                            r="42"
+                            fill="url(#cerriaDeedWaxSealGrad)"
+                            stroke="#fef3c7"
+                            strokeWidth="1.5"
+                          />
+                          <circle
+                            cx="48"
+                            cy="48"
+                            r="35"
+                            fill="#b87610"
+                            stroke="#fde68a"
+                            strokeOpacity="0.7"
+                            strokeWidth="1.5"
+                            strokeDasharray="3 2.5"
+                          />
+                          <g transform="translate(8, 8) scale(0.83)">
+                            <CerriaSakuraTreeMark
+                              treeFill="#fef3c7"
+                              cutColor="#925808"
+                              dotColor="#fef3c7"
+                            />
+                          </g>
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
                 <div
                   data-letter-paper="true"
-                  className="rounded-2xl bg-[#fffdf9] border border-stone-200/90 shadow-[0_14px_38px_rgba(0,0,0,0.34)] p-5 text-slate-900"
+                  className="rounded-[20px] bg-[#fffdf8] border border-stone-200/90 shadow-[0_14px_38px_rgba(0,0,0,0.34)] p-4 text-slate-900"
                 >
-                  <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-widest text-stone-400">
+                  <div className="flex items-center justify-between gap-2 text-[9.5px] font-bold uppercase tracking-widest text-stone-400">
                     <span>{CERRIA_CITY_NAME} &middot; {kindLabel}</span>
                     <span>{formattedDate}</span>
                   </div>
@@ -1364,90 +1534,8 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                   <div className="mt-1 text-[11.5px] text-slate-500">
                     From <strong className="font-semibold text-slate-800">{senderName}</strong>
                   </div>
-                  <div className="my-3.5 border-t border-stone-200" />
-
-                  {openLetter.kind === 'certificate' ? (
-                    <>
-                      <p className="text-xs leading-relaxed text-slate-700">
-                        Sale completed on <strong className="text-slate-900">{formattedDate}</strong>{' '}
-                        between{' '}
-                        <strong className="text-slate-900">
-                          {openLetter.payload.buyerName || openLetter.payload.buyerAccount || 'Buyer'}
-                        </strong>{' '}
-                        and{' '}
-                        <strong className="text-slate-900">
-                          {openLetter.payload.sellerName || openLetter.payload.sellerAccount || 'Seller'}
-                        </strong>
-                        .
-                      </p>
-                      <div className="mt-4 text-xs font-semibold text-slate-900">Item</div>
-                      <p className="text-xs leading-relaxed text-slate-700 mt-0.5">
-                        {openLetter.payload.itemName || 'Purchased item'}
-                        {openLetter.payload.tokenId && (
-                          <>
-                            {' '}
-                            &middot; Item code{' '}
-                            <span className="font-mono text-slate-800">{openLetter.payload.tokenId}</span>
-                          </>
-                        )}
-                        {openLetter.payload.deedTokenId && (
-                          <>
-                            {' '}
-                            &middot; House No.{' '}
-                            {String(openLetter.payload.deedTokenId).replace(/^.*-0*/, '')}
-                          </>
-                        )}
-                      </p>
-                      {typeof openLetter.payload.priceAmount === 'number' && (
-                        <>
-                          <div className="mt-4 text-xs font-semibold text-slate-900">Price</div>
-                          <p className="text-xs leading-relaxed text-slate-700 mt-0.5">
-                            Price paid:{' '}
-                            <strong className="text-slate-900">
-                              {openLetter.payload.priceAmount}{' '}
-                              {openLetter.payload.priceCurrency || 'RESPITE'}
-                            </strong>
-                            .
-                          </p>
-                        </>
-                      )}
-                      <div className="mt-4 text-xs font-semibold text-slate-900">How it works</div>
-                      <p className="text-xs leading-relaxed text-slate-700 mt-0.5">
-                        The market kept the payment safe until the item moved to its new owner.
-                      </p>
-                      {openLetter.txHash && (
-                        <p className="text-xs leading-relaxed text-slate-700 mt-2">
-                          Receipt:{' '}
-                          <a
-                            href={getNearBlocksTxUrl(openLetter.txHash, 'testnet')}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-mono text-sky-600 hover:text-sky-700 underline break-all"
-                          >
-                            View
-                          </a>
-                        </p>
-                      )}
-                      {openLetter.payload.paymentTx && (
-                        <p className="text-xs leading-relaxed text-slate-700 mt-1">
-                          Payment receipt:{' '}
-                          <a
-                            href={getNearBlocksTxUrl(openLetter.payload.paymentTx, 'testnet')}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-mono text-sky-600 hover:text-sky-700 underline break-all"
-                          >
-                            View
-                          </a>
-                        </p>
-                      )}
-                      <div className="my-4 border-t border-stone-200" />
-                      <p className="text-[10.5px] leading-relaxed text-stone-400 text-center">
-                        Keep this letter as your proof that this item is yours.
-                      </p>
-                    </>
-                  ) : (
-                    <>
+                  <div className="my-3 border-t border-stone-200" />
+                  <>
                       <div className="space-y-2.5 text-xs leading-relaxed text-slate-700">
                         {bodyParagraphs.length > 0 ? (
                           bodyParagraphs.map((paragraph, idx) => (
@@ -1650,8 +1738,8 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                         </div>
                       )}
                     </>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -2901,221 +2989,328 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
             </div>
           )}
 
-          {/* 3A. LETTERS SUB-TAB (Official City Inbox — Dark Glass List) */}
+          {/* 3A. LETTERS SUB-TAB (Cerria City Post — Inbox A Stationery Envelopes, Official Mail Only) */}
           {effectiveTab === 'letters' && (
             <div className="flex-1 flex flex-col min-h-0" data-letters-inbox="true">
-              {!isPhoneGlassMode && (
-                <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500 px-1">
-                  <span>Official city inbox</span>
-                  {lettersUnreadCount > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-semibold">
-                      {lettersUnreadCount} new
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <div
-                className={`flex-1 flex flex-col min-h-0 rounded-2xl border overflow-hidden ${
-                  isPhoneGlassMode
-                    ? 'border-white/15 bg-white/[0.06] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                    : 'border-slate-200/80 bg-white shadow-sm'
-                }`}
-              >
-                <div
-                  className={`px-3.5 py-2.5 flex items-center justify-between gap-2 border-b shrink-0 ${
-                    isPhoneGlassMode
-                      ? 'bg-white/[0.05] border-white/10'
-                      : 'bg-slate-50 border-slate-200/70'
-                  }`}
-                >
-                  <span
-                    className={`text-[11px] font-semibold ${
-                      isPhoneGlassMode ? 'text-white/90' : 'text-slate-800'
-                    }`}
-                  >
-                    Inbox ({letters.length})
-                  </span>
+              {/* Solid Non-Transparent Header + Filter Pills */}
+              <div className="flex items-center justify-between gap-2 pb-2.5 px-0.5 shrink-0">
+                <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
+                    <span
+                      className={`text-sm font-extrabold tracking-tight ${
+                        isPhoneGlassMode ? 'text-white' : 'text-slate-900'
+                      }`}
+                    >
+                      Letters
+                    </span>
+                    {lettersUnreadCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9.5px] font-bold leading-none">
+                        {lettersUnreadCount} new
+                      </span>
+                    )}
                     {lettersNeedsAnswerCount > 0 && (
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                        className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-none ${
                           isPhoneGlassMode
-                            ? 'bg-amber-400/20 text-amber-200 border border-amber-300/35'
+                            ? 'bg-[#2c2516] text-amber-200 border border-amber-300/40'
                             : 'bg-amber-100 text-amber-800'
                         }`}
                       >
                         {lettersNeedsAnswerCount} waiting
                       </span>
                     )}
-                    {lettersUnreadCount > 0 && (
-                      <span
-                        className={`text-[10.5px] font-semibold ${
-                          isPhoneGlassMode ? 'text-rose-300' : 'text-rose-600'
-                        }`}
-                      >
-                        {lettersUnreadCount} unread
-                      </span>
-                    )}
+                  </div>
+                  <div
+                    className={`text-[10px] truncate ${
+                      isPhoneGlassMode ? 'text-white/55' : 'text-slate-500'
+                    }`}
+                  >
+                    {CERRIA_CITY_NAME} Post · Official Mail &amp; Deeds
                   </div>
                 </div>
 
-                {letters.length === 0 ? (
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setLettersFilter('all');
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
+                      lettersFilter === 'all'
+                        ? isPhoneGlassMode
+                          ? 'bg-[#2b344a] text-white border border-white/20'
+                          : 'bg-slate-900 text-white'
+                        : isPhoneGlassMode
+                          ? 'bg-[#1c2231] text-white/60 border border-white/12 hover:text-white'
+                          : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    All ({officialLetters.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setLettersFilter('unread');
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
+                      lettersFilter === 'unread'
+                        ? isPhoneGlassMode
+                          ? 'bg-[#2b344a] text-white border border-white/20'
+                          : 'bg-slate-900 text-white'
+                        : isPhoneGlassMode
+                          ? 'bg-[#1c2231] text-white/60 border border-white/12 hover:text-white'
+                          : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    Unread ({lettersUnreadCount})
+                  </button>
+                </div>
+              </div>
+
+              {filteredOfficialLetters.length === 0 ? (
+                <div
+                  className={`flex-1 flex flex-col items-center justify-center rounded-[20px] border p-6 text-center space-y-2 ${
+                    isPhoneGlassMode
+                      ? 'bg-[#1a2030] border-white/12 text-white/75'
+                      : 'bg-white border-slate-200/80 text-slate-500 shadow-xs'
+                  }`}
+                >
                   <div
-                    className={`flex-1 flex flex-col items-center justify-center p-6 text-center text-xs font-medium leading-relaxed ${
+                    className={`w-11 h-11 rounded-full flex items-center justify-center ${
+                      isPhoneGlassMode
+                        ? 'bg-[#252d40] text-white/55 border border-white/12'
+                        : 'bg-slate-100 text-slate-400'
+                    }`}
+                  >
+                    <Mail className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div
+                    className={`text-xs font-bold ${
+                      isPhoneGlassMode ? 'text-white' : 'text-slate-800'
+                    }`}
+                  >
+                    {lettersFilter === 'unread' ? 'No unread letters' : 'No official letters yet'}
+                  </div>
+                  <div
+                    className={`text-[11px] leading-relaxed max-w-[230px] ${
                       isPhoneGlassMode ? 'text-white/55' : 'text-slate-400'
                     }`}
                   >
-                    No letters yet. Official notices, invitations, offers, and receipts will arrive
-                    here.
+                    Deed certificates, official invitations, trade offers, and city notices will
+                    arrive here.
                   </div>
-                ) : (
-                  <div
-                    className={`flex-1 overflow-y-auto divide-y ${
-                      isPhoneGlassMode ? 'divide-white/10' : 'divide-slate-100'
-                    }`}
-                  >
-                    {letters.map((letter) => {
-                      const rowState = getLetterListRowState(letter);
-                      const senderName = getLetterSenderDisplayName(letter);
-                      const kindLabel = getLetterKindLabel(letter.kind);
-                      const decisionCopy = getLetterDecisionCopy(letter.kind);
+                </div>
+              ) : (
+                <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
+                  {filteredOfficialLetters.map((letter) => {
+                    const rowState = getLetterListRowState(letter);
+                    const senderName = getLetterSenderDisplayName(letter);
+                    const kindLabel = getLetterKindLabel(letter.kind);
+                    const decisionCopy = getLetterDecisionCopy(letter.kind);
+                    const isWarmEnvelope = rowState.isUnread;
+                    const sealBackground =
+                      letter.kind === 'certificate'
+                        ? 'linear-gradient(135deg, #fbbf24, #b45309)'
+                        : letter.kind === 'invitation' || letter.kind === 'trade_offer'
+                          ? 'linear-gradient(135deg, #fb7185, #e11d48)'
+                          : 'linear-gradient(135deg, #a855f7, #6d28d9)';
 
-                      return (
-                        <button
-                          key={letter.id}
-                          type="button"
-                          data-letter-row={letter.id}
-                          data-letter-kind={letter.kind}
-                          data-letter-read={letter.isRead ? 'true' : 'false'}
-                          data-letter-needs-answer={rowState.needsAnswer ? 'true' : 'false'}
-                          onClick={() => handleOpenLetter(letter)}
-                          className={`w-full flex items-start gap-3 px-3.5 py-3 text-left cursor-pointer transition-colors ${
-                            isPhoneGlassMode
-                              ? rowState.isUnread
-                                ? 'bg-white/[0.13] hover:bg-white/[0.18]'
-                                : 'bg-transparent hover:bg-white/[0.06]'
-                              : rowState.isUnread
-                                ? 'bg-sky-50/70 hover:bg-sky-50'
-                                : 'bg-white hover:bg-slate-50/80'
+                    return (
+                      <button
+                        key={letter.id}
+                        type="button"
+                        data-letter-row={letter.id}
+                        data-letter-kind={letter.kind}
+                        data-letter-read={letter.isRead ? 'true' : 'false'}
+                        data-letter-needs-answer={rowState.needsAnswer ? 'true' : 'false'}
+                        onClick={() => handleOpenLetter(letter)}
+                        style={
+                          isWarmEnvelope
+                            ? {
+                                background: 'linear-gradient(180deg, #fffdf8 0%, #f7f1e5 100%)',
+                                boxShadow:
+                                  'inset 0 1px 0 rgba(255,255,255,0.9), 0 6px 16px rgba(0,0,0,0.28)',
+                              }
+                            : undefined
+                        }
+                        className={`relative w-full rounded-[18px] px-3 py-2.5 text-left flex items-center gap-2.5 cursor-pointer transition-transform active:scale-[0.99] overflow-hidden border ${
+                          isWarmEnvelope
+                            ? 'text-slate-900 border-amber-200/85'
+                            : isPhoneGlassMode
+                              ? 'bg-[#1c2231] hover:bg-[#232b3e] text-white/85 border-white/12'
+                              : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200/80 shadow-xs'
+                        }`}
+                      >
+                        {/* Subtle V-flap envelope crease on unread cream-ivory envelopes */}
+                        {isWarmEnvelope && (
+                          <svg
+                            viewBox="0 0 360 22"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-x-0 top-0 w-full h-3.5 opacity-45"
+                          >
+                            <path
+                              d="M0 0 L180 18 L360 0"
+                              fill="none"
+                              stroke="#d6c5a3"
+                              strokeWidth="1.5"
+                            />
+                          </svg>
+                        )}
+
+                        <span
+                          data-letter-envelope={rowState.envelopeIcon}
+                          aria-label={rowState.isUnread ? 'Unread letter' : 'Read letter'}
+                          style={
+                            isWarmEnvelope
+                              ? {
+                                  background: sealBackground,
+                                  boxShadow:
+                                    'inset 0 1px 0 rgba(255,255,255,0.4), 0 3px 8px rgba(0,0,0,0.25)',
+                                }
+                              : undefined
+                          }
+                          className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                            isWarmEnvelope
+                              ? 'text-white'
+                              : isPhoneGlassMode
+                                ? 'bg-[#262e42] border border-white/12 text-white/55'
+                                : 'bg-slate-100 border border-slate-200 text-slate-400'
                           }`}
                         >
-                          <span
-                            data-letter-envelope={rowState.envelopeIcon}
-                            aria-label={rowState.isUnread ? 'Unread letter' : 'Read letter'}
-                            className={`mt-0.5 w-7 h-7 rounded-full flex items-center justify-center shrink-0 border ${
-                              isPhoneGlassMode
-                                ? rowState.isUnread
-                                  ? 'bg-amber-400/20 border-amber-300/40 text-amber-200'
-                                  : 'bg-white/[0.06] border-white/10 text-white/45'
-                                : rowState.isUnread
-                                  ? 'bg-amber-100 border-amber-300 text-amber-700'
-                                  : 'bg-slate-100 border-slate-200 text-slate-400'
-                            }`}
-                          >
-                            {rowState.envelopeIcon === 'closed' ? (
-                              <Mail className="w-3.5 h-3.5" aria-hidden="true" />
-                            ) : (
-                              <MailOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                            )}
-                          </span>
+                          {letter.kind === 'certificate' ? (
+                            <Award className="w-4 h-4" aria-hidden="true" />
+                          ) : rowState.envelopeIcon === 'closed' ? (
+                            <Mail className="w-4 h-4" aria-hidden="true" />
+                          ) : (
+                            <MailOpen className="w-4 h-4" aria-hidden="true" />
+                          )}
+                        </span>
 
-                          <span className="flex-1 min-w-0">
-                            <span className="flex items-center justify-between gap-2">
-                              <span
-                                className={`truncate text-[11.5px] ${
-                                  isPhoneGlassMode
-                                    ? rowState.isUnread
-                                      ? 'font-bold text-white'
-                                      : 'font-normal text-white/65'
-                                    : rowState.isUnread
-                                      ? 'font-bold text-slate-900'
-                                      : 'font-normal text-slate-600'
-                                }`}
-                              >
-                                {senderName}
-                              </span>
-                              <span
-                                className={`text-[10px] shrink-0 ${
-                                  isPhoneGlassMode ? 'text-white/45' : 'text-slate-400'
-                                }`}
-                              >
-                                {new Date(letter.createdAt).toLocaleDateString('en-GB', {
-                                  day: 'numeric',
-                                  month: 'short',
-                                })}
-                              </span>
-                            </span>
-
+                        <span className="relative z-10 flex-1 min-w-0">
+                          <span className="flex items-center justify-between gap-2">
                             <span
-                              className={`block truncate text-xs mt-0.5 ${
-                                isPhoneGlassMode
-                                  ? rowState.isUnread
-                                    ? 'font-bold text-white'
-                                    : 'font-normal text-white/60'
-                                  : rowState.isUnread
-                                    ? 'font-bold text-slate-900'
-                                    : 'font-normal text-slate-600'
+                              className={`truncate text-[11.5px] ${
+                                isWarmEnvelope
+                                  ? 'font-extrabold text-slate-900'
+                                  : isPhoneGlassMode
+                                    ? 'font-semibold text-white/80'
+                                    : 'font-semibold text-slate-700'
                               }`}
                             >
-                              {letter.title}
+                              {senderName}
                             </span>
-
-                            <span className="mt-1 flex items-center flex-wrap gap-1.5">
-                              <span
-                                className={`text-[10px] ${
-                                  isPhoneGlassMode ? 'text-white/45' : 'text-slate-400'
-                                }`}
-                              >
-                                {kindLabel}
-                              </span>
-                              {rowState.needsAnswer && (
-                                <span
-                                  data-letter-needs-answer-badge="true"
-                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold ${
-                                    isPhoneGlassMode
-                                      ? 'bg-amber-400/20 text-amber-200 border border-amber-300/35'
-                                      : 'bg-amber-100 text-amber-800 border border-amber-200'
-                                  }`}
-                                >
-                                  <Clock className="w-2.5 h-2.5" aria-hidden="true" />
-                                  Waiting for your answer
-                                </span>
-                              )}
-                              {!rowState.needsAnswer &&
-                                rowState.decisionBadge === 'accepted' &&
-                                decisionCopy && (
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold ${
-                                      isPhoneGlassMode
-                                        ? 'bg-emerald-400/18 text-emerald-200 border border-emerald-300/30'
-                                        : 'bg-emerald-100 text-emerald-800'
-                                    }`}
-                                  >
-                                    {decisionCopy.acceptedBadge}
-                                  </span>
-                                )}
-                              {!rowState.needsAnswer &&
-                                rowState.decisionBadge === 'declined' &&
-                                decisionCopy && (
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold ${
-                                      isPhoneGlassMode
-                                        ? 'bg-white/10 text-white/55 border border-white/15'
-                                        : 'bg-slate-100 text-slate-600'
-                                    }`}
-                                  >
-                                    {decisionCopy.declinedBadge}
-                                  </span>
-                                )}
+                            <span
+                              className={`text-[10px] shrink-0 ${
+                                isWarmEnvelope
+                                  ? 'text-stone-500 font-medium'
+                                  : isPhoneGlassMode
+                                    ? 'text-white/45'
+                                    : 'text-slate-400'
+                              }`}
+                            >
+                              {new Date(letter.createdAt).toLocaleDateString('en-GB', {
+                                day: 'numeric',
+                                month: 'short',
+                              })}
                             </span>
                           </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+
+                          <span
+                            className={`block truncate text-xs mt-0.5 ${
+                              isWarmEnvelope
+                                ? 'font-bold text-slate-800'
+                                : isPhoneGlassMode
+                                  ? 'text-white/65'
+                                  : 'text-slate-600'
+                            }`}
+                          >
+                            {letter.title}
+                          </span>
+
+                          <span className="mt-1.5 flex items-center flex-wrap gap-1.5">
+                            <span
+                              className={`text-[10px] ${
+                                isWarmEnvelope
+                                  ? 'text-stone-500 font-medium'
+                                  : isPhoneGlassMode
+                                    ? 'text-white/45'
+                                    : 'text-slate-400'
+                              }`}
+                            >
+                              {kindLabel}
+                            </span>
+
+                            {letter.kind === 'certificate' && (
+                              <span
+                                className={`px-2 py-0.5 rounded-full border text-[9.5px] font-bold ${
+                                  isWarmEnvelope
+                                    ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                    : isPhoneGlassMode
+                                      ? 'bg-amber-400/18 text-amber-200 border-amber-300/35'
+                                      : 'bg-amber-100 text-amber-800 border-amber-200'
+                                }`}
+                              >
+                                Official Deed
+                              </span>
+                            )}
+
+                            {rowState.needsAnswer && (
+                              <span
+                                data-letter-needs-answer-badge="true"
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[9.5px] font-bold ${
+                                  isWarmEnvelope
+                                    ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                    : isPhoneGlassMode
+                                      ? 'bg-amber-400/20 text-amber-200 border-amber-300/35'
+                                      : 'bg-amber-100 text-amber-800 border-amber-200'
+                                }`}
+                              >
+                                <Clock className="w-2.5 h-2.5" aria-hidden="true" />
+                                Waiting for your answer
+                              </span>
+                            )}
+
+                            {!rowState.needsAnswer &&
+                              rowState.decisionBadge === 'accepted' &&
+                              decisionCopy && (
+                                <span
+                                  className={`px-2 py-0.5 rounded-full border text-[9.5px] font-bold ${
+                                    isWarmEnvelope
+                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                      : isPhoneGlassMode
+                                        ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/35'
+                                        : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                  }`}
+                                >
+                                  {decisionCopy.acceptedBadge}
+                                </span>
+                              )}
+
+                            {!rowState.needsAnswer &&
+                              rowState.decisionBadge === 'declined' &&
+                              decisionCopy && (
+                                <span
+                                  className={`px-2 py-0.5 rounded-full border text-[9.5px] font-bold ${
+                                    isWarmEnvelope
+                                      ? 'bg-stone-100 text-stone-600 border-stone-300'
+                                      : isPhoneGlassMode
+                                        ? 'bg-[#262e42] text-white/60 border-white/15'
+                                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                                  }`}
+                                >
+                                  {decisionCopy.declinedBadge}
+                                </span>
+                              )}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 

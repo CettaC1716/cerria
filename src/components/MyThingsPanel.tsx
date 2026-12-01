@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bike, Fish, Gift, Home, Shirt, X } from 'lucide-react';
+import { Bike, Gift, Home, Shirt, X } from 'lucide-react';
 import { filterGiftPickerItems } from '../game/npcGiftEngine';
 import { soundEngine } from '../game/audio';
 import type { CaughtFishItem, FishNftMarketplaceListing } from '../game/cerriaFishingMarket';
@@ -123,6 +123,57 @@ const ClothingCardVisual: React.FC<{ item: OwnedClothingCardItem }> = ({ item })
   );
 };
 
+const StarterFishingRodGraphic: React.FC = () => (
+  <svg
+    viewBox="0 0 120 120"
+    className="w-[92px] h-[92px]"
+    style={{ filter: 'drop-shadow(0 6px 8px rgba(15,23,42,0.16))' }}
+    fill="none"
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="myThingsRodBlank" x1="22" y1="96" x2="96" y2="20" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#1e293b" />
+        <stop offset="55%" stopColor="#334155" />
+        <stop offset="100%" stopColor="#0ea5e9" />
+      </linearGradient>
+      <linearGradient id="myThingsCorkGrip" x1="16" y1="88" x2="36" y2="106" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#e7b982" />
+        <stop offset="100%" stopColor="#b4783e" />
+      </linearGradient>
+      <linearGradient id="myThingsReelMetal" x1="34" y1="68" x2="54" y2="90" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#e2e8f0" />
+        <stop offset="50%" stopColor="#94a3b8" />
+        <stop offset="100%" stopColor="#475569" />
+      </linearGradient>
+    </defs>
+    <circle cx="60" cy="60" r="42" fill="#e0f2fe" fillOpacity="0.7" />
+    <path d="M94 22 Q98 46 92 70" stroke="#64748b" strokeWidth="1.4" strokeDasharray="2.5 2" />
+    <g transform="translate(92, 74)">
+      <circle cx="0" cy="0" r="7.5" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
+      <path d="M-7.5 0 A7.5 7.5 0 0 1 7.5 0 Z" fill="#ef4444" />
+      <rect x="-1.2" y="-11" width="2.4" height="4" rx="1" fill="#dc2626" />
+      <path
+        d="M0 7.5 V15 C0 19 5.5 19 5.5 15.5 C5.5 14 4.4 13.5 3.8 14.3"
+        stroke="#475569"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        fill="none"
+      />
+    </g>
+    <path d="M22 98 C44 78 68 50 94 22" stroke="url(#myThingsRodBlank)" strokeWidth="4.5" strokeLinecap="round" />
+    <circle cx="56" cy="64" r="2.6" stroke="#38bdf8" strokeWidth="1.6" fill="none" />
+    <circle cx="71" cy="47" r="2.2" stroke="#38bdf8" strokeWidth="1.5" fill="none" />
+    <circle cx="84" cy="33" r="1.9" stroke="#38bdf8" strokeWidth="1.4" fill="none" />
+    <path d="M18 102 L34 86" stroke="url(#myThingsCorkGrip)" strokeWidth="8.5" strokeLinecap="round" />
+    <path d="M31 89 L37 83" stroke="#0f172a" strokeWidth="7.5" strokeLinecap="round" />
+    <path d="M37 83 L43 89" stroke="#475569" strokeWidth="3" strokeLinecap="round" />
+    <circle cx="46" cy="91" r="8" fill="url(#myThingsReelMetal)" stroke="#334155" strokeWidth="1.5" />
+    <circle cx="46" cy="91" r="3.5" fill="#0ea5e9" />
+    <path d="M51 95 L56 99" stroke="#1e293b" strokeWidth="2.4" strokeLinecap="round" />
+  </svg>
+);
+
 export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
   embeddedInPhone,
   onClose,
@@ -131,7 +182,7 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
   characterGender,
   isWarzone,
   isFishingRodEquipped,
-  onToggleFishingRod,
+  onToggleFishingRod: _onToggleFishingRod,
   ownedMerchantItemIds,
   ownedGiftItemIds = [],
   placedFurnitureCounts,
@@ -139,7 +190,7 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
   onOpenWardrobe,
   ownedScooterIds,
   equippedScooterKind,
-  onToggleScooter,
+  onToggleScooter: _onToggleScooter,
   getScooterPortraitUrl,
   hasHouseOwnership,
   houseTitle,
@@ -147,15 +198,15 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
   houseStyleKey,
   houseAccountBadgeLabel,
   houseAccountSummary,
-  isLoadingHouseAccount,
+  isLoadingHouseAccount: _isLoadingHouseAccount,
   isHouseAccountBusy,
   canAddToHouseAccount,
   canCollectHouseAccount,
   houseAccountFeedback,
   onAddHouseAccountFunds,
   onCollectHouseAccount,
-  onSyncHouseAccount,
-  onEnterOwnHouse,
+  onSyncHouseAccount: _onSyncHouseAccount,
+  onEnterOwnHouse: _onEnterOwnHouse,
   caughtFishBucket,
   playerListedFish,
   onPreviewFish,
@@ -300,40 +351,21 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
               );
             })()}
 
-            {/* Starter Fishing Rod */}
+            {/* Starter Fishing Rod (Pure Collection Card — real rod illustration, no duplicate Equip button) */}
             <WalletAssetPortraitCard
               dataAttrs={{ 'data-my-things-item': 'fishing_rod' }}
               brandLabel="Tool"
               title="Fishing Rod"
-              statusLabel={isFishingRodEquipped ? 'Equipped' : 'Ready'}
-              statusTone={isFishingRodEquipped ? 'emerald' : 'neutral'}
+              statusLabel={isFishingRodEquipped ? 'Equipped' : undefined}
+              statusTone="emerald"
               visual={
                 <div className="w-full h-full flex items-center justify-center">
-                  <div className="w-14 h-14 rounded-2xl bg-sky-500/12 border border-sky-500/20 text-sky-700 flex items-center justify-center shadow-xs">
-                    <Fish className="w-7 h-7 stroke-[1.9]" aria-hidden="true" />
-                  </div>
+                  <StarterFishingRodGraphic />
                 </div>
-              }
-              extraFooter={
-                <button
-                  type="button"
-                  data-my-things-toggle-fishing-rod="true"
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    onToggleFishingRod();
-                  }}
-                  className={`w-full py-1.5 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer active:scale-95 ${
-                    isFishingRodEquipped
-                      ? 'bg-rose-100 hover:bg-rose-200 text-rose-700'
-                      : 'bg-neutral-900 hover:bg-neutral-800 text-white'
-                  }`}
-                >
-                  {isFishingRodEquipped ? 'Unequip' : 'Equip'}
-                </button>
               }
             />
 
-            {/* Owned Fishing Gear & Tackle */}
+            {/* Owned Fishing Gear & Tackle (Pure Collection Card) */}
             {inventory.ownedFishingGear.map((gear) => {
               const qty = inventory.ownedMerchantCounts[gear.id] ?? 1;
               const cleanName = sanitizeOwnedItemLabel(gear.name);
@@ -345,16 +377,8 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
                   badgeLabel={qty > 1 ? `×${qty}` : undefined}
                   badgeTone="neutral"
                   title={cleanName}
-                  statusLabel={
-                    gear.isEquippableRod
-                      ? isFishingRodEquipped
-                        ? 'Equipped'
-                        : 'Ready'
-                      : 'Owned'
-                  }
-                  statusTone={
-                    gear.isEquippableRod && isFishingRodEquipped ? 'emerald' : 'neutral'
-                  }
+                  statusLabel={gear.isEquippableRod && isFishingRodEquipped ? 'Equipped' : undefined}
+                  statusTone="emerald"
                   visual={
                     <Furniture3dThumbnail
                       catalogId={gear.id}
@@ -364,37 +388,17 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
                       variant="studio"
                     />
                   }
-                  extraFooter={
-                    gear.isEquippableRod ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playUiClick();
-                          onToggleFishingRod();
-                        }}
-                        className={`w-full py-1.5 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer active:scale-95 ${
-                          isFishingRodEquipped
-                            ? 'bg-rose-100 hover:bg-rose-200 text-rose-700'
-                            : 'bg-neutral-900 hover:bg-neutral-800 text-white'
-                        }`}
-                      >
-                        {isFishingRodEquipped ? 'Unequip' : 'Equip'}
-                      </button>
-                    ) : undefined
-                  }
                 />
               );
             })}
 
-            {/* Owned Clothing (tapping opens Wardrobe — NO Wear / Take Off buttons) */}
+            {/* Owned Clothing (tapping opens Wardrobe) */}
             {inventory.ownedClothing.map((clothing) => (
               <WalletAssetPortraitCard
                 key={clothing.id}
                 dataAttrs={{ 'data-my-things-clothing': clothing.id }}
                 brandLabel={clothing.categoryLabel}
                 title={clothing.name}
-                statusLabel={isWarzone ? 'In Wardrobe' : 'Open Wardrobe'}
-                statusTone="neutral"
                 onClick={
                   isWarzone
                     ? undefined
@@ -425,8 +429,8 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
                   dataAttrs={{ 'data-my-things-vehicle': vehicle.id }}
                   brandLabel="Vehicle"
                   title={cleanName}
-                  statusLabel={isRiding ? 'Riding' : 'Parked'}
-                  statusTone={isRiding ? 'emerald' : 'neutral'}
+                  statusLabel={isRiding ? 'Riding' : undefined}
+                  statusTone="emerald"
                   visual={
                     scooterPortrait ? (
                       <div className="relative w-full h-full flex items-center justify-center">
@@ -449,23 +453,6 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
                       </div>
                     )
                   }
-                  extraFooter={
-                    <button
-                      type="button"
-                      data-my-things-ride-btn={vehicle.id}
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        onToggleScooter(vehicle.kind);
-                      }}
-                      className={`w-full py-1.5 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer active:scale-95 ${
-                        isRiding
-                          ? 'bg-rose-100 hover:bg-rose-200 text-rose-700'
-                          : 'bg-neutral-900 hover:bg-neutral-800 text-white'
-                      }`}
-                    >
-                      {isRiding ? 'Get Off' : 'Ride'}
-                    </button>
-                  }
                 />
               );
             })}
@@ -474,7 +461,7 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
               <div className="col-span-full py-8 px-4 text-center rounded-2xl bg-[#eef0f4]/92 border border-white/80 shadow-[0_8px_22px_rgba(15,23,42,0.16)] text-slate-700 text-xs space-y-1">
                 <div className="font-semibold text-slate-900">No vehicles yet</div>
                 <div className="text-[11px] text-slate-500">
-                  Scooters you own will appear here so you can ride them around the city.
+                  Scooters you own will appear here in your collection.
                 </div>
               </div>
             )}
@@ -486,14 +473,12 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
             data-my-things-section="properties"
             className="grid grid-cols-2 @[460px]:grid-cols-3 gap-x-3 gap-y-4 pt-2.5 pb-2"
           >
-            {/* Owned House */}
+            {/* Owned House (Pure Collection Card — entering apartment lives in My Apartment app) */}
             {hasHouseOwnership && (
               <WalletAssetPortraitCard
                 dataAttrs={{ 'data-my-things-house': houseStyleKey }}
                 brandLabel="House"
                 title={sanitizeOwnedItemLabel(houseTitle)}
-                statusLabel="Owned"
-                statusTone="emerald"
                 visual={
                   houseImageSrc ? (
                     <img
@@ -511,135 +496,103 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
                   )
                 }
                 extraFooter={
-                  <div
-                    data-house-account-panel="true"
-                    className="p-2.5 rounded-xl bg-neutral-900 text-white space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[9px] font-semibold text-sky-300 truncate">
-                        House Account
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded-full bg-white/10 text-[8.5px] font-mono font-medium text-emerald-300 shrink-0">
-                        {houseAccountBadgeLabel}
-                      </span>
-                    </div>
-
-                    {houseAccountSummary ? (
-                      <>
-                        <div className="grid grid-cols-3 gap-1 text-[8.5px] font-mono tabular-nums">
-                          <div className="p-1 rounded-md bg-white/[0.07] min-w-0">
-                            <div className="text-slate-400 truncate">Ready</div>
-                            <div className="text-emerald-300 font-semibold truncate">
-                              {houseAccountSummary.ready}
-                            </div>
-                          </div>
-                          <div className="p-1 rounded-md bg-white/[0.07] min-w-0">
-                            <div className="text-slate-400 truncate">Earned</div>
-                            <div className="text-violet-300 font-semibold truncate">
-                              {houseAccountSummary.earned}
-                            </div>
-                          </div>
-                          <div className="p-1 rounded-md bg-white/[0.07] min-w-0">
-                            <div className="text-slate-400 truncate">Paid</div>
-                            <div className="text-sky-300 font-semibold truncate">
-                              {houseAccountSummary.paid}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1 pt-0.5">
-                          <button
-                            type="button"
-                            data-deed-fund-btn="true"
-                            disabled={isHouseAccountBusy || !canAddToHouseAccount}
-                            onClick={() => {
-                              soundEngine.playUiClick();
-                              onAddHouseAccountFunds();
-                            }}
-                            className={`flex-1 py-1 rounded-full text-[9px] font-semibold transition-colors ${
-                              !isHouseAccountBusy && canAddToHouseAccount
-                                ? 'bg-violet-500 hover:bg-violet-400 text-white cursor-pointer'
-                                : 'bg-white/10 text-slate-400 cursor-not-allowed'
-                            }`}
-                          >
-                            {isHouseAccountBusy ? 'Wait...' : 'Add 5 R'}
-                          </button>
-
-                          <button
-                            type="button"
-                            data-deed-claim-btn="true"
-                            disabled={isHouseAccountBusy || !canCollectHouseAccount}
-                            onClick={() => {
-                              soundEngine.playUiClick();
-                              onCollectHouseAccount();
-                            }}
-                            className={`flex-1 py-1 rounded-full text-[9px] font-semibold transition-colors ${
-                              !isHouseAccountBusy && canCollectHouseAccount
-                                ? 'bg-emerald-500 hover:bg-emerald-400 text-white cursor-pointer'
-                                : 'bg-white/10 text-slate-400 cursor-not-allowed'
-                            }`}
-                          >
-                            Collect
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="flex items-center justify-between gap-1.5 text-[9px] text-slate-300">
-                        <span className="truncate">
-                          {isLoadingHouseAccount ? 'Loading...' : 'Account ready'}
+                  houseAccountSummary ? (
+                    <div
+                      data-house-account-panel="true"
+                      className="p-2.5 rounded-xl bg-neutral-900 text-white space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[9px] font-semibold text-sky-300 truncate">
+                          House Account
                         </span>
+                        <span className="px-1.5 py-0.5 rounded-full bg-white/10 text-[8.5px] font-mono font-medium text-emerald-300 shrink-0">
+                          {houseAccountBadgeLabel}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1 text-[8.5px] font-mono tabular-nums">
+                        <div className="p-1 rounded-md bg-white/[0.07] min-w-0">
+                          <div className="text-slate-400 truncate">Ready</div>
+                          <div className="text-emerald-300 font-semibold truncate">
+                            {houseAccountSummary.ready}
+                          </div>
+                        </div>
+                        <div className="p-1 rounded-md bg-white/[0.07] min-w-0">
+                          <div className="text-slate-400 truncate">Earned</div>
+                          <div className="text-violet-300 font-semibold truncate">
+                            {houseAccountSummary.earned}
+                          </div>
+                        </div>
+                        <div className="p-1 rounded-md bg-white/[0.07] min-w-0">
+                          <div className="text-slate-400 truncate">Paid</div>
+                          <div className="text-sky-300 font-semibold truncate">
+                            {houseAccountSummary.paid}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 pt-0.5">
                         <button
                           type="button"
+                          data-deed-fund-btn="true"
+                          disabled={isHouseAccountBusy || !canAddToHouseAccount}
                           onClick={() => {
                             soundEngine.playUiClick();
-                            onSyncHouseAccount();
+                            onAddHouseAccountFunds();
                           }}
-                          className="px-2 py-0.5 rounded-full bg-sky-500 hover:bg-sky-400 text-white font-semibold cursor-pointer transition-colors shrink-0"
+                          className={`flex-1 py-1 rounded-full text-[9px] font-semibold transition-colors ${
+                            !isHouseAccountBusy && canAddToHouseAccount
+                              ? 'bg-violet-500 hover:bg-violet-400 text-white cursor-pointer'
+                              : 'bg-white/10 text-slate-400 cursor-not-allowed'
+                          }`}
                         >
-                          Sync
+                          {isHouseAccountBusy ? 'Wait...' : 'Add 5 R'}
+                        </button>
+
+                        <button
+                          type="button"
+                          data-deed-claim-btn="true"
+                          disabled={isHouseAccountBusy || !canCollectHouseAccount}
+                          onClick={() => {
+                            soundEngine.playUiClick();
+                            onCollectHouseAccount();
+                          }}
+                          className={`flex-1 py-1 rounded-full text-[9px] font-semibold transition-colors ${
+                            !isHouseAccountBusy && canCollectHouseAccount
+                              ? 'bg-emerald-500 hover:bg-emerald-400 text-white cursor-pointer'
+                              : 'bg-white/10 text-slate-400 cursor-not-allowed'
+                          }`}
+                        >
+                          Collect
                         </button>
                       </div>
-                    )}
 
-                    {onEnterOwnHouse && (
-                      <button
-                        type="button"
-                        data-enter-apartment-btn="true"
-                        onClick={() => {
-                          soundEngine.playUiClick();
-                          onEnterOwnHouse();
-                        }}
-                        className="w-full py-1.5 rounded-full text-[10px] font-bold bg-indigo-500 hover:bg-indigo-400 text-white cursor-pointer transition-colors"
-                      >
-                        Enter Apartment
-                      </button>
-                    )}
-
-                    {houseAccountFeedback && (
-                      <div
-                        className={`text-[9px] font-medium leading-tight ${
-                          houseAccountFeedback.type === 'success'
-                            ? 'text-emerald-300'
-                            : 'text-rose-300'
-                        }`}
-                      >
-                        <span>{houseAccountFeedback.text}</span>
-                        {houseAccountFeedback.receiptUrl && (
-                          <>
-                            {' '}
-                            <a
-                              href={houseAccountFeedback.receiptUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="underline text-sky-300"
-                            >
-                              Receipt
-                            </a>
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                      {houseAccountFeedback && (
+                        <div
+                          className={`text-[9px] font-medium leading-tight ${
+                            houseAccountFeedback.type === 'success'
+                              ? 'text-emerald-300'
+                              : 'text-rose-300'
+                          }`}
+                        >
+                          <span>{houseAccountFeedback.text}</span>
+                          {houseAccountFeedback.receiptUrl && (
+                            <>
+                              {' '}
+                              <a
+                                href={houseAccountFeedback.receiptUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="underline text-sky-300"
+                              >
+                                Receipt
+                              </a>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ) : undefined
                 }
               />
             )}
@@ -669,10 +622,10 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
                     isShopBuilding
                       ? placedLotId
                         ? 'Placed on Lot'
-                        : 'In My Things'
+                        : undefined
                       : placedQty > 0
                         ? `In Room ×${placedQty}`
-                        : 'Owned'
+                        : undefined
                   }
                   statusTone="emerald"
                   visual={
