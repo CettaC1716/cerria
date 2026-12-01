@@ -1111,8 +1111,12 @@ export function stepNpcWalkTogether(input: WalkTogetherStepInput): WalkTogetherS
  * Uses the verified `scooter_bike_idle.001` seated clip (fallback: `sitOverrideClip` / `sitting.001`).
  */
 export const ELECTRIC_SCOOTER_PASSENGER_SPEC = {
-  pillionBackOffsetM: -0.98,
-  pillionLiftY: 0.655,
+  /** Longitudinal offset along bike heading (negative = back onto the rear pillion cushion, clear of rear grab rail). */
+  pillionBackOffsetM: -1.14,
+  /** Lateral offset toward bike-left (+X in bike local frame) to center side-saddle hips on the cushion. */
+  pillionLeftOffsetM: 0.16,
+  /** Vertical saddle height in bike local frame above groundY. */
+  pillionLiftY: 0.675,
   preferredClipNames: ['scooter_bike_idle.001', 'sitting.001'] as const,
 } as const;
 
@@ -1126,6 +1130,12 @@ export interface ScooterPassengerTransformInput {
 }
 
 export interface ScooterPassengerTransformResult {
+  driverX: number;
+  driverZ: number;
+  groundY: number;
+  localOffsetX: number;
+  localOffsetY: number;
+  localOffsetZ: number;
   worldX: number;
   worldY: number;
   worldZ: number;
@@ -1136,20 +1146,49 @@ export interface ScooterPassengerTransformResult {
 }
 
 /**
- * Computes exact world-space pillion seat position and lean/pitch orientation
- * for an NPC passenger riding behind the player on `electric_scooter_bike`.
+ * Computes exact 3D rigid-chassis world & bodyGroup transform for a passenger
+ * seated on the rear pillion of `electric_scooter_bike`.
+ *
+ * Applies the exact same Z-roll (`leanRollZ`) -> X-pitch (`slopePitchX`) -> Y-yaw
+ * (`driverYaw + PI/2`) transform as `applyScooterBodyTransform` so the passenger stays
+ * bolted to the rear saddle on steep stairs, hills, curves, and leaning turns.
  */
 export function computeScooterPassengerTransform(
   input: ScooterPassengerTransformInput,
 ): ScooterPassengerTransformResult {
-  const fwdX = Math.cos(input.driverYaw);
-  const fwdZ = -Math.sin(input.driverYaw);
-  const backOffset = ELECTRIC_SCOOTER_PASSENGER_SPEC.pillionBackOffsetM;
+  const cosR = Math.cos(input.leanRollZ);
+  const sinR = Math.sin(input.leanRollZ);
+  const cosP = Math.cos(input.slopePitchX);
+  const sinP = Math.sin(input.slopePitchX);
+
+  const lx = ELECTRIC_SCOOTER_PASSENGER_SPEC.pillionLeftOffsetM;
+  const ly = ELECTRIC_SCOOTER_PASSENGER_SPEC.pillionLiftY;
+  const lz = ELECTRIC_SCOOTER_PASSENGER_SPEC.pillionBackOffsetM;
+
+  // 1. Z-roll (leanRollZ) in scooter local frame
+  const rx = lx * cosR - ly * sinR;
+  const ry = lx * sinR + ly * cosR;
+  const rz = lz;
+  // 2. X-pitch (slopePitchX) around scooter chassis origin
+  const px = rx;
+  const py = ry * cosP - rz * sinP;
+  const pz = ry * sinP + rz * cosP;
+  // 3. Y-yaw (driverYaw + PI/2) into world XZ offsets relative to (driverX, groundY, driverZ)
+  const localOffsetX = px * -Math.sin(input.driverYaw) + pz * Math.cos(input.driverYaw);
+  const localOffsetY = py;
+  const localOffsetZ = -px * Math.cos(input.driverYaw) - pz * Math.sin(input.driverYaw);
+
   return {
-    worldX: input.driverX + fwdX * backOffset,
+    driverX: input.driverX,
+    driverZ: input.driverZ,
+    groundY: input.groundY,
+    localOffsetX,
+    localOffsetY,
+    localOffsetZ,
+    worldX: input.driverX + localOffsetX,
     worldY: input.groundY,
-    worldZ: input.driverZ + fwdZ * backOffset,
-    bodyLiftY: ELECTRIC_SCOOTER_PASSENGER_SPEC.pillionLiftY,
+    worldZ: input.driverZ + localOffsetZ,
+    bodyLiftY: localOffsetY,
     yaw: input.driverYaw,
     pitchX: input.slopePitchX,
     rollZ: input.leanRollZ,

@@ -240,18 +240,35 @@ describe('npcTogetherness — walk-together, pair poses, and ride-together gatin
     assert.ok(started.closenessResult);
     assert.equal(started.closenessResult.appliedDelta, 8);
 
-    const tf = computeScooterPassengerTransform({
+    const flatTf = computeScooterPassengerTransform({
       driverX: 10,
       driverZ: 20,
       driverYaw: 0, // facing +X
       groundY: 0.5,
-      slopePitchX: 0.04,
+      slopePitchX: 0,
+      leanRollZ: 0,
+    });
+    assert.ok(
+      Math.abs(flatTf.worldX - (10 + ELECTRIC_SCOOTER_PASSENGER_SPEC.pillionBackOffsetM)) < 1e-6,
+    );
+    assert.ok(
+      Math.abs(flatTf.worldZ - (20 - ELECTRIC_SCOOTER_PASSENGER_SPEC.pillionLeftOffsetM)) < 1e-6,
+    );
+    assert.ok(Math.abs(flatTf.bodyLiftY - ELECTRIC_SCOOTER_PASSENGER_SPEC.pillionLiftY) < 1e-6);
+
+    // On a steep downhill slope (slopePitchX > 0), the rear pillion lifts rigidly with the pitched tail!
+    const downhillTf = computeScooterPassengerTransform({
+      driverX: 10,
+      driverZ: 20,
+      driverYaw: 0,
+      groundY: 0.5,
+      slopePitchX: 0.32,
       leanRollZ: -0.08,
     });
-    assert.ok(Math.abs(tf.worldX - (10 + ELECTRIC_SCOOTER_PASSENGER_SPEC.pillionBackOffsetM)) < 1e-6);
-    assert.equal(tf.worldZ, 20);
-    assert.equal(tf.bodyLiftY, ELECTRIC_SCOOTER_PASSENGER_SPEC.pillionLiftY);
-    assert.equal(tf.rollZ, -0.08);
+    assert.ok(downhillTf.bodyLiftY > flatTf.bodyLiftY + 0.25);
+    assert.equal(downhillTf.rollZ, -0.08);
+    assert.equal(downhillTf.driverX, 10);
+    assert.equal(downhillTf.driverZ, 20);
   });
 
   it('WS24 acceptance (a/b/c): brake overrides throttle to full stop, riding camera stays in chase view, pillion hard-anchored with seated hug pose', () => {

@@ -7482,18 +7482,22 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             slopePitchX: scooterRideState.slopePitchX,
             leanRollZ: scooterRideState.pose?.leanRollZ ?? 0,
           });
-          npc.bodyGroup.rotation.order = 'YXZ';
+          npc.bodyGroup.rotation.order = 'YZX';
           npc.bodyGroup.rotation.set(
             pillionTf.rollZ,
             pillionTf.yaw,
             -pillionTf.pitchX,
           );
-          npc.bodyGroup.position.y = 0;
+          npc.bodyGroup.position.set(
+            pillionTf.localOffsetX,
+            pillionTf.localOffsetY,
+            pillionTf.localOffsetZ,
+          );
           applyPlanetCurvatureToObject(
             npc.root,
-            pillionTf.worldX,
-            pillionTf.worldY + pillionTf.bodyLiftY,
-            pillionTf.worldZ,
+            pillionTf.driverX,
+            pillionTf.groundY,
+            pillionTf.driverZ,
             planetPivotX,
             planetPivotZ,
             0,
@@ -7508,7 +7512,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             npc.rig.activeSocialClipName = undefined;
           }
           const sitLiftY = npc.isSitting ? resolvedSeatLiftY + 0.178 : 0;
-          npc.bodyGroup.position.y = sitLiftY;
+          npc.bodyGroup.position.set(0, sitLiftY, 0);
 
           applyPlanetCurvatureToObject(
             npc.root,
@@ -36019,18 +36023,22 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             b.visualYaw = localPillionTf.yaw;
             b.isSitting = true;
             b.teamRing.visible = false;
-            b.bodyGroup.rotation.order = 'YXZ';
+            b.bodyGroup.rotation.order = 'YZX';
             b.bodyGroup.rotation.set(
               localPillionTf.rollZ,
               localPillionTf.yaw,
               -localPillionTf.pitchX,
             );
-            b.bodyGroup.position.set(0, 0, 0);
+            b.bodyGroup.position.set(
+              localPillionTf.localOffsetX,
+              localPillionTf.localOffsetY,
+              localPillionTf.localOffsetZ,
+            );
             applyPlanetCurvatureToObject(
               b.root,
-              localPillionTf.worldX,
-              localPillionTf.worldY + localPillionTf.bodyLiftY,
-              localPillionTf.worldZ,
+              localPillionTf.driverX,
+              localPillionTf.groundY,
+              localPillionTf.driverZ,
               planetPivotX,
               planetPivotZ,
               0,
@@ -36110,18 +36118,22 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             av.teamRing.visible = false;
             av.friendRing.visible = false;
             av.root.scale.setScalar(1.0);
-            av.bodyGroup.rotation.order = 'YXZ';
+            av.bodyGroup.rotation.order = 'YZX';
             av.bodyGroup.rotation.set(
               avAlignPillionTf.rollZ,
               avAlignPillionTf.yaw,
               -avAlignPillionTf.pitchX,
             );
-            av.bodyGroup.position.set(0, 0, 0);
+            av.bodyGroup.position.set(
+              avAlignPillionTf.localOffsetX,
+              avAlignPillionTf.localOffsetY,
+              avAlignPillionTf.localOffsetZ,
+            );
             applyPlanetCurvatureToObject(
               av.root,
-              avAlignPillionTf.worldX,
-              avAlignPillionTf.worldY + avAlignPillionTf.bodyLiftY,
-              avAlignPillionTf.worldZ,
+              avAlignPillionTf.driverX,
+              avAlignPillionTf.groundY,
+              avAlignPillionTf.driverZ,
               planetPivotX,
               planetPivotZ,
               0,
