@@ -20328,6 +20328,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               clothingTintHex: parsed.clothingTintHex ?? null,
               bodyShape: parsed.bodyShape ?? null,
               faceCustomization: parsed.faceCustomization ?? null,
+              animStyle: parsed.animStyle ?? null,
             });
           } catch {
             // ignore serialization errors
@@ -33925,6 +33926,16 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 clothingTintHex?: string | null;
                 bodyShape?: BuddyBodyShapeProfile | null;
                 faceCustomization?: BuddyFaceCustomizationProfile | null;
+                animStyle?: {
+                  idleGlbUrl?: string | null;
+                  idleClipKey?: string | null;
+                  walkGlbUrl?: string | null;
+                  walkClipKey?: string | null;
+                  runGlbUrl?: string | null;
+                  runClipKey?: string | null;
+                  sitGlbUrl?: string | null;
+                  sitClipKey?: string | null;
+                } | null;
               };
               const targetRig = av.rig;
               void setBuddyRigModularOutfitUrls(targetRig, {
@@ -33934,7 +33945,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 feetUrl: parsedOutfit.feetUrl ?? null,
                 hairUrl: parsedOutfit.hairUrl ?? null,
                 hideOuterClothes: Boolean(parsedOutfit.hideOuterClothes),
-              }).then(() => {
+              }).then(async () => {
                 applyBuddyRigBodyShape(targetRig, parsedOutfit.bodyShape ?? null);
                 applyBuddyRigFaceCustomization(targetRig, parsedOutfit.faceCustomization ?? null);
                 if (parsedOutfit.clothingTintHex) {
@@ -33945,6 +33956,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   }
                   applyCitizenClothingTint(targetRig, '#ffffff', 0.0);
                 }
+                await applyBuddyRigStyleAnimation(targetRig, parsedOutfit.animStyle ?? null);
               });
             } catch {
               // ignore malformed remote outfit JSON

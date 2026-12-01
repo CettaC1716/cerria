@@ -1842,7 +1842,7 @@ export function subscribeToWorldMultiplayer(handlers: {
           ? raw.showThingsOnProfile
           : existingFallback?.showThingsOnProfile ?? true,
       outfitJson:
-        typeof raw.outfitJson === 'string' && raw.outfitJson.length > 0 && raw.outfitJson.length <= 2400
+        typeof raw.outfitJson === 'string' && raw.outfitJson.length > 0 && raw.outfitJson.length <= 4096
           ? raw.outfitJson
           : existingFallback?.outfitJson,
     };
