@@ -11532,7 +11532,9 @@ export default function App() {
         if (!receipt) {
           return {
             ok: false,
-            error: 'Swap could not be completed. Check your wallet connection and balance.',
+            error:
+              getLastNearTransactionError() ||
+              'Swap could not be completed. Check your wallet connection and balance.',
             amountOut: 0,
           };
         }

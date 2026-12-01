@@ -56,7 +56,7 @@ export const NEAR_CONFIG = {
       : 'https://testnet.mynearwallet.com/login/',
   mainnetWalletConnectRedirectUrl: 'https://app.mynearwallet.com/login/',
   testnetWalletConnectRedirectUrl: 'https://testnet.mynearwallet.com/login/',
-  masterAccountId: 'buddiesblitz.testnet',
+  masterAccountId: metaEnv.VITE_NEAR_MASTER_ACCOUNT_ID || 'buddiesblitz.testnet',
   marketContractId: metaEnv.VITE_NEAR_MARKET_CONTRACT_ID || 'market.buddiesblitz.testnet',
   gamepassContractId: metaEnv.VITE_NEAR_GAMEPASS_CONTRACT_ID || 'market.buddiesblitz.testnet',
   nep245MultiTokenContractId:
@@ -1161,10 +1161,28 @@ export function setLocalTxConfirmHandler(handler: LocalTxConfirmHandler | null):
   localTxConfirmHandler = handler;
 }
 
-/** True for citizen sub-accounts minted by the game relayer (`<handle>.buddiesblitz.testnet`). */
+const KNOWN_CITIZEN_MASTER_ACCOUNTS = [
+  'cerria-social.testnet',
+  'buddiesblitz.testnet',
+] as const;
+
+/**
+ * True for citizen sub-accounts minted by the game relayer
+ * (`<handle>.cerria-social.testnet` or legacy `<handle>.buddiesblitz.testnet`).
+ */
 export function isCitizenSubAccountId(accountId: string): boolean {
   const clean = (accountId || '').trim().toLowerCase();
-  return clean.endsWith(`.${NEAR_CONFIG.masterAccountId}`) && clean !== NEAR_CONFIG.masterAccountId;
+  if (!clean) return false;
+  const masters = new Set<string>([
+    NEAR_CONFIG.masterAccountId.trim().toLowerCase(),
+    ...KNOWN_CITIZEN_MASTER_ACCOUNTS,
+  ]);
+  for (const master of masters) {
+    if (master && clean.endsWith(`.${master}`) && clean !== master) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export interface NearWalletConnectionResult {
@@ -1844,7 +1862,7 @@ async function trySignAndBroadcastWithLocalSessionKey(params: {
   }
 }
 
-async function signAndSendNearTransaction(params: {
+export async function signAndSendNearTransaction(params: {
   signerAccountId?: string;
   receiverId: string;
   methodName: string;
@@ -1855,9 +1873,14 @@ async function signAndSendNearTransaction(params: {
   lastNearTransactionError = null;
   const network = resolveNearRpcUrl(params.receiverId).network;
 
-  // 1. Browser self-custody Ed25519 key on `<handle>.buddiesblitz.testnet` (instant popup-free signing!)
+  // 1. Browser self-custody Ed25519 key on in-game citizen sub-accounts
+  //    (`<handle>.cerria-social.testnet` / `<handle>.buddiesblitz.testnet`).
+  //    In-game citizen wallets MUST stay inside the in-game confirmation flow
+  //    and NEVER redirect to external Meteor / wallet-selector popups.
   if (params.signerAccountId) {
-    const sessionResult = await trySignAndBroadcastWithLocalSessionKey({
+    const cleanSigner = params.signerAccountId.trim().toLowerCase();
+    const isCitizenWallet = isCitizenSubAccountId(cleanSigner);
+    let sessionResult = await trySignAndBroadcastWithLocalSessionKey({
       signerAccountId: params.signerAccountId,
       receiverId: params.receiverId,
       methodName: params.methodName,
@@ -1865,13 +1888,58 @@ async function signAndSendNearTransaction(params: {
       gas: params.gas,
       depositYocto: params.depositYocto,
     });
+
+    // Auto self-heal: if this is an in-game Google citizen sub-account whose
+    // on-chain account or browser Ed25519 key wasn't provisioned yet (e.g.
+    // first tx on a new device or prior to relayer key activation), provision/re-attach
+    // via /api/near-relayer and retry in-game signing before failing.
+    if (!sessionResult && isCitizenWallet && typeof window !== 'undefined') {
+      const handle = cleanSigner.split('.')[0] || '';
+      let storedEmail = '';
+      try {
+        storedEmail = (window.localStorage.getItem('bb_connected_google_email_v2') || '').trim();
+      } catch {
+        storedEmail = '';
+      }
+      if (handle.length >= 2) {
+        const heal = await spawnSubAccountOnChainViaMaster({
+          handle,
+          email: storedEmail || undefined,
+          strictUniqueHandle: false,
+        });
+        if (heal.ok && heal.custodyMode !== 'session_key_ready') {
+          sessionResult = await trySignAndBroadcastWithLocalSessionKey({
+            signerAccountId: heal.subAccountId || params.signerAccountId,
+            receiverId: params.receiverId,
+            methodName: params.methodName,
+            args: params.args,
+            gas: params.gas,
+            depositYocto: params.depositYocto,
+          });
+        }
+      }
+    }
+
     if (sessionResult) {
       if (!sessionResult.ok) {
-        lastNearTransactionError = sessionResult.error || 'Session key execution failed.';
+        lastNearTransactionError = sessionResult.error || 'In-game wallet transaction failed.';
       }
       return {
         ...sessionResult,
         signerAccountId: params.signerAccountId,
+      };
+    }
+
+    // Hard boundary: NEVER fall through to external Meteor / MyNearWallet for an in-game citizen account!
+    if (isCitizenWallet) {
+      const errMsg =
+        'Your in-game Cerria wallet is not activated on-chain yet. Please refresh or sign in with Google again.';
+      lastNearTransactionError = errMsg;
+      return {
+        ok: false,
+        txHash: '',
+        signerAccountId: params.signerAccountId,
+        error: errMsg,
       };
     }
   }
@@ -2281,12 +2349,16 @@ export async function claimHanaWelcomeNearOnChain(signerAccountId: string): Prom
     };
   }
   try {
-    const resp = await fetch('/api/near-relayer', {
+    const sessionPublicKey = isCitizenSubAccountId(cleanAccount)
+      ? await getOrCreateCitizenSessionPublicKey().catch(() => '')
+      : '';
+    const resp = await fetch(resolveApiUrl('/api/near-relayer'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action: 'claim_welcome_gift',
         accountId: cleanAccount,
+        sessionPublicKey: sessionPublicKey || undefined,
       }),
     });
     const data = (await resp.json().catch(() => ({}))) as {

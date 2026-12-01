@@ -15,9 +15,11 @@ import {
   getNearBlocksAccountUrl,
   getNearBlocksTxUrl,
   getOrCreateCitizenSessionPublicKey,
+  isCitizenSubAccountId,
   provisionUniqueCitizenSubAccount,
   resolveNearRpcUrl,
   resolvePostClaimNearBalance,
+  signAndSendNearTransaction,
   extractHouseStyleFromNftMetadata,
   verifyNep171GamepassOwnership,
 } from './nearClient';
@@ -1340,6 +1342,42 @@ test('extractHouseStyleFromNftMetadata and verifyNep171GamepassOwnership resolve
     assert.equal(verifiedLegacy.verified, true);
     assert.equal(verifiedLegacy.houseStyle, 'glass_modern');
     assert.equal(verifiedLegacy.token?.houseStyle, 'glass_modern');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('isCitizenSubAccountId recognizes both cerria-social.testnet and buddiesblitz.testnet citizen accounts', () => {
+  assert.equal(isCitizenSubAccountId('akune.cerria-social.testnet'), true);
+  assert.equal(isCitizenSubAccountId('judge01.buddiesblitz.testnet'), true);
+  assert.equal(isCitizenSubAccountId('cerria-social.testnet'), false);
+  assert.equal(isCitizenSubAccountId('buddiesblitz.testnet'), false);
+  assert.equal(isCitizenSubAccountId('meteoruser.testnet'), false);
+});
+
+test('signAndSendNearTransaction keeps Google citizen sub-accounts in-game and never falls through to external Meteor wallet', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    // Simulate missing on-chain key so local signing cannot broadcast
+    globalThis.fetch = (async () =>
+      ({
+        ok: true,
+        json: async () => ({
+          error: { name: 'HANDLER_ERROR', cause: { name: 'UNKNOWN_ACCOUNT' } },
+        }),
+      }) as Response) as typeof fetch;
+
+    const res = await signAndSendNearTransaction({
+      signerAccountId: 'akune.cerria-social.testnet',
+      receiverId: RESPITE_NEP141_METADATA.contractId,
+      methodName: 'swap_near_for_respite',
+      args: {},
+      gas: '50000000000000',
+      depositYocto: '300000000000000000000000',
+    });
+
+    assert.equal(res.ok, false);
+    assert.match(res.error || '', /in-game Cerria wallet/i);
   } finally {
     globalThis.fetch = originalFetch;
   }

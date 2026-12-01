@@ -21,6 +21,7 @@ import {
   WalletCurrencyCardStack,
 } from './WalletCurrencyCardStack';
 import { soundEngine } from '../game/audio';
+import { RESPITE_NEP141_METADATA } from '../lib/nearClient';
 import {
   BALANCE_PEEK_DURATION_MS,
   buildOrderedWalletBalances,
@@ -129,7 +130,7 @@ const CURRENCY_ROLE_SUBTITLE: Record<WalletCurrencyId, string> = {
   CERCOIN: 'Apt & Outfits',
 };
 
-const NEAR_TO_RESPITE_RATE = 100;
+const NEAR_TO_RESPITE_RATE = RESPITE_NEP141_METADATA.rateRespitePerNear;
 
 export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
   embeddedInPhone,
@@ -1363,6 +1364,20 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                     setExchangeFeedback({
                       type: 'error',
                       text: 'Enter a valid swap amount.',
+                    });
+                    return;
+                  }
+                  if (isNearToRespite && amt + 0.05 > nearBalance) {
+                    setExchangeFeedback({
+                      type: 'error',
+                      text: `Need ${(amt + 0.05).toFixed(2)} NEAR (incl. gas). Lower amount or claim Hana's Welcome Pass.`,
+                    });
+                    return;
+                  }
+                  if (!isNearToRespite && amt > respiteBalance) {
+                    setExchangeFeedback({
+                      type: 'error',
+                      text: `Not enough RESPITE (have ${respiteBalance.toLocaleString()}).`,
                     });
                     return;
                   }

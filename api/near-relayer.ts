@@ -698,16 +698,69 @@ export async function handleNearRelayerRequest(
         };
       }
 
-      // Action::Transfer = 3 (1.50 NEAR gasless gift directly to player wallet)
+      // Check whether recipient already exists on-chain. If it is a citizen sub-account
+      // of masterAccountId that wasn't created on-chain yet, create + fund + attach keys
+      // atomically in one transaction so the player's in-game wallet works immediately.
+      let recipientExists = false;
+      try {
+        await nearRpcCall(rpcUrl, 'query', {
+          request_type: 'view_account',
+          finality: 'final',
+          account_id: recipientAccount,
+        });
+        recipientExists = true;
+      } catch {
+        recipientExists = false;
+      }
+
       const transferAction = Buffer.concat([Buffer.from([3]), borshU128(GIFT_NEAR_YOCTO)]);
+      const giftActions: Buffer[] = [];
+      const isDirectSubOfMaster =
+        recipientAccount.endsWith(`.${masterAccountId}`) &&
+        recipientAccount.slice(0, -(masterAccountId.length + 1)).indexOf('.') === -1;
+
+      if (!recipientExists && isDirectSubOfMaster) {
+        const rawSessionPub =
+          typeof body.sessionPublicKey === 'string' ? body.sessionPublicKey.trim() : '';
+        const sessionClean = rawSessionPub.replace(/^ed25519:/i, '');
+        const sessionPubBytes = sessionClean.length > 10 ? base58Decode(sessionClean) : null;
+
+        giftActions.push(Buffer.from([0])); // Action::CreateAccount
+        giftActions.push(transferAction); // Action::Transfer (1.50 NEAR)
+        giftActions.push(
+          Buffer.concat([
+            Buffer.from([5]),
+            borshPubKeyEd25519(pubKeyBytes),
+            borshU64(0n),
+            Buffer.from([1]), // FullAccess recovery key for master
+          ]),
+        );
+        if (
+          sessionPubBytes &&
+          sessionPubBytes.length === 32 &&
+          Buffer.compare(Buffer.from(sessionPubBytes), Buffer.from(pubKeyBytes)) !== 0
+        ) {
+          giftActions.push(
+            Buffer.concat([
+              Buffer.from([5]),
+              borshPubKeyEd25519(sessionPubBytes),
+              borshU64(0n),
+              Buffer.from([1]), // FullAccess in-game browser key
+            ]),
+          );
+        }
+      } else {
+        giftActions.push(transferAction);
+      }
+
       const txBytes = Buffer.concat([
         borshString(masterAccountId),
         borshPubKeyEd25519(pubKeyBytes),
         borshU64(nextNonce),
         borshString(recipientAccount),
         Buffer.from(blockHashBytes),
-        borshU32(1),
-        transferAction,
+        borshU32(giftActions.length),
+        ...giftActions,
       ]);
       const txHash = crypto.createHash('sha256').update(txBytes).digest();
       const signature = crypto.sign(null, txHash, keyObject);
