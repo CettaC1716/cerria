@@ -601,6 +601,7 @@ import {
   type DbPropertyListingRow,
   type FishNftMarketSalesStats,
   type WorldMultiplayerPairedPoseEvent,
+  type WorldMultiplayerRidePillionEvent,
   type CerriaLetter,
 } from './lib/supabaseClient';
 import {
@@ -3948,6 +3949,16 @@ export default function App() {
   const [pairedStatus, setPairedStatus] = useState<PairedInteractionStatusState | null>(null);
   const [incomingPairedInvite, setIncomingPairedInvite] =
     useState<WorldMultiplayerPairedPoseEvent | null>(null);
+  const [playerPillionStatus, setPlayerPillionStatus] = useState<{
+    active: boolean;
+    status: 'pending' | 'active' | 'declined' | 'stopped';
+    role?: 'driver' | 'passenger';
+    partnerName?: string;
+    driverSessionId?: string;
+    passengerSessionId?: string;
+  } | null>(null);
+  const [incomingPlayerPillionInvite, setIncomingPlayerPillionInvite] =
+    useState<WorldMultiplayerRidePillionEvent | null>(null);
 
   const ownedQuickPoseItems = useMemo(
     () => getOwnedQuickPoseActionItems(effectiveOwnedApparelIds, characterGender),
@@ -3982,13 +3993,54 @@ export default function App() {
         setIncomingPairedInvite(detail);
       }
     };
+    const onPlayerPillionStatus = (e: Event) => {
+      const detail = (e as CustomEvent<{
+        active?: boolean;
+        status?: 'pending' | 'active' | 'declined' | 'stopped';
+        role?: 'driver' | 'passenger';
+        partnerName?: string;
+        driverSessionId?: string;
+        passengerSessionId?: string;
+      }>).detail;
+      if (!detail || detail.status === 'stopped') {
+        setPlayerPillionStatus(null);
+        return;
+      }
+      setPlayerPillionStatus({
+        active: Boolean(detail.active),
+        status: detail.status ?? 'active',
+        role: detail.role,
+        partnerName: detail.partnerName,
+        driverSessionId: detail.driverSessionId,
+        passengerSessionId: detail.passengerSessionId,
+      });
+      if (detail.status === 'declined') {
+        window.setTimeout(() => {
+          setPlayerPillionStatus((prev) => (prev?.status === 'declined' ? null : prev));
+        }, 3200);
+      } else if (detail.status === 'pending') {
+        window.setTimeout(() => {
+          setPlayerPillionStatus((prev) => (prev?.status === 'pending' ? null : prev));
+        }, 12000);
+      }
+    };
+    const onPlayerPillionInvite = (e: Event) => {
+      const detail = (e as CustomEvent<WorldMultiplayerRidePillionEvent>).detail;
+      if (detail?.fromSessionId) {
+        setIncomingPlayerPillionInvite(detail);
+      }
+    };
     window.addEventListener('quick-pose-status', onQuickPoseStatus);
     window.addEventListener('paired-interaction-status', onPairedStatus);
     window.addEventListener('paired-interaction-invite', onPairedInvite);
+    window.addEventListener('player-pillion-status', onPlayerPillionStatus);
+    window.addEventListener('player-pillion-invite', onPlayerPillionInvite);
     return () => {
       window.removeEventListener('quick-pose-status', onQuickPoseStatus);
       window.removeEventListener('paired-interaction-status', onPairedStatus);
       window.removeEventListener('paired-interaction-invite', onPairedInvite);
+      window.removeEventListener('player-pillion-status', onPlayerPillionStatus);
+      window.removeEventListener('player-pillion-invite', onPlayerPillionInvite);
     };
   }, []);
 
@@ -15145,6 +15197,20 @@ export default function App() {
                     setPersonalWalletTab('wallet');
                     openSmartphoneApp('wallet');
                   }}
+                  isPlayerPillionActive={Boolean(playerPillionStatus?.active)}
+                  onRideTogetherTarget={(entity) => {
+                    setIsPinTargetPopupOpen(false);
+                    if (playerPillionStatus?.active) {
+                      dispatchBuddyAction('dismountPlayerPillion');
+                      return;
+                    }
+                    dispatchBuddyAction(
+                      `requestPlayerPillion:${JSON.stringify({
+                        targetId: entity.id,
+                        targetName: entity.name.replace(/\s*\((ANDA|YOU|KAMU)\)/gi, '').trim(),
+                      })}`,
+                    );
+                  }}
                   onInteractTarget={(entity) => {
                     const namedNpc = resolveNpcId(String(entity.id));
                     if (namedNpc) {
@@ -17169,6 +17235,84 @@ export default function App() {
                 dispatchBuddyAction(`declinePairedPose:${JSON.stringify(ev)}`);
               }}
             />
+            {!isDockBlockedByModal && incomingPlayerPillionInvite && (
+              <div
+                data-player-pillion-invite="true"
+                className="fixed bottom-28 left-1/2 -translate-x-1/2 z-50 pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-full bg-[#111622]/92 backdrop-blur-xl text-white border border-amber-300/35 shadow-[0_14px_38px_rgba(0,0,0,0.55)] max-w-[92vw]"
+              >
+                <span className="text-xs font-medium text-white/92 truncate">
+                  {incomingPlayerPillionInvite.kind === 'request_ride'
+                    ? `${incomingPlayerPillionInvite.fromDisplayName} wants to hop on your Electric Scooter Bike`
+                    : `${incomingPlayerPillionInvite.fromDisplayName} invites you to ride together`}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    data-player-pillion-accept="true"
+                    onClick={() => {
+                      soundEngine.playUiConfirm();
+                      const ev = incomingPlayerPillionInvite;
+                      setIncomingPlayerPillionInvite(null);
+                      dispatchBuddyAction(`acceptPlayerPillion:${JSON.stringify(ev)}`);
+                    }}
+                    className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-[11px] cursor-pointer transition-colors"
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    data-player-pillion-decline="true"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      const ev = incomingPlayerPillionInvite;
+                      setIncomingPlayerPillionInvite(null);
+                      dispatchBuddyAction(`declinePlayerPillion:${JSON.stringify(ev)}`);
+                    }}
+                    className="px-3 py-1 rounded-full bg-white/12 hover:bg-white/20 text-white/85 font-semibold text-[11px] cursor-pointer transition-colors"
+                  >
+                    Decline
+                  </button>
+                </div>
+              </div>
+            )}
+            {!isDockBlockedByModal && playerPillionStatus && !incomingPlayerPillionInvite && (
+              <div
+                data-player-pillion-status={playerPillionStatus.status}
+                className="fixed bottom-28 left-1/2 -translate-x-1/2 z-40 pointer-events-auto flex items-center gap-2.5 px-4 py-2 rounded-full bg-[#111622]/88 backdrop-blur-xl text-white border border-white/20 shadow-[0_10px_28px_rgba(0,0,0,0.48)]"
+              >
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    playerPillionStatus.active
+                      ? 'bg-emerald-400 animate-pulse'
+                      : playerPillionStatus.status === 'pending'
+                        ? 'bg-amber-400 animate-pulse'
+                        : 'bg-rose-400'
+                  }`}
+                />
+                <span className="text-[11.5px] font-medium text-white/92 whitespace-nowrap">
+                  {playerPillionStatus.active
+                    ? playerPillionStatus.role === 'driver'
+                      ? `Riding with ${playerPillionStatus.partnerName || 'Player'} (Passenger)`
+                      : `Riding on ${playerPillionStatus.partnerName || 'Player'}'s Electric Scooter Bike`
+                    : playerPillionStatus.status === 'pending'
+                      ? `Waiting for ${playerPillionStatus.partnerName || 'Player'} to accept ride…`
+                      : `${playerPillionStatus.partnerName || 'Player'} declined the ride`}
+                </span>
+                {playerPillionStatus.active && (
+                  <button
+                    type="button"
+                    data-player-pillion-stop="true"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      dispatchBuddyAction('dismountPlayerPillion');
+                    }}
+                    className="px-3 py-0.5 rounded-full bg-rose-500 hover:bg-rose-400 text-white font-bold text-[10.5px] uppercase tracking-wide cursor-pointer transition-colors"
+                  >
+                    {playerPillionStatus.role === 'driver' ? 'Drop Off' : 'Get Off'}
+                  </button>
+                )}
+              </div>
+            )}
           </>
         );
       })()}

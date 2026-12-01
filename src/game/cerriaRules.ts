@@ -16462,6 +16462,8 @@ export interface UnifiedDockProximityCandidate {
   gender?: 'male' | 'female';
   team: 'blue' | 'red';
   status: string;
+  scooterKind?: 'electric_scooter_bike' | 'push_kick_scooter' | null;
+  ridingDriverSessionId?: string | null;
 }
 
 export function resolveUnifiedBottomDockProximity(input: {

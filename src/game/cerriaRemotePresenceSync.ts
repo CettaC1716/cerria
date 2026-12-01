@@ -1039,6 +1039,8 @@ export interface ReconcilablePeerPacket {
   showThingsOnProfile?: boolean;
   /** Compact serialized modular outfit + tint + face/body shape synced live across multiplayer peers. */
   outfitJson?: string;
+  /** Session ID of the driver whose Electric Scooter Bike pillion this peer is currently riding. */
+  ridingDriverSessionId?: string | null;
 }
 
 /**
@@ -1137,6 +1139,10 @@ export function reconcileWorldPeerPacket<T extends ReconcilablePeerPacket>(
       incoming.showWalletAddressOnProfile ?? existing.showWalletAddressOnProfile,
     showThingsOnProfile: incoming.showThingsOnProfile ?? existing.showThingsOnProfile,
     outfitJson: incoming.outfitJson ?? existing.outfitJson,
+    ridingDriverSessionId:
+      incoming.ridingDriverSessionId !== undefined
+        ? incoming.ridingDriverSessionId
+        : existing.ridingDriverSessionId,
   };
 }
 

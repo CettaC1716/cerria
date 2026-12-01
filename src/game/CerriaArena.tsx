@@ -674,6 +674,7 @@ import {
   type WorldMultiplayerEmoteEvent,
   type WorldMultiplayerChatEvent,
   type WorldMultiplayerPairedPoseEvent,
+  type WorldMultiplayerRidePillionEvent,
   type WarzoneRealtimePeer,
 } from '../lib/supabaseClient';
 import {
@@ -2983,6 +2984,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       phase: 'approaching' | 'mounted';
       approachElapsedSec: number;
       savedMerchantAnchor?: SavedNpcAnchorTransform;
+    } | null = null;
+    let activePlayerPillion: {
+      role: 'driver' | 'passenger';
+      driverSessionId: string;
+      passengerSessionId: string;
+      partnerName: string;
+      startedAtMs: number;
     } | null = null;
     let activeSitSession: {
       npcId: NpcId;
@@ -7782,6 +7790,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         npcCameraMode === 'house_interior' ||
         npcCameraMode === 'house_visit';
       const isPlayerFishing = Boolean(playerUnit && playerUnit.weaponName === 'Joran Fishing');
+      if (
+        activePlayerPillion?.role === 'driver' &&
+        (scooterRideState?.kind !== 'electric_scooter_bike' ||
+          isInInteriorForTogetherness ||
+          worldModeRef.current === 'warzone' ||
+          !playerUnit?.alive)
+      ) {
+        stopActivePlayerPillion(true);
+      }
       if (activeRideTogether) {
         const forceRide = shouldForceEndTogethernessSession({
           mode: 'ride',
@@ -13073,7 +13090,149 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           }
         }
       },
+      onRemoteRidePillion: (ev: WorldMultiplayerRidePillionEvent) => {
+        if (ev.kind === 'invite_passenger' || ev.kind === 'request_ride') {
+          window.dispatchEvent(new CustomEvent('player-pillion-invite', { detail: ev }));
+        } else if (ev.kind === 'accept') {
+          if (
+            activePlayerPillion &&
+            activePlayerPillion.driverSessionId === ev.driverSessionId &&
+            activePlayerPillion.passengerSessionId === ev.passengerSessionId &&
+            Date.now() - activePlayerPillion.startedAtMs < 3500
+          ) {
+            return;
+          }
+          const isLocalDriver = ev.driverSessionId === worldMultiplayer.sessionId;
+          const isLocalPassenger = ev.passengerSessionId === worldMultiplayer.sessionId;
+          if (!isLocalDriver && !isLocalPassenger) return;
+          if (isLocalDriver && scooterRideState?.kind !== 'electric_scooter_bike') return;
+          if (isLocalPassenger) {
+            if (scooterRideState) dismountScooter();
+            stopActivePairedInteraction(true);
+            if (activeQuickPoseState) {
+              activeQuickPoseState = null;
+              window.dispatchEvent(
+                new CustomEvent('quick-pose-status', { detail: { active: false } }),
+              );
+            }
+            if (clickToWalkState.active) {
+              clickToWalkState = cancelClickToWalkState(clickToWalkState);
+              clickToWalkIndicator3D.root.visible = false;
+            }
+            activeSeatedSpot = null;
+            activeSitSession = null;
+            endWalkTogetherNow();
+          }
+          activePlayerPillion = {
+            role: isLocalDriver ? 'driver' : 'passenger',
+            driverSessionId: ev.driverSessionId,
+            passengerSessionId: ev.passengerSessionId,
+            partnerName: ev.fromDisplayName,
+            startedAtMs: Date.now(),
+          };
+          soundEngine.playUiConfirm();
+          window.dispatchEvent(
+            new CustomEvent('player-pillion-status', {
+              detail: {
+                active: true,
+                status: 'active',
+                role: activePlayerPillion.role,
+                partnerName: ev.fromDisplayName,
+                driverSessionId: ev.driverSessionId,
+                passengerSessionId: ev.passengerSessionId,
+              },
+            }),
+          );
+        } else if (ev.kind === 'decline') {
+          window.dispatchEvent(
+            new CustomEvent('player-pillion-status', {
+              detail: {
+                active: false,
+                status: 'declined',
+                partnerName: ev.fromDisplayName,
+              },
+            }),
+          );
+        } else if (ev.kind === 'dismount') {
+          if (
+            activePlayerPillion &&
+            (activePlayerPillion.driverSessionId === ev.fromSessionId ||
+              activePlayerPillion.passengerSessionId === ev.fromSessionId) &&
+            ev.sentAtMs + 400 >= activePlayerPillion.startedAtMs
+          ) {
+            stopActivePlayerPillion(false);
+          }
+        }
+      },
     });
+
+    const resolveDriverPillionTransform = (driverSessionId: string) => {
+      if (driverSessionId === worldMultiplayer.sessionId) {
+        if (!playerUnit || scooterRideState?.kind !== 'electric_scooter_bike') return null;
+        return computeScooterPassengerTransform({
+          driverX: playerUnit.x,
+          driverZ: playerUnit.z,
+          driverYaw: scooterRideState.yaw,
+          groundY: scooterRideState.groundY,
+          slopePitchX: scooterRideState.slopePitchX,
+          leanRollZ: scooterRideState.pose?.leanRollZ ?? 0,
+        });
+      }
+      const driverAv = remotePlayerAvatars.get(driverSessionId);
+      if (
+        !driverAv ||
+        !driverAv.root.visible ||
+        driverAv.peer.scooterKind !== 'electric_scooter_bike'
+      ) {
+        return null;
+      }
+      const driverContact = computeScooterTerrainContact(
+        driverAv.renderX,
+        driverAv.renderZ,
+        driverAv.renderYaw,
+        'electric_scooter_bike',
+      );
+      return computeScooterPassengerTransform({
+        driverX: driverAv.renderX,
+        driverZ: driverAv.renderZ,
+        driverYaw: driverAv.renderYaw,
+        groundY: driverContact.groundY,
+        slopePitchX: driverContact.slopePitchX,
+        leanRollZ: driverAv.scooterPose?.leanRollZ ?? 0,
+      });
+    };
+
+    const stopActivePlayerPillion = (broadcastDismount = true) => {
+      const prev = activePlayerPillion;
+      if (!prev) return;
+      activePlayerPillion = null;
+      if (playerUnit && prev.role === 'passenger') {
+        playerUnit.isSitting = false;
+        playerUnit.vx = 0;
+        playerUnit.vz = 0;
+        playerUnit.bodyGroup.rotation.order = 'XYZ';
+        playerUnit.bodyGroup.position.set(0, 0, 0);
+        playerUnit.bodyGroup.rotation.set(0, playerUnit.yaw + Math.PI / 2, 0);
+      }
+      if (broadcastDismount) {
+        const targetSessionId =
+          prev.role === 'driver' ? prev.passengerSessionId : prev.driverSessionId;
+        worldMultiplayer.broadcastRidePillion?.({
+          fromDisplayName: playerCustomDisplayName,
+          targetSessionId,
+          driverSessionId: prev.driverSessionId,
+          passengerSessionId: prev.passengerSessionId,
+          zoneKey: getLocalMultiplayerZoneKey(),
+          kind: 'dismount',
+          sentAtMs: Date.now(),
+        });
+      }
+      window.dispatchEvent(
+        new CustomEvent('player-pillion-status', {
+          detail: { active: false, status: 'stopped' },
+        }),
+      );
+    };
 
     const ensureCafeMiraRigUpgraded = (): void => {
       if (!cafeMiraRig || cafeMiraGlbUpgraded) return;
@@ -17606,6 +17765,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         playerUnit.bodyGroup.position.set(0, 0, 0);
         playerUnit.bodyGroup.rotation.set(0, playerUnit.yaw + Math.PI / 2, 0, 'YXZ');
       }
+      if (activePlayerPillion?.role === 'driver') {
+        stopActivePlayerPillion(true);
+      }
       if (activeRideTogether) {
         const endingRide = activeRideTogether;
         activeRideTogether = null;
@@ -21207,6 +21369,148 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         }
       } else if (act === 'stopPairedPose') {
         stopActivePairedInteraction(true);
+      } else if (act.startsWith('requestPlayerPillion:')) {
+        try {
+          const payload = JSON.parse(act.slice('requestPlayerPillion:'.length)) as {
+            targetId?: string | number;
+            targetName?: string;
+          };
+          const targetIdStr = String(payload.targetId ?? '');
+          if (!playerUnit || !playerUnit.alive || !targetIdStr) return;
+          const remotePeer = remoteWorldPeers.find(
+            (p) => p.sessionId === targetIdStr || p.nearAccountId === targetIdStr,
+          );
+          if (!remotePeer) return;
+          const localHasBike = scooterRideState?.kind === 'electric_scooter_bike';
+          const peerHasBike = remotePeer.scooterKind === 'electric_scooter_bike';
+          if (localHasBike && !remotePeer.scooterKind) {
+            worldMultiplayer.broadcastRidePillion?.({
+              fromDisplayName: playerCustomDisplayName,
+              targetSessionId: remotePeer.sessionId,
+              driverSessionId: worldMultiplayer.sessionId,
+              passengerSessionId: remotePeer.sessionId,
+              zoneKey: getLocalMultiplayerZoneKey(),
+              kind: 'invite_passenger',
+              sentAtMs: Date.now(),
+            });
+          } else if (!scooterRideState && peerHasBike) {
+            worldMultiplayer.broadcastRidePillion?.({
+              fromDisplayName: playerCustomDisplayName,
+              targetSessionId: remotePeer.sessionId,
+              driverSessionId: remotePeer.sessionId,
+              passengerSessionId: worldMultiplayer.sessionId,
+              zoneKey: getLocalMultiplayerZoneKey(),
+              kind: 'request_ride',
+              sentAtMs: Date.now(),
+            });
+          } else {
+            return;
+          }
+          soundEngine.playUiClick();
+          window.dispatchEvent(
+            new CustomEvent('player-pillion-status', {
+              detail: {
+                active: false,
+                status: 'pending',
+                partnerName: payload.targetName || remotePeer.displayName,
+              },
+            }),
+          );
+        } catch {
+          // ignore malformed pillion request
+        }
+      } else if (act.startsWith('acceptPlayerPillion:')) {
+        try {
+          const ev = JSON.parse(
+            act.slice('acceptPlayerPillion:'.length),
+          ) as WorldMultiplayerRidePillionEvent;
+          if (!ev.fromSessionId || !ev.driverSessionId || !ev.passengerSessionId) return;
+          const isLocalDriver = ev.driverSessionId === worldMultiplayer.sessionId;
+          const isLocalPassenger = ev.passengerSessionId === worldMultiplayer.sessionId;
+          if (!isLocalDriver && !isLocalPassenger) return;
+          if (isLocalDriver && scooterRideState?.kind !== 'electric_scooter_bike') return;
+          if (isLocalPassenger) {
+            if (scooterRideState) dismountScooter();
+            stopActivePairedInteraction(true);
+            if (activeQuickPoseState) {
+              activeQuickPoseState = null;
+              window.dispatchEvent(
+                new CustomEvent('quick-pose-status', { detail: { active: false } }),
+              );
+            }
+            if (clickToWalkState.active) {
+              clickToWalkState = cancelClickToWalkState(clickToWalkState);
+              clickToWalkIndicator3D.root.visible = false;
+            }
+            activeSeatedSpot = null;
+            activeSitSession = null;
+            endWalkTogetherNow();
+          }
+          const acceptPayload = {
+            fromDisplayName: playerCustomDisplayName,
+            targetSessionId: ev.fromSessionId,
+            driverSessionId: ev.driverSessionId,
+            passengerSessionId: ev.passengerSessionId,
+            zoneKey: getLocalMultiplayerZoneKey(),
+            kind: 'accept' as const,
+            sentAtMs: Date.now(),
+          };
+          worldMultiplayer.broadcastRidePillion?.(acceptPayload);
+          activePlayerPillion = {
+            role: isLocalDriver ? 'driver' : 'passenger',
+            driverSessionId: ev.driverSessionId,
+            passengerSessionId: ev.passengerSessionId,
+            partnerName: ev.fromDisplayName,
+            startedAtMs: Date.now(),
+          };
+          soundEngine.playUiConfirm();
+          window.dispatchEvent(
+            new CustomEvent('player-pillion-status', {
+              detail: {
+                active: true,
+                status: 'active',
+                role: activePlayerPillion.role,
+                partnerName: ev.fromDisplayName,
+                driverSessionId: ev.driverSessionId,
+                passengerSessionId: ev.passengerSessionId,
+              },
+            }),
+          );
+          window.setTimeout(() => {
+            if (
+              activePlayerPillion &&
+              activePlayerPillion.driverSessionId === ev.driverSessionId &&
+              activePlayerPillion.passengerSessionId === ev.passengerSessionId
+            ) {
+              worldMultiplayer.broadcastRidePillion?.({
+                ...acceptPayload,
+                sentAtMs: Date.now(),
+              });
+            }
+          }, 280);
+        } catch {
+          // ignore
+        }
+      } else if (act.startsWith('declinePlayerPillion:')) {
+        try {
+          const ev = JSON.parse(
+            act.slice('declinePlayerPillion:'.length),
+          ) as WorldMultiplayerRidePillionEvent;
+          if (!ev.fromSessionId) return;
+          worldMultiplayer.broadcastRidePillion?.({
+            fromDisplayName: playerCustomDisplayName,
+            targetSessionId: ev.fromSessionId,
+            driverSessionId: ev.driverSessionId,
+            passengerSessionId: ev.passengerSessionId,
+            zoneKey: getLocalMultiplayerZoneKey(),
+            kind: 'decline',
+            sentAtMs: Date.now(),
+          });
+        } catch {
+          // ignore
+        }
+      } else if (act === 'dismountPlayerPillion') {
+        stopActivePlayerPillion(true);
       } else if (act === 'stepIntoLobbyRedPortal' || act === 'stepIntoLobbyWarzonePortal') {
         if (mountedTank) handleToggleMountTank();
         ridingTramCarIdx = null;
@@ -27548,6 +27852,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               if (activePairedSession) {
                 stopActivePairedInteraction(true);
               }
+              if (
+                activePlayerPillion?.role === 'passenger' &&
+                Date.now() - activePlayerPillion.startedAtMs > 450
+              ) {
+                stopActivePlayerPillion(true);
+              }
               if (poseModalInspectOpen || pairedModalInspectTargetId) {
                 poseModalInspectOpen = false;
                 pairedModalInspectTargetId = null;
@@ -29317,32 +29627,44 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                       camFollowPos.z,
                     );
                 const isPlayerInPairedPose = Boolean(b.isPlayer && activePairedSession);
+                const isPlayerPillionPassenger = Boolean(
+                  b.isPlayer && activePlayerPillion?.role === 'passenger',
+                );
+                const suppressStance = isPlayerInPairedPose || isPlayerPillionPassenger;
                 updateCharacterWeaponStance(
                   b.rig,
-                  isPlayerInPairedPose ? 'unarmed' : b.weaponId,
+                  suppressStance ? 'unarmed' : b.weaponId,
                   b.walkCycle,
-                  isPlayerInPairedPose ? false : isMoving,
-                  isPlayerInPairedPose ? false : b.carryingCrate !== 'none',
-                  isPlayerInPairedPose ? 0 : b.saluteTimer,
-                  isPlayerInPairedPose ? 0 : b.weaponRecoil,
-                  isPlayerInPairedPose ? 0 : b.punchTimer,
+                  suppressStance ? false : isMoving,
+                  suppressStance ? false : b.carryingCrate !== 'none',
+                  suppressStance ? 0 : b.saluteTimer,
+                  suppressStance ? 0 : b.weaponRecoil,
+                  suppressStance ? 0 : b.punchTimer,
                   b.punchHand,
-                  isPlayerInPairedPose ? 0 : b.kickTimer,
-                  isPlayerInPairedPose ? 0 : b.jumpOffset,
-                  isPlayerInPairedPose ? 0 : walkSync.legSwingAmplitude,
-                  isPlayerInPairedPose ? 0 : unitStrafeDir,
+                  suppressStance ? 0 : b.kickTimer,
+                  suppressStance ? 0 : b.jumpOffset,
+                  suppressStance ? 0 : walkSync.legSwingAmplitude,
+                  suppressStance ? 0 : unitStrafeDir,
                   true,
                   'front',
                   unitForwardDir,
                   b.yaw,
-                  isPlayerInPairedPose ? 0 : speedMag,
-                  isPlayerInPairedPose ? false : unitIsSitting,
-                  isPlayerInPairedPose ? false : unitIsDriving,
-                  isPlayerInPairedPose ? false : unitIsSleeping,
-                  isPlayerInPairedPose ? null : scooterPose,
-                  isPlayerInPairedPose ? 'idle' : unitCafeWorkAction,
-                  b.isPlayer && activeSeatedSpot?.sitVariant ? activeSeatedSpot.sitVariant : 'chair',
-                  isPlayerInPairedPose ? null : b.isPlayer ? activeCafeConsumeItemId : null,
+                  suppressStance ? 0 : speedMag,
+                  isPlayerPillionPassenger
+                    ? true
+                    : isPlayerInPairedPose
+                      ? false
+                      : unitIsSitting,
+                  suppressStance ? false : unitIsDriving,
+                  suppressStance ? false : unitIsSleeping,
+                  suppressStance ? null : scooterPose,
+                  suppressStance ? 'idle' : unitCafeWorkAction,
+                  isPlayerPillionPassenger
+                    ? 'chair'
+                    : b.isPlayer && activeSeatedSpot?.sitVariant
+                      ? activeSeatedSpot.sitVariant
+                      : 'chair',
+                  suppressStance ? null : b.isPlayer ? activeCafeConsumeItemId : null,
                   unitSecondaryLod,
                 );
               }
@@ -33784,6 +34106,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 showWalletAddressOnProfile: localPrivacy.showWalletAddressOnProfile,
                 showThingsOnProfile: localPrivacy.showThingsOnProfile,
                 outfitJson: latestLocalOutfitJson || undefined,
+                ridingDriverSessionId:
+                  activePlayerPillion?.role === 'passenger'
+                    ? activePlayerPillion.driverSessionId
+                    : null,
               },
               zoneChanged || chatChanged || emoteChanged,
             );
@@ -34219,6 +34545,17 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 : activeEmoteClip === 'cafe:serve'
                   ? 'serve'
                   : 'idle';
+          const avPillionDriverId =
+            peer.ridingDriverSessionId ||
+            (activePlayerPillion?.role === 'driver' &&
+            activePlayerPillion.passengerSessionId === peer.sessionId
+              ? worldMultiplayer.sessionId
+              : null);
+          const avPillionTf = avPillionDriverId
+            ? resolveDriverPillionTransform(avPillionDriverId)
+            : null;
+          const isRemotePillionPassenger = Boolean(avPillionTf);
+          const suppressPeerStance = isPairedRemotePeer || isRemotePillionPassenger;
           if (distToPeer <= 44.0) {
             const peerSeed =
               peer.sessionId.length > 0
@@ -34230,6 +34567,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               peerSeed,
               false,
               isPairedRemotePeer ||
+                isRemotePillionPassenger ||
                 peerWalk.isMoving ||
                 av.remotePunchTimer > 0 ||
                 av.remoteKickTimer > 0 ||
@@ -34249,34 +34587,38 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               );
               updateCharacterWeaponStance(
                 av.rig,
-                isPairedRemotePeer ? 'unarmed' : peerWeaponId,
+                suppressPeerStance ? 'unarmed' : peerWeaponId,
                 av.walkCycle,
-                isPairedRemotePeer ? false : peerWalk.isMoving,
-                isPairedRemotePeer
+                suppressPeerStance ? false : peerWalk.isMoving,
+                suppressPeerStance
                   ? false
                   : peer.carryingCrate !== 'none' && peer.carryingCrate !== '',
                 0,
-                isPairedRemotePeer ? 0 : av.fishingCastRecoilTimer > 0 ? 0.4 : 0,
-                isPairedRemotePeer ? 0 : av.remotePunchTimer,
+                suppressPeerStance ? 0 : av.fishingCastRecoilTimer > 0 ? 0.4 : 0,
+                suppressPeerStance ? 0 : av.remotePunchTimer,
                 'right',
-                isPairedRemotePeer ? 0 : av.remoteKickTimer,
-                isPairedRemotePeer ? 0 : av.renderJumpOffset,
-                isPairedRemotePeer ? 0 : peerWalk.legSwingAmplitude,
+                suppressPeerStance ? 0 : av.remoteKickTimer,
+                suppressPeerStance ? 0 : av.renderJumpOffset,
+                suppressPeerStance ? 0 : peerWalk.legSwingAmplitude,
                 0,
                 true,
                 'front',
                 1,
                 av.renderYaw,
-                isPairedRemotePeer ? 0 : peerSpeed,
-                isPairedRemotePeer
-                  ? false
-                  : peer.isSitting || peer.scooterKind === 'electric_scooter_bike',
-                isPairedRemotePeer ? false : peer.isDriving,
-                isPairedRemotePeer ? false : activeEmoteClip === 'bed:sleep',
-                isPairedRemotePeer ? null : peer.scooterKind ? av.scooterPose : null,
-                isPairedRemotePeer ? 'idle' : peerCafeWorkAction,
-                resolvePeerSitVariantAndLift(activeEmoteClip, peer.isSitting).variant,
-                isPairedRemotePeer ? null : parsePeerEatEmoteItemId(activeEmoteClip),
+                suppressPeerStance ? 0 : peerSpeed,
+                isRemotePillionPassenger
+                  ? true
+                  : isPairedRemotePeer
+                    ? false
+                    : peer.isSitting || peer.scooterKind === 'electric_scooter_bike',
+                suppressPeerStance ? false : peer.isDriving,
+                suppressPeerStance ? false : activeEmoteClip === 'bed:sleep',
+                suppressPeerStance ? null : peer.scooterKind ? av.scooterPose : null,
+                suppressPeerStance ? 'idle' : peerCafeWorkAction,
+                isRemotePillionPassenger
+                  ? 'chair'
+                  : resolvePeerSitVariantAndLift(activeEmoteClip, peer.isSitting).variant,
+                suppressPeerStance ? null : parsePeerEatEmoteItemId(activeEmoteClip),
                 peerSecondaryLod,
               );
               if (
@@ -35618,6 +35960,36 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             scooterRideState.slopePitchX,
             0,
           );
+        } else if (b.isPlayer && activePlayerPillion?.role === 'passenger') {
+          const localPillionTf = resolveDriverPillionTransform(activePlayerPillion.driverSessionId);
+          if (localPillionTf) {
+            b.x = localPillionTf.worldX;
+            b.z = localPillionTf.worldZ;
+            b.vx = 0;
+            b.vz = 0;
+            b.yaw = localPillionTf.yaw;
+            b.visualYaw = localPillionTf.yaw;
+            b.isSitting = true;
+            b.bodyGroup.rotation.order = 'YXZ';
+            b.bodyGroup.rotation.set(
+              localPillionTf.rollZ,
+              localPillionTf.yaw,
+              -localPillionTf.pitchX,
+            );
+            b.bodyGroup.position.set(0, 0, 0);
+            applyPlanetCurvatureToObject(
+              b.root,
+              localPillionTf.worldX,
+              localPillionTf.worldY + localPillionTf.bodyLiftY,
+              localPillionTf.worldZ,
+              planetPivotX,
+              planetPivotZ,
+              0,
+              kCurve,
+            );
+          } else if (Date.now() - activePlayerPillion.startedAtMs > 900) {
+            stopActivePlayerPillion(false);
+          }
         } else {
           const seatLift =
             b.isPlayer && b.isSitting && activeSeatedSpot
@@ -35670,6 +36042,38 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           av.root.rotation.set(0, 0, 0);
           av.root.scale.setScalar(0.55);
         } else {
+          const avAlignDriverId =
+            av.peer.ridingDriverSessionId ||
+            (activePlayerPillion?.role === 'driver' &&
+            activePlayerPillion.passengerSessionId === av.peer.sessionId
+              ? worldMultiplayer.sessionId
+              : null);
+          const avAlignPillionTf = avAlignDriverId
+            ? resolveDriverPillionTransform(avAlignDriverId)
+            : null;
+          if (avAlignPillionTf) {
+            av.renderX = avAlignPillionTf.worldX;
+            av.renderZ = avAlignPillionTf.worldZ;
+            av.renderYaw = avAlignPillionTf.yaw;
+            av.bodyGroup.rotation.order = 'YXZ';
+            av.bodyGroup.rotation.set(
+              avAlignPillionTf.rollZ,
+              avAlignPillionTf.yaw,
+              -avAlignPillionTf.pitchX,
+            );
+            av.bodyGroup.position.set(0, 0, 0);
+            applyPlanetCurvatureToObject(
+              av.root,
+              avAlignPillionTf.worldX,
+              avAlignPillionTf.worldY + avAlignPillionTf.bodyLiftY,
+              avAlignPillionTf.worldZ,
+              planetPivotX,
+              planetPivotZ,
+              0,
+              kCurve,
+            );
+            continue;
+          }
           const avTerrainY = getTerrainElevation(av.renderX, av.renderZ);
           const avScooterContact =
             av.peer.scooterKind && av.scooterPose
@@ -38897,9 +39301,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               isMerchant: false,
               team: av.peer.team,
               status:
-                av.peer.weaponId === 'fishing_rod'
-                  ? 'Fishing'
-                  : av.peer.nearAccountId || 'Online Citizen',
+                av.peer.scooterKind === 'electric_scooter_bike'
+                  ? 'Riding Bike'
+                  : av.peer.weaponId === 'fishing_rod'
+                    ? 'Fishing'
+                    : av.peer.nearAccountId || 'Online Citizen',
+              scooterKind: av.peer.scooterKind ?? null,
+              ridingDriverSessionId: av.peer.ridingDriverSessionId ?? null,
             });
           }
 
@@ -39649,9 +40057,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                     isMerchant: false,
                     team: av.peer.team,
                     status:
-                      av.peer.weaponId === 'fishing_rod'
-                        ? 'Fishing'
-                        : av.peer.nearAccountId || 'Online Citizen',
+                      av.peer.scooterKind === 'electric_scooter_bike'
+                        ? 'Riding Bike'
+                        : av.peer.weaponId === 'fishing_rod'
+                          ? 'Fishing'
+                          : av.peer.nearAccountId || 'Online Citizen',
+                    scooterKind: av.peer.scooterKind ?? null,
+                    ridingDriverSessionId: av.peer.ridingDriverSessionId ?? null,
                   },
                   remotePinId,
                 );
@@ -40849,6 +41261,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             apartmentVisits?: 'everyone' | 'friends' | 'only_me';
             showWalletAddressOnProfile?: boolean;
             showThingsOnProfile?: boolean;
+            scooterKind?: 'electric_scooter_bike' | 'push_kick_scooter' | null;
+            ridingDriverSessionId?: string | null;
           }> = [];
           const curZoneForHud = getLocalMultiplayerZoneKey();
           // 0. Real-Time Online Players across City, Houses & Warzone
@@ -40880,6 +41294,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               apartmentVisits: rp.apartmentVisits,
               showWalletAddressOnProfile: rp.showWalletAddressOnProfile,
               showThingsOnProfile: rp.showThingsOnProfile,
+              scooterKind: rp.scooterKind ?? null,
+              ridingDriverSessionId: rp.ridingDriverSessionId ?? null,
               status:
                 rp.statusCaption ||
                 (rp.zoneKey === 'warzone'

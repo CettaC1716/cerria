@@ -76,6 +76,8 @@ export interface HudBottomAvatarDockProps {
   onTalkCitizenTarget?: (entity: NearbyEntityUser) => void;
   onGiftTarget?: (entity: NearbyEntityUser) => void;
   onInteractTarget?: (entity: NearbyEntityUser) => void;
+  isPlayerPillionActive?: boolean;
+  onRideTogetherTarget?: (entity: NearbyEntityUser) => void;
   onOpenProfile: () => void;
   onOpenBag: () => void;
   onOpenScooterShowroom: () => void;
@@ -252,6 +254,8 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
   onTalkCitizenTarget,
   onGiftTarget,
   onInteractTarget,
+  isPlayerPillionActive = false,
+  onRideTogetherTarget,
   onOpenProfile,
   onOpenBag,
   onOpenScooterShowroom,
@@ -496,6 +500,36 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
                   className="w-7 h-7 rounded-full bg-gradient-to-br from-fuchsia-400 to-purple-600 text-white flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
                 >
                   <HeartHandshake className="w-3.5 h-3.5 stroke-[2.2]" />
+                </button>
+              )}
+            {targetIsRealPlayer &&
+              !isGuestMode &&
+              canMountScooterOutdoors &&
+              onRideTogetherTarget &&
+              (isPlayerPillionActive ||
+                (equippedScooterKind === 'electric_scooter_bike' && !targetEntity.scooterKind) ||
+                (!equippedScooterKind && targetEntity.scooterKind === 'electric_scooter_bike')) && (
+                <button
+                  type="button"
+                  data-target-action="ride_pillion"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onRideTogetherTarget(targetEntity);
+                  }}
+                  aria-label={
+                    isPlayerPillionActive
+                      ? 'Dismount ride'
+                      : equippedScooterKind === 'electric_scooter_bike'
+                        ? `Invite ${displayName} to ride`
+                        : `Hop on ${displayName}'s bike`
+                  }
+                  className={`w-7 h-7 rounded-full text-white flex items-center justify-center shrink-0 cursor-pointer active:scale-95 ${
+                    isPlayerPillionActive
+                      ? 'bg-gradient-to-br from-rose-400 to-red-600'
+                      : 'bg-gradient-to-br from-amber-400 to-orange-600'
+                  }`}
+                >
+                  <Bike className="w-3.5 h-3.5 stroke-[2.2]" />
                 </button>
               )}
             {matchingPendingChip && onTapPendingTogethernessChip && (
@@ -966,6 +1000,47 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
                       className="w-9 h-9 rounded-full bg-gradient-to-br from-fuchsia-400 to-purple-600 hover:brightness-110 border border-fuchsia-200/50 text-white shadow-[0_4px_12px_rgba(192,38,211,0.4)] flex items-center justify-center transition-all active:scale-95 cursor-pointer"
                     >
                       <HeartHandshake className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
+                    </button>
+                  )}
+
+                {/* 4b. Multiplayer Electric Scooter Bike Pillion Ride (Invite Passenger / Hop On / Dismount) */}
+                {targetIsRealPlayer &&
+                  !isGuestMode &&
+                  canMountScooterOutdoors &&
+                  onRideTogetherTarget &&
+                  (isPlayerPillionActive ||
+                    (equippedScooterKind === 'electric_scooter_bike' &&
+                      !targetEntity.scooterKind) ||
+                    (!equippedScooterKind &&
+                      targetEntity.scooterKind === 'electric_scooter_bike')) && (
+                    <button
+                      type="button"
+                      data-target-action="ride_pillion"
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        onRideTogetherTarget(targetEntity);
+                      }}
+                      title={
+                        isPlayerPillionActive
+                          ? 'Dismount Ride'
+                          : equippedScooterKind === 'electric_scooter_bike'
+                            ? `Invite ${displayName} to Ride Together`
+                            : `Hop on ${displayName}'s Electric Scooter Bike`
+                      }
+                      aria-label={
+                        isPlayerPillionActive
+                          ? 'Dismount Ride'
+                          : equippedScooterKind === 'electric_scooter_bike'
+                            ? `Invite ${displayName} to Ride Together`
+                            : `Hop on ${displayName}'s Electric Scooter Bike`
+                      }
+                      className={`w-9 h-9 rounded-full hover:brightness-110 border text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+                        isPlayerPillionActive
+                          ? 'bg-gradient-to-br from-rose-400 to-red-600 border-rose-200/50 shadow-[0_4px_12px_rgba(244,63,94,0.45)]'
+                          : 'bg-gradient-to-br from-amber-400 to-orange-600 border-amber-200/55 shadow-[0_4px_12px_rgba(245,158,11,0.45)]'
+                      }`}
+                    >
+                      <Bike className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
                     </button>
                   )}
 

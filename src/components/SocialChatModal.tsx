@@ -111,6 +111,8 @@ export interface NearbyEntityUser {
   apartmentVisits?: ApartmentVisitPermission;
   showWalletAddressOnProfile?: boolean;
   showThingsOnProfile?: boolean;
+  scooterKind?: 'electric_scooter_bike' | 'push_kick_scooter' | null;
+  ridingDriverSessionId?: string | null;
 }
 
 export interface ChatMessage {

@@ -1600,6 +1600,7 @@ export interface WorldMultiplayerPeerState {
   showWalletAddressOnProfile?: boolean;
   showThingsOnProfile?: boolean;
   outfitJson?: string;
+  ridingDriverSessionId?: string | null;
 }
 
 export interface WorldMultiplayerEmoteEvent {
@@ -1653,6 +1654,17 @@ export interface WorldMultiplayerPairedPoseEvent {
   sentAtMs: number;
 }
 
+export interface WorldMultiplayerRidePillionEvent {
+  fromSessionId: string;
+  fromDisplayName: string;
+  targetSessionId: string;
+  driverSessionId: string;
+  passengerSessionId: string;
+  zoneKey: MultiplayerZoneKey;
+  kind: 'invite_passenger' | 'request_ride' | 'accept' | 'decline' | 'dismount';
+  sentAtMs: number;
+}
+
 export interface WorldMultiplayerController {
   readonly sessionId: string;
   publishLocalPose: (
@@ -1663,6 +1675,7 @@ export interface WorldMultiplayerController {
   broadcastEmote?: (emote: Omit<WorldMultiplayerEmoteEvent, 'fromSessionId'>) => void;
   broadcastChat?: (chat: Omit<WorldMultiplayerChatEvent, 'fromSessionId'>) => void;
   broadcastPairedPose?: (ev: Omit<WorldMultiplayerPairedPoseEvent, 'fromSessionId'>) => void;
+  broadcastRidePillion?: (ev: Omit<WorldMultiplayerRidePillionEvent, 'fromSessionId'>) => void;
   unsubscribe: () => void;
 }
 
@@ -1700,6 +1713,7 @@ export function subscribeToWorldMultiplayer(handlers: {
   onRemoteEmote?: (emote: WorldMultiplayerEmoteEvent) => void;
   onRemoteChat?: (chat: WorldMultiplayerChatEvent) => void;
   onRemotePairedPose?: (ev: WorldMultiplayerPairedPoseEvent) => void;
+  onRemoteRidePillion?: (ev: WorldMultiplayerRidePillionEvent) => void;
   onSessionSuperseded?: () => void;
 }): WorldMultiplayerController {
   const sessionId = getOrCreateTabMultiplayerSessionId();
@@ -1713,6 +1727,7 @@ export function subscribeToWorldMultiplayer(handlers: {
       broadcastEmote: () => {},
       broadcastChat: () => {},
       broadcastPairedPose: () => {},
+      broadcastRidePillion: () => {},
       unsubscribe: () => {},
     };
   }
@@ -1845,6 +1860,12 @@ export function subscribeToWorldMultiplayer(handlers: {
         typeof raw.outfitJson === 'string' && raw.outfitJson.length > 0 && raw.outfitJson.length <= 4096
           ? raw.outfitJson
           : existingFallback?.outfitJson,
+      ridingDriverSessionId:
+        typeof raw.ridingDriverSessionId === 'string' && raw.ridingDriverSessionId.length > 0
+          ? raw.ridingDriverSessionId
+          : raw.ridingDriverSessionId === null
+            ? null
+            : existingFallback?.ridingDriverSessionId ?? null,
     };
   };
 
@@ -2048,6 +2069,33 @@ export function subscribeToWorldMultiplayer(handlers: {
           anchorX: Number(raw.anchorX) || 0,
           anchorZ: Number(raw.anchorZ) || 0,
           anchorYaw: Number(raw.anchorYaw) || 0,
+          sentAtMs: Number(raw.sentAtMs) || Date.now(),
+        });
+      })
+      .on('broadcast', { event: 'peer_ride_pillion' }, ({ payload }) => {
+        if (!payload || typeof payload !== 'object' || !handlers.onRemoteRidePillion) return;
+        const raw = payload as Partial<WorldMultiplayerRidePillionEvent>;
+        if (!raw.fromSessionId || raw.fromSessionId === sessionId) return;
+        if (raw.targetSessionId && raw.targetSessionId !== sessionId) return;
+        const kind =
+          raw.kind === 'request_ride' ||
+          raw.kind === 'accept' ||
+          raw.kind === 'decline' ||
+          raw.kind === 'dismount'
+            ? raw.kind
+            : 'invite_passenger';
+        handlers.onRemoteRidePillion({
+          fromSessionId: raw.fromSessionId,
+          fromDisplayName:
+            typeof raw.fromDisplayName === 'string' && raw.fromDisplayName.trim()
+              ? raw.fromDisplayName.trim().slice(0, 28)
+              : 'PLAYER',
+          targetSessionId: typeof raw.targetSessionId === 'string' ? raw.targetSessionId : sessionId,
+          driverSessionId: typeof raw.driverSessionId === 'string' ? raw.driverSessionId : '',
+          passengerSessionId:
+            typeof raw.passengerSessionId === 'string' ? raw.passengerSessionId : '',
+          zoneKey: typeof raw.zoneKey === 'string' ? raw.zoneKey : 'city',
+          kind,
           sentAtMs: Number(raw.sentAtMs) || Date.now(),
         });
       })
@@ -2315,6 +2363,19 @@ export function subscribeToWorldMultiplayer(handlers: {
           })
           .catch(() => {});
       },
+      broadcastRidePillion: (ev) => {
+        if (!isSubscribed) return;
+        channel
+          .send({
+            type: 'broadcast',
+            event: 'peer_ride_pillion',
+            payload: {
+              fromSessionId: sessionId,
+              ...ev,
+            } satisfies WorldMultiplayerRidePillionEvent,
+          })
+          .catch(() => {});
+      },
       unsubscribe: () => {
         isSubscribed = false;
         clearInterval(heartbeatTimer);
@@ -2335,6 +2396,7 @@ export function subscribeToWorldMultiplayer(handlers: {
       broadcastEmote: () => {},
       broadcastChat: () => {},
       broadcastPairedPose: () => {},
+      broadcastRidePillion: () => {},
       unsubscribe: () => {},
     };
   }
