@@ -2511,7 +2511,7 @@ export default function App() {
     if (activeAcct) {
       try {
         localClaimed =
-          window.localStorage.getItem(`bb_hana_tester_pass_claimed_v1:${activeAcct}`) === '1';
+          window.localStorage.getItem(`bb_hana_tester_pass_claimed_v2:${activeAcct}`) === '1';
       } catch {
         localClaimed = false;
       }
@@ -2523,7 +2523,7 @@ export default function App() {
       }
       if (ownsSoulboundPass && activeAcct && !localClaimed) {
         try {
-          window.localStorage.setItem(`bb_hana_tester_pass_claimed_v1:${activeAcct}`, '1');
+          window.localStorage.setItem(`bb_hana_tester_pass_claimed_v2:${activeAcct}`, '1');
         } catch {
           // ignore storage failures
         }
@@ -7967,14 +7967,22 @@ export default function App() {
       // starter-bonus card for players who had already claimed.
       const hasOffChainTesterClaim = loginMarketTxs.some(
         (tx) =>
-          tx.action_type === 'claim_tester_welcome_pass' ||
+          (tx.action_type === 'claim_tester_welcome_pass' &&
+            Number(tx.amount || 0) > 0 &&
+            Boolean(tx.near_tx_hash)) ||
           tx.action_type === 'claim_starter_pack' ||
           tx.action_type === 'claim_starter_near',
       );
       if (hanaStatus.verified || hasOffChainTesterClaim) {
-        setHanaWelcomeNearClaimed(
-          Boolean(hanaStatus.callerAlreadyClaimed || hasOffChainTesterClaim),
-        );
+        const verifiedClaimed = Boolean(hanaStatus.callerAlreadyClaimed || hasOffChainTesterClaim);
+        setHanaWelcomeNearClaimed(verifiedClaimed);
+        if (verifiedClaimed) {
+          try {
+            window.localStorage.setItem(`bb_hana_tester_pass_claimed_v2:${normalizedWallet}`, '1');
+          } catch {
+            // ignore storage failures
+          }
+        }
       }
       const hasAuthoritativeOnChainBalance =
         Boolean(accountView) || onChainRespiteRaw !== null || onChainEstate !== null;
@@ -8188,7 +8196,7 @@ export default function App() {
         if (hasServerSoulboundPass) {
           setHanaWelcomeNearClaimed(true);
           try {
-            window.localStorage.setItem(`bb_hana_tester_pass_claimed_v1:${normalizedWallet}`, '1');
+            window.localStorage.setItem(`bb_hana_tester_pass_claimed_v2:${normalizedWallet}`, '1');
           } catch {
             // ignore storage failures
           }
@@ -8205,7 +8213,7 @@ export default function App() {
         if (hasServerSoulboundPass) {
           setHanaWelcomeNearClaimed(true);
           try {
-            window.localStorage.setItem(`bb_hana_tester_pass_claimed_v1:${normalizedWallet}`, '1');
+            window.localStorage.setItem(`bb_hana_tester_pass_claimed_v2:${normalizedWallet}`, '1');
           } catch {
             // ignore storage failures
           }
@@ -9378,7 +9386,7 @@ export default function App() {
 
     setHanaWelcomeNearClaimed(true);
     try {
-      window.localStorage.setItem(`bb_hana_tester_pass_claimed_v1:${actorAccount}`, '1');
+      window.localStorage.setItem(`bb_hana_tester_pass_claimed_v2:${actorAccount}`, '1');
     } catch {
       // ignore storage failures
     }
@@ -9431,22 +9439,26 @@ export default function App() {
     // Gasless Cerria Tester Welcome Pass: +1.50 NEAR on-chain + 1,000 CerBucks + 350 CerCoins + Soulbound Pass (1x per account).
     const starterCerbuck = claimRes.amountCerbuck ?? 1000;
     const starterCercoin = claimRes.amountCercoin ?? 350;
-    const nextCerbuck = hudRef.current.gold + starterCerbuck;
-    const nextCercoin = cercoinBalanceRef.current + starterCercoin;
-    setHud((prev) => ({ ...prev, gold: prev.gold + starterCerbuck }));
+    const prevCerbuck = Math.max(0, Math.floor(hudRef.current.gold || 0));
+    const nextCerbuck = Math.max(
+      prevCerbuck + starterCerbuck,
+      typeof claimRes.cerbuckBalance === 'number' ? Math.floor(claimRes.cerbuckBalance) : 0,
+    );
+    const cerbuckDelta = nextCerbuck - prevCerbuck;
+    if (cerbuckDelta !== 0) {
+      // Sync Phaser engine gold state so periodic HUD ticks never overwrite CerBucks back to 0.
+      dispatchBuddyAction(`adjustPlayerCerbuck:${cerbuckDelta}`);
+    }
+    hudRef.current = { ...hudRef.current, gold: nextCerbuck };
+    setHud((prev) => ({ ...prev, gold: nextCerbuck }));
+
+    const nextCercoin = Math.max(
+      cercoinBalanceRef.current + starterCercoin,
+      typeof claimRes.cercoinBalance === 'number' ? Math.floor(claimRes.cercoinBalance) : 0,
+    );
+    cercoinBalanceRef.current = nextCercoin;
     setCercoinBalance(nextCercoin);
 
-    void logMarketTransactionToSupabase({
-      merchant_id: 'lobby_cafe',
-      actor_near_account: actorAccount,
-      action_type: 'claim_tester_welcome_pass',
-      item_id: CERRIA_TESTER_WELCOME_PASS_ITEM_ID,
-      currency: 'NEAR',
-      amount: claimRes.amountNear || 1.5,
-      unit_price: 1,
-      reasoning_summary: `Cerria Tester Welcome Pass (Soulbound) from Hana · +${claimRes.amountNear.toFixed(2)} NEAR + ${starterCerbuck.toLocaleString()} CerBucks + ${starterCercoin} CerCoins.`,
-      near_tx_hash: claimRes.txHash || undefined,
-    });
     void syncPlayerBalancesToSupabase({
       nearAccountId: actorAccount,
       cerbuckBalance: nextCerbuck,
@@ -9456,7 +9468,7 @@ export default function App() {
     });
 
     return claimRes;
-  }, [playerUid, connectedGoogleEmail, refreshOnChainBalances]);
+  }, [playerUid, connectedGoogleEmail, refreshOnChainBalances, dispatchBuddyAction]);
 
   // Starter-seed repair (30 Nov 2026): the on-chain Hana claim is
   // permanent, but its off-chain seed (+100 CerBucks, +20 CerCoins) is
@@ -9491,7 +9503,9 @@ export default function App() {
         starterSeedRepairAccountRef.current = account;
         const alreadySeeded = rows.some(
           (tx) =>
-            tx.action_type === 'claim_tester_welcome_pass' ||
+            (tx.action_type === 'claim_tester_welcome_pass' &&
+              Number(tx.amount || 0) > 0 &&
+              Boolean(tx.near_tx_hash)) ||
             tx.action_type === 'claim_starter_pack' ||
             tx.action_type === 'starter_seed_repair' ||
             tx.action_type === 'claim_starter_near',
@@ -9504,6 +9518,7 @@ export default function App() {
         if (alreadySeeded) return;
         const starterCerbuck = 100;
         const starterCercoin = 20;
+        dispatchBuddyAction(`adjustPlayerCerbuck:${starterCerbuck}`);
         setHud((prev) => ({ ...prev, gold: prev.gold + starterCerbuck }));
         setCercoinBalance((prev) => prev + starterCercoin);
         void syncPlayerBalancesToSupabase({
@@ -11450,7 +11465,7 @@ export default function App() {
         }
         const targetWallet = rawTarget.includes(".")
           ? rawTarget
-          : `${rawTarget}.buddiesblitz.testnet`;
+          : `${rawTarget}.${NEAR_CONFIG.masterAccountId}`;
         const amt = Math.floor(Number(respiteTransferAmount));
         if (!Number.isFinite(amt) || amt <= 0) {
           setRespiteTransferStatus({

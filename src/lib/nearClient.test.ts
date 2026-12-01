@@ -1394,3 +1394,149 @@ test('Cerria respite.cerria-social.testnet uses 8-decimal base units while legac
   assert.equal(toRawRespiteUnits(30, 'respite.cerria-social.testnet'), '3000000000');
   assert.equal(toRawRespiteUnits(30, 'market.buddiesblitz.testnet'), '30');
 });
+
+test('claim_welcome_gift fails cleanly without locking on NotEnoughBalance, ignores broken 0-NEAR rows, and upserts cerria_profiles on success', async () => {
+  const originalFetch = globalThis.fetch;
+  const savedMasterSecret = process.env.NEAR_MASTER_PRIVATE_KEY;
+  const savedMasterAccount = process.env.NEAR_MASTER_ACCOUNT_ID;
+  const savedSupaUrl = process.env.SUPABASE_URL;
+  const savedSupaRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  process.env.NEAR_MASTER_PRIVATE_KEY = 'ed25519:11111111111111111111111111111111';
+  process.env.NEAR_MASTER_ACCOUNT_ID = 'cerria-social.testnet';
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-test-key';
+
+  try {
+    const writes: Array<{ url: string; method: string; body: Record<string, unknown> }> = [];
+
+    // 1. Simulate NotEnoughBalance failure: must return 503 ok=false and perform ZERO writes
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method || 'GET').toUpperCase();
+      if (url.includes('cerria_market_transactions') && method === 'GET') {
+        // Broken legacy 0-NEAR row must NOT block a real claim
+        return new Response(
+          JSON.stringify([{ id: 'broken-1', amount: 0, near_tx_hash: null }]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('cerria_profiles') && method === 'GET') {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('example.supabase.co') && method !== 'GET') {
+        writes.push({ url, method, body: JSON.parse(String(init?.body || '{}')) });
+        return new Response(null, { status: 201 });
+      }
+      const rpcBody = JSON.parse(String(init?.body || '{}'));
+      if (rpcBody.method === 'query' && rpcBody.params?.request_type === 'view_access_key') {
+        return new Response(
+          JSON.stringify({
+            result: { nonce: 10, block_hash: '11111111111111111111111111111111' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (rpcBody.method === 'query' && rpcBody.params?.request_type === 'view_account') {
+        return new Response(
+          JSON.stringify({ result: { amount: '80000000000000000000000' } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (rpcBody.method === 'broadcast_tx_commit') {
+        return new Response(
+          JSON.stringify({
+            result: { status: { Failure: { ActionError: { kind: 'NotEnoughBalance' } } } },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ result: {} }), { status: 200 });
+    }) as typeof fetch;
+
+    const failedClaim = await handleNearRelayerRequest({
+      action: 'claim_welcome_gift',
+      accountId: 'tester01.cerria-social.testnet',
+    });
+    assert.equal(failedClaim.status, 503);
+    assert.equal(failedClaim.payload.ok, false);
+    assert.equal(writes.length, 0, 'failed NEAR transfer must not lock account or write records');
+
+    // 2. Now simulate successful NEAR transfer: must write tx + upsert cerria_profiles with 1000 CerBucks & 350 CerCoins
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method || 'GET').toUpperCase();
+      if (url.includes('cerria_market_transactions') && method === 'GET') {
+        return new Response(
+          JSON.stringify([{ id: 'broken-1', amount: 0, near_tx_hash: null }]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('cerria_profiles') && method === 'GET') {
+        return new Response(JSON.stringify([]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('example.supabase.co') && method !== 'GET') {
+        writes.push({ url, method, body: JSON.parse(String(init?.body || '{}')) });
+        return new Response(null, { status: 201 });
+      }
+      const rpcBody = JSON.parse(String(init?.body || '{}'));
+      if (rpcBody.method === 'query' && rpcBody.params?.request_type === 'view_access_key') {
+        return new Response(
+          JSON.stringify({
+            result: { nonce: 11, block_hash: '11111111111111111111111111111111' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (rpcBody.method === 'query' && rpcBody.params?.request_type === 'view_account') {
+        return new Response(
+          JSON.stringify({ result: { amount: '80000000000000000000000' } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (rpcBody.method === 'broadcast_tx_commit') {
+        return new Response(
+          JSON.stringify({
+            result: { status: { SuccessValue: '' }, transaction: { hash: 'TxHashVerified123' } },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ result: {} }), { status: 200 });
+    }) as typeof fetch;
+
+    const okClaim = await handleNearRelayerRequest({
+      action: 'claim_welcome_gift',
+      accountId: 'tester01.cerria-social.testnet',
+    });
+    assert.equal(okClaim.status, 200);
+    assert.equal(okClaim.payload.ok, true);
+    assert.equal(okClaim.payload.alreadyClaimed, false);
+    assert.equal(okClaim.payload.amountNear, 1.5);
+    assert.equal(okClaim.payload.amountCerbuck, 1000);
+    assert.equal(okClaim.payload.amountCercoin, 350);
+    assert.equal(okClaim.payload.txHash, 'TxHashVerified123');
+
+    const profileWrite = writes.find((w) => w.url.includes('cerria_profiles'));
+    assert.ok(profileWrite, 'must upsert cerria_profiles server-side');
+    assert.equal(profileWrite?.body.cerbuck_balance, 1000);
+    assert.equal(profileWrite?.body.cercoin_balance, 350);
+    assert.deepEqual(profileWrite?.body.owned_token_ids, ['cerria_tester_welcome_pass']);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (savedMasterSecret === undefined) delete process.env.NEAR_MASTER_PRIVATE_KEY;
+    else process.env.NEAR_MASTER_PRIVATE_KEY = savedMasterSecret;
+    if (savedMasterAccount === undefined) delete process.env.NEAR_MASTER_ACCOUNT_ID;
+    else process.env.NEAR_MASTER_ACCOUNT_ID = savedMasterAccount;
+    if (savedSupaUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = savedSupaUrl;
+    if (savedSupaRole === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = savedSupaRole;
+  }
+});

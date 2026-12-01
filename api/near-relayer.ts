@@ -253,7 +253,7 @@ export async function handleNearRelayerRequest(
   const rpcUrl = process.env.VITE_NEAR_RPC_URL || 'https://rpc.testnet.fastnear.com';
   const masterAccountId = process.env.NEAR_MASTER_ACCOUNT_ID || 'buddiesblitz.testnet';
   const marketContractId = process.env.VITE_NEAR_MARKET_CONTRACT_ID || 'market.buddiesblitz.testnet';
-  let masterSecret = process.env.NEAR_MASTER_PRIVATE_KEY ?? '';
+  let masterSecret = (process.env.NEAR_MASTER_PRIVATE_KEY ?? '').trim();
   if (process.env.NEAR_MASTER_PRIVATE_KEY === undefined && process.env.VERCEL !== '1') {
     try {
       const credPath = path.join(os.homedir(), '.near-credentials', 'testnet', `${masterAccountId}.json`);
@@ -622,17 +622,28 @@ export async function handleNearRelayerRequest(
       };
     }
 
-    // 1x-per-account guard via BOTH Supabase market transactions AND Soulbound item in cerria_profiles.owned_token_ids
+    // 1x-per-account guard via BOTH verified Supabase market transactions AND Soulbound item in cerria_profiles.owned_token_ids
     const TESTER_PASS_SOULBOUND_ID = 'cerria_tester_welcome_pass';
+    const GIFT_NEAR_AMOUNT = 1.5;
+    const GIFT_NEAR_YOCTO = 1_500_000_000_000_000_000_000_000n;
+    const GIFT_CERBUCK = 1000;
+    const GIFT_CERCOIN = 350;
+
     const cfg = relayerSupabaseConfig();
-    let existingOwnedTokens: string[] | null = null;
+    let existingProfile: {
+      owned_token_ids: string[];
+      cerbuck_balance: number;
+      cercoin_balance: number;
+      respite_balance: number;
+      display_name: string;
+    } | null = null;
     if (cfg) {
       try {
         const [txCheckResp, profileCheckResp] = await Promise.all([
           fetch(
-            `${cfg.url}/rest/v1/cerria_market_transactions?select=id,near_tx_hash&actor_near_account=eq.${encodeURIComponent(
+            `${cfg.url}/rest/v1/cerria_market_transactions?select=id,amount,near_tx_hash&actor_near_account=eq.${encodeURIComponent(
               recipientAccount,
-            )}&action_type=eq.claim_tester_welcome_pass&limit=1`,
+            )}&action_type=eq.claim_tester_welcome_pass&limit=10`,
             {
               headers: {
                 apikey: cfg.key,
@@ -641,7 +652,7 @@ export async function handleNearRelayerRequest(
             },
           ),
           fetch(
-            `${cfg.url}/rest/v1/cerria_profiles?select=owned_token_ids&near_account_id=eq.${encodeURIComponent(
+            `${cfg.url}/rest/v1/cerria_profiles?select=owned_token_ids,cerbuck_balance,cercoin_balance,respite_balance,display_name&near_account_id=eq.${encodeURIComponent(
               recipientAccount,
             )}&limit=1`,
             {
@@ -655,16 +666,20 @@ export async function handleNearRelayerRequest(
         if (txCheckResp.ok) {
           const rows = (await txCheckResp.json().catch(() => [])) as Array<{
             id?: string;
+            amount?: number | string | null;
             near_tx_hash?: string | null;
           }>;
-          if (Array.isArray(rows) && rows.length > 0) {
+          const verifiedClaimRow = Array.isArray(rows)
+            ? rows.find((r) => Number(r?.amount || 0) > 0 && Boolean(String(r?.near_tx_hash || '').trim()))
+            : undefined;
+          if (verifiedClaimRow) {
             return {
               status: 200,
               payload: {
                 ok: true,
                 alreadyClaimed: true,
                 soulboundItemId: TESTER_PASS_SOULBOUND_ID,
-                txHash: rows[0]?.near_tx_hash || '',
+                txHash: verifiedClaimRow.near_tx_hash || '',
                 amountNear: 0,
                 amountCerbuck: 0,
                 amountCercoin: 0,
@@ -675,12 +690,21 @@ export async function handleNearRelayerRequest(
         if (profileCheckResp.ok) {
           const profRows = (await profileCheckResp.json().catch(() => [])) as Array<{
             owned_token_ids?: string[] | null;
+            cerbuck_balance?: number | null;
+            cercoin_balance?: number | null;
+            respite_balance?: number | null;
+            display_name?: string | null;
           }>;
           if (Array.isArray(profRows) && profRows.length > 0) {
-            const tokens = Array.isArray(profRows[0]?.owned_token_ids)
-              ? profRows[0]!.owned_token_ids!
-              : [];
-            existingOwnedTokens = tokens;
+            const row = profRows[0]!;
+            const tokens = Array.isArray(row.owned_token_ids) ? row.owned_token_ids : [];
+            existingProfile = {
+              owned_token_ids: tokens,
+              cerbuck_balance: Math.max(0, Math.floor(Number(row.cerbuck_balance ?? 0))),
+              cercoin_balance: Math.max(0, Math.floor(Number(row.cercoin_balance ?? 0))),
+              respite_balance: Math.max(0, Number(row.respite_balance ?? 0)),
+              display_name: String(row.display_name || '').trim(),
+            };
             if (tokens.includes(TESTER_PASS_SOULBOUND_ID)) {
               return {
                 status: 200,
@@ -702,8 +726,22 @@ export async function handleNearRelayerRequest(
       }
     }
 
-    const persistServerClaimRecord = async (txHash: string, amountNear: number) => {
-      if (!cfg) return;
+    const isDirectSubOfMaster =
+      recipientAccount.endsWith(`.${masterAccountId}`) &&
+      recipientAccount.slice(0, -(masterAccountId.length + 1)).indexOf('.') === -1;
+
+    const persistServerClaimRecord = async (
+      txHash: string,
+      amountNear: number,
+    ): Promise<{ nextCerbuck: number; nextCercoin: number }> => {
+      const baseCerbuck = existingProfile?.cerbuck_balance ?? 0;
+      const baseCercoin = existingProfile?.cercoin_balance ?? 0;
+      const nextCerbuck = Math.min(1_000_000, baseCerbuck + GIFT_CERBUCK);
+      const nextCercoin = Math.min(1_000_000, baseCercoin + GIFT_CERCOIN);
+      const mergedTokens = Array.from(
+        new Set([...(existingProfile?.owned_token_ids ?? []), TESTER_PASS_SOULBOUND_ID]),
+      ).slice(0, 100);
+      if (!cfg) return { nextCerbuck, nextCercoin };
       try {
         await fetch(`${cfg.url}/rest/v1/cerria_market_transactions`, {
           method: 'POST',
@@ -721,18 +759,16 @@ export async function handleNearRelayerRequest(
             currency: 'NEAR',
             amount: amountNear,
             unit_price: 1,
-            reasoning_summary: `Cerria Tester Welcome Pass (Soulbound) from Hana · +${amountNear.toFixed(2)} NEAR`,
+            reasoning_summary: `Cerria Tester Welcome Pass (Soulbound) from Hana · +${amountNear.toFixed(2)} NEAR + ${GIFT_CERBUCK.toLocaleString()} CerBucks + ${GIFT_CERCOIN} CerCoins`,
             near_tx_hash: txHash || null,
           }),
         });
       } catch {
         // non-fatal
       }
-      if (existingOwnedTokens !== null) {
-        try {
-          const mergedTokens = Array.from(
-            new Set([...existingOwnedTokens, TESTER_PASS_SOULBOUND_ID]),
-          ).slice(0, 100);
+      try {
+        const nowIso = new Date().toISOString();
+        if (existingProfile !== null) {
           await fetch(
             `${cfg.url}/rest/v1/cerria_profiles?near_account_id=eq.${encodeURIComponent(
               recipientAccount,
@@ -746,35 +782,58 @@ export async function handleNearRelayerRequest(
                 Prefer: 'return=minimal',
               },
               body: JSON.stringify({
+                cerbuck_balance: nextCerbuck,
+                cercoin_balance: nextCercoin,
                 owned_token_ids: mergedTokens,
-                updated_at: new Date().toISOString(),
+                updated_at: nowIso,
               }),
             },
           );
-        } catch {
-          // non-fatal
+        } else {
+          const fallbackName = (recipientAccount.split('.')[0] || 'Citizen').slice(0, 24);
+          await fetch(`${cfg.url}/rest/v1/cerria_profiles?on_conflict=near_account_id`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: cfg.key,
+              Authorization: `Bearer ${cfg.key}`,
+              Prefer: 'resolution=merge-duplicates,return=minimal',
+            },
+            body: JSON.stringify({
+              near_account_id: recipientAccount,
+              auth_mode: isDirectSubOfMaster ? 'social_invisible' : 'wallet_selector',
+              display_name: fallbackName,
+              cerbuck_balance: nextCerbuck,
+              cercoin_balance: nextCercoin,
+              respite_balance: 0,
+              warzone_gold: 0,
+              owned_token_ids: mergedTokens,
+              unlocked_skins: ['default'],
+              updated_at: nowIso,
+            }),
+          });
         }
+      } catch {
+        // non-fatal
       }
+      return { nextCerbuck, nextCercoin };
     };
 
-    const GIFT_NEAR_AMOUNT = 1.5;
-    const GIFT_NEAR_YOCTO = 1_500_000_000_000_000_000_000_000n;
-    const GIFT_CERBUCK = 1000;
-    const GIFT_CERCOIN = 350;
-
-    if (!masterSecret || recipientAccount === masterAccountId) {
-      await persistServerClaimRecord('', 0);
+    if (!masterSecret) {
       return {
-        status: 200,
+        status: 503,
         payload: {
-          ok: true,
-          alreadyClaimed: false,
-          soulboundItemId: TESTER_PASS_SOULBOUND_ID,
-          txHash: '',
-          amountNear: 0,
-          amountCerbuck: GIFT_CERBUCK,
-          amountCercoin: GIFT_CERCOIN,
-          note: 'Welcome Pass off-chain rewards granted (relayer NEAR key not configured).',
+          ok: false,
+          error: 'Welcome Pass relayer is temporarily unavailable (master key not configured).',
+        },
+      };
+    }
+    if (recipientAccount === masterAccountId) {
+      return {
+        status: 400,
+        payload: {
+          ok: false,
+          error: 'Master treasury account cannot claim the Tester Welcome Pass.',
         },
       };
     }
@@ -813,9 +872,6 @@ export async function handleNearRelayerRequest(
 
       const transferAction = Buffer.concat([Buffer.from([3]), borshU128(GIFT_NEAR_YOCTO)]);
       const giftActions: Buffer[] = [];
-      const isDirectSubOfMaster =
-        recipientAccount.endsWith(`.${masterAccountId}`) &&
-        recipientAccount.slice(0, -(masterAccountId.length + 1)).indexOf('.') === -1;
 
       if (!recipientExists && isDirectSubOfMaster) {
         const rawSessionPub =
@@ -875,7 +931,10 @@ export async function handleNearRelayerRequest(
         throw new Error(`NEAR transfer failed: ${JSON.stringify(broadcast.status.Failure)}`);
       }
       const confirmedHash = String(broadcast?.transaction?.hash || base58Encode(txHash));
-      await persistServerClaimRecord(confirmedHash, GIFT_NEAR_AMOUNT);
+      const { nextCerbuck, nextCercoin } = await persistServerClaimRecord(
+        confirmedHash,
+        GIFT_NEAR_AMOUNT,
+      );
       return {
         status: 200,
         payload: {
@@ -886,22 +945,21 @@ export async function handleNearRelayerRequest(
           amountNear: GIFT_NEAR_AMOUNT,
           amountCerbuck: GIFT_CERBUCK,
           amountCercoin: GIFT_CERCOIN,
+          cerbuckBalance: nextCerbuck,
+          cercoinBalance: nextCercoin,
         },
       };
     } catch (err) {
-      // Do not block off-chain tester rewards if testnet relayer faucet runs dry
-      await persistServerClaimRecord('', 0);
+      // NEVER record a 0-NEAR claim or lock the account when the on-chain transfer fails!
+      const rawMsg = err instanceof Error ? err.message : 'On-chain NEAR transfer failed.';
+      const friendlyMsg = /NotEnoughBalance/i.test(rawMsg)
+        ? 'Cerria Testnet faucet treasury is temporarily low on NEAR. Please try again in a moment.'
+        : rawMsg;
       return {
-        status: 200,
+        status: 503,
         payload: {
-          ok: true,
-          alreadyClaimed: false,
-          soulboundItemId: TESTER_PASS_SOULBOUND_ID,
-          txHash: '',
-          amountNear: 0,
-          amountCerbuck: GIFT_CERBUCK,
-          amountCercoin: GIFT_CERCOIN,
-          note: err instanceof Error ? err.message : 'On-chain NEAR transfer skipped.',
+          ok: false,
+          error: friendlyMsg,
         },
       };
     }

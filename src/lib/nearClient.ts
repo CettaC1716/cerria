@@ -2411,6 +2411,8 @@ export async function claimHanaWelcomeNearOnChain(signerAccountId: string): Prom
   amountRespite?: number;
   amountCerbuck?: number;
   amountCercoin?: number;
+  cerbuckBalance?: number;
+  cercoinBalance?: number;
   alreadyClaimed?: boolean;
   error?: string;
 }> {
@@ -2444,6 +2446,8 @@ export async function claimHanaWelcomeNearOnChain(signerAccountId: string): Prom
       amountNear?: number;
       amountCerbuck?: number;
       amountCercoin?: number;
+      cerbuckBalance?: number;
+      cercoinBalance?: number;
       error?: string;
     };
     if (!resp.ok || !data.ok) {
@@ -2464,6 +2468,8 @@ export async function claimHanaWelcomeNearOnChain(signerAccountId: string): Prom
       amountNear: typeof data.amountNear === 'number' ? data.amountNear : 0,
       amountCerbuck: typeof data.amountCerbuck === 'number' ? data.amountCerbuck : 1000,
       amountCercoin: typeof data.amountCercoin === 'number' ? data.amountCercoin : 350,
+      cerbuckBalance: typeof data.cerbuckBalance === 'number' ? data.cerbuckBalance : undefined,
+      cercoinBalance: typeof data.cercoinBalance === 'number' ? data.cercoinBalance : undefined,
     };
   } catch (err) {
     return {
