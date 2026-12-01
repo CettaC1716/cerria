@@ -980,6 +980,40 @@ export async function handleNearRelayerRequest(
       };
     }
 
+    const isCerriaManagedAccount =
+      targetAccount === masterAccountId ||
+      (targetAccount.endsWith(`.${masterAccountId}`) &&
+        targetAccount.slice(0, -(masterAccountId.length + 1)).indexOf('.') === -1);
+    if (!isCerriaManagedAccount) {
+      return {
+        status: 403,
+        payload: {
+          ok: false,
+          error: 'Recipient account is not registered to receive RESPITE.',
+        },
+      };
+    }
+
+    // Verify the Cerria sub-account actually exists on-chain before sponsoring storage
+    try {
+      const acctView = await nearRpcCall(rpcUrl, 'query', {
+        request_type: 'view_account',
+        finality: 'final',
+        account_id: targetAccount,
+      });
+      if (!acctView || !acctView.amount) {
+        return {
+          status: 404,
+          payload: { ok: false, error: 'Recipient account is not registered.' },
+        };
+      }
+    } catch {
+      return {
+        status: 404,
+        payload: { ok: false, error: 'Recipient account is not registered.' },
+      };
+    }
+
     const respiteContractId =
       process.env.VITE_NEAR_RESPITE_CONTRACT_ID || 'respite.cerria-social.testnet';
 

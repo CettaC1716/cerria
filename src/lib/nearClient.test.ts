@@ -1540,3 +1540,41 @@ test('claim_welcome_gift fails cleanly without locking on NotEnoughBalance, igno
     else process.env.SUPABASE_SERVICE_ROLE_KEY = savedSupaRole;
   }
 });
+
+test('ensure_respite_storage only sponsors existing Cerria sub-wallets and rejects external or nonexistent accounts', async () => {
+  const originalFetch = globalThis.fetch;
+  const savedMasterAccount = process.env.NEAR_MASTER_ACCOUNT_ID;
+  process.env.NEAR_MASTER_ACCOUNT_ID = 'cerria-social.testnet';
+
+  try {
+    let rpcCalls = 0;
+    globalThis.fetch = (async () => {
+      rpcCalls += 1;
+      return new Response(
+        JSON.stringify({ error: { message: 'UNKNOWN_ACCOUNT' } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    // External wallet outside *.cerria-social.testnet must be rejected immediately (403, 0 RPC calls)
+    const extRes = await handleNearRelayerRequest({
+      action: 'ensure_respite_storage',
+      accountId: 'random-external.testnet',
+    });
+    assert.equal(extRes.status, 403);
+    assert.equal(extRes.payload.ok, false);
+    assert.equal(rpcCalls, 0);
+
+    // Nonexistent sub-account must return 404 without broadcasting storage_deposit
+    const ghostRes = await handleNearRelayerRequest({
+      action: 'ensure_respite_storage',
+      accountId: 'nonexistent.cerria-social.testnet',
+    });
+    assert.equal(ghostRes.status, 404);
+    assert.equal(ghostRes.payload.ok, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (savedMasterAccount === undefined) delete process.env.NEAR_MASTER_ACCOUNT_ID;
+    else process.env.NEAR_MASTER_ACCOUNT_ID = savedMasterAccount;
+  }
+});

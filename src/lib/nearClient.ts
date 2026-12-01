@@ -2280,42 +2280,57 @@ export async function transferRespiteOnChain(params: {
   const cleanReceiver = params.receiverId.trim().toLowerCase();
   const rawAmount = toRawRespiteUnits(params.amountRespite, contractId);
 
-  // NEP-141 (`respite.cerria-social.testnet`) requires the recipient to have a
-  // storage registration before `ft_transfer`. Auto-register via the gasless relayer
-  // (0.00125 NEAR sponsored once) if `storage_balance_of` is null.
+  // NEP-141 (`respite.cerria-social.testnet`) requires the recipient to be registered
+  // via `storage_deposit`. Only existing Cerria sub-wallets (`*.<master>`) get automatic
+  // one-time storage sponsorship via the relayer; unregistered external or nonexistent
+  // accounts fail fast with a clear error instead of draining relayer funds.
   if (getRespiteContractDecimals(contractId) > 0) {
-    try {
-      const storageBal = await callNearContractViewMethod<{ total?: string } | null>({
-        contractId,
-        methodName: 'storage_balance_of',
-        args: { account_id: cleanReceiver },
-        networkOrAccount: cleanReceiver,
-        finality: 'optimistic',
-      });
-      if (!storageBal || !storageBal.total) {
-        const regResp = await fetch(resolveApiUrl('/api/near-relayer'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'ensure_respite_storage',
-            accountId: cleanReceiver,
-          }),
-        }).catch(() => null);
-        const regOk = Boolean(regResp && regResp.ok);
-        if (!regOk) {
-          // Fallback: sender registers recipient storage directly if relayer is unreachable
-          await signAndSendNearTransaction({
-            signerAccountId: params.signerAccountId,
-            receiverId: contractId,
-            methodName: 'storage_deposit',
-            args: { account_id: cleanReceiver },
-            gas: '30000000000000',
-            depositYocto: '1250000000000000000000',
-          });
-        }
+    const storageBal = await callNearContractViewMethod<{ total?: string } | null>({
+      contractId,
+      methodName: 'storage_balance_of',
+      args: { account_id: cleanReceiver },
+      networkOrAccount: cleanReceiver,
+      finality: 'optimistic',
+    }).catch(() => null);
+
+    if (!storageBal || !storageBal.total) {
+      const master = NEAR_CONFIG.masterAccountId;
+      const isCerriaSubWallet =
+        cleanReceiver === master ||
+        (cleanReceiver.endsWith(`.${master}`) &&
+          cleanReceiver.slice(0, -(master.length + 1)).indexOf('.') === -1);
+
+      if (!isCerriaSubWallet) {
+        return {
+          ok: false,
+          txHash: '',
+          explorerUrl: '',
+          contractId,
+          error: 'Recipient account is not registered to receive RESPITE.',
+        };
       }
-    } catch {
-      // proceed to ft_transfer and let contract report any remaining error
+
+      const regResp = await fetch(resolveApiUrl('/api/near-relayer'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'ensure_respite_storage',
+          accountId: cleanReceiver,
+        }),
+      }).catch(() => null);
+
+      const regData = regResp
+        ? ((await regResp.json().catch(() => ({}))) as { ok?: boolean; error?: string })
+        : null;
+      if (!regResp || !regResp.ok || !regData?.ok) {
+        return {
+          ok: false,
+          txHash: '',
+          explorerUrl: '',
+          contractId,
+          error: regData?.error || 'Recipient account is not registered.',
+        };
+      }
     }
   }
 
