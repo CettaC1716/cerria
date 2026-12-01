@@ -7,6 +7,7 @@ import type { UrbanScooterKind } from '../game/cerriaUrbanScooterRules';
 import { Fish3dThumbnail, type Fish3dPreviewSpec } from './Fish3dPreviewModal';
 import { Furniture3dThumbnail } from './Furniture3dThumbnail';
 import { WalletAssetPortraitCard } from './WalletAssetPortraitCard';
+import { HanaTesterPassCardArtwork } from './HanaTesterPassCard';
 import {
   getCachedWardrobeItemThumbnail,
   renderWardrobeItemThumbnail,
@@ -717,6 +718,25 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
             data-my-things-section="collectibles"
             className="grid grid-cols-2 @[460px]:grid-cols-3 gap-x-3 gap-y-4 pt-2.5 pb-2"
           >
+            {/* Soulbound Cerria Tester Pass from Hana (100% identical canonical card artwork) */}
+            {inventory.hasTesterWelcomePass && (
+              <WalletAssetPortraitCard
+                dataAttrs={{ 'data-my-things-tester-pass': 'true' }}
+                brandLabel="Pass"
+                badgeLabel="Soulbound"
+                badgeTone="sky"
+                title="Cerria Tester Pass"
+                statusLabel="From Hana · Bound"
+                statusTone="neutral"
+                visual={
+                  <div className="w-full h-full flex items-center justify-center p-2 bg-gradient-to-br from-[#f3eff9] to-[#ebe5f5]">
+                    <div className="w-full aspect-[1.62/1] rounded-[9px] overflow-hidden shadow-[0_6px_14px_rgba(59,44,102,0.3)] ring-1 ring-black/10 -rotate-2">
+                      <HanaTesterPassCardArtwork />
+                    </div>
+                  </div>
+                }
+              />
+            )}
 
             {/* Caught Fish (all catches in bucket) */}
             {caughtFishBucket.map((fish) => {
@@ -843,7 +863,8 @@ export const MyThingsPanel: React.FC<MyThingsPanelProps> = ({
               );
             })}
 
-              {caughtFishBucket.length === 0 &&
+              {!inventory.hasTesterWelcomePass &&
+              caughtFishBucket.length === 0 &&
               playerListedFish.length === 0 && (
                 <div className="col-span-full py-8 px-4 text-center rounded-2xl bg-[#eef0f4]/92 border border-white/80 shadow-[0_8px_22px_rgba(15,23,42,0.16)] text-slate-700 text-xs space-y-1">
                   <div className="font-semibold text-slate-900">No collectibles yet</div>

@@ -294,7 +294,11 @@ const MyThingsPanel = lazyNamedModal(
   () => import('./components/MyThingsPanel'),
   'MyThingsPanel',
 );
-import type { MyThingsSectionId, PersonalWalletTabId } from './components/myThingsRules';
+import {
+  CERRIA_TESTER_WELCOME_PASS_ITEM_ID,
+  type MyThingsSectionId,
+  type PersonalWalletTabId,
+} from './components/myThingsRules';
 import type { CommercialSystemConfig, ShopBuildingFormId } from './game/cerriaCityRentalLotsRules';
 import {
   CITY_RENTAL_LOTS,
@@ -2493,7 +2497,46 @@ export default function App() {
   const [ownedMerchantItemIds, setOwnedMerchantItemIds] = useState<string[]>(() =>
     QA_UNLOCK_ALL_PURCHASABLE_ITEMS ? [...QA_ALL_UNLOCKED_MERCHANT_IDS] : [],
   );
+  const ownedMerchantItemIdsRef = useRef<string[]>(ownedMerchantItemIds);
+  ownedMerchantItemIdsRef.current = ownedMerchantItemIds;
   const [qaPurchasedMerchantIds, setQaPurchasedMerchantIds] = useState<string[]>([]);
+
+  // Soulbound Cerria Tester Welcome Pass detector: whenever the player owns
+  // `cerria_tester_welcome_pass` in My Things (hydrated from Supabase profile
+  // or local marker), Hana detects ownership immediately and never re-shows
+  // the Welcome Gift Card across reloads or devices.
+  useEffect(() => {
+    const activeAcct = (hud.nearWalletId || playerUid || '').trim().toLowerCase();
+    let localClaimed = false;
+    if (activeAcct) {
+      try {
+        localClaimed =
+          window.localStorage.getItem(`bb_hana_tester_pass_claimed_v1:${activeAcct}`) === '1';
+      } catch {
+        localClaimed = false;
+      }
+    }
+    const ownsSoulboundPass = ownedMerchantItemIds.includes(CERRIA_TESTER_WELCOME_PASS_ITEM_ID);
+    if (ownsSoulboundPass || localClaimed) {
+      if (!hanaWelcomeNearClaimed) {
+        setHanaWelcomeNearClaimed(true);
+      }
+      if (ownsSoulboundPass && activeAcct && !localClaimed) {
+        try {
+          window.localStorage.setItem(`bb_hana_tester_pass_claimed_v1:${activeAcct}`, '1');
+        } catch {
+          // ignore storage failures
+        }
+      }
+      if (localClaimed && !ownsSoulboundPass) {
+        setOwnedMerchantItemIds((prev) =>
+          prev.includes(CERRIA_TESTER_WELCOME_PASS_ITEM_ID)
+            ? prev
+            : [...prev, CERRIA_TESTER_WELCOME_PASS_ITEM_ID],
+        );
+      }
+    }
+  }, [ownedMerchantItemIds, hud.nearWalletId, playerUid, hanaWelcomeNearClaimed]);
 
   // Heal: storefront purchases record every bought item in
   // ownedMerchantItemIds, and the tablet's owned check reads that list — but
@@ -8139,12 +8182,34 @@ export default function App() {
               : undefined,
           });
         }
+        const hasServerSoulboundPass = reconciledOwnedIds.includes(
+          CERRIA_TESTER_WELCOME_PASS_ITEM_ID,
+        );
+        if (hasServerSoulboundPass) {
+          setHanaWelcomeNearClaimed(true);
+          try {
+            window.localStorage.setItem(`bb_hana_tester_pass_claimed_v1:${normalizedWallet}`, '1');
+          } catch {
+            // ignore storage failures
+          }
+        }
         setOwnedMerchantItemIds(
           QA_UNLOCK_ALL_PURCHASABLE_ITEMS
             ? Array.from(new Set([...QA_ALL_UNLOCKED_MERCHANT_IDS, ...reconciledOwnedIds]))
             : reconciledOwnedIds,
         );
       } else if (onChainNep245Counts) {
+        const hasServerSoulboundPass = reconciledOwnedIds.includes(
+          CERRIA_TESTER_WELCOME_PASS_ITEM_ID,
+        );
+        if (hasServerSoulboundPass) {
+          setHanaWelcomeNearClaimed(true);
+          try {
+            window.localStorage.setItem(`bb_hana_tester_pass_claimed_v1:${normalizedWallet}`, '1');
+          } catch {
+            // ignore storage failures
+          }
+        }
         setOwnedMerchantItemIds(
           QA_UNLOCK_ALL_PURCHASABLE_ITEMS
             ? Array.from(new Set([...QA_ALL_UNLOCKED_MERCHANT_IDS, ...reconciledOwnedIds]))
@@ -9312,7 +9377,27 @@ export default function App() {
     }
 
     setHanaWelcomeNearClaimed(true);
+    try {
+      window.localStorage.setItem(`bb_hana_tester_pass_claimed_v1:${actorAccount}`, '1');
+    } catch {
+      // ignore storage failures
+    }
+    const nextOwnedTokensWithPass = ownedMerchantItemIdsRef.current.includes(
+      CERRIA_TESTER_WELCOME_PASS_ITEM_ID,
+    )
+      ? ownedMerchantItemIdsRef.current
+      : [...ownedMerchantItemIdsRef.current, CERRIA_TESTER_WELCOME_PASS_ITEM_ID];
+    ownedMerchantItemIdsRef.current = nextOwnedTokensWithPass;
+    setOwnedMerchantItemIds(nextOwnedTokensWithPass);
+
     if (claimRes.alreadyClaimed) {
+      void syncPlayerBalancesToSupabase({
+        nearAccountId: actorAccount,
+        cerbuckBalance: hudRef.current.gold,
+        cercoinBalance: cercoinBalanceRef.current,
+        respiteBalance: respiteBalanceRef.current,
+        ownedTokenIds: nextOwnedTokensWithPass,
+      });
       return claimRes;
     }
 
@@ -9343,7 +9428,7 @@ export default function App() {
     nearTestnetBalanceRef.current = reconciled.nextNearBalance;
     setNearTestnetBalance(reconciled.nextNearBalance);
 
-    // Gasless Cerria Tester Welcome Pass: +1.50 NEAR on-chain + 1,000 CerBucks + 350 CerCoins (1x per account).
+    // Gasless Cerria Tester Welcome Pass: +1.50 NEAR on-chain + 1,000 CerBucks + 350 CerCoins + Soulbound Pass (1x per account).
     const starterCerbuck = claimRes.amountCerbuck ?? 1000;
     const starterCercoin = claimRes.amountCercoin ?? 350;
     const nextCerbuck = hudRef.current.gold + starterCerbuck;
@@ -9355,11 +9440,11 @@ export default function App() {
       merchant_id: 'lobby_cafe',
       actor_near_account: actorAccount,
       action_type: 'claim_tester_welcome_pass',
-      item_id: 'cerria_tester_welcome_pass',
+      item_id: CERRIA_TESTER_WELCOME_PASS_ITEM_ID,
       currency: 'NEAR',
       amount: claimRes.amountNear || 1.5,
       unit_price: 1,
-      reasoning_summary: `Cerria Tester Welcome Pass from Hana · +${claimRes.amountNear.toFixed(2)} NEAR + ${starterCerbuck.toLocaleString()} CerBucks + ${starterCercoin} CerCoins.`,
+      reasoning_summary: `Cerria Tester Welcome Pass (Soulbound) from Hana · +${claimRes.amountNear.toFixed(2)} NEAR + ${starterCerbuck.toLocaleString()} CerBucks + ${starterCercoin} CerCoins.`,
       near_tx_hash: claimRes.txHash || undefined,
     });
     void syncPlayerBalancesToSupabase({
@@ -9367,6 +9452,7 @@ export default function App() {
       cerbuckBalance: nextCerbuck,
       cercoinBalance: nextCercoin,
       respiteBalance: respiteBalanceRef.current,
+      ownedTokenIds: nextOwnedTokensWithPass,
     });
 
     return claimRes;

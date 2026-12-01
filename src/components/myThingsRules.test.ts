@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { FASHION_APPAREL_CATALOG_ITEMS } from '../game/cerriaFashionKioskRules';
 import { URBAN_SCOOTER_CATALOG_ITEMS } from '../game/cerriaUrbanScooterRules';
 import {
+  CERRIA_TESTER_WELCOME_PASS_ITEM_ID,
   DEFAULT_COLLECTIBLE_BADGE_IDS,
   MY_THINGS_SECTIONS,
   WALLET_TABS,
@@ -78,8 +79,22 @@ test('partitionMyThingsInventory groups existing inventory into Items, Vehicles,
   assert.equal(result.sectionCounts.properties, 4);
 
   // Collectibles: 3 caught fish + 1 listed fish = 4
+  assert.equal(result.hasTesterWelcomePass, false);
   assert.equal(result.sectionCounts.collectibles, 4);
   assert.equal(result.totalCount, 12);
+
+  // Owning Soulbound Cerria Tester Pass adds it to Collectibles
+  const withPass = partitionMyThingsInventory({
+    ownedMerchantItemIds: [CERRIA_TESTER_WELCOME_PASS_ITEM_ID],
+    ownedApparelIds: [],
+    ownedScooterIds: [],
+    hasHouseOwnership: false,
+    caughtFishCount: 0,
+    listedFishCount: 0,
+    characterGender: 'female',
+  });
+  assert.equal(withPass.hasTesterWelcomePass, true);
+  assert.equal(withPass.sectionCounts.collectibles, 1);
 });
 
 test('buildProfileAssetTiles derives the 6 profile tiles from My Things ownership data', () => {

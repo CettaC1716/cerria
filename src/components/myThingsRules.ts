@@ -94,12 +94,20 @@ export interface MyThingsInventoryInput {
   characterGender: 'male' | 'female';
 }
 
+/**
+ * Soulbound collectible item ID granted 1x per account when claiming Hana's
+ * Cerria Tester Welcome Gift Card. Ownership hides Hana's welcome gift bubble
+ * permanently across reloads and devices.
+ */
+export const CERRIA_TESTER_WELCOME_PASS_ITEM_ID = 'cerria_tester_welcome_pass';
+
 export interface MyThingsInventorySummary {
   ownedFishingGear: MerchantCatalogItem[];
   ownedClothing: OwnedClothingCardItem[];
   ownedVehicles: UrbanScooterCatalogItem[];
   ownedPropertyItems: MerchantCatalogItem[];
   ownedMerchantCounts: Record<string, number>;
+  hasTesterWelcomePass: boolean;
   sectionCounts: Record<MyThingsSectionId, number>;
   totalCount: number;
 }
@@ -179,13 +187,15 @@ export function partitionMyThingsInventory(
     0,
   );
 
+  const hasTesterWelcomePass = (ownedMerchantCounts[CERRIA_TESTER_WELCOME_PASS_ITEM_ID] ?? 0) > 0;
+
   const sectionCounts: Record<MyThingsSectionId, number> = {
     // +1 for the player's always-owned starter Fishing Rod
     items: 1 + fishingGearTotalQty + ownedClothing.length,
     vehicles: ownedVehicles.length,
     properties: (input.hasHouseOwnership ? 1 : 0) + propertyItemsTotalQty,
     collectibles:
-      input.caughtFishCount + input.listedFishCount,
+      (hasTesterWelcomePass ? 1 : 0) + input.caughtFishCount + input.listedFishCount,
   };
 
   const totalCount =
@@ -200,6 +210,7 @@ export function partitionMyThingsInventory(
     ownedVehicles,
     ownedPropertyItems,
     ownedMerchantCounts,
+    hasTesterWelcomePass,
     sectionCounts,
     totalCount,
   };

@@ -622,23 +622,38 @@ export async function handleNearRelayerRequest(
       };
     }
 
-    // 1x-per-account guard via Supabase market transactions table
+    // 1x-per-account guard via BOTH Supabase market transactions AND Soulbound item in cerria_profiles.owned_token_ids
+    const TESTER_PASS_SOULBOUND_ID = 'cerria_tester_welcome_pass';
     const cfg = relayerSupabaseConfig();
+    let existingOwnedTokens: string[] | null = null;
     if (cfg) {
       try {
-        const checkResp = await fetch(
-          `${cfg.url}/rest/v1/cerria_market_transactions?select=id,near_tx_hash&actor_near_account=eq.${encodeURIComponent(
-            recipientAccount,
-          )}&action_type=eq.claim_tester_welcome_pass&limit=1`,
-          {
-            headers: {
-              apikey: cfg.key,
-              Authorization: `Bearer ${cfg.key}`,
+        const [txCheckResp, profileCheckResp] = await Promise.all([
+          fetch(
+            `${cfg.url}/rest/v1/cerria_market_transactions?select=id,near_tx_hash&actor_near_account=eq.${encodeURIComponent(
+              recipientAccount,
+            )}&action_type=eq.claim_tester_welcome_pass&limit=1`,
+            {
+              headers: {
+                apikey: cfg.key,
+                Authorization: `Bearer ${cfg.key}`,
+              },
             },
-          },
-        );
-        if (checkResp.ok) {
-          const rows = (await checkResp.json().catch(() => [])) as Array<{
+          ),
+          fetch(
+            `${cfg.url}/rest/v1/cerria_profiles?select=owned_token_ids&near_account_id=eq.${encodeURIComponent(
+              recipientAccount,
+            )}&limit=1`,
+            {
+              headers: {
+                apikey: cfg.key,
+                Authorization: `Bearer ${cfg.key}`,
+              },
+            },
+          ),
+        ]);
+        if (txCheckResp.ok) {
+          const rows = (await txCheckResp.json().catch(() => [])) as Array<{
             id?: string;
             near_tx_hash?: string | null;
           }>;
@@ -648,6 +663,7 @@ export async function handleNearRelayerRequest(
               payload: {
                 ok: true,
                 alreadyClaimed: true,
+                soulboundItemId: TESTER_PASS_SOULBOUND_ID,
                 txHash: rows[0]?.near_tx_hash || '',
                 amountNear: 0,
                 amountCerbuck: 0,
@@ -656,10 +672,90 @@ export async function handleNearRelayerRequest(
             };
           }
         }
+        if (profileCheckResp.ok) {
+          const profRows = (await profileCheckResp.json().catch(() => [])) as Array<{
+            owned_token_ids?: string[] | null;
+          }>;
+          if (Array.isArray(profRows) && profRows.length > 0) {
+            const tokens = Array.isArray(profRows[0]?.owned_token_ids)
+              ? profRows[0]!.owned_token_ids!
+              : [];
+            existingOwnedTokens = tokens;
+            if (tokens.includes(TESTER_PASS_SOULBOUND_ID)) {
+              return {
+                status: 200,
+                payload: {
+                  ok: true,
+                  alreadyClaimed: true,
+                  soulboundItemId: TESTER_PASS_SOULBOUND_ID,
+                  txHash: '',
+                  amountNear: 0,
+                  amountCerbuck: 0,
+                  amountCercoin: 0,
+                },
+              };
+            }
+          }
+        }
       } catch {
-        // fail open on transient read failure; client also enforces claimed state
+        // continue with server-side persistence below
       }
     }
+
+    const persistServerClaimRecord = async (txHash: string, amountNear: number) => {
+      if (!cfg) return;
+      try {
+        await fetch(`${cfg.url}/rest/v1/cerria_market_transactions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: cfg.key,
+            Authorization: `Bearer ${cfg.key}`,
+            Prefer: 'return=minimal',
+          },
+          body: JSON.stringify({
+            merchant_id: 'lobby_cafe',
+            actor_near_account: recipientAccount,
+            action_type: 'claim_tester_welcome_pass',
+            item_id: TESTER_PASS_SOULBOUND_ID,
+            currency: 'NEAR',
+            amount: amountNear,
+            unit_price: 1,
+            reasoning_summary: `Cerria Tester Welcome Pass (Soulbound) from Hana · +${amountNear.toFixed(2)} NEAR`,
+            near_tx_hash: txHash || null,
+          }),
+        });
+      } catch {
+        // non-fatal
+      }
+      if (existingOwnedTokens !== null) {
+        try {
+          const mergedTokens = Array.from(
+            new Set([...existingOwnedTokens, TESTER_PASS_SOULBOUND_ID]),
+          ).slice(0, 100);
+          await fetch(
+            `${cfg.url}/rest/v1/cerria_profiles?near_account_id=eq.${encodeURIComponent(
+              recipientAccount,
+            )}`,
+            {
+              method: 'PATCH',
+              headers: {
+                'Content-Type': 'application/json',
+                apikey: cfg.key,
+                Authorization: `Bearer ${cfg.key}`,
+                Prefer: 'return=minimal',
+              },
+              body: JSON.stringify({
+                owned_token_ids: mergedTokens,
+                updated_at: new Date().toISOString(),
+              }),
+            },
+          );
+        } catch {
+          // non-fatal
+        }
+      }
+    };
 
     const GIFT_NEAR_AMOUNT = 1.5;
     const GIFT_NEAR_YOCTO = 1_500_000_000_000_000_000_000_000n;
@@ -667,11 +763,13 @@ export async function handleNearRelayerRequest(
     const GIFT_CERCOIN = 350;
 
     if (!masterSecret || recipientAccount === masterAccountId) {
+      await persistServerClaimRecord('', 0);
       return {
         status: 200,
         payload: {
           ok: true,
           alreadyClaimed: false,
+          soulboundItemId: TESTER_PASS_SOULBOUND_ID,
           txHash: '',
           amountNear: 0,
           amountCerbuck: GIFT_CERBUCK,
@@ -777,11 +875,13 @@ export async function handleNearRelayerRequest(
         throw new Error(`NEAR transfer failed: ${JSON.stringify(broadcast.status.Failure)}`);
       }
       const confirmedHash = String(broadcast?.transaction?.hash || base58Encode(txHash));
+      await persistServerClaimRecord(confirmedHash, GIFT_NEAR_AMOUNT);
       return {
         status: 200,
         payload: {
           ok: true,
           alreadyClaimed: false,
+          soulboundItemId: TESTER_PASS_SOULBOUND_ID,
           txHash: confirmedHash,
           amountNear: GIFT_NEAR_AMOUNT,
           amountCerbuck: GIFT_CERBUCK,
@@ -790,11 +890,13 @@ export async function handleNearRelayerRequest(
       };
     } catch (err) {
       // Do not block off-chain tester rewards if testnet relayer faucet runs dry
+      await persistServerClaimRecord('', 0);
       return {
         status: 200,
         payload: {
           ok: true,
           alreadyClaimed: false,
+          soulboundItemId: TESTER_PASS_SOULBOUND_ID,
           txHash: '',
           amountNear: 0,
           amountCerbuck: GIFT_CERBUCK,
