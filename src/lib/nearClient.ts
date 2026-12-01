@@ -1412,21 +1412,84 @@ export async function connectNearWalletSelector(
       if (extAccountId && typeof extAccountId === 'string' && extAccountId.trim().length > 0) {
         const cleanExtId = extAccountId.trim().toLowerCase();
         let nep413Signature: string | undefined;
+        let isSignatureVerified = false;
 
-        if (typeof provider.signMessage === 'function' && typeof crypto !== 'undefined') {
+        if (typeof provider.signMessage === 'function') {
           try {
-            const nonce = new Uint8Array(32);
-            crypto.getRandomValues(nonce);
-            const signed = await provider.signMessage({
-              message: `Authenticate Citizen ${cleanExtId} for Cerria (${new Date().toISOString()})`,
-              recipient: NEAR_CONFIG.marketContractId,
-              nonce,
+            // 1. Request server-issued 32-byte NEP-413 challenge nonce (docs.near.org/web3-apps/tutorials/near-auth)
+            const challengeResp = await fetch('/api/near-auth', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'challenge',
+                accountId: cleanExtId,
+                recipient: NEAR_CONFIG.marketContractId,
+              }),
             });
-            if (signed?.signature) {
-              nep413Signature = signed.signature;
+            const challengeData = (await challengeResp.json().catch(() => null)) as {
+              ok?: boolean;
+              nonceBase64?: string;
+              recipient?: string;
+              message?: string;
+              challengeToken?: string;
+            } | null;
+
+            if (
+              challengeResp.ok &&
+              challengeData?.ok &&
+              challengeData.nonceBase64 &&
+              challengeData.message &&
+              challengeData.recipient &&
+              challengeData.challengeToken
+            ) {
+              const binaryStr = atob(challengeData.nonceBase64);
+              const nonce = new Uint8Array(binaryStr.length);
+              for (let i = 0; i < binaryStr.length; i++) {
+                nonce[i] = binaryStr.charCodeAt(i);
+              }
+
+              // 2. Ask connected NEAR wallet to sign the challenge using NEP-413
+              const signed = await provider.signMessage({
+                message: challengeData.message,
+                recipient: challengeData.recipient,
+                nonce,
+              });
+
+              if (signed?.signature && signed?.publicKey) {
+                nep413Signature = signed.signature;
+
+                // 3. Verify Ed25519 signature + on-chain FullAccess key on backend
+                const verifyResp = await fetch('/api/near-auth', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    action: 'verify',
+                    accountId: cleanExtId,
+                    publicKey: signed.publicKey,
+                    signature: signed.signature,
+                    message: challengeData.message,
+                    nonceBase64: challengeData.nonceBase64,
+                    recipient: challengeData.recipient,
+                    challengeToken: challengeData.challengeToken,
+                  }),
+                });
+                const verifyData = (await verifyResp.json().catch(() => null)) as {
+                  ok?: boolean;
+                  verified?: boolean;
+                  sessionToken?: string;
+                } | null;
+
+                if (verifyResp.ok && verifyData?.ok && verifyData?.verified) {
+                  isSignatureVerified = true;
+                  if (verifyData.sessionToken && typeof sessionStorage !== 'undefined') {
+                    sessionStorage.setItem('cerria_near_auth_session_v1', verifyData.sessionToken);
+                  }
+                }
+              }
             }
           } catch {
-            // Legacy extension may not support NEP-413 yet
+            // Wallet declined or does not support NEP-413; keep isSignatureVerified = false
+            isSignatureVerified = false;
           }
         }
 
@@ -1435,7 +1498,7 @@ export async function connectNearWalletSelector(
         const res: NearWalletConnectionResult = {
           accountId: cleanExtId,
           walletProvider: providerName,
-          isSignatureVerified: true,
+          isSignatureVerified,
           nep413Signature,
           isLiveRpc: status.isLiveRpc,
           blockHeight: view?.blockHeight || status.blockHeight,

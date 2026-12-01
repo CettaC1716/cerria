@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { handleFishAttestRequest } from './api/fish-attest.ts';
+import { handleNearAuthRequest } from './api/near-auth.ts';
 import { handleNearRelayerRequest } from './api/near-relayer.ts';
 import { handleNpcAgentRequest } from './api/npc-agent.ts';
 import { handleNpcChatRequest } from './api/npc-chat.ts';
@@ -157,6 +158,7 @@ function nearSubAccountRelayerDevPlugin(): Plugin {
         });
       };
 
+      mountJsonPostRoute('/api/near-auth', handleNearAuthRequest, 'NEAR NEP-413 Auth');
       mountJsonPostRoute('/api/near-relayer', handleNearRelayerRequest, 'Relayer');
       mountJsonPostRoute(
         '/api/npc-agent',
