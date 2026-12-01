@@ -675,6 +675,7 @@ import {
   type WorldMultiplayerChatEvent,
   type WorldMultiplayerPairedPoseEvent,
   type WorldMultiplayerRidePillionEvent,
+  type WorldMultiplayerFriendSignalEvent,
   type WarzoneRealtimePeer,
 } from '../lib/supabaseClient';
 import {
@@ -13168,6 +13169,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           }
         }
       },
+      onRemoteFriendSignal: (ev: WorldMultiplayerFriendSignalEvent) => {
+        window.dispatchEvent(new CustomEvent('world-friend-signal', { detail: ev }));
+      },
     });
 
     const resolveDriverPillionTransform = (driverSessionId: string) => {
@@ -21528,6 +21532,23 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         }
       } else if (act === 'dismountPlayerPillion') {
         stopActivePlayerPillion(true);
+      } else if (act.startsWith('broadcastFriendSignal:')) {
+        try {
+          const payload = JSON.parse(
+            act.slice('broadcastFriendSignal:'.length),
+          ) as Omit<WorldMultiplayerFriendSignalEvent, 'fromSessionId'>;
+          if (payload.fromAccount && payload.targetAccount) {
+            worldMultiplayer.broadcastFriendSignal?.({
+              fromAccount: payload.fromAccount,
+              fromDisplayName: payload.fromDisplayName || playerCustomDisplayName,
+              targetAccount: payload.targetAccount,
+              kind: payload.kind === 'friend_accepted' ? 'friend_accepted' : 'friend_request',
+              sentAtMs: payload.sentAtMs || Date.now(),
+            });
+          }
+        } catch {
+          // ignore
+        }
       } else if (act === 'stepIntoLobbyRedPortal' || act === 'stepIntoLobbyWarzonePortal') {
         if (mountedTank) handleToggleMountTank();
         ridingTramCarIdx = null;

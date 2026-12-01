@@ -78,9 +78,11 @@ import {
 import {
   canShowAddFriendAction,
   DEFAULT_PLAYER_SOCIAL_GRAPH,
+  extractPendingIncomingFriendRequests,
   hasPendingOutgoingFriendRequest,
   isFollowingPlayer,
   isFriendWith,
+  type IncomingFriendRequestItem,
   type PlayerSocialGraph,
 } from '../game/cerriaSocialGraph';
 import {
@@ -179,6 +181,12 @@ interface SocialChatModalProps {
   onAcceptTradeOfferLetter?: (letter: CerriaLetter) => Promise<boolean> | boolean;
   onAcceptFriendRequestLetter?: (letter: CerriaLetter) => Promise<boolean> | boolean;
   socialGraph?: PlayerSocialGraph;
+  pendingIncomingFriendRequests?: IncomingFriendRequestItem[];
+  respondingFriendRequestAccount?: string | null;
+  onRespondIncomingFriendRequest?: (
+    req: IncomingFriendRequestItem,
+    decision: 'accepted' | 'declined',
+  ) => Promise<boolean> | boolean;
   onSendFriendRequest?: (
     user: NearbyEntityUser,
   ) => Promise<{ ok: boolean; reason?: string }> | { ok: boolean; reason?: string };
@@ -408,6 +416,9 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
   onAcceptTradeOfferLetter,
   onAcceptFriendRequestLetter,
   socialGraph = DEFAULT_PLAYER_SOCIAL_GRAPH,
+  pendingIncomingFriendRequests: pendingIncomingFriendRequestsProp,
+  respondingFriendRequestAccount = null,
+  onRespondIncomingFriendRequest,
   onSendFriendRequest,
   onRemoveFriend,
   onToggleFollowPlayer,
@@ -431,8 +442,19 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
   const [friendRequestStatusMsg, setFriendRequestStatusMsg] = useState<string | null>(null);
   const [publicChatProfileDockUser, setPublicChatProfileDockUser] =
     useState<NearbyEntityUser | null>(null);
+  const [onlineSubView, setOnlineSubView] = useState<'online' | 'friends' | 'requests'>('online');
   const lettersUnreadCount = letters.filter((l) => !l.isRead).length;
   const lettersNeedsAnswerCount = letters.filter((l) => letterNeedsAnswer(l)).length;
+  const effectivePendingIncomingRequests = useMemo(
+    () =>
+      pendingIncomingFriendRequestsProp ??
+      extractPendingIncomingFriendRequests({
+        letters,
+        socialGraph,
+        blockedPlayers: privacySettings.blockedPlayers,
+      }),
+    [pendingIncomingFriendRequestsProp, letters, socialGraph, privacySettings.blockedPlayers],
+  );
 
   useEffect(() => {
     if (isOpen && (lockedTab || initialTab)) {
@@ -1165,9 +1187,24 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
               )}
             </div>
             {lockedTab === 'online' && (
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-300/25 text-[10px] font-semibold shrink-0">
-                {realHumanOnlinePeers.length} {realHumanOnlinePeers.length === 1 ? 'peer' : 'peers'}
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {effectivePendingIncomingRequests.length > 0 && (
+                  <button
+                    type="button"
+                    data-online-header-requests-pill="true"
+                    onClick={() => {
+                      soundEngine.playUiTabSwitch(1);
+                      setOnlineSubView('requests');
+                    }}
+                    className="px-2 py-0.5 rounded-full bg-rose-500 hover:bg-rose-400 text-white text-[10px] font-semibold cursor-pointer transition-colors"
+                  >
+                    {effectivePendingIncomingRequests.length} req
+                  </button>
+                )}
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-300/25 text-[10px] font-semibold">
+                  {realHumanOnlinePeers.length} {realHumanOnlinePeers.length === 1 ? 'peer' : 'peers'}
+                </span>
+              </div>
             )}
             {lockedTab === 'public' && (
               <span className="px-2 py-0.5 rounded-full bg-white/10 text-white/75 border border-white/12 text-[9.5px] font-medium shrink-0">
@@ -1218,6 +1255,14 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                     }`}
                   >
                     <span>{tab.label}</span>
+                    {tab.id === 'online' && effectivePendingIncomingRequests.length > 0 && (
+                      <span
+                        data-online-tab-requests-dot="true"
+                        className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-rose-500 ring-2 ring-white text-white text-[9px] font-bold flex items-center justify-center"
+                      >
+                        {effectivePendingIncomingRequests.length}
+                      </span>
+                    )}
                     {tab.id === 'private' && unreadPrivateCount > 0 && (
                       <span
                         data-private-tab-unread-dot="true"
@@ -1611,177 +1656,578 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
             );
           })()}
 
-          {/* 1. ONLINE LIST SUB-TAB (Real Human Multiplayer Peers Only) */}
+          {/* 1. ONLINE / FRIENDS / REQUESTS SUB-TAB */}
           {effectiveTab === 'online' && (
             <div className="flex-1 flex flex-col min-h-0">
               {renderPeopleSearchBox()}
-              {!privacySettings.appearOnline && (
-                <div
-                  data-social-appear-offline-banner="true"
-                  className={`mb-2 px-3 py-1.5 rounded-xl border text-[11px] font-medium ${
-                    isPhoneGlassMode
-                      ? 'bg-white/[0.08] border-white/15 text-white/75'
-                      : 'bg-slate-100 border-slate-200 text-slate-600'
-                  }`}
-                >
-                  You appear offline to other players.
-                </div>
-              )}
-              {!isPhoneGlassMode && (
-                <div className="mb-2.5 flex items-center justify-between text-[11px] font-semibold text-slate-500 px-1">
-                  <span>Connected players in zone</span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[10.5px] font-semibold">
-                    {realHumanOnlinePeers.length} {realHumanOnlinePeers.length === 1 ? 'peer' : 'peers'}
-                  </span>
-                </div>
-              )}
-              <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
-                {realHumanOnlinePeers.length === 0 ? (
-                  <div
-                    data-social-online-empty="true"
-                    className={`h-44 rounded-2xl flex flex-col items-center justify-center text-center p-5 border border-dashed text-xs font-medium ${
-                      isPhoneGlassMode
-                        ? 'bg-white/10 border-white/25 text-white/75'
-                        : 'bg-white/80 border-slate-300 text-slate-500'
-                    }`}
-                  >
-                    No other real human players are currently online in this zone.
-                  </div>
-                ) : (
-                  realHumanOnlinePeers.map((u) => {
-                    const isSelected = validSelectedPrivateUser?.id === u.id;
-                    const peerLookupId = u.nearAccountId || u.id;
-                    const peerCleanName = simplifyDisplayName(u.name);
-                    const isFriend = isFriendWith(socialGraph, peerLookupId, peerCleanName);
-                    const isBlocked = isPlayerBlocked(
-                      privacySettings.blockedPlayers,
-                      peerLookupId,
-                      peerCleanName,
-                    );
-                    const isPending = hasPendingOutgoingFriendRequest(
-                      socialGraph,
-                      peerLookupId,
-                      peerCleanName,
-                    );
-                    const canAddFriend = canShowAddFriendAction({
-                      isSelf: u.isSelf,
-                      isNpc: u.isNpc,
-                      isBlocked,
-                      isFriend,
-                      allowFriendRequests: u.allowFriendRequests,
-                    });
-                    const pmCheck = canSendPrivateMessageTo({
-                      localSettings: privacySettings,
-                      recipientId: peerLookupId,
-                      recipientName: u.name,
-                      recipientPrivateMessages: u.privateMessages,
-                      isFriend,
-                    });
-                    return (
+
+              {/* 3-Way Sub-View Switcher: Online · Friends · Requests */}
+              <div
+                data-online-subview-bar="true"
+                className={`mb-2 grid grid-cols-3 gap-1 p-1 rounded-2xl border shrink-0 ${
+                  isPhoneGlassMode
+                    ? 'bg-white/[0.08] border-white/12'
+                    : 'bg-white border-slate-200/80 shadow-xs'
+                }`}
+              >
+                {(
+                  [
+                    {
+                      id: 'online' as const,
+                      label: 'Online',
+                      count: realHumanOnlinePeers.length,
+                      isAlert: false,
+                    },
+                    {
+                      id: 'friends' as const,
+                      label: 'Friends',
+                      count: socialGraph.friends.length,
+                      isAlert: false,
+                    },
+                    {
+                      id: 'requests' as const,
+                      label: 'Requests',
+                      count: effectivePendingIncomingRequests.length,
+                      isAlert: effectivePendingIncomingRequests.length > 0,
+                    },
+                  ] as const
+                ).map((sub) => {
+                  const active = onlineSubView === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      data-online-subview={sub.id}
+                      onClick={() => {
+                        soundEngine.playUiTabSwitch(1);
+                        setOnlineSubView(sub.id);
+                      }}
+                      className={`px-2 py-1.5 rounded-xl text-[10.5px] font-semibold flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                        active
+                          ? isPhoneGlassMode
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'bg-sky-500 text-white shadow-xs'
+                          : isPhoneGlassMode
+                            ? 'text-white/75 hover:text-white hover:bg-white/[0.08]'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="truncate">{sub.label}</span>
+                      {(sub.count > 0 || sub.id !== 'requests') && (
+                        <span
+                          className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold leading-tight ${
+                            sub.isAlert
+                              ? 'bg-rose-500 text-white'
+                              : active
+                                ? isPhoneGlassMode
+                                  ? 'bg-slate-900/12 text-slate-800'
+                                  : 'bg-white/25 text-white'
+                                : isPhoneGlassMode
+                                  ? 'bg-white/14 text-white/80'
+                                  : 'bg-slate-200/80 text-slate-600'
+                          }`}
+                        >
+                          {sub.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {onlineSubView === 'online' && (
+                <>
+                  {!privacySettings.appearOnline && (
+                    <div
+                      data-social-appear-offline-banner="true"
+                      className={`mb-2 px-3 py-1.5 rounded-xl border text-[11px] font-medium ${
+                        isPhoneGlassMode
+                          ? 'bg-white/[0.08] border-white/15 text-white/75'
+                          : 'bg-slate-100 border-slate-200 text-slate-600'
+                      }`}
+                    >
+                      You appear offline to other players.
+                    </div>
+                  )}
+                  <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
+                    {realHumanOnlinePeers.length === 0 ? (
                       <div
-                        key={String(u.id)}
-                        onClick={() => {
-                          if (!pmCheck.allowed) return;
-                          soundEngine.playUiClick();
-                          onSelectPrivateUser(u);
-                          if (isPhoneGlassMode && onSwitchPhoneApp) {
-                            onSwitchPhoneApp('messages');
-                          } else {
-                            setActiveTab('private');
-                          }
-                        }}
-                        className={`p-3 rounded-2xl border transition-all flex items-center justify-between gap-2 ${
-                          pmCheck.allowed ? 'cursor-pointer' : 'opacity-80 cursor-default'
-                        } ${
-                          isSelected
-                            ? 'bg-sky-50 border-sky-300 shadow-sm ring-1 ring-sky-200'
-                            : 'bg-white hover:bg-slate-50/90 border-slate-200/80 shadow-xs'
+                        data-social-online-empty="true"
+                        className={`h-44 rounded-2xl flex flex-col items-center justify-center text-center p-5 border border-dashed text-xs font-medium ${
+                          isPhoneGlassMode
+                            ? 'bg-white/10 border-white/25 text-white/75'
+                            : 'bg-white/80 border-slate-300 text-slate-500'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <RoleBadgeCircle roleId={u.roleBadge} size="sm" />
-                          <div className="truncate">
-                            <div className="text-xs font-semibold text-slate-900 truncate flex items-center gap-1.5">
-                              <span className="truncate">{peerCleanName}</span>
-                              <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-emerald-500" />
-                              {isFriend && (
-                                <span
-                                  data-online-friend-badge="true"
-                                  className="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 text-[9.5px] font-semibold shrink-0"
-                                >
-                                  Friend
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[10.5px] text-slate-500 truncate">
-                              {getPlayerRoleBadgeSpec(u.roleBadge).label} · {u.distance}m away
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {canAddFriend && onSendFriendRequest && (
-                            <button
-                              type="button"
-                              data-online-add-friend-btn={String(peerLookupId)}
-                              disabled={isPending}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void triggerSendFriendRequest(u);
+                        No other real human players are currently online in this zone.
+                      </div>
+                    ) : (
+                      [...realHumanOnlinePeers]
+                        .sort((a, b) => {
+                          const aFriend = isFriendWith(
+                            socialGraph,
+                            a.nearAccountId || a.id,
+                            simplifyDisplayName(a.name),
+                          )
+                            ? 1
+                            : 0;
+                          const bFriend = isFriendWith(
+                            socialGraph,
+                            b.nearAccountId || b.id,
+                            simplifyDisplayName(b.name),
+                          )
+                            ? 1
+                            : 0;
+                          if (aFriend !== bFriend) return bFriend - aFriend;
+                          return a.distance - b.distance;
+                        })
+                        .map((u) => {
+                          const isSelected = validSelectedPrivateUser?.id === u.id;
+                          const peerLookupId = u.nearAccountId || u.id;
+                          const peerCleanName = simplifyDisplayName(u.name);
+                          const isFriend = isFriendWith(socialGraph, peerLookupId, peerCleanName);
+                          const isBlocked = isPlayerBlocked(
+                            privacySettings.blockedPlayers,
+                            peerLookupId,
+                            peerCleanName,
+                          );
+                          const isPending = hasPendingOutgoingFriendRequest(
+                            socialGraph,
+                            peerLookupId,
+                            peerCleanName,
+                          );
+                          const canAddFriend = canShowAddFriendAction({
+                            isSelf: u.isSelf,
+                            isNpc: u.isNpc,
+                            isBlocked,
+                            isFriend,
+                            allowFriendRequests: u.allowFriendRequests,
+                          });
+                          const pmCheck = canSendPrivateMessageTo({
+                            localSettings: privacySettings,
+                            recipientId: peerLookupId,
+                            recipientName: u.name,
+                            recipientPrivateMessages: u.privateMessages,
+                            isFriend,
+                          });
+                          return (
+                            <div
+                              key={String(u.id)}
+                              onClick={() => {
+                                if (!pmCheck.allowed) return;
+                                soundEngine.playUiClick();
+                                onSelectPrivateUser(u);
+                                if (isPhoneGlassMode && onSwitchPhoneApp) {
+                                  onSwitchPhoneApp('messages');
+                                } else {
+                                  setActiveTab('private');
+                                }
                               }}
-                              className={`px-2.5 py-1 rounded-full font-semibold text-[10px] shadow-xs transition-colors shrink-0 inline-flex items-center gap-1 ${
-                                isPending
-                                  ? 'bg-slate-200 text-slate-500 cursor-default'
-                                  : 'bg-indigo-500 hover:bg-indigo-600 text-white cursor-pointer'
+                              className={`p-3 rounded-2xl border transition-all flex items-center justify-between gap-2 ${
+                                pmCheck.allowed ? 'cursor-pointer' : 'opacity-80 cursor-default'
+                              } ${
+                                isSelected
+                                  ? 'bg-sky-50 border-sky-300 shadow-sm ring-1 ring-sky-200'
+                                  : 'bg-white hover:bg-slate-50/90 border-slate-200/80 shadow-xs'
                               }`}
                             >
-                              {isPending ? (
-                                <span>Sent</span>
-                              ) : (
-                                <>
-                                  <UserPlus className="w-3 h-3" aria-hidden="true" />
-                                  <span>Add</span>
-                                </>
-                              )}
-                            </button>
-                          )}
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    soundEngine.playUiClick();
+                                    onOpenPlayerProfile?.(u);
+                                  }}
+                                  title={`View ${peerCleanName}'s profile`}
+                                  className="relative shrink-0 cursor-pointer"
+                                >
+                                  <img
+                                    src={resolvePeerPortraitUrl(u)}
+                                    alt={peerCleanName}
+                                    draggable={false}
+                                    className="w-8 h-8 rounded-full object-cover object-top ring-1 ring-slate-200"
+                                  />
+                                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+                                </button>
+                                <div className="truncate">
+                                  <div className="text-xs font-semibold text-slate-900 truncate flex items-center gap-1.5">
+                                    <span className="truncate">{peerCleanName}</span>
+                                    {isFriend && (
+                                      <span
+                                        data-online-friend-badge="true"
+                                        className="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 text-[9.5px] font-semibold shrink-0"
+                                      >
+                                        Friend
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[10.5px] text-slate-500 truncate">
+                                    {getPlayerRoleBadgeSpec(u.roleBadge).label} · {u.distance}m away
+                                  </div>
+                                </div>
+                              </div>
 
-                          <button
-                            type="button"
-                            disabled={!pmCheck.allowed}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (!pmCheck.allowed) return;
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {canAddFriend && onSendFriendRequest && (
+                                  <button
+                                    type="button"
+                                    data-online-add-friend-btn={String(peerLookupId)}
+                                    disabled={isPending}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void triggerSendFriendRequest(u);
+                                    }}
+                                    className={`px-2.5 py-1 rounded-full font-semibold text-[10px] shadow-xs transition-colors shrink-0 inline-flex items-center gap-1 ${
+                                      isPending
+                                        ? 'bg-slate-200 text-slate-500 cursor-default'
+                                        : 'bg-indigo-500 hover:bg-indigo-600 text-white cursor-pointer'
+                                    }`}
+                                  >
+                                    {isPending ? (
+                                      <span>Sent</span>
+                                    ) : (
+                                      <>
+                                        <UserPlus className="w-3 h-3" aria-hidden="true" />
+                                        <span>Add</span>
+                                      </>
+                                    )}
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  disabled={!pmCheck.allowed}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (!pmCheck.allowed) return;
+                                    soundEngine.playUiClick();
+                                    onSelectPrivateUser(u);
+                                    if (isPhoneGlassMode && onSwitchPhoneApp) {
+                                      onSwitchPhoneApp('messages');
+                                    } else {
+                                      setActiveTab('private');
+                                    }
+                                  }}
+                                  className={`px-2.5 py-1 rounded-full font-semibold text-[10.5px] shadow-xs transition-colors shrink-0 ${
+                                    pmCheck.allowed
+                                      ? 'bg-sky-500 hover:bg-sky-600 text-white cursor-pointer'
+                                      : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                                  }`}
+                                >
+                                  <span>
+                                    {pmCheck.reason === 'blocked'
+                                      ? 'Blocked'
+                                      : pmCheck.reason === 'recipient_disabled'
+                                        ? 'Messages off'
+                                        : pmCheck.reason === 'recipient_friends_only'
+                                          ? 'Friends only'
+                                          : 'Message'}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })
+                    )}
+                  </div>
+                </>
+              )}
+
+              {onlineSubView === 'friends' && (
+                <div
+                  data-online-friends-list="true"
+                  className="flex-1 overflow-y-auto space-y-2 pr-0.5"
+                >
+                  {socialGraph.friends.length === 0 ? (
+                    <div
+                      data-online-friends-empty="true"
+                      className={`h-44 rounded-2xl flex flex-col items-center justify-center text-center p-5 border border-dashed text-xs font-medium space-y-1.5 ${
+                        isPhoneGlassMode
+                          ? 'bg-white/10 border-white/25 text-white/75'
+                          : 'bg-white/80 border-slate-300 text-slate-500'
+                      }`}
+                    >
+                      <div className="font-semibold">No friends yet</div>
+                      <p className="text-[11px] opacity-80 leading-relaxed">
+                        Add players from the Online tab or search above to build your friend list.
+                      </p>
+                    </div>
+                  ) : (
+                    [...socialGraph.friends]
+                      .map((friend) => {
+                        const onlineMatch = realHumanOnlinePeers.find(
+                          (p) =>
+                            normalizePlayerPrivacyKey(p.nearAccountId || p.id) ===
+                              normalizePlayerPrivacyKey(friend.id) ||
+                            normalizePlayerPrivacyKey(p.name) ===
+                              normalizePlayerPrivacyKey(friend.name),
+                        );
+                        return { friend, onlineMatch };
+                      })
+                      .sort((a, b) => {
+                        const aOn = a.onlineMatch ? 1 : 0;
+                        const bOn = b.onlineMatch ? 1 : 0;
+                        if (aOn !== bOn) return bOn - aOn;
+                        return a.friend.name.localeCompare(b.friend.name);
+                      })
+                      .map(({ friend, onlineMatch }) => {
+                        const targetUser: NearbyEntityUser = onlineMatch ?? {
+                          id: friend.id,
+                          nearAccountId: friend.id,
+                          name: friend.name,
+                          distance: 999,
+                          isNpc: false,
+                          roleBadge: friend.roleBadge,
+                          buildingProject: friend.buildingProject,
+                        };
+                        const friendCleanName = simplifyDisplayName(friend.name);
+                        return (
+                          <div
+                            key={friend.id}
+                            data-online-friend-row={friend.id}
+                            onClick={() => {
                               soundEngine.playUiClick();
-                              onSelectPrivateUser(u);
-                              if (isPhoneGlassMode && onSwitchPhoneApp) {
-                                onSwitchPhoneApp('messages');
-                              } else {
-                                setActiveTab('private');
-                              }
+                              onOpenPlayerProfile?.(targetUser);
                             }}
-                            className={`px-2.5 py-1 rounded-full font-semibold text-[10.5px] shadow-xs transition-colors shrink-0 ${
-                              pmCheck.allowed
-                                ? 'bg-sky-500 hover:bg-sky-600 text-white cursor-pointer'
-                                : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                            className="p-2.5 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200/80 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="relative shrink-0">
+                                <img
+                                  src={resolvePeerPortraitUrl(targetUser)}
+                                  alt={friendCleanName}
+                                  draggable={false}
+                                  className="w-8 h-8 rounded-full object-cover object-top ring-1 ring-slate-200"
+                                />
+                                <span
+                                  className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white ${
+                                    onlineMatch ? 'bg-emerald-500' : 'bg-slate-300'
+                                  }`}
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-slate-900 truncate">
+                                  {friendCleanName}
+                                </div>
+                                <div className="text-[10px] text-slate-500 truncate">
+                                  {onlineMatch ? `Online · ${onlineMatch.distance}m away` : 'Offline'}
+                                </div>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                soundEngine.playUiClick();
+                                onSelectPrivateUser(targetUser);
+                                if (isPhoneGlassMode && onSwitchPhoneApp) {
+                                  onSwitchPhoneApp('messages');
+                                } else {
+                                  setActiveTab('private');
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-sky-500 hover:bg-sky-600 text-white font-semibold text-[10.5px] shadow-xs cursor-pointer transition-colors shrink-0"
+                            >
+                              Message
+                            </button>
+                          </div>
+                        );
+                      })
+                  )}
+                </div>
+              )}
+
+              {onlineSubView === 'requests' && (
+                <div
+                  data-online-requests-list="true"
+                  className="flex-1 overflow-y-auto space-y-2.5 pr-0.5"
+                >
+                  {effectivePendingIncomingRequests.length === 0 &&
+                  socialGraph.pendingOutgoingFriendRequests.length === 0 ? (
+                    <div
+                      data-online-requests-empty="true"
+                      className={`h-44 rounded-2xl flex flex-col items-center justify-center text-center p-5 border border-dashed text-xs font-medium space-y-1.5 ${
+                        isPhoneGlassMode
+                          ? 'bg-white/10 border-white/25 text-white/75'
+                          : 'bg-white/80 border-slate-300 text-slate-500'
+                      }`}
+                    >
+                      <div className="font-semibold">No friend requests</div>
+                      <p className="text-[11px] opacity-80 leading-relaxed">
+                        Incoming friend requests and your pending sent requests will appear here.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      {effectivePendingIncomingRequests.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div
+                            className={`text-[10px] font-semibold uppercase tracking-wide px-1 ${
+                              isPhoneGlassMode ? 'text-white/60' : 'text-slate-400'
                             }`}
                           >
-                            <span>
-                              {pmCheck.reason === 'blocked'
-                                ? 'Blocked'
-                                : pmCheck.reason === 'recipient_disabled'
-                                  ? 'Messages off'
-                                  : pmCheck.reason === 'recipient_friends_only'
-                                    ? 'Friends only'
-                                    : 'Message'}
-                            </span>
-                          </button>
+                            Incoming ({effectivePendingIncomingRequests.length})
+                          </div>
+                          {effectivePendingIncomingRequests.map((req) => {
+                            const onlineSender = realHumanOnlinePeers.find(
+                              (p) =>
+                                normalizePlayerPrivacyKey(p.nearAccountId || p.id) ===
+                                  req.senderAccount ||
+                                normalizePlayerPrivacyKey(p.name) ===
+                                  normalizePlayerPrivacyKey(req.senderName),
+                            );
+                            const senderTarget: NearbyEntityUser = onlineSender ?? {
+                              id: req.senderAccount,
+                              nearAccountId: req.senderAccount,
+                              name: req.senderName,
+                              distance: 999,
+                              isNpc: false,
+                            };
+                            const isBusy =
+                              respondingFriendRequestAccount === req.senderAccount ||
+                              (Boolean(req.letterId) && decisionBusyId === req.letterId);
+                            const senderCleanName = simplifyDisplayName(req.senderName);
+                            return (
+                              <div
+                                key={req.senderAccount}
+                                data-online-incoming-request-row={req.senderAccount}
+                                className="p-2.5 rounded-2xl bg-white border border-indigo-200/80 shadow-xs flex items-center justify-between gap-2"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    soundEngine.playUiClick();
+                                    onOpenPlayerProfile?.(senderTarget);
+                                  }}
+                                  className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+                                >
+                                  <div className="relative shrink-0">
+                                    <img
+                                      src={resolvePeerPortraitUrl(senderTarget)}
+                                      alt={senderCleanName}
+                                      draggable={false}
+                                      className="w-8 h-8 rounded-full object-cover object-top ring-1 ring-indigo-200"
+                                    />
+                                    {onlineSender && (
+                                      <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+                                    )}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-semibold text-slate-900 truncate">
+                                      {senderCleanName}
+                                    </div>
+                                    <div className="text-[10px] text-indigo-600 font-medium truncate">
+                                      Wants to be friends
+                                    </div>
+                                  </div>
+                                </button>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    data-online-request-accept={req.senderAccount}
+                                    disabled={isBusy}
+                                    onClick={() => {
+                                      soundEngine.playUiConfirm();
+                                      if (onRespondIncomingFriendRequest) {
+                                        void onRespondIncomingFriendRequest(req, 'accepted');
+                                      } else if (req.letter) {
+                                        void handleLetterDecision(req.letter, 'accepted');
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded-full bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                                  >
+                                    Accept
+                                  </button>
+                                  <button
+                                    type="button"
+                                    data-online-request-decline={req.senderAccount}
+                                    disabled={isBusy}
+                                    onClick={() => {
+                                      soundEngine.playUiClick();
+                                      if (onRespondIncomingFriendRequest) {
+                                        void onRespondIncomingFriendRequest(req, 'declined');
+                                      } else if (req.letter) {
+                                        void handleLetterDecision(req.letter, 'declined');
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 disabled:opacity-60 text-slate-600 font-semibold text-[10px] cursor-pointer transition-colors"
+                                  >
+                                    Decline
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+                      )}
+
+                      {socialGraph.pendingOutgoingFriendRequests.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div
+                            className={`text-[10px] font-semibold uppercase tracking-wide px-1 ${
+                              isPhoneGlassMode ? 'text-white/60' : 'text-slate-400'
+                            }`}
+                          >
+                            Sent ({socialGraph.pendingOutgoingFriendRequests.length})
+                          </div>
+                          {socialGraph.pendingOutgoingFriendRequests.map((sent) => {
+                            const onlineSent = realHumanOnlinePeers.find(
+                              (p) =>
+                                normalizePlayerPrivacyKey(p.nearAccountId || p.id) ===
+                                  normalizePlayerPrivacyKey(sent.id) ||
+                                normalizePlayerPrivacyKey(p.name) ===
+                                  normalizePlayerPrivacyKey(sent.name),
+                            );
+                            const sentTarget: NearbyEntityUser = onlineSent ?? {
+                              id: sent.id,
+                              nearAccountId: sent.id,
+                              name: sent.name,
+                              distance: 999,
+                              isNpc: false,
+                              roleBadge: sent.roleBadge,
+                              buildingProject: sent.buildingProject,
+                            };
+                            const sentCleanName = simplifyDisplayName(sent.name);
+                            return (
+                              <div
+                                key={sent.id}
+                                data-online-outgoing-request-row={sent.id}
+                                onClick={() => {
+                                  soundEngine.playUiClick();
+                                  onOpenPlayerProfile?.(sentTarget);
+                                }}
+                                className="p-2.5 rounded-2xl bg-white/95 hover:bg-slate-50 border border-slate-200/80 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <img
+                                    src={resolvePeerPortraitUrl(sentTarget)}
+                                    alt={sentCleanName}
+                                    draggable={false}
+                                    className="w-8 h-8 rounded-full object-cover object-top ring-1 ring-slate-200 shrink-0"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-semibold text-slate-900 truncate">
+                                      {sentCleanName}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500 truncate">
+                                      Waiting for response
+                                    </div>
+                                  </div>
+                                </div>
+                                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-semibold shrink-0">
+                                  Pending
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

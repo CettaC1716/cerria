@@ -7,6 +7,7 @@ import {
   canShowAddFriendAction,
   DEFAULT_PLAYER_SOCIAL_GRAPH,
   encodeSocialGraphToSkinsTags,
+  extractPendingIncomingFriendRequests,
   hasPendingOutgoingFriendRequest,
   isFollowingPlayer,
   isFriendWith,
@@ -167,5 +168,81 @@ describe('cerriaSocialGraph', () => {
     const restored = readStoredSocialGraph(fakeStorage);
     assert.equal(isFriendWith(restored, 'sam.testnet'), true);
     assert.equal(isFollowingPlayer(restored, 'leo.testnet'), true);
+  });
+
+  it('merges pending friend_request letters with live broadcast signals and excludes friends/resolved/blocked', () => {
+    const graph = addFriendEntry(DEFAULT_PLAYER_SOCIAL_GRAPH, {
+      id: 'already.testnet',
+      name: 'AlreadyFriend',
+    });
+    const requests = extractPendingIncomingFriendRequests({
+      socialGraph: graph,
+      blockedPlayers: [{ id: 'blocked.testnet', name: 'BlockedUser' }],
+      letters: [
+        {
+          id: 'l-pending',
+          recipientAccount: 'me.testnet',
+          kind: 'friend_request',
+          title: 'Akuna wants to be friends',
+          payload: { senderAccount: 'akuna.testnet', senderName: 'akuna', decisionState: 'pending' },
+          isRead: false,
+          txHash: null,
+          decisionState: 'pending',
+          createdAt: '2026-12-01T10:00:00.000Z',
+        },
+        {
+          id: 'l-declined',
+          recipientAccount: 'me.testnet',
+          kind: 'friend_request',
+          title: 'Declined user',
+          payload: { senderAccount: 'nope.testnet', senderName: 'Nope', decisionState: 'declined' },
+          isRead: true,
+          txHash: null,
+          decisionState: 'declined',
+          createdAt: '2026-12-01T11:00:00.000Z',
+        },
+        {
+          id: 'l-already-friend',
+          recipientAccount: 'me.testnet',
+          kind: 'friend_request',
+          title: 'Already friend',
+          payload: { senderAccount: 'already.testnet', senderName: 'AlreadyFriend', decisionState: 'pending' },
+          isRead: false,
+          txHash: null,
+          decisionState: 'pending',
+          createdAt: '2026-12-01T11:30:00.000Z',
+        },
+        {
+          id: 'l-blocked',
+          recipientAccount: 'me.testnet',
+          kind: 'friend_request',
+          title: 'Blocked',
+          payload: { senderAccount: 'blocked.testnet', senderName: 'BlockedUser', decisionState: 'pending' },
+          isRead: false,
+          txHash: null,
+          decisionState: 'pending',
+          createdAt: '2026-12-01T11:45:00.000Z',
+        },
+      ],
+      liveSignals: [
+        // Duplicate of l-pending: should dedupe and keep letterId
+        {
+          senderAccount: 'akuna.testnet',
+          senderName: 'akuna',
+          receivedAtMs: Date.parse('2026-12-01T10:00:05.000Z'),
+        },
+        // Brand-new live signal before DB fetch completes: should appear newest first
+        {
+          senderAccount: 'baru.testnet',
+          senderName: 'Baru',
+          receivedAtMs: Date.parse('2026-12-01T12:00:00.000Z'),
+        },
+      ],
+    });
+
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0].senderAccount, 'baru.testnet');
+    assert.equal(requests[1].senderAccount, 'akuna.testnet');
+    assert.equal(requests[1].letterId, 'l-pending');
   });
 });

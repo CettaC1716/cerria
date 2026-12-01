@@ -61,6 +61,7 @@ export interface SmartphoneOsModalProps {
   activeMissionTitle?: string | null;
   unreadMessagesCount: number;
   unreadLettersCount?: number;
+  pendingFriendRequestsCount?: number;
   onlinePeersCount?: number;
   newAssetCount: number;
   isFishingRodEquipped: boolean;
@@ -156,6 +157,7 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
   activeMissionTitle,
   unreadMessagesCount,
   unreadLettersCount = 0,
+  pendingFriendRequestsCount = 0,
   onlinePeersCount = 0,
   newAssetCount,
   isFishingRodEquipped,
@@ -613,11 +615,18 @@ export const SmartphoneOsModal: React.FC<SmartphoneOsModalProps> = ({
                     >
                       <span className="relative w-11 h-11 rounded-[13px] bg-gradient-to-br from-lime-400 to-emerald-500 shadow-md flex items-center justify-center transition-transform group-hover:scale-105 group-active:scale-95">
                         <Users className="w-5 h-5 text-white stroke-[2]" />
-                        {onlinePeersCount > 0 && (
+                        {pendingFriendRequestsCount > 0 ? (
+                          <span
+                            data-smartphone-dock-friend-requests-badge="true"
+                            className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center border border-white/70"
+                          >
+                            {pendingFriendRequestsCount > 9 ? '9+' : pendingFriendRequestsCount}
+                          </span>
+                        ) : onlinePeersCount > 0 ? (
                           <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-bold flex items-center justify-center border border-white/70">
                             {onlinePeersCount > 9 ? '9+' : onlinePeersCount}
                           </span>
-                        )}
+                        ) : null}
                       </span>
                       <span className="text-[9.5px] font-medium text-white/90">Online</span>
                     </button>

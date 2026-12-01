@@ -1665,6 +1665,15 @@ export interface WorldMultiplayerRidePillionEvent {
   sentAtMs: number;
 }
 
+export interface WorldMultiplayerFriendSignalEvent {
+  fromSessionId: string;
+  fromAccount: string;
+  fromDisplayName: string;
+  targetAccount: string;
+  kind: 'friend_request' | 'friend_accepted';
+  sentAtMs: number;
+}
+
 export interface WorldMultiplayerController {
   readonly sessionId: string;
   publishLocalPose: (
@@ -1676,6 +1685,7 @@ export interface WorldMultiplayerController {
   broadcastChat?: (chat: Omit<WorldMultiplayerChatEvent, 'fromSessionId'>) => void;
   broadcastPairedPose?: (ev: Omit<WorldMultiplayerPairedPoseEvent, 'fromSessionId'>) => void;
   broadcastRidePillion?: (ev: Omit<WorldMultiplayerRidePillionEvent, 'fromSessionId'>) => void;
+  broadcastFriendSignal?: (ev: Omit<WorldMultiplayerFriendSignalEvent, 'fromSessionId'>) => void;
   unsubscribe: () => void;
 }
 
@@ -1714,6 +1724,7 @@ export function subscribeToWorldMultiplayer(handlers: {
   onRemoteChat?: (chat: WorldMultiplayerChatEvent) => void;
   onRemotePairedPose?: (ev: WorldMultiplayerPairedPoseEvent) => void;
   onRemoteRidePillion?: (ev: WorldMultiplayerRidePillionEvent) => void;
+  onRemoteFriendSignal?: (ev: WorldMultiplayerFriendSignalEvent) => void;
   onSessionSuperseded?: () => void;
 }): WorldMultiplayerController {
   const sessionId = getOrCreateTabMultiplayerSessionId();
@@ -1728,6 +1739,7 @@ export function subscribeToWorldMultiplayer(handlers: {
       broadcastChat: () => {},
       broadcastPairedPose: () => {},
       broadcastRidePillion: () => {},
+      broadcastFriendSignal: () => {},
       unsubscribe: () => {},
     };
   }
@@ -2099,6 +2111,27 @@ export function subscribeToWorldMultiplayer(handlers: {
           sentAtMs: Number(raw.sentAtMs) || Date.now(),
         });
       })
+      .on('broadcast', { event: 'peer_friend_signal' }, ({ payload }) => {
+        if (!payload || typeof payload !== 'object' || !handlers.onRemoteFriendSignal) return;
+        const raw = payload as Partial<WorldMultiplayerFriendSignalEvent>;
+        if (!raw.fromSessionId || raw.fromSessionId === sessionId) return;
+        const fromAccount = typeof raw.fromAccount === 'string' ? raw.fromAccount.trim().toLowerCase() : '';
+        const targetAccount =
+          typeof raw.targetAccount === 'string' ? raw.targetAccount.trim().toLowerCase() : '';
+        if (fromAccount.length < 2 || targetAccount.length < 2) return;
+        const kind = raw.kind === 'friend_accepted' ? 'friend_accepted' : 'friend_request';
+        handlers.onRemoteFriendSignal({
+          fromSessionId: raw.fromSessionId,
+          fromAccount,
+          fromDisplayName:
+            typeof raw.fromDisplayName === 'string' && raw.fromDisplayName.trim()
+              ? raw.fromDisplayName.trim().slice(0, 28)
+              : fromAccount,
+          targetAccount,
+          kind,
+          sentAtMs: Number(raw.sentAtMs) || Date.now(),
+        });
+      })
       .on('broadcast', { event: 'session_takeover' }, ({ payload }) => {
         if (isSuperseded || !payload || typeof payload !== 'object') return;
         const raw = payload as { nearAccountId?: unknown; newSessionId?: unknown };
@@ -2376,6 +2409,19 @@ export function subscribeToWorldMultiplayer(handlers: {
           })
           .catch(() => {});
       },
+      broadcastFriendSignal: (ev) => {
+        if (!isSubscribed) return;
+        channel
+          .send({
+            type: 'broadcast',
+            event: 'peer_friend_signal',
+            payload: {
+              fromSessionId: sessionId,
+              ...ev,
+            } satisfies WorldMultiplayerFriendSignalEvent,
+          })
+          .catch(() => {});
+      },
       unsubscribe: () => {
         isSubscribed = false;
         clearInterval(heartbeatTimer);
@@ -2397,6 +2443,7 @@ export function subscribeToWorldMultiplayer(handlers: {
       broadcastChat: () => {},
       broadcastPairedPose: () => {},
       broadcastRidePillion: () => {},
+      broadcastFriendSignal: () => {},
       unsubscribe: () => {},
     };
   }

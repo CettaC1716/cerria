@@ -1,5 +1,7 @@
 import {
+  isPlayerBlocked,
   normalizePlayerPrivacyKey,
+  type BlockedPlayerEntry,
   type PlayerPrivacySettings,
 } from './cerriaPrivacySettings';
 import {
@@ -561,4 +563,79 @@ export function isTargetAcceptingFriendRequests(
   targetPrivacy?: Pick<PlayerPrivacySettings, 'allowFriendRequests'> | null,
 ): boolean {
   return targetPrivacy?.allowFriendRequests !== false;
+}
+
+export interface IncomingFriendRequestItem {
+  senderAccount: string;
+  senderName: string;
+  letterId?: string;
+  letter?: CerriaLetter;
+  receivedAtMs: number;
+}
+
+export interface LiveIncomingFriendSignal {
+  senderAccount: string;
+  senderName: string;
+  receivedAtMs: number;
+}
+
+/**
+ * Merges persisted pending `friend_request` letters with instant Realtime
+ * friend-request signals so incoming requests appear in `Online -> Requests`
+ * immediately without duplicates, excluding already-confirmed friends or blocked players.
+ */
+export function extractPendingIncomingFriendRequests(params: {
+  letters: ReadonlyArray<CerriaLetter>;
+  liveSignals?: ReadonlyArray<LiveIncomingFriendSignal>;
+  socialGraph: Pick<PlayerSocialGraph, 'friends'> | null | undefined;
+  blockedPlayers?: ReadonlyArray<BlockedPlayerEntry> | null;
+}): IncomingFriendRequestItem[] {
+  const byAccount = new Map<string, IncomingFriendRequestItem>();
+  const blocked = params.blockedPlayers ?? [];
+
+  for (const letter of params.letters) {
+    if (!letter || letter.kind !== 'friend_request') continue;
+    if (letter.decisionState && letter.decisionState !== 'pending') continue;
+    const senderAccount = normalizePlayerPrivacyKey(letter.payload?.senderAccount);
+    if (senderAccount.length < 2) continue;
+    const senderName = cleanContactName(letter.payload?.senderName, senderAccount);
+    if (isFriendWith(params.socialGraph, senderAccount, senderName)) continue;
+    if (isPlayerBlocked(blocked, senderAccount, senderName)) continue;
+    const parsedMs = Date.parse(letter.createdAt);
+    const receivedAtMs = Number.isFinite(parsedMs) ? parsedMs : Date.now();
+    const existing = byAccount.get(senderAccount);
+    if (!existing || receivedAtMs >= existing.receivedAtMs) {
+      byAccount.set(senderAccount, {
+        senderAccount,
+        senderName,
+        letterId: letter.id,
+        letter,
+        receivedAtMs,
+      });
+    }
+  }
+
+  for (const sig of params.liveSignals ?? []) {
+    const senderAccount = normalizePlayerPrivacyKey(sig.senderAccount);
+    if (senderAccount.length < 2) continue;
+    const senderName = cleanContactName(sig.senderName, senderAccount);
+    if (isFriendWith(params.socialGraph, senderAccount, senderName)) continue;
+    if (isPlayerBlocked(blocked, senderAccount, senderName)) continue;
+    const existing = byAccount.get(senderAccount);
+    if (!existing) {
+      byAccount.set(senderAccount, {
+        senderAccount,
+        senderName,
+        receivedAtMs: sig.receivedAtMs || Date.now(),
+      });
+    } else if (sig.receivedAtMs > existing.receivedAtMs) {
+      byAccount.set(senderAccount, {
+        ...existing,
+        senderName: senderName || existing.senderName,
+        receivedAtMs: sig.receivedAtMs,
+      });
+    }
+  }
+
+  return Array.from(byAccount.values()).sort((a, b) => b.receivedAtMs - a.receivedAtMs);
 }

@@ -237,6 +237,7 @@ import {
   addPendingOutgoingFriendRequest,
   canShowAddFriendAction,
   encodeSocialGraphToSkinsTags,
+  extractPendingIncomingFriendRequests,
   hasPendingOutgoingFriendRequest,
   isFollowingPlayer,
   isFriendWith,
@@ -249,6 +250,8 @@ import {
   sanitizePlayerSocialGraph,
   SOCIAL_GRAPH_UPDATED_EVENT,
   writeStoredSocialGraph,
+  type IncomingFriendRequestItem,
+  type LiveIncomingFriendSignal,
   type PlayerSocialGraph,
 } from './game/cerriaSocialGraph';
 import { MobileResponsiveControls } from './components/MobileResponsiveControls';
@@ -585,6 +588,7 @@ import {
   insertSocialMessageToSupabase,
   createLetterForAccount,
   fetchLettersForAccount,
+  updateLetterDecision,
   logMarketTransactionToSupabase,
   signInWithSupabaseGoogle,
   signOutSupabaseAuth,
@@ -602,6 +606,7 @@ import {
   type FishNftMarketSalesStats,
   type WorldMultiplayerPairedPoseEvent,
   type WorldMultiplayerRidePillionEvent,
+  type WorldMultiplayerFriendSignalEvent,
   type CerriaLetter,
 } from './lib/supabaseClient';
 import {
@@ -3338,6 +3343,20 @@ export default function App() {
   const [selectedPrivateUser, setSelectedPrivateUser] = useState<NearbyEntityUser | null>(null);
   const [unreadPrivateCount, setUnreadPrivateCount] = useState<number>(0);
   const [unreadLetterCount, setUnreadLetterCount] = useState<number>(0);
+  const [inboxLetters, setInboxLetters] = useState<CerriaLetter[]>([]);
+  const inboxLettersRef = useRef<CerriaLetter[]>([]);
+  inboxLettersRef.current = inboxLetters;
+  const [liveIncomingFriendSignals, setLiveIncomingFriendSignals] = useState<
+    LiveIncomingFriendSignal[]
+  >([]);
+  const [floatingFriendRequestToast, setFloatingFriendRequestToast] =
+    useState<IncomingFriendRequestItem | null>(null);
+  const [floatingFriendAcceptedToast, setFloatingFriendAcceptedToast] = useState<string | null>(
+    null,
+  );
+  const [respondingFriendRequestAccount, setRespondingFriendRequestAccount] = useState<
+    string | null
+  >(null);
   const [latestUnreadLetter, setLatestUnreadLetter] = useState<CerriaLetter | null>(null);
   const [latestCityFeedPost, setLatestCityFeedPost] = useState<CityFeedPost | null>(
     () => readCachedCityFeedPosts()[0] ?? null,
@@ -6223,12 +6242,15 @@ export default function App() {
     if (!letterAccount) {
       setUnreadLetterCount(0);
       setLatestUnreadLetter(null);
+      setInboxLetters([]);
+      setLiveIncomingFriendSignals([]);
       return;
     }
     let cancelled = false;
     const loadUnreadLetters = async () => {
       const rows = await fetchLettersForAccount(letterAccount, 50);
       if (!cancelled) {
+        setInboxLetters(rows);
         const unread = rows.filter((row) => !row.isRead);
         setUnreadLetterCount(unread.length);
         setLatestUnreadLetter(unread[0] ?? null);
@@ -6256,6 +6278,91 @@ export default function App() {
       window.clearInterval(intervalId);
     };
   }, [letterAccount, isSocialChatVisible, isSmartphoneOsOpen]);
+
+  // Real-time friend request & acceptance signals over Supabase Broadcast:
+  // pops a temporary auto-dismissing floating HUD pill (9s) while keeping the
+  // persisted request inside Online -> Requests (and Letters) if unanswered.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleFriendSignal = (event: Event) => {
+      const ev = (event as CustomEvent<WorldMultiplayerFriendSignalEvent>).detail;
+      if (!ev || !ev.fromAccount || !ev.targetAccount) return;
+      const localAccount = (
+        hudRef.current.nearWalletId ||
+        playerUid ||
+        nep171Ledger.ownerNearAccount ||
+        ''
+      )
+        .trim()
+        .toLowerCase();
+      if (localAccount.length < 2 || ev.targetAccount.toLowerCase() !== localAccount) return;
+      const fromAccount = ev.fromAccount.trim().toLowerCase();
+      const fromName = simplifyDisplayName(ev.fromDisplayName || fromAccount) || fromAccount;
+      if (fromAccount === localAccount) return;
+
+      if (ev.kind === 'friend_request') {
+        if (
+          isFriendWith(playerSocialGraphRef.current, fromAccount, fromName) ||
+          isPlayerBlocked(playerPrivacySettingsRef.current.blockedPlayers, fromAccount, fromName)
+        ) {
+          return;
+        }
+        const nowMs = ev.sentAtMs || Date.now();
+        setLiveIncomingFriendSignals((prev) => {
+          const filtered = prev.filter((item) => item.senderAccount !== fromAccount);
+          return [{ senderAccount: fromAccount, senderName: fromName, receivedAtMs: nowMs }, ...filtered];
+        });
+        setFloatingFriendRequestToast({
+          senderAccount: fromAccount,
+          senderName: fromName,
+          receivedAtMs: nowMs,
+        });
+        soundEngine.playUiTabSwitch(1);
+        void fetchLettersForAccount(localAccount, 50).then((rows) => {
+          setInboxLetters(rows);
+          const unread = rows.filter((row) => !row.isRead);
+          setUnreadLetterCount(unread.length);
+          setLatestUnreadLetter(unread[0] ?? null);
+        });
+      } else if (ev.kind === 'friend_accepted') {
+        const nextGraph = addFriendEntry(playerSocialGraphRef.current, {
+          id: fromAccount,
+          name: fromName,
+        });
+        const persisted = writeStoredSocialGraph(nextGraph);
+        playerSocialGraphRef.current = persisted;
+        setPlayerSocialGraph(persisted);
+        dispatchBuddyAction(`addSafezoneFriend:${fromAccount}`);
+        window.dispatchEvent(new CustomEvent(SOCIAL_GRAPH_UPDATED_EVENT));
+        soundEngine.playUiConfirm();
+        setFloatingFriendAcceptedToast(`${fromName} accepted your friend request!`);
+      }
+    };
+    window.addEventListener('world-friend-signal', handleFriendSignal);
+    return () => {
+      window.removeEventListener('world-friend-signal', handleFriendSignal);
+    };
+  }, [dispatchBuddyAction, nep171Ledger.ownerNearAccount, playerUid]);
+
+  // Auto-hide floating HUD friend-request pill after 9 seconds if unanswered;
+  // the request itself stays safely inside Online -> Requests (and Letters).
+  useEffect(() => {
+    if (!floatingFriendRequestToast) return;
+    const timer = window.setTimeout(() => {
+      setFloatingFriendRequestToast((prev) =>
+        prev && prev.receivedAtMs === floatingFriendRequestToast.receivedAtMs ? null : prev,
+      );
+    }, 9000);
+    return () => window.clearTimeout(timer);
+  }, [floatingFriendRequestToast]);
+
+  useEffect(() => {
+    if (!floatingFriendAcceptedToast) return;
+    const timer = window.setTimeout(() => {
+      setFloatingFriendAcceptedToast(null);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [floatingFriendAcceptedToast]);
 
   useEffect(() => {
     if (
@@ -8643,9 +8750,18 @@ export default function App() {
           buildingProject: target.buildingProject,
         }),
       );
+      dispatchBuddyAction(
+        `broadcastFriendSignal:${JSON.stringify({
+          fromAccount: senderAccount,
+          fromDisplayName: senderName,
+          targetAccount,
+          kind: 'friend_request',
+          sentAtMs: Date.now(),
+        })}`,
+      );
       return { ok: true };
     },
-    [commitPlayerSocialGraph, nep171Ledger.ownerNearAccount, playerDisplayName, playerUid],
+    [commitPlayerSocialGraph, dispatchBuddyAction, nep171Ledger.ownerNearAccount, playerDisplayName, playerUid],
   );
 
   const handleAcceptFriendRequestLetter = useCallback(
@@ -8659,6 +8775,12 @@ export default function App() {
       });
       commitPlayerSocialGraph(nextGraph);
       dispatchBuddyAction(`addSafezoneFriend:${senderAccount}`);
+      setLiveIncomingFriendSignals((prev) =>
+        prev.filter((sig) => sig.senderAccount !== senderAccount),
+      );
+      setFloatingFriendRequestToast((prev) =>
+        prev && prev.senderAccount === senderAccount ? null : prev,
+      );
 
       const localAccount = (
         hudRef.current.nearWalletId ||
@@ -8670,6 +8792,15 @@ export default function App() {
         .toLowerCase();
       const localName = simplifyDisplayName(playerDisplayName || 'Buddy') || 'Buddy';
       if (localAccount.length >= 2 && localAccount !== senderAccount) {
+        dispatchBuddyAction(
+          `broadcastFriendSignal:${JSON.stringify({
+            fromAccount: localAccount,
+            fromDisplayName: localName,
+            targetAccount: senderAccount,
+            kind: 'friend_accepted',
+            sentAtMs: Date.now(),
+          })}`,
+        );
         await createLetterForAccount({
           recipientAccount: senderAccount,
           kind: 'message',
@@ -8690,6 +8821,102 @@ export default function App() {
       dispatchBuddyAction,
       nep171Ledger.ownerNearAccount,
       playerDisplayName,
+      playerUid,
+    ],
+  );
+
+  const handleRespondIncomingFriendRequest = useCallback(
+    async (
+      req: IncomingFriendRequestItem,
+      decision: 'accepted' | 'declined',
+    ): Promise<boolean> => {
+      const senderAccount = req.senderAccount.trim().toLowerCase();
+      if (senderAccount.length < 2) return false;
+      setRespondingFriendRequestAccount(senderAccount);
+      try {
+        const localAccount = (
+          hudRef.current.nearWalletId ||
+          playerUid ||
+          nep171Ledger.ownerNearAccount ||
+          ''
+        )
+          .trim()
+          .toLowerCase();
+
+        let matchedLetter =
+          req.letter ??
+          inboxLettersRef.current.find(
+            (l) =>
+              l.kind === 'friend_request' &&
+              (!l.decisionState || l.decisionState === 'pending') &&
+              (l.payload.senderAccount || '').trim().toLowerCase() === senderAccount,
+          ) ??
+          null;
+
+        if (!matchedLetter && localAccount.length >= 2) {
+          const freshRows = await fetchLettersForAccount(localAccount, 50);
+          setInboxLetters(freshRows);
+          matchedLetter =
+            freshRows.find(
+              (l) =>
+                l.kind === 'friend_request' &&
+                (!l.decisionState || l.decisionState === 'pending') &&
+                (l.payload.senderAccount || '').trim().toLowerCase() === senderAccount,
+            ) ?? null;
+        }
+
+        if (decision === 'accepted') {
+          const synthLetter: CerriaLetter = matchedLetter ?? {
+            id: `live-${senderAccount}`,
+            recipientAccount: localAccount,
+            kind: 'friend_request',
+            title: `${req.senderName} wants to be friends`,
+            payload: {
+              senderAccount,
+              senderName: req.senderName,
+              decisionState: 'pending',
+            },
+            isRead: false,
+            txHash: null,
+            decisionState: 'pending',
+            createdAt: new Date(req.receivedAtMs || Date.now()).toISOString(),
+          };
+          const accepted = await handleAcceptFriendRequestLetter(synthLetter);
+          if (!accepted) return false;
+        }
+
+        if (matchedLetter) {
+          await updateLetterDecision(matchedLetter.id, decision, matchedLetter.payload);
+          const updatedPayload = {
+            ...matchedLetter.payload,
+            decisionState: decision,
+            decisionUpdatedAt: new Date().toISOString(),
+          };
+          setInboxLetters((prev) => {
+            const next = prev.map((l) =>
+              l.id === matchedLetter!.id
+                ? { ...l, isRead: true, decisionState: decision, payload: updatedPayload }
+                : l,
+            );
+            setUnreadLetterCount(next.filter((l) => !l.isRead).length);
+            return next;
+          });
+        }
+
+        setLiveIncomingFriendSignals((prev) =>
+          prev.filter((sig) => sig.senderAccount !== senderAccount),
+        );
+        setFloatingFriendRequestToast((prev) =>
+          prev && prev.senderAccount === senderAccount ? null : prev,
+        );
+        return true;
+      } finally {
+        setRespondingFriendRequestAccount(null);
+      }
+    },
+    [
+      handleAcceptFriendRequestLetter,
+      nep171Ledger.ownerNearAccount,
       playerUid,
     ],
   );
@@ -8733,11 +8960,13 @@ export default function App() {
   );
 
   const handleReconcileLettersForFriends = useCallback(
-    (inboxLetters: ReadonlyArray<CerriaLetter>) => {
-      if (!Array.isArray(inboxLetters) || inboxLetters.length === 0) return;
+    (loadedLetters: ReadonlyArray<CerriaLetter>) => {
+      if (!Array.isArray(loadedLetters)) return;
+      setInboxLetters([...loadedLetters]);
+      if (loadedLetters.length === 0) return;
       const { nextGraph, newlyAddedFriends } = reconcileAcceptedFriendLetters(
         playerSocialGraphRef.current,
-        inboxLetters,
+        loadedLetters,
       );
       if (newlyAddedFriends.length > 0) {
         commitPlayerSocialGraph(nextGraph);
@@ -11703,6 +11932,22 @@ export default function App() {
     );
   };
 
+  const pendingIncomingFriendRequests = useMemo(
+    () =>
+      extractPendingIncomingFriendRequests({
+        letters: inboxLetters,
+        liveSignals: liveIncomingFriendSignals,
+        socialGraph: playerSocialGraph,
+        blockedPlayers: playerPrivacySettings.blockedPlayers,
+      }),
+    [
+      inboxLetters,
+      liveIncomingFriendSignals,
+      playerSocialGraph,
+      playerPrivacySettings.blockedPlayers,
+    ],
+  );
+
   const socialChatCommonProps = {
     playerName: playerDisplayName || 'YOU',
     playerUid: hud.nearWalletId || playerUid,
@@ -11791,6 +12036,9 @@ export default function App() {
     onAcceptFriendRequestLetter: handleAcceptFriendRequestLetter,
     onLettersLoaded: handleReconcileLettersForFriends,
     socialGraph: playerSocialGraph,
+    pendingIncomingFriendRequests,
+    respondingFriendRequestAccount,
+    onRespondIncomingFriendRequest: handleRespondIncomingFriendRequest,
     onSendFriendRequest: handleSendFriendRequest,
     onRemoveFriend: handleRemoveFriend,
     onToggleFollowPlayer: handleToggleFollowPlayer,
@@ -16236,6 +16484,7 @@ export default function App() {
         }
         unreadMessagesCount={unreadPrivateCount}
         unreadLettersCount={unreadLetterCount}
+        pendingFriendRequestsCount={pendingIncomingFriendRequests.length}
         onlinePeersCount={
           filterRealHumanOnlinePlayers(
             hud.nearbyRadiusUsers ?? [],
@@ -17235,6 +17484,80 @@ export default function App() {
                 dispatchBuddyAction(`declinePairedPose:${JSON.stringify(ev)}`);
               }}
             />
+            {floatingFriendRequestToast && (
+              <div
+                data-floating-friend-request-toast="true"
+                className="fixed top-20 left-1/2 -translate-x-1/2 z-[60] pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-full bg-[#111622]/92 backdrop-blur-xl text-white border border-indigo-300/40 shadow-[0_14px_38px_rgba(0,0,0,0.55)] max-w-[92vw]"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setFloatingFriendRequestToast(null);
+                    openSmartphoneApp('contacts');
+                  }}
+                  className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+                  title="Open Online -> Requests"
+                >
+                  <span className="w-7 h-7 rounded-full bg-indigo-500/25 border border-indigo-300/40 flex items-center justify-center shrink-0">
+                    <UserPlus className="w-3.5 h-3.5 text-indigo-200" aria-hidden="true" />
+                  </span>
+                  <span className="text-xs font-medium text-white/95 truncate">
+                    <span className="font-bold text-white">
+                      {simplifyDisplayName(floatingFriendRequestToast.senderName)}
+                    </span>{' '}
+                    wants to be friends
+                  </span>
+                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    data-floating-friend-accept="true"
+                    disabled={
+                      respondingFriendRequestAccount === floatingFriendRequestToast.senderAccount
+                    }
+                    onClick={() => {
+                      soundEngine.playUiConfirm();
+                      void handleRespondIncomingFriendRequest(
+                        floatingFriendRequestToast,
+                        'accepted',
+                      );
+                    }}
+                    className="px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-bold text-[11px] cursor-pointer transition-colors"
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    data-floating-friend-decline="true"
+                    disabled={
+                      respondingFriendRequestAccount === floatingFriendRequestToast.senderAccount
+                    }
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      void handleRespondIncomingFriendRequest(
+                        floatingFriendRequestToast,
+                        'declined',
+                      );
+                    }}
+                    className="px-3 py-1 rounded-full bg-white/12 hover:bg-white/20 disabled:opacity-60 text-white/85 font-semibold text-[11px] cursor-pointer transition-colors"
+                  >
+                    Decline
+                  </button>
+                </div>
+              </div>
+            )}
+            {floatingFriendAcceptedToast && !floatingFriendRequestToast && (
+              <div
+                data-floating-friend-accepted-toast="true"
+                className="fixed top-20 left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex items-center gap-2 px-4 py-2 rounded-full bg-[#111622]/90 backdrop-blur-xl text-white border border-emerald-400/40 shadow-[0_12px_32px_rgba(0,0,0,0.48)] max-w-[92vw]"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                <span className="text-xs font-semibold text-white/95 truncate">
+                  {floatingFriendAcceptedToast}
+                </span>
+              </div>
+            )}
             {!isDockBlockedByModal && incomingPlayerPillionInvite && (
               <div
                 data-player-pillion-invite="true"
