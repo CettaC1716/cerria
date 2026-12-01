@@ -105,5 +105,22 @@ describe('pendingWalletTxQueue', () => {
     assert.equal(swapSummary.actionLabel, 'Exchange NEAR for RESPITE');
     assert.equal(swapSummary.amountLabel, '0.25 NEAR');
     assert.equal(swapSummary.recipientLabel, 'swap.buddiesblitz.testnet');
+
+    const cerriaRespiteSummary = formatPendingTxSummary({
+      signerAccountId: 'akune.cerria-social.testnet',
+      receiverId: 'respite.cerria-social.testnet',
+      methodName: 'ft_transfer',
+      args: { receiver_id: 'cerria-social.testnet', amount: '1000000000' },
+      gas: '50000000000000',
+      depositYocto: '1',
+    });
+    assert.equal(cerriaRespiteSummary.actionLabel, 'Send RESPITE');
+    assert.equal(cerriaRespiteSummary.amountLabel, '10 RESPITE');
+    assert.equal(cerriaRespiteSummary.recipientLabel, 'cerria-social.testnet');
+    assert.equal(
+      cerriaRespiteSummary.detailRows.some(([k]) => k === 'Amount'),
+      false,
+      'must not duplicate raw base-unit amount row in Wallet Review',
+    );
   });
 });

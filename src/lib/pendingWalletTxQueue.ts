@@ -1,4 +1,4 @@
-import type { LocalTxConfirmRequest } from './nearClient';
+import { formatRawRespiteUnitsToWhole, type LocalTxConfirmRequest } from './nearClient';
 
 /**
  * In-phone pending transaction queue rules & plain-English formatting.
@@ -159,29 +159,48 @@ export function formatPendingTxSummary(request: LocalTxConfirmRequest): PendingT
   const depositNear = formatNearFromYocto(request.depositYocto);
   const hasNearDeposit = depositNear !== '0';
 
+  const isRespiteAmountMethod =
+    request.methodName === 'ft_transfer' ||
+    request.methodName === 'ft_transfer_call' ||
+    request.methodName === 'swap_respite_for_near';
+
   let amountLabel: string | null = null;
+  let amountShownInHeader = false;
+  let priceShownInHeader = false;
   if (hasNearDeposit) {
     amountLabel = `${depositNear} NEAR`;
   } else if (typeof args.amount === 'string' || typeof args.amount === 'number') {
-    const num = Number(args.amount);
-    const formatted = Number.isFinite(num) ? num.toLocaleString() : String(args.amount);
-    amountLabel =
-      request.methodName === 'ft_transfer' ? `${formatted} RESPITE` : formatted;
+    const normalizedStr = isRespiteAmountMethod
+      ? formatRawRespiteUnitsToWhole(String(args.amount), request.receiverId)
+      : String(args.amount);
+    const num = Number(normalizedStr);
+    const formatted = Number.isFinite(num)
+      ? num.toLocaleString('en-US', { maximumFractionDigits: 4 })
+      : normalizedStr;
+    amountLabel = isRespiteAmountMethod ? `${formatted} RESPITE` : formatted;
+    amountShownInHeader = true;
   } else if (typeof args.price === 'string' || typeof args.price === 'number') {
     const num = Number(args.price);
-    const formatted = Number.isFinite(num) ? num.toLocaleString() : String(args.price);
+    const formatted = Number.isFinite(num)
+      ? num.toLocaleString('en-US', { maximumFractionDigits: 4 })
+      : String(args.price);
     amountLabel = `${formatted} RESPITE`;
+    priceShownInHeader = true;
   }
 
   const detailRows: Array<[string, string]> = [];
   const interesting = ['catalog_id', 'item_id', 'listing_id', 'token_id', 'amount', 'price'];
   for (const key of interesting) {
+    if (key === 'amount' && amountShownInHeader) continue;
+    if (key === 'price' && priceShownInHeader) continue;
     const value = args[key];
     if (typeof value === 'string' || typeof value === 'number') {
       const displayVal =
         key === 'catalog_id' || key === 'item_id'
           ? String(value).replace(/_/g, ' ')
-          : String(value);
+          : key === 'amount' && isRespiteAmountMethod
+            ? `${formatRawRespiteUnitsToWhole(String(value), request.receiverId)} RESPITE`
+            : String(value);
       detailRows.push([DETAIL_KEY_LABELS[key] ?? key.replace(/_/g, ' '), displayVal]);
     }
   }

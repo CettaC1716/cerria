@@ -2277,13 +2277,54 @@ export async function transferRespiteOnChain(params: {
   error?: string;
 }> {
   const contractId = NEAR_CONFIG.nep141RespiteContractId;
+  const cleanReceiver = params.receiverId.trim().toLowerCase();
   const rawAmount = toRawRespiteUnits(params.amountRespite, contractId);
+
+  // NEP-141 (`respite.cerria-social.testnet`) requires the recipient to have a
+  // storage registration before `ft_transfer`. Auto-register via the gasless relayer
+  // (0.00125 NEAR sponsored once) if `storage_balance_of` is null.
+  if (getRespiteContractDecimals(contractId) > 0) {
+    try {
+      const storageBal = await callNearContractViewMethod<{ total?: string } | null>({
+        contractId,
+        methodName: 'storage_balance_of',
+        args: { account_id: cleanReceiver },
+        networkOrAccount: cleanReceiver,
+        finality: 'optimistic',
+      });
+      if (!storageBal || !storageBal.total) {
+        const regResp = await fetch(resolveApiUrl('/api/near-relayer'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'ensure_respite_storage',
+            accountId: cleanReceiver,
+          }),
+        }).catch(() => null);
+        const regOk = Boolean(regResp && regResp.ok);
+        if (!regOk) {
+          // Fallback: sender registers recipient storage directly if relayer is unreachable
+          await signAndSendNearTransaction({
+            signerAccountId: params.signerAccountId,
+            receiverId: contractId,
+            methodName: 'storage_deposit',
+            args: { account_id: cleanReceiver },
+            gas: '30000000000000',
+            depositYocto: '1250000000000000000000',
+          });
+        }
+      }
+    } catch {
+      // proceed to ft_transfer and let contract report any remaining error
+    }
+  }
+
   const res = await signAndSendNearTransaction({
     signerAccountId: params.signerAccountId,
     receiverId: contractId,
     methodName: 'ft_transfer',
     args: {
-      receiver_id: params.receiverId.trim().toLowerCase(),
+      receiver_id: cleanReceiver,
       amount: rawAmount,
       memo: params.memo || 'Cerria P2P RESPITE Transfer',
     },

@@ -965,6 +965,125 @@ export async function handleNearRelayerRequest(
     }
   }
 
+  if (action === 'ensure_respite_storage') {
+    const targetAccount = String(body.accountId || '')
+      .trim()
+      .toLowerCase();
+    if (
+      targetAccount.length < 3 ||
+      targetAccount.length > 64 ||
+      !/^[a-z0-9._-]+$/.test(targetAccount)
+    ) {
+      return {
+        status: 400,
+        payload: { ok: false, error: 'Valid NEAR accountId is required for RESPITE storage registration.' },
+      };
+    }
+
+    const respiteContractId =
+      process.env.VITE_NEAR_RESPITE_CONTRACT_ID || 'respite.cerria-social.testnet';
+
+    // Check if recipient is already registered on the RESPITE NEP-141 contract
+    try {
+      const argsB64 = Buffer.from(JSON.stringify({ account_id: targetAccount }), 'utf8').toString(
+        'base64',
+      );
+      const view = await nearRpcCall(rpcUrl, 'query', {
+        request_type: 'call_function',
+        finality: 'final',
+        account_id: respiteContractId,
+        method_name: 'storage_balance_of',
+        args_base64: argsB64,
+      });
+      if (Array.isArray(view?.result)) {
+        const parsed = JSON.parse(Buffer.from(view.result).toString('utf8'));
+        if (parsed && typeof parsed === 'object' && parsed.total) {
+          return {
+            status: 200,
+            payload: { ok: true, alreadyRegistered: true, accountId: targetAccount },
+          };
+        }
+      }
+    } catch {
+      // fall through to registration attempt
+    }
+
+    if (!masterSecret) {
+      return {
+        status: 503,
+        payload: { ok: false, error: 'Relayer key not configured for RESPITE storage registration.' },
+      };
+    }
+
+    try {
+      const { keyObject, pubKeyBytes, pubKeyFormatted } = parseMasterEd25519KeyPair(masterSecret);
+      const accessKeyView = await nearRpcCall(rpcUrl, 'query', {
+        request_type: 'view_access_key',
+        finality: 'final',
+        account_id: masterAccountId,
+        public_key: pubKeyFormatted,
+      });
+      const nextNonce = BigInt(accessKeyView.nonce) + 1n;
+      const blockHashBytes = base58Decode(String(accessKeyView.block_hash));
+      if (blockHashBytes.length !== 32) {
+        return { status: 500, payload: { ok: false, error: 'Invalid NEAR RPC block hash length.' } };
+      }
+
+      const argsJson = Buffer.from(JSON.stringify({ account_id: targetAccount }), 'utf8');
+      const STORAGE_DEPOSIT_YOCTO = 1_250_000_000_000_000_000_000n; // 0.00125 NEAR
+      const GAS_30_TGAS = 30_000_000_000_000n;
+      const fnCallAction = Buffer.concat([
+        Buffer.from([2]), // Action::FunctionCall
+        borshString('storage_deposit'),
+        borshU32(argsJson.length),
+        argsJson,
+        borshU64(GAS_30_TGAS),
+        borshU128(STORAGE_DEPOSIT_YOCTO),
+      ]);
+
+      const txBytes = Buffer.concat([
+        borshString(masterAccountId),
+        borshPubKeyEd25519(pubKeyBytes),
+        borshU64(nextNonce),
+        borshString(respiteContractId),
+        Buffer.from(blockHashBytes),
+        borshU32(1),
+        fnCallAction,
+      ]);
+      const txHash = crypto.createHash('sha256').update(txBytes).digest();
+      const signature = crypto.sign(null, txHash, keyObject);
+      const signedTxBytes = Buffer.concat([txBytes, Buffer.from([0]), signature]);
+
+      const broadcast = await nearRpcCall(rpcUrl, 'broadcast_tx_commit', [
+        signedTxBytes.toString('base64'),
+      ]);
+      if (
+        broadcast?.status &&
+        typeof broadcast.status === 'object' &&
+        'Failure' in broadcast.status
+      ) {
+        throw new Error(`storage_deposit failed: ${JSON.stringify(broadcast.status.Failure)}`);
+      }
+      return {
+        status: 200,
+        payload: {
+          ok: true,
+          alreadyRegistered: false,
+          accountId: targetAccount,
+          txHash: String(broadcast?.transaction?.hash || base58Encode(txHash)),
+        },
+      };
+    } catch (err) {
+      return {
+        status: 503,
+        payload: {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Could not register recipient RESPITE storage.',
+        },
+      };
+    }
+  }
+
   return {
     status: 400,
     payload: { ok: false, error: `Unsupported relayer action: ${action}` },
