@@ -6521,7 +6521,7 @@ export async function loadAllRealBlitzAssets(
       return gltf;
     },
   );
-  const playerFemaleGlbPromise = loadOptionalGltf('/assets/avatars/blitz-female-03.glb').then(
+  const playerFemaleGlbPromise = loadOptionalGltf('/assets/avatars/cerria-female-03.glb').then(
     (gltf) => {
       if (gltf?.scene) {
         gltf.scene.userData.useMixamoLocomotionSuite = true;
@@ -6529,7 +6529,7 @@ export async function loadAllRealBlitzAssets(
       return gltf;
     },
   );
-  const playerMaleGlbPromise = loadOptionalGltf('/assets/avatars/blitz-male-player.glb').then(
+  const playerMaleGlbPromise = loadOptionalGltf('/assets/avatars/cerria-male-player.glb').then(
     (gltf) => {
       if (gltf?.scene) {
         gltf.scene.userData.useMixamoLocomotionSuite = true;
@@ -6549,7 +6549,7 @@ export async function loadAllRealBlitzAssets(
     }
     return gltf;
   });
-  const ambientFemaleNpcGlbPromise = loadOptionalGltf('/assets/avatars/blitz-female-01.glb').then(
+  const ambientFemaleNpcGlbPromise = loadOptionalGltf('/assets/avatars/cerria-female-01.glb').then(
     (gltf) => {
       if (gltf?.scene) {
         gltf.scene.userData.useMixamoLocomotionSuite = true;
@@ -6557,7 +6557,7 @@ export async function loadAllRealBlitzAssets(
       return gltf;
     },
   );
-  const ambientMaleNpcGlbPromise = loadOptionalGltf('/assets/avatars/blitz-male-01.glb').then(
+  const ambientMaleNpcGlbPromise = loadOptionalGltf('/assets/avatars/cerria-male-01.glb').then(
     (gltf) => {
       if (gltf?.scene) {
         gltf.scene.userData.useMixamoLocomotionSuite = true;
@@ -6750,7 +6750,7 @@ export async function loadAllRealBlitzAssets(
     loadOptionalGltf('/assets/cerria/models/circuit.glb'),
     loadOptionalGltf('/assets/cerria/models/h-beam.glb'),
     loadOptionalGltf('/assets/cerria/models/forklift.glb'),
-    loadOptionalGltf('/assets/cerria/models/blitz-shell.glb'),
+    loadOptionalGltf('/assets/cerria/models/cerria-shell.glb'),
     mixamoLocomotionPromise,
     playerFemaleGlbPromise,
     playerMaleGlbPromise,
@@ -7392,7 +7392,7 @@ export interface Blitz3dBulletTemplates {
 
 /**
  * Extracts the 3 real 3D projectile meshes (`Bullet_Boss`, `Bullet_Player`, `Bullet_Fodder`)
- * from `/assets/cerria/models/blitz-shell.glb`, rotates their nose cones +90° around X so
+ * from `/assets/cerria/models/cerria-shell.glb`, rotates their nose cones +90° around X so
  * they point forward along +Z (`lookAt` trajectory direction), applies Blitz's WorldMaterial
  * and cel-shaded outline, and returns reusable template meshes for Tank, Rifle, Bazooka & Plane.
  */
@@ -7413,7 +7413,7 @@ export function buildRealBlitzBulletTemplates(
 
     const src = found as THREE.Mesh;
     const geo = src.geometry.clone();
-    // In blitz-shell.glb, the nose cone points along +Y; rotate +90deg around X so nose points along +Z (`lookAt`)
+    // In cerria-shell.glb, the nose cone points along +Y; rotate +90deg around X so nose points along +Z (`lookAt`)
     geo.rotateX(Math.PI / 2);
     geo.computeBoundingBox();
     if (geo.boundingBox) {
@@ -17181,7 +17181,7 @@ export function parseModularAssetSlotFragment(
 
 /**
  * Loads and caches a modular apparel `.glb` (including slot-extracted NPC avatar GLBs like
- * `/assets/avatars/blitz-female-01.glb#slot=torso`), converting its clothing and outline materials
+ * `/assets/avatars/cerria-female-01.glb#slot=torso`), converting its clothing and outline materials
  * to match the stylized player avatar shader pipeline while sharing a single cached GLB per file.
  */
 export function loadModularApparelGltf(assetUrl: string): Promise<GLTF | null> {
@@ -19788,7 +19788,7 @@ export async function setBuddyRigModularOutfitUrls(
   }
 
   // Reconcile one-piece connected garments (dresses / rompers / playsuits / full-body suits):
-  // - If the avatar's built-in default torso garment is a one-piece dress/playsuit (e.g. blitz-female-03.glb)
+  // - If the avatar's built-in default torso garment is a one-piece dress/playsuit (e.g. cerria-female-03.glb)
   //   and the player equips Bottoms without a separate Top, hide the built-in dress so the upper body
   //   cleanly displays the BaseDoll's built-in bra instead of clipping under the skirt/pants.
   // - Conversely, if a one-piece torso dress/suit or chest-covering bottoms is equipped without the opposite

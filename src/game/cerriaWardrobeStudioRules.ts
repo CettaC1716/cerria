@@ -66,8 +66,8 @@ export type ResolvedWardrobeGlassMode = 'smoked_pseudo' | 'frosted_blur';
 
 export interface WardrobeBodyShapeProfile {
   /**
-   * Real blend-shape (morph target) weights driven directly on `blitz-male-player.glb`,
-   * `blitz-female-player.glb`, and all new-generation Blitz NPC garments (`blitz-*-01..04.glb`).
+   * Real blend-shape (morph target) weights driven directly on `cerria-male-player.glb`,
+   * `cerria-female-player.glb`, and all new-generation Blitz NPC garments (`blitz-*-01..04.glb`).
    */
   morphWeights: Record<string, number>;
   /** Vertical stature multiplier (1.0 = default BaseDoll height). */
@@ -311,7 +311,7 @@ export const WARDROBE_STUDIO_POSES: readonly WardrobePoseSpec[] = [
   {
     id: 'relaxed',
     label: 'Studio Calm',
-    animUrl: '/assets/character_custom_idle_elegan_kalem_4.glb',
+    animUrl: '/assets/character_custom_idle_elegant_calm_4.glb',
   },
 ] as const;
 

@@ -3162,8 +3162,8 @@ export const StorefrontAvatarTryOnStage: React.FC<StorefrontAvatarTryOnStageProp
       const cached = getCachedLoadedBlitzAssets();
       const baseGlbUrl =
         gender === 'female'
-          ? '/assets/avatars/blitz-female-03.glb'
-          : '/assets/avatars/blitz-male-player.glb';
+          ? '/assets/avatars/cerria-female-03.glb'
+          : '/assets/avatars/cerria-male-player.glb';
       const baseGltf =
         (gender === 'female' ? cached?.playerFemaleGlb : cached?.playerMaleGlb) ??
         (await loadModularApparelGltf(baseGlbUrl));

@@ -174,8 +174,8 @@ export interface BlitzFaceUvCalibration {
 
 /**
  * Exact pixel-verified 1024x1024 UV coordinates measured directly from
- * `Blitz_Mask_Head` textures inside `blitz-male-player.glb`, `blitz-female-03.glb`,
- * and `blitz-female-player.glb`.
+ * `Blitz_Mask_Head` textures inside `cerria-male-player.glb`, `cerria-female-03.glb`,
+ * and `cerria-female-player.glb`.
  * Note: glTF `flipY = false` maps the face upside-down in PNG space (lips at lower Y,
  * nose in middle, eyes below nose, eyebrows at highest Y — so +Y is UP toward forehead).
  */

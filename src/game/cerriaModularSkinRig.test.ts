@@ -566,7 +566,7 @@ function readGlbJsonChunk(glbPath: string): {
 }
 
 test('Per-NPC runClipOverrideName binds nadia_run.001 strictly to Nadia and public/assets/nadia-run-anim.glb matches female NPC PelvisRoot nodes', () => {
-  // 1. Verify bundled asset matches character_custom_sit_formal_tenang_2.glb skeleton nodes
+  // 1. Verify bundled asset matches character_custom_sit_formal_calm_2.glb skeleton nodes
   const nadiaAnimJson = readGlbJsonChunk('public/assets/nadia-run-anim.glb');
   assert.equal(nadiaAnimJson.meshes?.length ?? 0, 0, 'nadia-run-anim.glb should be animation-only');
   assert.equal(nadiaAnimJson.animations?.length ?? 0, 1, 'nadia-run-anim.glb should carry 1 run clip');
@@ -574,7 +574,7 @@ test('Per-NPC runClipOverrideName binds nadia_run.001 strictly to Nadia and publ
   assert.equal(nadiaAnim.name, 'Run_blitz_Elegan_Kalem_Wanita_1');
   assert.equal(nadiaAnim.channels?.length ?? 0, 184);
 
-  const femaleNpcJson = readGlbJsonChunk('public/assets/character_custom_sit_formal_tenang_2.glb');
+  const femaleNpcJson = readGlbJsonChunk('public/assets/character_custom_sit_formal_calm_2.glb');
   const femaleNodeNames = new Set(
     (femaleNpcJson.nodes ?? []).map((n) => n.name).filter((n): n is string => Boolean(n)),
   );
@@ -1602,7 +1602,7 @@ test('Tari 5-anim GLB pack binds tari_idle.001, tari_walk.001, tari_run.001, and
 test('Nadia 5-anim GLB pack binds nadia_idle.001, nadia_walk.001, nadia_run.001, and nadia_sit.001 exclusively onto Nadia without affecting other NPCs', async () => {
   await assertFourStateAnimPackRigIsolation({
     animGlbPath: 'public/assets/nadia-anims.glb',
-    baseGlbPath: 'public/assets/character_custom_sit_formal_tenang_2.glb',
+    baseGlbPath: 'public/assets/character_custom_sit_formal_calm_2.glb',
     sourceSuffix: 'blitz_Tangan_Di_Pinggul_Wanita_14',
     targetPrefix: 'nadia',
   });
@@ -2431,19 +2431,19 @@ test('Real GLB outfits in public/assets/outfit/ and DropScience bind cleanly ont
     loadRealDracoGlbForTest('public/assets/mixamo-locomotion-anim.glb'),
     loadRealDracoGlbForTest('public/assets/character_custom_idle_runway_catwalk_stylish_11 (3).glb'),
     loadRealDracoGlbForTest('public/assets/character_custom_idle_runway_catwalk_stylish_11 (2).glb'),
-    loadRealDracoGlbForTest('public/assets/character_custom_sit_formal_tenang_2.glb'),
+    loadRealDracoGlbForTest('public/assets/character_custom_sit_formal_calm_2.glb'),
     loadRealDracoGlbForTest('public/assets/torso_dropscience_hiphop_24_iap_1_3B9D82F3.glb'),
-    loadRealDracoGlbForTest('public/assets/outfit/bima/blitz_hair_trend_autumn_edit_2_9582695C.glb'),
-    loadRealDracoGlbForTest('public/assets/outfit/bima/blitz_torso_sport_goth_top_2_A2601584.glb'),
-    loadRealDracoGlbForTest('public/assets/outfit/bima/blitz_legs_urban_2_9A943FA4.glb'),
-    loadRealDracoGlbForTest('public/assets/outfit/bima/blitz_feet_warrior_trainers_1_36A44F38.glb'),
-    loadRealDracoGlbForTest('public/assets/outfit/mira/blitz_hair_draped_hair_1_43391F7E.glb'),
-    loadRealDracoGlbForTest('public/assets/outfit/mira/blitz_torso_resort_modern_6_5DC8FAA4.glb'),
-    loadRealDracoGlbForTest('public/assets/outfit/mira/blitz_legs_dspastelgothdistressed_shorts_DDA37A46.glb'),
-    loadRealDracoGlbForTest('public/assets/outfit/mira/blitz_feet_elska_sneakers_705A72B0.glb'),
-    loadRealDracoGlbForTest('public/assets/outfit/raka/blitz_hair_valbotq_12_18181D54.glb'),
-    loadRealDracoGlbForTest('public/assets/outfit/raka/blitz_torso_colorpop_bunny_club_1_7DF6EF18.glb'),
-    loadRealDracoGlbForTest('public/assets/outfit/raka/blitz_legs_festive_1_2_FB88CC4F.glb'),
+    loadRealDracoGlbForTest('public/assets/outfit/bima/cerria_hair_trend_autumn_edit_2_9582695C.glb'),
+    loadRealDracoGlbForTest('public/assets/outfit/bima/cerria_torso_sport_goth_top_2_A2601584.glb'),
+    loadRealDracoGlbForTest('public/assets/outfit/bima/cerria_legs_urban_2_9A943FA4.glb'),
+    loadRealDracoGlbForTest('public/assets/outfit/bima/cerria_feet_warrior_trainers_1_36A44F38.glb'),
+    loadRealDracoGlbForTest('public/assets/outfit/mira/cerria_hair_draped_hair_1_43391F7E.glb'),
+    loadRealDracoGlbForTest('public/assets/outfit/mira/cerria_torso_resort_modern_6_5DC8FAA4.glb'),
+    loadRealDracoGlbForTest('public/assets/outfit/mira/cerria_legs_dspastelgothdistressed_shorts_DDA37A46.glb'),
+    loadRealDracoGlbForTest('public/assets/outfit/mira/cerria_feet_elska_sneakers_705A72B0.glb'),
+    loadRealDracoGlbForTest('public/assets/outfit/raka/cerria_hair_valbotq_12_18181D54.glb'),
+    loadRealDracoGlbForTest('public/assets/outfit/raka/cerria_torso_colorpop_bunny_club_1_7DF6EF18.glb'),
+    loadRealDracoGlbForTest('public/assets/outfit/raka/cerria_legs_festive_1_2_FB88CC4F.glb'),
     loadRealDracoGlbForTest('public/assets/outfit/tari/tari-costume.glb'),
   ]);
 
@@ -2592,10 +2592,10 @@ test('Secondary physics shader hooks persist across frames, Raka ankles never cr
     'public/assets/character_custom_idle_runway_catwalk_stylish_11 (2).glb',
   );
   const rakaTorso = await loadRealDracoGlbForTest(
-    'public/assets/outfit/raka/blitz_torso_colorpop_bunny_club_1_7DF6EF18.glb',
+    'public/assets/outfit/raka/cerria_torso_colorpop_bunny_club_1_7DF6EF18.glb',
   );
   const rakaLegs = await loadRealDracoGlbForTest(
-    'public/assets/outfit/raka/blitz_legs_festive_1_2_FB88CC4F.glb',
+    'public/assets/outfit/raka/cerria_legs_festive_1_2_FB88CC4F.glb',
   );
   const rakaAnims = await loadRealDracoGlbForTest('public/assets/raka-anims.glb');
 
@@ -2705,8 +2705,8 @@ test('Secondary physics shader hooks persist across frames, Raka ankles never cr
 
 test('Blitz BaseDoll stays 100% watertight (zero holes) and recesses only covered skin vertices beneath opaque cloth', async () => {
   const basePath = 'public/assets/avatars/new-female-player.glb';
-  const halterPath = 'public/assets/outfit/blitz_torso_atasan_halter_hitam_outfit_01_BL_F_O1_TOP.glb';
-  const ringerPath = 'public/assets/outfit/blitz_torso_kaos_ringer_putih_new_player_wanita_BL_F_NP_TOP.glb';
+  const halterPath = 'public/assets/outfit/cerria_torso_black_halter_top_o1_f.glb';
+  const ringerPath = 'public/assets/outfit/cerria_torso_white_ringer_tee_starter_f.glb';
   if (!fs.existsSync(basePath) || !fs.existsSync(halterPath) || !fs.existsSync(ringerPath)) {
     return;
   }

@@ -147,7 +147,7 @@ test('Try-on locked items and opposite-gender items are sanitized cleanly to own
   const urlsFemale = resolveWardrobeDraftToModularOutfitUrls(sanitizedFemale, 'female');
   assert.equal(
     urlsFemale.torsoUrl,
-    '/assets/outfit/blitz_torso_atasan_halter_hitam_outfit_01_BL_F_O1_TOP.glb',
+    '/assets/outfit/cerria_torso_black_halter_top_o1_f.glb',
   );
   assert.equal(urlsFemale.costumeUrl, null);
 
@@ -266,7 +266,7 @@ test('All modular garment catalog items point exclusively to clean Blender /asse
     } else if (!item.isStarterDefault) {
       assert.ok(
         item.glbPath &&
-          (/^\/assets\/outfit\/blitz_[a-z0-9_]+\.glb$/i.test(item.glbPath) ||
+          (/^\/assets\/outfit\/cerria_[a-z0-9_]+\.glb$/i.test(item.glbPath) ||
             /^\/assets\/outfit\/hair_extra\/[a-z0-9_]+\.glb$/i.test(item.glbPath)),
         `${item.id} must reference a clean modular /assets/outfit GLB (got ${item.glbPath})`,
       );
@@ -599,19 +599,19 @@ test('New Female Player master base & 5 modular outfits are free/owned in Wardro
   const urls = resolveWardrobeDraftToModularOutfitUrls(sanitized, 'female');
   assert.equal(
     urls.torsoUrl,
-    '/assets/outfit/blitz_torso_atasan_halter_hitam_outfit_01_BL_F_O1_TOP.glb',
+    '/assets/outfit/cerria_torso_black_halter_top_o1_f.glb',
   );
   assert.equal(
     urls.legsUrl,
-    '/assets/outfit/blitz_legs_rok_mini_hitam_sabuk_new_player_wanita_BL_F_NP_SKIRT.glb',
+    '/assets/outfit/cerria_legs_black_belted_miniskirt_starter_f.glb',
   );
   assert.equal(
     urls.feetUrl,
-    '/assets/outfit/blitz_feet_sneakers_putih_new_player_wanita_BL_F_NP_SHOES.glb',
+    '/assets/outfit/cerria_feet_white_sneakers_starter_f.glb',
   );
   assert.equal(
     urls.hairUrl,
-    '/assets/outfit/blitz_hair_rambut_clipit_new_player_BL_F_NP_HAIR.glb',
+    '/assets/outfit/cerria_hair_clip_starter_f.glb',
   );
 
   // Lowercase blitz_* mesh names inside new-female-player.glb & modular outfit GLBs classify cleanly
@@ -1123,7 +1123,7 @@ test('isOnePieceConnectedGarmentMeshes accurately detects one-piece dresses/play
     return mesh;
   };
 
-  // Female default starter playsuit on blitz-female-03.glb (y=[0.707, 1.330], no separate default legs)
+  // Female default starter playsuit on cerria-female-03.glb (y=[0.707, 1.330], no separate default legs)
   const femaleStarterPlaysuit = mkBandMesh('Blitz_Outfit03_Top_Mesh', 0.707, 1.33);
   const span = measureGarmentMeshesVerticalSpan([
     femaleStarterPlaysuit,

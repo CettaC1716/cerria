@@ -14,8 +14,8 @@ import {
   type WardrobeDanceKind,
 } from './cerriaWardrobeStudioRules';
 
-const DEFAULT_FEMALE_SILHOUETTE_GLB = '/assets/avatars/blitz-female-03.glb';
-const DEFAULT_MALE_SILHOUETTE_GLB = '/assets/avatars/blitz-male-player.glb';
+const DEFAULT_FEMALE_SILHOUETTE_GLB = '/assets/avatars/cerria-female-03.glb';
+const DEFAULT_MALE_SILHOUETTE_GLB = '/assets/avatars/cerria-male-player.glb';
 
 interface RestBoneTransform {
   bone: THREE.Bone;

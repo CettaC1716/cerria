@@ -708,13 +708,13 @@ test('Real bundled character & modular outfit GLBs attach colliders + scalp-safe
     },
     {
       label: 'NPC Hana',
-      file: 'public/assets/character_custom_idle_elegan_kalem_4.glb',
+      file: 'public/assets/character_custom_idle_elegant_calm_4.glb',
       expectLongHair: false,
       expectMinHooks: 2,
     },
     {
       label: 'NPC Nadia',
-      file: 'public/assets/character_custom_sit_formal_tenang_2.glb',
+      file: 'public/assets/character_custom_sit_formal_calm_2.glb',
       expectLongHair: true,
       expectMinHooks: 2,
     },
@@ -732,19 +732,19 @@ test('Real bundled character & modular outfit GLBs attach colliders + scalp-safe
     },
     {
       label: 'Mira Hair GLB',
-      file: 'public/assets/outfit/mira/blitz_hair_draped_hair_1_43391F7E.glb',
+      file: 'public/assets/outfit/mira/cerria_hair_draped_hair_1_43391F7E.glb',
       expectLongHair: true,
       expectMinHooks: 2,
     },
     {
       label: 'Bima Hair GLB',
-      file: 'public/assets/outfit/bima/blitz_hair_trend_autumn_edit_2_9582695C.glb',
+      file: 'public/assets/outfit/bima/cerria_hair_trend_autumn_edit_2_9582695C.glb',
       expectLongHair: false,
       expectMinHooks: 2,
     },
     {
       label: 'Raka Hair GLB',
-      file: 'public/assets/outfit/raka/blitz_hair_valbotq_12_18181D54.glb',
+      file: 'public/assets/outfit/raka/cerria_hair_valbotq_12_18181D54.glb',
       expectLongHair: false,
       expectMinHooks: 2,
     },
@@ -1151,8 +1151,8 @@ function auditHairRigGeometryAndBustCollision(
 test('Mira real draped hair over halter top: 0 bust penetration across T-pose and idle/walk/run/sit, damped chest Head/Neck weights, intact scalp, and synced _Outline', async () => {
   const [playerFem, miraHair, miraTop, miraAnims] = await Promise.all([
     loadRealGlbInNode('public/assets/character_custom_idle_runway_catwalk_stylish_11 (3).glb'),
-    loadRealGlbInNode('public/assets/outfit/mira/blitz_hair_draped_hair_1_43391F7E.glb'),
-    loadRealGlbInNode('public/assets/outfit/mira/blitz_torso_resort_modern_6_5DC8FAA4.glb'),
+    loadRealGlbInNode('public/assets/outfit/mira/cerria_hair_draped_hair_1_43391F7E.glb'),
+    loadRealGlbInNode('public/assets/outfit/mira/cerria_torso_resort_modern_6_5DC8FAA4.glb'),
     loadRealGlbInNode('public/assets/mira-anims.glb'),
   ]);
 
@@ -1251,10 +1251,10 @@ test('Mira real draped hair over halter top: 0 bust penetration across T-pose an
 test('Idempotent torso swap refresh, Uint8 normalized skinWeights, anatomical fallback without torso mesh, and multi-rig isolation/dispose', async () => {
   const [playerFem, miraHair, miraTop, dropscience, nadiaGlb] = await Promise.all([
     loadRealGlbInNode('public/assets/character_custom_idle_runway_catwalk_stylish_11 (3).glb'),
-    loadRealGlbInNode('public/assets/outfit/mira/blitz_hair_draped_hair_1_43391F7E.glb'),
-    loadRealGlbInNode('public/assets/outfit/mira/blitz_torso_resort_modern_6_5DC8FAA4.glb'),
+    loadRealGlbInNode('public/assets/outfit/mira/cerria_hair_draped_hair_1_43391F7E.glb'),
+    loadRealGlbInNode('public/assets/outfit/mira/cerria_torso_resort_modern_6_5DC8FAA4.glb'),
     loadRealGlbInNode('public/assets/torso_dropscience_hiphop_24_iap_1_3B9D82F3.glb'),
-    loadRealGlbInNode('public/assets/character_custom_sit_formal_tenang_2.glb'),
+    loadRealGlbInNode('public/assets/character_custom_sit_formal_calm_2.glb'),
   ]);
 
   // 1. Idempotent refresh across MiraTop -> DropScience hoodie -> DefaultTop -> MiraTop
@@ -1367,8 +1367,8 @@ test('buildSecondaryVertexInjection(true) binds multi-capsule chest/clavicle/bac
 
   const [playerFem, miraHair, miraTop, dropscience] = await Promise.all([
     loadRealGlbInNode('public/assets/character_custom_idle_runway_catwalk_stylish_11 (3).glb'),
-    loadRealGlbInNode('public/assets/outfit/mira/blitz_hair_draped_hair_1_43391F7E.glb'),
-    loadRealGlbInNode('public/assets/outfit/mira/blitz_torso_resort_modern_6_5DC8FAA4.glb'),
+    loadRealGlbInNode('public/assets/outfit/mira/cerria_hair_draped_hair_1_43391F7E.glb'),
+    loadRealGlbInNode('public/assets/outfit/mira/cerria_torso_resort_modern_6_5DC8FAA4.glb'),
     loadRealGlbInNode('public/assets/torso_dropscience_hiphop_24_iap_1_3B9D82F3.glb'),
   ]);
 
@@ -1508,8 +1508,8 @@ test('LOD tier resolution, 30Hz half-rate stepping, sleep rest lock, wake withou
 });
 
 test('Blitz character avatars merge BodySkin, enable frustum culling with inflated bounds, share 1 Skeleton, and sync male hair outline meta', async () => {
-  const femaleGltf = await loadRealGlbInNode('public/assets/avatars/blitz-female-01.glb');
-  const maleGltf = await loadRealGlbInNode('public/assets/avatars/blitz-male-01.glb');
+  const femaleGltf = await loadRealGlbInNode('public/assets/avatars/cerria-female-01.glb');
+  const maleGltf = await loadRealGlbInNode('public/assets/avatars/cerria-male-01.glb');
 
   for (const [label, gltf, dollName] of [
     ['blitz-female-01', femaleGltf, 'Blitz_BaseDoll_Female_Mesh'],

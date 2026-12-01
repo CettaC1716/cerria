@@ -14536,7 +14536,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         syncPadVisuals(redBase, redPadSlots, 'RED', redBaseHp);
         window.dispatchEvent(new CustomEvent('request-kiosk-thumbnails'));
 
-        // 4. Populate Projectile Pool with Real 3D Bullet Shells from blitz-shell.glb (Bullet_Boss, Bullet_Player, Bullet_Fodder)
+        // 4. Populate Projectile Pool with Real 3D Bullet Shells from cerria-shell.glb (Bullet_Boss, Bullet_Player, Bullet_Fodder)
         const bulletTemplates: Blitz3dBulletTemplates | null = buildRealBlitzBulletTemplates(
           assets.bulletGltf,
           windUniforms,

@@ -48,7 +48,7 @@ const REAL_CHARACTER_GLB_CASES = [
   },
   {
     id: 'hana',
-    relPath: 'public/assets/character_custom_idle_elegan_kalem_4.glb',
+    relPath: 'public/assets/character_custom_idle_elegant_calm_4.glb',
     expectSkinOutlineCulled: true,
   },
   {
@@ -58,7 +58,7 @@ const REAL_CHARACTER_GLB_CASES = [
   },
   {
     id: 'ambientFemale',
-    relPath: 'public/assets/character_custom_sit_formal_tenang_2.glb',
+    relPath: 'public/assets/character_custom_sit_formal_calm_2.glb',
     expectSkinOutlineCulled: true,
   },
   {

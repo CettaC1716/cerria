@@ -387,7 +387,7 @@ export function getConsultationMonitorScreenTexture(): THREE.Texture {
 
 /**
  * Builds the Compact Glass & Steel Real Estate & Furniture Showroom Kiosk
- * matching all 4 quadrants of `/public/assets/aistudio/screen_722f4ee5.png`:
+ * matching all 4 quadrants of the real estate kiosk board layout:
  *  1. Front Elevation View: Stepped Granite Plaza Paver Base, Dark Charcoal Steel Frame,
  *     Cantilevered Canopy Roof + Integrated LED Spotlights, 2 Tempered Display Glass bays +
  *     Right Glass Entrance Door, Architectural 2-Story Real Estate Scale Model on display table,
