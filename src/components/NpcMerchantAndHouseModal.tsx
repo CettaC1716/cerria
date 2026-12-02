@@ -1,15 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ChevronLeft,
+  ChevronRight,
   Coins,
   Eye,
   Home,
   LogIn,
   MapPin,
+  Palette,
   Plus,
+  RotateCw,
+  Search,
   ShoppingBag,
   Sofa,
   Sparkles,
   Store,
+  Sun,
+  Trash2,
+  Video,
   Wifi,
   X,
 } from 'lucide-react';
@@ -649,10 +657,15 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
 
   useNpcPortraitVersion();
 
-  // Cutaway Interior Studio State
+  // Cutaway Interior Studio State (inZOI-style left drawer + floating toolbar)
   const [studioDockTab, setStudioDockTab] = useState<'furniture' | 'materials' | 'lighting'>(
     'furniture',
   );
+  const [isStudioDrawerOpen, setIsStudioDrawerOpen] = useState<boolean>(true);
+  const [studioFurnitureSearch, setStudioFurnitureSearch] = useState<string>('');
+  const [studioFurnitureCategory, setStudioFurnitureCategory] = useState<
+    'all' | 'seating' | 'tables' | 'beds' | 'decor'
+  >('all');
   const [furnitureMovePending, setFurnitureMovePending] = useState(false);
   useEffect(() => {
     const onPending = () => setFurnitureMovePending(true);
@@ -2080,6 +2093,36 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       }
     };
 
+    const classifyStudioFurnitureCategory = (
+      item: MerchantCatalogItem,
+    ): 'seating' | 'tables' | 'beds' | 'decor' => {
+      const hay = `${item.id} ${item.name} ${item.description}`.toLowerCase();
+      if (/(bed|futon|mattress|pillow)/.test(hay)) return 'beds';
+      if (/(sofa|couch|chair|stool|bench|armchair|seat|lounger)/.test(hay)) return 'seating';
+      if (/(table|desk|counter|console|nightstand|island)/.test(hay)) return 'tables';
+      return 'decor';
+    };
+
+    const filteredStudioFurniture = ownedFurniture.filter((item) => {
+      if (
+        studioFurnitureCategory !== 'all' &&
+        classifyStudioFurnitureCategory(item) !== studioFurnitureCategory
+      ) {
+        return false;
+      }
+      const q = studioFurnitureSearch.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q)
+      );
+    });
+
+    const totalUnplacedInBag = ownedFurniture.reduce((sum, item) => {
+      const rem = Math.max(0, (ownedItemCounts[item.id] ?? 0) - (placedItemCounts[item.id] ?? 0));
+      return sum + rem;
+    }, 0);
+
     return (
       <aside
         role="dialog"
@@ -2087,473 +2130,623 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
         data-house-interior-modal="true"
         className="fixed inset-0 z-40 pointer-events-none select-none"
       >
-        {/* TOP BAR: Clean Frosted Architectural Studio Bar */}
-        <header className="fixed top-0 inset-x-0 h-14 bg-white/95 text-slate-900 border-b border-slate-200/80 shadow-sm px-4 sm:px-6 flex items-center justify-between pointer-events-auto z-50">
-          <div className="flex items-center gap-2.5">
-            <span
-              className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold border ${
-                isSampleHouseView
-                  ? 'bg-sky-100 text-sky-700 border-sky-200/80'
-                  : 'bg-emerald-100 text-emerald-700 border-emerald-200/80'
-              }`}
-            >
-              {isSampleHouseView ? 'Showcase' : 'Interior'}
-            </span>
-            <div className="flex flex-col">
-              <span className="text-xs sm:text-[13px] font-bold tracking-tight text-slate-900 leading-tight">
-                {isSampleHouseView
-                  ? 'Model House · Showcase Estate (View Only)'
-                  : 'Private House · Decorative Mode'}
+        {/* 1. inZOI-STYLE FLOATING TOP HEADER BAR (Zero full-width white strip!) */}
+        <header
+          style={{ top: 'max(0.65rem, var(--safe-top))' }}
+          className="fixed inset-x-3 z-50 flex flex-col items-center gap-2 pointer-events-none"
+        >
+          <div className="w-full flex flex-wrap items-center justify-between gap-2">
+            {/* Top-Left: Frosted Dark Back + Build Mode Pill */}
+            <div className="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/70 backdrop-blur-md border border-white/18 text-white shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
+              <button
+                type="button"
+                data-house-exit-btn="true"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  onClose();
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-white/95 hover:text-rose-300 cursor-pointer pr-2 border-r border-white/20 transition-colors"
+              >
+                <ChevronLeft className="w-3.5 h-3.5 -ml-0.5" aria-hidden="true" />
+                <span>{isSampleHouseView ? 'Exit' : 'Done'}</span>
+              </button>
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  isSampleHouseView ? 'bg-sky-400' : 'bg-emerald-400'
+                }`}
+              />
+              <span className="text-[11px] font-semibold text-white/90 tracking-tight whitespace-nowrap">
+                {isSampleHouseView ? 'Showcase House' : 'Build Mode'}
               </span>
-              <span className="text-[10px] font-medium text-slate-500 hidden md:inline">
-                {isSampleHouseView
-                  ? 'Open showcase house for all citizens · Architecture & furniture preview (view only)'
-                  : 'Drag furniture to place (10cm snap) · Drag floor to orbit camera · Scroll to zoom'}
+            </div>
+
+            {/* Top-Center: Slim Floating White Frosted Tool Pill (1F/2F/Full + Reset Camera) */}
+            <div className="pointer-events-auto flex items-center gap-1 px-1.5 py-1 rounded-full bg-white/92 backdrop-blur-md border border-white shadow-[0_10px_28px_rgba(15,23,42,0.22)] text-slate-700">
+              <div
+                role="radiogroup"
+                aria-label="Floor view"
+                data-house-floor-switcher="true"
+                className="flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100/95"
+              >
+                {(activeHouseModelId === 'spring_courtyard_villa'
+                  ? ([
+                      { id: '1f', label: '1F' },
+                      { id: '2f', label: '2F' },
+                      { id: 'full', label: 'Full' },
+                    ] as const)
+                  : ([
+                      { id: '1f', label: '1F' },
+                      { id: 'full', label: 'Full' },
+                    ] as const)
+                ).map((opt) => {
+                  const isSelected = studioFloorView === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      data-house-floor-btn={opt.id}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setStudioFloorView(opt.id);
+                        dispatchHouseStudioPatch({ studioFloorView: opt.id });
+                      }}
+                      className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                        isSelected
+                          ? 'bg-sky-500 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="w-px h-4 bg-slate-200 mx-0.5" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  dispatchHouseStudioPatch({ resetCamera: true });
+                }}
+                className="px-2.5 py-1 rounded-full hover:bg-slate-100 text-slate-700 text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+              >
+                <Video className="w-3 h-3 text-slate-500" aria-hidden="true" />
+                <span>Reset</span>
+              </button>
+            </div>
+
+            {/* Top-Right: Compact Floating Solar Time Slider Pill (inZOI style!) */}
+            <div className="pointer-events-auto hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/70 backdrop-blur-md border border-white/18 text-white shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
+              <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+              <input
+                type="range"
+                aria-label="Daylight Time Slider"
+                data-house-daylight-slider="true"
+                min={5.5}
+                max={23.5}
+                step={0.1}
+                value={daylightHour}
+                onChange={(e) => handleChangeDaylightHour(parseFloat(e.target.value))}
+                className="w-20 accent-amber-400 cursor-pointer h-1"
+              />
+              <span className="text-[10.5px] font-mono font-bold text-amber-300 tabular-nums w-10 text-right">
+                {formatDaylightHour(daylightHour)}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Floor View Switcher (1F · 2F · Full for 2-story Villa; 1F · Full for 1-story) */}
-            <div
-              role="radiogroup"
-              aria-label="Floor view"
-              data-house-floor-switcher="true"
-              className="flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100/95 border border-slate-200/90"
-            >
-              {(activeHouseModelId === 'spring_courtyard_villa'
-                ? ([
-                    { id: '1f', label: '1F' },
-                    { id: '2f', label: '2F' },
-                    { id: 'full', label: 'Full' },
-                  ] as const)
-                : ([
-                    { id: '1f', label: '1F' },
-                    { id: 'full', label: 'Full' },
-                  ] as const)
-              ).map((opt) => {
-                const isSelected = studioFloorView === opt.id;
-                return (
+          {/* Floating Contextual Selected-Furniture Action Pill (appears cleanly below top bar only when an item is selected) */}
+          {!isSampleHouseView && selectedCatalogItem && (
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-md text-slate-900 border border-white shadow-[0_12px_32px_rgba(15,23,42,0.26)]">
+              <span className="text-[10.5px] font-bold text-sky-600 truncate max-w-[150px] pr-1">
+                {selectedCatalogItem.name}
+              </span>
+              <span className="w-px h-3.5 bg-slate-200" />
+              <button
+                type="button"
+                data-rotate-3d-furniture="true"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  dispatchHouseStudioPatch({ rotateSelectedDelta: 1 });
+                }}
+                className="px-2.5 py-0.5 rounded-full bg-sky-50 hover:bg-sky-100 text-sky-700 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <RotateCw className="w-3 h-3" aria-hidden="true" />
+                <span>+45°</span>
+              </button>
+              <button
+                type="button"
+                data-remove-3d-furniture="true"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  dispatchHouseStudioPatch({ removeSelected: true });
+                }}
+                className="px-2.5 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <Trash2 className="w-3 h-3" aria-hidden="true" />
+                <span>Store</span>
+              </button>
+              {furnitureMovePending && (
+                <>
+                  <span className="w-px h-3.5 bg-slate-200" />
                   <button
-                    key={opt.id}
                     type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    data-house-floor-btn={opt.id}
+                    data-confirm-furniture-move="true"
                     onClick={() => {
                       soundEngine.playUiClick();
-                      setStudioFloorView(opt.id);
-                      dispatchHouseStudioPatch({ studioFloorView: opt.id });
+                      setFurnitureMovePending(false);
+                      dispatchHouseStudioPatch({ confirmFurnitureMove: true });
                     }}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
-                      isSelected
-                        ? 'bg-slate-900 text-white shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
-                    }`}
+                    className="px-2.5 py-0.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-[10.5px] font-bold cursor-pointer transition-colors"
                   >
-                    {opt.label}
+                    ✓ Place
                   </button>
-                );
-              })}
-            </div>
-
-            <div className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100/90 border border-slate-200/80 text-[10.5px] font-medium">
-              <span className="text-slate-500">Mood:</span>
-              <span className="text-emerald-700 font-semibold capitalize">{moodEval.dominantMood}</span>
-              <span className="text-slate-300">|</span>
-              <span className="text-slate-500">Solar time:</span>
-              <span className="text-amber-600 font-semibold font-mono">{formatDaylightHour(daylightHour)}</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playUiClick();
-                dispatchHouseStudioPatch({ resetCamera: true });
-              }}
-              className="px-3 py-1.5 rounded-full bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/90 shadow-xs text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0"
-            >
-              Reset camera
-            </button>
-
-            <button
-              type="button"
-              data-house-exit-btn="true"
-              onClick={() => {
-                soundEngine.playUiClick();
-                onClose();
-              }}
-              className="px-3.5 py-1.5 rounded-full bg-rose-500 hover:bg-rose-600 text-white shadow-xs text-[11px] font-semibold cursor-pointer transition-colors"
-            >
-              {isSampleHouseView ? 'Exit Showcase House [ESC]' : 'Done Editing [ESC]'}
-            </button>
-          </div>
-        </header>
-
-        {isSampleHouseView ? (
-          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 pointer-events-auto rounded-[24px] bg-white/95 text-slate-900 border border-white/80 shadow-[0_20px_50px_rgba(15,23,42,0.22)] px-6 py-4 z-50 text-center max-w-lg space-y-1.5">
-            <div className="text-xs font-bold text-sky-600">
-              Model House · Showcase Estate (View Only)
-            </div>
-            <div className="text-[11px] font-medium text-slate-600 leading-relaxed">
-              This showcase residence is open for all citizens to tour. Editing is disabled here. To own and decorate your own Private House, purchase a House Deed at the Plot Kiosk or Hana&apos;s Catalog.
-            </div>
-          </div>
-        ) : (
-        /* BOTTOM DOCK: Consolidated Tabbed Studio Bento Console */
-        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[96vw] max-w-4xl pointer-events-auto rounded-[24px] bg-[#e8ecf2]/96 border border-white/80 shadow-[0_24px_64px_rgba(15,23,42,0.26)] p-3.5 text-slate-900 z-50">
-          {/* Dock Header & Navigation Tabs */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-300/60">
-            <div className="flex items-center gap-1.5">
-              {(
-                [
-                  { id: 'furniture', label: `Furniture (${ownedFurniture.length})` },
-                  { id: 'materials', label: 'Themes & Finishes' },
-                  { id: 'lighting', label: 'Lighting & Mood' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  data-studio-tab={tab.id}
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    setStudioDockTab(tab.id);
-                  }}
-                  className={`px-3.5 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer transition-all ${
-                    studioDockTab === tab.id
-                      ? 'bg-sky-500 text-white shadow-sm'
-                      : 'bg-white/90 hover:bg-white text-slate-600 hover:text-slate-900 border border-slate-200/80'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Selected 3D Item Controls */}
-            {selectedCatalogItem && (
-              <div className="flex items-center gap-1.5 rounded-full bg-white/95 text-slate-900 px-3 py-1 border border-slate-200/80 shadow-xs">
-                <span className="text-[10.5px] font-semibold text-sky-600 truncate max-w-[150px]">
-                  Selected: {selectedCatalogItem.name}
-                </span>
-                <button
-                  type="button"
-                  data-rotate-3d-furniture="true"
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    dispatchHouseStudioPatch({ rotateSelectedDelta: 1 });
-                  }}
-                  className="px-2.5 py-0.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] font-semibold cursor-pointer transition-colors"
-                >
-                  Rotate +45°
-                </button>
-                <button
-                  type="button"
-                  data-remove-3d-furniture="true"
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    dispatchHouseStudioPatch({ removeSelected: true });
-                  }}
-                  className="px-2.5 py-0.5 rounded-full bg-rose-500 hover:bg-rose-600 text-white text-[10px] font-semibold cursor-pointer transition-colors"
-                >
-                  Store
-                </button>
-                {furnitureMovePending && (
-                  <>
-                    <button
-                      type="button"
-                      data-confirm-furniture-move="true"
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        setFurnitureMovePending(false);
-                        dispatchHouseStudioPatch({ confirmFurnitureMove: true });
-                      }}
-                      className="px-2.5 py-0.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] font-semibold cursor-pointer transition-colors"
-                    >
-                      ✓ Confirm move
-                    </button>
-                    <button
-                      type="button"
-                      data-cancel-furniture-move="true"
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        setFurnitureMovePending(false);
-                        dispatchHouseStudioPatch({ cancelFurnitureMove: true });
-                      }}
-                      className="px-2.5 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold cursor-pointer transition-colors"
-                    >
-                      ✕ Cancel
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* TAB 1: FURNITURE CATALOG */}
-          {studioDockTab === 'furniture' && (
-            <div className="pt-3">
-              {ownedFurniture.length === 0 ? (
-                <div className="py-5 rounded-2xl bg-white/80 border border-dashed border-slate-300 text-center text-xs font-medium text-slate-500 flex items-center justify-center gap-2">
-                  <Sofa className="w-4 h-4 text-slate-400" aria-hidden="true" />
-                  <span>No furniture yet — check Hana&apos;s Catalog</span>
-                </div>
-              ) : (
-                <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1">
-                  {ownedFurniture.map((item) => (
-                    <div
-                      key={item.id}
-                      className="w-[152px] p-2 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between gap-2 shrink-0"
-                    >
-                      <div className="relative rounded-xl overflow-hidden bg-slate-50">
-                        <Furniture3dThumbnail
-                          catalogId={item.id}
-                          name={item.name}
-                          iconEmoji={item.iconEmoji}
-                          compact
-                          onInspect={() =>
-                            setPreview3dFurniture({
-                              catalogId: item.id,
-                              name: item.name,
-                              description: item.description,
-                              isNft: item.isNft,
-                              currency: item.currency,
-                              priceLabel: `${item.basePrice} ${item.currency === 'RESPITE' ? 'R' : item.currency}`,
-                              isOwned: true,
-                            })
-                          }
-                        />
-                        <span
-                          className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full text-[8.5px] font-semibold z-20 ${
-                            item.isNft
-                              ? 'bg-sky-100/95 text-sky-700 border border-sky-200/80'
-                              : 'bg-emerald-100/95 text-emerald-700 border border-emerald-200/80'
-                          }`}
-                        >
-                          {item.isNft ? 'NFT' : 'CerCoins'}
-                        </span>
-                      </div>
-                      <div className="text-[10.5px] font-semibold text-slate-800 truncate px-0.5">
-                        {item.name}
-                      </div>
-                      {(() => {
-                        const inBag =
-                          (ownedItemCounts[item.id] ?? 0) - (placedItemCounts[item.id] ?? 0);
-                        return (
-                          <button
-                            type="button"
-                            data-spawn-3d-furniture={item.id}
-                            disabled={inBag <= 0}
-                            onClick={() => {
-                              if (inBag <= 0) return;
-                              soundEngine.playUiClick();
-                              dispatchHouseStudioPatch({ spawnCatalogId: item.id });
-                            }}
-                            className={`w-full py-1.5 rounded-full text-[10px] font-semibold inline-flex items-center justify-center gap-1 transition-colors ${
-                              inBag > 0
-                                ? 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs cursor-pointer'
-                                : 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                            }`}
-                          >
-                            <Plus className="w-3 h-3" aria-hidden="true" />
-                            <span>{inBag > 0 ? `Place · ${inBag} in bag` : 'All placed'}</span>
-                          </button>
-                        );
-                      })()}
-                    </div>
-                  ))}
-                </div>
+                  <button
+                    type="button"
+                    data-cancel-furniture-move="true"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setFurnitureMovePending(false);
+                      dispatchHouseStudioPatch({ cancelFurnitureMove: true });
+                    }}
+                    className="px-2.5 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10.5px] font-semibold cursor-pointer transition-colors"
+                  >
+                    ✕ Cancel
+                  </button>
+                </>
               )}
             </div>
           )}
+        </header>
 
-          {/* TAB 2: THEMES & FINISHES */}
-          {studioDockTab === 'materials' && (
-            <div className="pt-3 grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[168px] overflow-y-auto">
-              {/* Architecture Themes */}
-              <div className="p-3 rounded-2xl bg-white border border-slate-200/70 shadow-sm space-y-2">
-                <div className="text-[11px] font-semibold text-slate-600">
-                  House theme
-                </div>
-                <div className="grid grid-cols-1 gap-1.5">
-                  {ownedThemes.map((th) => {
-                    const isActive = activeHouseThemeId === th.id;
+        {isSampleHouseView ? (
+          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 pointer-events-auto rounded-full bg-slate-900/78 backdrop-blur-md text-white border border-white/18 shadow-xl px-5 py-2.5 z-50 text-center max-w-lg">
+            <span className="text-[11px] font-medium text-white/90">
+              Showcase Residence (View Only) · Purchase a House Deed at Hana&apos;s Catalog to decorate your own home.
+            </span>
+          </div>
+        ) : (
+          /* 2. inZOI-STYLE SLIM LEFT FROSTED BUILD DRAWER (~264px, collapsible!) */
+          <div
+            style={{
+              top: 'max(3.6rem, calc(var(--safe-top) + 3.1rem))',
+              bottom: 'max(0.85rem, var(--safe-bottom))',
+              left: 'max(0.75rem, var(--safe-left))',
+            }}
+            className="fixed z-50 flex items-start pointer-events-none"
+          >
+            {isStudioDrawerOpen && (
+              <div className="pointer-events-auto w-[min(266px,calc(100vw-3rem))] h-full rounded-[22px] bg-white/88 backdrop-blur-xl border border-white/90 shadow-[0_20px_54px_rgba(15,23,42,0.28)] flex flex-col overflow-hidden text-slate-900">
+                {/* Icon-First 3-Tab Switcher */}
+                <div className="grid grid-cols-3 gap-1 p-1.5 bg-slate-100/85 border-b border-slate-200/70 shrink-0">
+                  {(
+                    [
+                      { id: 'furniture', label: 'Furniture', icon: Sofa },
+                      { id: 'materials', label: 'Finishes', icon: Palette },
+                      { id: 'lighting', label: 'Lighting', icon: Sun },
+                    ] as const
+                  ).map((tab) => {
+                    const TabIcon = tab.icon;
+                    const active = studioDockTab === tab.id;
                     return (
                       <button
-                        key={th.id}
+                        key={tab.id}
                         type="button"
+                        data-studio-tab={tab.id}
                         onClick={() => {
                           soundEngine.playUiClick();
-                          onSelectHouseTheme(th);
+                          setStudioDockTab(tab.id);
                         }}
-                        className={`px-3 py-2 rounded-xl border flex items-center justify-between text-left cursor-pointer transition-all ${
-                          isActive
-                            ? 'bg-sky-50 border-sky-300 ring-1 ring-sky-200'
-                            : 'bg-slate-50/80 hover:bg-slate-100 border-slate-200/80'
+                        className={`py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-bold cursor-pointer transition-all ${
+                          active
+                            ? 'bg-sky-500 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
                         }`}
                       >
-                        <span className="text-xs font-semibold text-slate-900 truncate">{th.name}</span>
-                        <span
-                          className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full ${
-                            isActive
-                              ? 'bg-sky-500 text-white'
-                              : 'bg-white text-slate-600 border border-slate-200/80'
-                          }`}
-                        >
-                          {isActive ? 'Active' : 'Apply'}
-                        </span>
+                        <TabIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{tab.label}</span>
                       </button>
                     );
                   })}
                 </div>
-              </div>
 
-              {/* Surface Finish Swatches */}
-              <div className="p-3 rounded-2xl bg-white border border-slate-200/70 shadow-sm space-y-2">
-                <div className="text-[11px] font-semibold text-slate-600">
-                  Floor &amp; wall finish
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {HOUSE_SURFACE_SWATCHES.filter((s) => s.slot === 'floor' || s.slot === 'wall').map(
-                    (sw) => {
-                      const isCurrent =
-                        (sw.slot === 'floor' && floorSwatchId === sw.id) ||
-                        (sw.slot === 'wall' && wallSwatchId === sw.id);
-                      return (
-                        <button
-                          key={sw.id}
-                          type="button"
-                          data-surface-swatch={sw.id}
-                          onClick={() => {
-                            soundEngine.playUiClick();
-                            if (sw.slot === 'floor') {
-                              setFloorSwatchId(sw.id);
-                              dispatchHouseStudioPatch({ floorSwatchId: sw.id });
-                            } else {
-                              setWallSwatchId(sw.id);
-                              dispatchHouseStudioPatch({ wallSwatchId: sw.id });
-                            }
-                          }}
-                          className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-2 text-left cursor-pointer transition-all ${
-                            isCurrent
-                              ? 'bg-sky-50 text-sky-900 border-sky-400 ring-1 ring-sky-200 font-semibold'
-                              : 'bg-slate-50/80 hover:bg-white text-slate-700 border-slate-200/80'
-                          }`}
-                        >
-                          <span
-                            className="w-4 h-4 rounded-full border border-slate-300/80 shadow-xs shrink-0"
-                            style={{ backgroundColor: sw.colorHex }}
+                {/* Drawer Body (Scrollable) */}
+                <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2.5">
+                  {/* TAB 1: COMPACT 3-COLUMN FURNITURE GRID */}
+                  {studioDockTab === 'furniture' && (
+                    <>
+                      {/* Search + Compact Category Pills */}
+                      <div className="space-y-1.5">
+                        <div className="relative">
+                          <Search
+                            className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                            aria-hidden="true"
                           />
-                          <span className="text-[10.5px] font-medium truncate">{sw.name}</span>
-                        </button>
-                      );
-                    },
+                          <input
+                            type="text"
+                            value={studioFurnitureSearch}
+                            onChange={(e) => setStudioFurnitureSearch(e.target.value)}
+                            placeholder="Search furniture..."
+                            className="w-full pl-8 pr-2.5 py-1.5 rounded-xl bg-slate-100/90 border border-slate-200/80 text-[11px] font-medium text-slate-800 placeholder:text-slate-400 outline-none focus:border-sky-400 focus:bg-white"
+                          />
+                        </div>
+                        <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                          {(
+                            [
+                              { id: 'all', label: 'All' },
+                              { id: 'seating', label: 'Seating' },
+                              { id: 'tables', label: 'Tables' },
+                              { id: 'beds', label: 'Beds' },
+                              { id: 'decor', label: 'Decor' },
+                            ] as const
+                          ).map((cat) => (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => {
+                                soundEngine.playUiClick();
+                                setStudioFurnitureCategory(cat.id);
+                              }}
+                              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer transition-colors ${
+                                studioFurnitureCategory === cat.id
+                                  ? 'bg-slate-900 text-white'
+                                  : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                              }`}
+                            >
+                              {cat.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {ownedFurniture.length === 0 ? (
+                        <div className="py-7 px-3 rounded-2xl bg-slate-50/90 border border-dashed border-slate-300 text-center space-y-2.5">
+                          <Sofa className="w-6 h-6 text-slate-400 mx-auto" aria-hidden="true" />
+                          <div className="text-[11px] font-semibold text-slate-600 leading-snug">
+                            No furniture in your bag yet.
+                          </div>
+                          {onOpenWestPlazaCatalog && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundEngine.playUiClick();
+                                onClose();
+                                onOpenWestPlazaCatalog();
+                              }}
+                              className="px-3.5 py-1.5 rounded-full bg-sky-500 hover:bg-sky-600 text-white text-[10.5px] font-bold cursor-pointer shadow-xs transition-colors"
+                            >
+                              Browse Hana&apos;s Catalog
+                            </button>
+                          )}
+                        </div>
+                      ) : filteredStudioFurniture.length === 0 ? (
+                        <div className="py-6 px-3 rounded-2xl bg-slate-50/90 border border-slate-200/80 text-center text-[11px] font-medium text-slate-500">
+                          No matching items in this category.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {filteredStudioFurniture.map((item) => {
+                            const inBag =
+                              (ownedItemCounts[item.id] ?? 0) - (placedItemCounts[item.id] ?? 0);
+                            const canPlace = inBag > 0;
+                            return (
+                              <div
+                                key={item.id}
+                                className={`group relative rounded-xl bg-white border border-slate-200/90 hover:border-sky-400 hover:shadow-sm p-1 flex flex-col gap-1 transition-all ${
+                                  canPlace ? '' : 'opacity-55'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  data-spawn-3d-furniture={item.id}
+                                  disabled={!canPlace}
+                                  onClick={() => {
+                                    if (!canPlace) return;
+                                    soundEngine.playUiClick();
+                                    dispatchHouseStudioPatch({ spawnCatalogId: item.id });
+                                  }}
+                                  title={
+                                    canPlace
+                                      ? `Place ${item.name} (${inBag} in bag)`
+                                      : `${item.name} (All placed)`
+                                  }
+                                  className={`w-full text-left flex flex-col gap-1 ${
+                                    canPlace ? 'cursor-pointer' : 'cursor-not-allowed'
+                                  }`}
+                                >
+                                  <div className="relative rounded-lg overflow-hidden bg-[#f0f1f4]">
+                                    <Furniture3dThumbnail
+                                      catalogId={item.id}
+                                      name={item.name}
+                                      iconEmoji={item.iconEmoji}
+                                      compact
+                                      variant="studio"
+                                    />
+                                    <span
+                                      className={`absolute top-1 right-1 px-1 py-0.5 rounded-md text-[8.5px] font-extrabold leading-none z-20 ${
+                                        canPlace
+                                          ? 'bg-emerald-500 text-white shadow-xs'
+                                          : 'bg-slate-200 text-slate-500'
+                                      }`}
+                                    >
+                                      ×{Math.max(0, inBag)}
+                                    </span>
+                                  </div>
+                                  <div className="text-[9.5px] font-semibold text-slate-700 truncate text-center px-0.5">
+                                    {item.name}
+                                  </div>
+                                </button>
+                                {/* Subtle Hover 3D Inspect Button */}
+                                <button
+                                  type="button"
+                                  aria-label={`Inspect ${item.name}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    soundEngine.playUiClick();
+                                    setPreview3dFurniture({
+                                      catalogId: item.id,
+                                      name: item.name,
+                                      description: item.description,
+                                      isNft: item.isNft,
+                                      currency: item.currency,
+                                      priceLabel: `${item.basePrice} ${item.currency === 'RESPITE' ? 'R' : item.currency}`,
+                                      isOwned: true,
+                                    });
+                                  }}
+                                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 absolute top-1.5 left-1.5 z-20 w-5 h-5 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center cursor-pointer transition-opacity"
+                                >
+                                  <Eye className="w-2.5 h-2.5" aria-hidden="true" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {/* TAB 2: THEMES & SURFACE FINISHES */}
+                  {studioDockTab === 'materials' && (
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-0.5">
+                          House Theme
+                        </div>
+                        <div className="space-y-1">
+                          {ownedThemes.map((th) => {
+                            const isActive = activeHouseThemeId === th.id;
+                            return (
+                              <button
+                                key={th.id}
+                                type="button"
+                                onClick={() => {
+                                  soundEngine.playUiClick();
+                                  onSelectHouseTheme(th);
+                                }}
+                                className={`w-full px-2.5 py-2 rounded-xl border flex items-center justify-between text-left cursor-pointer transition-all ${
+                                  isActive
+                                    ? 'bg-sky-50 border-sky-300 ring-1 ring-sky-200'
+                                    : 'bg-white hover:bg-slate-50 border-slate-200/80'
+                                }`}
+                              >
+                                <span className="text-[11px] font-semibold text-slate-900 truncate">
+                                  {th.name}
+                                </span>
+                                <span
+                                  className={`text-[9.5px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                                    isActive
+                                      ? 'bg-sky-500 text-white'
+                                      : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {isActive ? 'Active' : 'Apply'}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 px-0.5">
+                          Floor &amp; Wall Swatches
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {HOUSE_SURFACE_SWATCHES.filter(
+                            (s) => s.slot === 'floor' || s.slot === 'wall',
+                          ).map((sw) => {
+                            const isCurrent =
+                              (sw.slot === 'floor' && floorSwatchId === sw.id) ||
+                              (sw.slot === 'wall' && wallSwatchId === sw.id);
+                            return (
+                              <button
+                                key={sw.id}
+                                type="button"
+                                data-surface-swatch={sw.id}
+                                onClick={() => {
+                                  soundEngine.playUiClick();
+                                  if (sw.slot === 'floor') {
+                                    setFloorSwatchId(sw.id);
+                                    dispatchHouseStudioPatch({ floorSwatchId: sw.id });
+                                  } else {
+                                    setWallSwatchId(sw.id);
+                                    dispatchHouseStudioPatch({ wallSwatchId: sw.id });
+                                  }
+                                }}
+                                className={`p-1.5 rounded-xl border flex flex-col items-center gap-1 text-center cursor-pointer transition-all ${
+                                  isCurrent
+                                    ? 'bg-sky-50 text-sky-900 border-sky-400 ring-1 ring-sky-200 font-bold'
+                                    : 'bg-white hover:border-slate-300 text-slate-700 border-slate-200/80'
+                                }`}
+                              >
+                                <span
+                                  className="w-8 h-8 rounded-lg border border-black/10 shadow-xs"
+                                  style={{ backgroundColor: sw.colorHex }}
+                                />
+                                <span className="text-[9px] font-semibold truncate w-full">
+                                  {sw.name}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB 3: LIGHTING & MOOD */}
+                  {studioDockTab === 'lighting' && (
+                    <div className="space-y-3">
+                      {/* Solar Arc Slider & Presets */}
+                      <div className="p-2.5 rounded-2xl bg-white border border-slate-200/80 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10.5px] font-bold text-slate-600">
+                            Daylight Time
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/80 font-mono text-[10.5px] font-bold">
+                            {formatDaylightHour(daylightHour)}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          aria-label="Daylight Time Slider Panel"
+                          min={5.5}
+                          max={23.5}
+                          step={0.1}
+                          value={daylightHour}
+                          onChange={(e) => handleChangeDaylightHour(parseFloat(e.target.value))}
+                          className="w-full accent-sky-500 cursor-pointer h-1.5"
+                        />
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {(
+                            [
+                              { label: 'Morning', h: 7.6 },
+                              { label: 'Noon', h: 12.8 },
+                              { label: 'Golden', h: 18.5 },
+                              { label: 'Night', h: 22.2 },
+                            ] as const
+                          ).map((preset) => (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => {
+                                soundEngine.playUiClick();
+                                handleChangeDaylightHour(preset.h);
+                              }}
+                              className={`py-1.5 px-2 rounded-xl border text-[10px] font-bold cursor-pointer transition-all ${
+                                Math.abs(daylightHour - preset.h) < 0.4
+                                  ? 'bg-amber-100 text-amber-900 border-amber-300'
+                                  : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200/80'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Room Mood Presets & Softmax Bars */}
+                      <div className="p-2.5 rounded-2xl bg-white border border-slate-200/80 space-y-2">
+                        <div className="text-[10.5px] font-bold text-slate-600">Room Mood</div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {(['cozy', 'bright', 'moody'] as const).map((mId) => (
+                            <button
+                              key={mId}
+                              type="button"
+                              onClick={() => handleApplyMoodPreset(mId)}
+                              className={`py-1.5 rounded-xl text-[10px] font-bold capitalize cursor-pointer transition-colors ${
+                                moodEval.dominantMood === mId
+                                  ? 'bg-sky-500 text-white shadow-xs'
+                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                              }`}
+                            >
+                              {mId}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="space-y-1.5 pt-1">
+                          {(
+                            [
+                              { key: 'cozy', label: 'Cozy', pct: moodEval.cozyPct, barCol: '#f59e0b' },
+                              { key: 'bright', label: 'Bright', pct: moodEval.brightPct, barCol: '#0ea5e9' },
+                              { key: 'moody', label: 'Moody', pct: moodEval.moodyPct, barCol: '#8b5cf6' },
+                            ] as const
+                          ).map((row) => (
+                            <div key={row.key} className="space-y-0.5">
+                              <div className="flex justify-between text-[10px] font-semibold text-slate-600">
+                                <span>{row.label}</span>
+                                <span className="text-slate-900">{row.pct}%</span>
+                              </div>
+                              <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full transition-all duration-300"
+                                  style={{ width: `${row.pct}%`, backgroundColor: row.barCol }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
                   )}
                 </div>
-              </div>
-            </div>
-          )}
 
-          {/* TAB 3: LIGHTING & MOOD */}
-          {studioDockTab === 'lighting' && (
-            <div className="pt-3 grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[168px] overflow-y-auto">
-              {/* Daylight Time Slider & Solar Presets */}
-              <div className="p-3 rounded-2xl bg-white border border-slate-200/70 shadow-sm space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-slate-600">
-                    Daylight solar arc
+                {/* Slim Drawer Footer (Bag Count + Quick Catalog Shortcut) */}
+                <div className="shrink-0 px-3 py-2 bg-white/95 border-t border-slate-200/75 flex items-center justify-between gap-2 text-[10.5px]">
+                  <span className="font-bold text-slate-700">
+                    In Bag:{' '}
+                    <span className="text-sky-600 tabular-nums">{totalUnplacedInBag}</span>
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/80 font-mono text-[11px] font-semibold">
-                    {formatDaylightHour(daylightHour)}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  aria-label="Daylight Time Slider"
-                  data-house-daylight-slider="true"
-                  min={5.5}
-                  max={23.5}
-                  step={0.1}
-                  value={daylightHour}
-                  onChange={(e) => handleChangeDaylightHour(parseFloat(e.target.value))}
-                  className="w-full accent-sky-500 cursor-pointer"
-                />
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(
-                    [
-                      { label: 'Morning 07:36', h: 7.6 },
-                      { label: 'Noon 12:48', h: 12.8 },
-                      { label: 'Evening 18:30', h: 18.5 },
-                      { label: 'Night 22:12', h: 22.2 },
-                    ] as const
-                  ).map((preset) => (
+                  {onOpenWestPlazaCatalog && (
                     <button
-                      key={preset.label}
                       type="button"
                       onClick={() => {
                         soundEngine.playUiClick();
-                        handleChangeDaylightHour(preset.h);
+                        onClose();
+                        onOpenWestPlazaCatalog();
                       }}
-                      className={`py-1.5 px-2 rounded-xl border text-[10px] font-semibold cursor-pointer transition-all ${
-                        Math.abs(daylightHour - preset.h) < 0.4
-                          ? 'bg-amber-100 text-amber-900 border-amber-300'
-                          : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200/80'
-                      }`}
+                      className="px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer transition-colors"
                     >
-                      {preset.label}
+                      <Plus className="w-3 h-3" aria-hidden="true" />
+                      <span>Catalog</span>
                     </button>
-                  ))}
+                  )}
                 </div>
               </div>
+            )}
 
-              {/* Mood Meter & Softmax bars */}
-              <div className="p-3 rounded-2xl bg-white border border-slate-200/70 shadow-sm space-y-2">
-                <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
-                  <span className="text-[11px] font-semibold text-slate-700">
-                    Room mood
-                  </span>
-                  <div className="flex items-center gap-1">
-                    {(['cozy', 'bright', 'moody'] as const).map((mId) => (
-                      <button
-                        key={mId}
-                        type="button"
-                        onClick={() => handleApplyMoodPreset(mId)}
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold capitalize cursor-pointer transition-colors ${
-                          moodEval.dominantMood === mId
-                            ? 'bg-sky-500 text-white shadow-xs'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        {mId}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {(
-                  [
-                    { key: 'cozy', label: 'Cozy', pct: moodEval.cozyPct, barCol: '#f59e0b' },
-                    { key: 'bright', label: 'Bright', pct: moodEval.brightPct, barCol: '#0ea5e9' },
-                    { key: 'moody', label: 'Moody', pct: moodEval.moodyPct, barCol: '#8b5cf6' },
-                  ] as const
-                ).map((row) => (
-                  <div key={row.key} className="space-y-1">
-                    <div className="flex justify-between text-[10.5px] font-semibold text-slate-600">
-                      <span>{row.label}</span>
-                      <span className="text-slate-900">{row.pct}%</span>
-                    </div>
-                    <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{ width: `${row.pct}%`, backgroundColor: row.barCol }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+            {/* Collapse / Expand Drawer Handle (inZOI clean edge tab) */}
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playUiClick();
+                setIsStudioDrawerOpen((prev) => !prev);
+              }}
+              aria-label={isStudioDrawerOpen ? 'Hide Build Panel' : 'Show Build Panel'}
+              title={isStudioDrawerOpen ? 'Hide Build Panel' : 'Show Build Panel'}
+              className="pointer-events-auto mt-3 w-7 h-11 rounded-r-xl bg-white/90 hover:bg-white backdrop-blur-md border border-l-0 border-white shadow-md flex items-center justify-center text-slate-600 hover:text-slate-900 cursor-pointer transition-colors"
+            >
+              {isStudioDrawerOpen ? (
+                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* 3. Subtle Bottom-Center Controls Hint Pill (City Chat & Clock HUD hidden behind) */}
+        {!isSampleHouseView && (
+          <div
+            style={{ bottom: 'max(0.75rem, var(--safe-bottom))' }}
+            className="fixed left-1/2 -translate-x-1/2 z-40 pointer-events-none hidden sm:flex items-center px-3.5 py-1 rounded-full bg-slate-900/55 backdrop-blur-sm text-white/85 text-[10.5px] font-medium whitespace-nowrap"
+          >
+            Drag furniture to place (10cm snap) · Drag floor to orbit · Scroll to zoom
+          </div>
         )}
       </aside>
     );

@@ -6665,16 +6665,16 @@ export default function App() {
       grantPlayerXp(
         detail.result.xpGranted,
         detail.result.justCompletedAllClear
-          ? `Apartment CerBucks 10/10 Full Clear! (+${earnedCoins} CerBucks)`
-          : `Apartment CerBucks ${detail.result.collectedCount}/${detail.result.totalCount} (+${earnedCoins} CerBucks)`,
+          ? `Spotless Home Bonus 10/10! (+${earnedCoins} CerBucks)`
+          : `Tidied ${detail.spot.zoneLabel} (${detail.result.collectedCount}/${detail.result.totalCount}) (+${earnedCoins} CerBucks)`,
       );
       completeDailyMission('visit_claimed_house');
 
       const toastMsg = coinCapEval.cappedOut
-        ? `Daily CerBucks Cap Reached (${MAX_DAILY_CERBUCK_EARN_CAP}/${MAX_DAILY_CERBUCK_EARN_CAP}) · ${detail.spot.zoneLabel} (${detail.result.collectedCount}/${detail.result.totalCount})`
+        ? `Daily CerBucks Cap Reached (${MAX_DAILY_CERBUCK_EARN_CAP}/${MAX_DAILY_CERBUCK_EARN_CAP}) · Tidied ${detail.spot.zoneLabel}`
         : detail.result.justCompletedAllClear
-          ? `10/10 All-Clear Bonus! +${earnedCoins} CerBucks & +${detail.result.xpGranted} XP`
-          : `+${earnedCoins} CerBucks · ${detail.spot.zoneLabel} (${detail.result.collectedCount}/${detail.result.totalCount})`;
+          ? `✨ Spotless Home Bonus! +${earnedCoins} CerBucks & +${detail.result.xpGranted} XP`
+          : `${isSampleHouseView ? '✨ Helped tidy' : '✨ Tidied'} ${detail.spot.zoneLabel}! +${earnedCoins} CerBucks (${detail.result.collectedCount}/${detail.result.totalCount})`;
       setApartmentCerbuckToast(toastMsg);
       if (apartmentCerbuckToastTimerRef.current !== null) {
         window.clearTimeout(apartmentCerbuckToastTimerRef.current);
@@ -13551,16 +13551,13 @@ export default function App() {
             }}
             className="fixed z-30 flex flex-col items-start gap-2 pointer-events-none select-none"
           >
-            {/* Frameless Location Readout (inZOI top-left editorial location pin) */}
-            <div className="flex items-center gap-1.5 text-white/95 drop-shadow-[0_1px_5px_rgba(0,0,0,0.85)]">
-              <MapPin className="w-3.5 h-3.5 stroke-[2] text-white/85 shrink-0" aria-hidden="true" />
-              <span className="text-xs font-medium tracking-tight">
-                {worldMode === 'warzone'
-                  ? 'Warzone Arena'
-                  : isInsidePrivateHouse
-                    ? isSampleHouseView
-                      ? 'Model House'
-                      : 'Private House'
+            {/* Frameless Location Readout (Hidden inside Private House where the inZOI top-left pill owns this corner) */}
+            {!isInsidePrivateHouse && (
+              <div className="flex items-center gap-1.5 text-white/95 drop-shadow-[0_1px_5px_rgba(0,0,0,0.85)]">
+                <MapPin className="w-3.5 h-3.5 stroke-[2] text-white/85 shrink-0" aria-hidden="true" />
+                <span className="text-xs font-medium tracking-tight">
+                  {worldMode === 'warzone'
+                    ? 'Warzone Arena'
                     : isInsideGlasshouseCafe
                       ? 'Glasshouse Cafe'
                       : isInsideGrandCasino
@@ -13569,8 +13566,9 @@ export default function App() {
                             hud.playerWorldX ?? -85,
                             hud.playerWorldZ ?? 0,
                           )}
-              </span>
-            </div>
+                </span>
+              </div>
+            )}
 
             {/* Compact 1:1 Calibrated Radar (Hidden inside Lobby room, Private House, Glasshouse Cafe & Grand Casino interior) */}
             {!isInsidePrivateHouse &&
@@ -14267,127 +14265,155 @@ export default function App() {
             <div
               data-private-house-walkin-hud="true"
               style={{ top: 'max(0.65rem, var(--safe-top))' }}
-              className="fixed left-1/2 -translate-x-1/2 z-40 pointer-events-auto flex flex-col items-center gap-2 select-none max-w-[calc(100vw-1rem)]"
+              className="fixed inset-x-3 z-40 pointer-events-none flex flex-col items-center gap-2 select-none"
             >
-              <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 rounded-2xl sm:rounded-full bg-[#111622]/86 text-white border border-white/22 shadow-[0_8px_28px_rgba(0,0,0,0.45)] px-2 sm:px-2.5 py-1.5">
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-300/35 text-[10px] font-semibold tracking-tight">
-                  {isSampleHouseView ? 'Model House' : 'My Private House'}
-                </span>
+              {/* inZOI-Style Floating Top Header Nav: Left Back/House Pill + Center White Frosted Toolbar */}
+              <div className="w-full flex flex-wrap items-center justify-between gap-2">
+                {/* Top-Left: Frosted Dark Pill (‹ Exit | House Name) */}
+                <div className="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/68 backdrop-blur-md border border-white/18 text-white shadow-[0_8px_24px_rgba(0,0,0,0.35)]">
+                  <button
+                    type="button"
+                    data-house-walkin-exit-btn="true"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      dispatchBuddyAction('exitPrivateHouseInterior');
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-white/90 hover:text-rose-300 cursor-pointer pr-2 border-r border-white/20 transition-colors"
+                  >
+                    <span aria-hidden="true">‹</span>
+                    <span>Exit</span>
+                  </button>
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      isSampleHouseView ? 'bg-sky-400' : 'bg-emerald-400'
+                    }`}
+                  />
+                  <span className="text-[11px] font-semibold text-white/95 tracking-tight whitespace-nowrap">
+                    {isSampleHouseView ? 'Public Apartment' : 'My Private House'}
+                  </span>
+                </div>
 
-                {(() => {
-                  const activeHouseStyle: HouseArchitectureStyle = isSampleHouseView
-                    ? houseArchitectureStyle
-                    : (ownedHouseStyle ?? houseArchitectureStyle);
-                  const activeScopeKey = resolveApartmentCerbuckScopeKey({
-                    modelId: activeHouseStyle,
-                    isSampleHouse: isSampleHouseView,
-                  });
-                  const collectedCount =
-                    apartmentCerbuckLedger.scopes[activeScopeKey]?.collectedIndices.length ?? 0;
-                  const allCollected = collectedCount >= APARTMENT_CERBUCK_DAILY_COUNT;
-                  return (
+                {/* Top-Center: inZOI Crisp White Frosted Pill Toolbar */}
+                <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1 px-1.5 py-1 rounded-2xl sm:rounded-full bg-white/92 backdrop-blur-md text-slate-800 border border-white shadow-[0_10px_28px_rgba(15,23,42,0.22)]">
+                  {(() => {
+                    const activeHouseStyle: HouseArchitectureStyle = isSampleHouseView
+                      ? houseArchitectureStyle
+                      : (ownedHouseStyle ?? houseArchitectureStyle);
+                    const activeScopeKey = resolveApartmentCerbuckScopeKey({
+                      modelId: activeHouseStyle,
+                      isSampleHouse: isSampleHouseView,
+                    });
+                    const collectedCount =
+                      apartmentCerbuckLedger.scopes[activeScopeKey]?.collectedIndices.length ?? 0;
+                    const allCollected = collectedCount >= APARTMENT_CERBUCK_DAILY_COUNT;
+                    return (
+                      <>
+                        <span
+                          data-apartment-cerbuck-hud-pill="true"
+                          className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold tracking-tight inline-flex items-center gap-1 ${
+                            allCollected
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
+                          <span aria-hidden="true">✨</span>
+                          <span>
+                            {allCollected
+                              ? `Spotless ${collectedCount}/${APARTMENT_CERBUCK_DAILY_COUNT}`
+                              : `Tidy ${collectedCount}/${APARTMENT_CERBUCK_DAILY_COUNT}`}
+                          </span>
+                        </span>
+                        {!allCollected && (
+                          <button
+                            type="button"
+                            data-apartment-find-cerbuck-btn="true"
+                            onClick={() => {
+                              soundEngine.playUiClick();
+                              dispatchBuddyAction('walkToNextApartmentCerbuck');
+                            }}
+                            className="px-3 py-1 rounded-full bg-sky-500 hover:bg-sky-600 text-white text-[10.5px] font-bold shadow-xs cursor-pointer inline-flex items-center gap-1 transition-colors"
+                          >
+                            <span aria-hidden="true">🧹</span>
+                            <span>{isSampleHouseView ? 'Help Tidy' : 'Clean Spot'}</span>
+                          </button>
+                        )}
+                      </>
+                    );
+                  })()}
+
+                  {!isSampleHouseView && (
                     <>
-                      <span
-                        data-apartment-cerbuck-hud-pill="true"
-                        className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold tracking-tight flex items-center gap-1 ${
-                          allCollected
-                            ? 'bg-amber-400/25 text-amber-200 border-amber-300/45'
-                            : 'bg-cyan-400/20 text-cyan-200 border-cyan-300/40'
+                      <span className="hidden sm:inline-block w-px h-4 bg-slate-200 mx-0.5" />
+                      <button
+                        type="button"
+                        data-house-open-studio-btn="true"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          setIsHouseFriendInviteOpen(false);
+                          setIsHouseAccessOpen(false);
+                          setActiveSpecialModal('house_interior');
+                        }}
+                        className="px-2.5 py-1 rounded-full hover:bg-slate-100 text-slate-800 text-[10.5px] font-bold cursor-pointer inline-flex items-center gap-1 transition-colors"
+                      >
+                        <span aria-hidden="true">🛋️</span>
+                        <span>Build</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-house-access-toggle-btn="true"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          setIsHouseFriendInviteOpen(false);
+                          setIsHouseAccessOpen((prev) => !prev);
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold cursor-pointer inline-flex items-center gap-1 transition-colors ${
+                          isHouseAccessOpen
+                            ? 'bg-emerald-500 text-white shadow-xs'
+                            : 'hover:bg-slate-100 text-slate-700'
                         }`}
                       >
-                        <span className="inline-block w-1.5 h-1.5 rotate-45 bg-cyan-300" />
-                        CerCoins {collectedCount}/{APARTMENT_CERBUCK_DAILY_COUNT}
-                      </span>
-                      {!allCollected && (
-                        <button
-                          type="button"
-                          data-apartment-find-cerbuck-btn="true"
-                          onClick={() => {
-                            soundEngine.playUiClick();
-                            dispatchBuddyAction('walkToNextApartmentCerbuck');
-                          }}
-                          className="px-2.5 py-1 rounded-full bg-cyan-500/25 hover:bg-cyan-500/40 text-cyan-100 border border-cyan-300/35 text-[10.5px] font-semibold cursor-pointer transition-colors"
-                        >
-                          Find Coin
-                        </button>
-                      )}
+                        <span aria-hidden="true">🌐</span>
+                        <span>
+                          {activeOwnApartmentVisitPermission === 'everyone'
+                            ? 'Public'
+                            : activeOwnApartmentVisitPermission === 'friends'
+                              ? 'Friends'
+                              : 'Private'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-house-invite-friend-toggle-btn="true"
+                        onClick={() => {
+                          soundEngine.playUiClick();
+                          setHouseInviteFeedback(null);
+                          setIsHouseAccessOpen(false);
+                          setIsHouseFriendInviteOpen((prev) => !prev);
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold cursor-pointer inline-flex items-center gap-1 transition-colors ${
+                          isHouseFriendInviteOpen
+                            ? 'bg-sky-500 text-white shadow-xs'
+                            : 'hover:bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        <span aria-hidden="true">👥</span>
+                        <span>Invite ({(hud.safezoneAllowedFriends ?? []).length})</span>
+                      </button>
                     </>
-                  );
-                })()}
+                  )}
+                </div>
 
-                {!isSampleHouseView && (
-                  <>
-                    <button
-                      type="button"
-                      data-house-open-studio-btn="true"
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        setIsHouseFriendInviteOpen(false);
-                        setIsHouseAccessOpen(false);
-                        setActiveSpecialModal('house_interior');
-                      }}
-                      className="px-2.5 py-1 rounded-full bg-white/[0.1] hover:bg-white/[0.2] text-white border border-white/15 text-[10.5px] font-medium cursor-pointer transition-colors"
-                    >
-                      Decorate
-                    </button>
-
-                    <button
-                      type="button"
-                      data-house-access-toggle-btn="true"
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        setIsHouseFriendInviteOpen(false);
-                        setIsHouseAccessOpen((prev) => !prev);
-                      }}
-                      className={`px-2.5 py-1 rounded-full border text-[10.5px] font-medium cursor-pointer transition-colors ${
-                        isHouseAccessOpen
-                          ? 'bg-emerald-400 text-slate-950 border-emerald-300 font-semibold'
-                          : 'bg-white/[0.1] hover:bg-white/[0.2] text-white border-white/15'
-                      }`}
-                    >
-                      Access:{' '}
-                      {activeOwnApartmentVisitPermission === 'everyone'
-                        ? 'Public'
-                        : activeOwnApartmentVisitPermission === 'friends'
-                          ? 'Friends'
-                          : 'Private'}
-                    </button>
-
-                    <button
-                      type="button"
-                      data-house-invite-friend-toggle-btn="true"
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        setHouseInviteFeedback(null);
-                        setIsHouseAccessOpen(false);
-                        setIsHouseFriendInviteOpen((prev) => !prev);
-                      }}
-                      className="px-2.5 py-1 rounded-full bg-white/[0.1] hover:bg-white/[0.2] text-white border border-white/15 text-[10.5px] font-medium cursor-pointer transition-colors"
-                    >
-                      Invite ({(hud.safezoneAllowedFriends ?? []).length})
-                    </button>
-                  </>
-                )}
-
-                <button
-                  type="button"
-                  data-house-walkin-exit-btn="true"
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    dispatchBuddyAction('exitPrivateHouseInterior');
-                  }}
-                  className="px-2.5 py-1 rounded-full bg-rose-500/80 hover:bg-rose-500 text-white text-[10.5px] font-semibold cursor-pointer transition-colors"
-                >
-                  Exit Room
-                </button>
+                {/* Right Spacer so the center toolbar stays balanced on wide desktop */}
+                <div className="hidden lg:block w-[168px] shrink-0" aria-hidden="true" />
               </div>
 
               {apartmentCerbuckToast && (
                 <div
                   data-apartment-cerbuck-toast="true"
-                  className="px-3 py-1 rounded-full bg-cyan-950/90 text-cyan-100 border border-cyan-300/50 shadow-[0_6px_20px_rgba(0,0,0,0.45)] text-[11px] font-bold tracking-tight flex items-center gap-1.5"
+                  className="pointer-events-auto px-3.5 py-1.5 rounded-full bg-slate-900/88 backdrop-blur-md text-emerald-200 border border-emerald-300/40 shadow-[0_8px_24px_rgba(0,0,0,0.45)] text-[11px] font-bold tracking-tight flex items-center gap-1.5"
                 >
-                  <span className="inline-block w-2 h-2 rotate-45 bg-cyan-300 animate-pulse" />
                   <span>{apartmentCerbuckToast}</span>
                 </div>
               )}
@@ -14395,7 +14421,7 @@ export default function App() {
               {isHouseAccessOpen && !isSampleHouseView && (
                 <div
                   data-house-visitor-access-popover="true"
-                  className="w-[min(22rem,calc(100vw-1.5rem))] rounded-2xl bg-[#111622]/96 text-white border border-white/20 shadow-[0_18px_45px_rgba(0,0,0,0.55)] p-3.5 space-y-2.5"
+                  className="pointer-events-auto w-[min(22rem,calc(100vw-1.5rem))] rounded-2xl bg-[#111622]/96 backdrop-blur-xl text-white border border-white/20 shadow-[0_18px_45px_rgba(0,0,0,0.55)] p-3.5 space-y-2.5"
                 >
                   <div className="flex items-start justify-between gap-2 border-b border-white/10 pb-2">
                     <div className="min-w-0">
@@ -14467,16 +14493,16 @@ export default function App() {
               {isHouseFriendInviteOpen && !isSampleHouseView && (
                 <div
                   data-house-friend-invite-popover="true"
-                  className="w-[min(24rem,calc(100vw-1.5rem))] bg-white text-black border-[3px] border-black shadow-[5px_5px_0_#000] p-3 space-y-2.5"
+                  className="pointer-events-auto w-[min(23rem,calc(100vw-1.5rem))] rounded-2xl bg-[#111622]/96 backdrop-blur-xl text-white border border-white/20 shadow-[0_18px_45px_rgba(0,0,0,0.55)] p-3.5 space-y-2.5"
                 >
-                  <div className="flex items-center justify-between border-b-2 border-black pb-1.5">
-                    <span className="text-[11px] font-black uppercase tracking-wider">
-                      INVITE FRIEND TO PRIVATE HOUSE
+                  <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                    <span className="text-xs font-bold text-white">
+                      Invite Friend to Private House
                     </span>
                     <button
                       type="button"
                       onClick={() => setIsHouseFriendInviteOpen(false)}
-                      className="px-1.5 py-0.5 bg-slate-200 hover:bg-slate-300 border border-black text-[9.5px] font-black cursor-pointer"
+                      className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white text-[10px] font-bold flex items-center justify-center cursor-pointer shrink-0"
                     >
                       X
                     </button>
@@ -14487,8 +14513,8 @@ export default function App() {
                       type="text"
                       value={houseInviteFriendInput}
                       onChange={(e) => setHouseInviteFriendInput(e.target.value)}
-                      placeholder="Friend wallet or username..."
-                      className="flex-1 px-2 py-1 bg-slate-50 border-2 border-black text-xs font-bold"
+                      placeholder="Friend username or account..."
+                      className="flex-1 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder:text-white/45 outline-none focus:border-sky-400"
                     />
                     <button
                       type="button"
@@ -14520,28 +14546,28 @@ export default function App() {
                         soundEngine.playPickup();
                         dispatchBuddyAction(`addSafezoneFriend:${rawFriend}`);
                         publishPlayerSocialMessage({
-                          text: 'Invited you to visit my Modern Japanese Wooden Pavilion Private House!',
+                          text: 'Invited you to visit my Private House!',
                           recipient: { id: rawFriend, name: rawFriend },
                           roomId: 'house_interior',
                         });
                         setHouseInviteFriendInput('');
                         setHouseInviteFeedback(`Invitation sent to ${rawFriend}!`);
                       }}
-                      className="px-2.5 py-1 bg-[#b8ff3c] hover:bg-[#d9f99d] text-black border-2 border-black text-[10px] font-black uppercase cursor-pointer shrink-0"
+                      className="px-3.5 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-[11px] font-bold cursor-pointer shrink-0 transition-colors"
                     >
-                      INVITE
+                      Invite
                     </button>
                   </div>
 
                   {(hud.safezoneAllowedFriends ?? []).length > 0 && (
-                    <div className="space-y-1 max-h-32 overflow-y-auto">
-                      <div className="text-[9.5px] font-black uppercase text-slate-500">
-                        FRIENDLIST ({(hud.safezoneAllowedFriends ?? []).length})
+                    <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-white/55">
+                        Friends ({(hud.safezoneAllowedFriends ?? []).length})
                       </div>
                       {(hud.safezoneAllowedFriends ?? []).map((friendId) => (
                         <div
                           key={friendId}
-                          className="flex items-center justify-between px-2 py-1 bg-slate-100 border border-black text-[10.5px] font-mono font-bold"
+                          className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-white/[0.06] border border-white/10 text-[11px] font-medium text-white/90"
                         >
                           <span className="truncate">{friendId}</span>
                           <button
@@ -14555,9 +14581,9 @@ export default function App() {
                               });
                               setHouseInviteFeedback(`Invited ${friendId}!`);
                             }}
-                            className="px-2 py-0.5 bg-[#38bdf8] hover:bg-[#7dd3fc] text-black border border-black text-[9px] font-black uppercase cursor-pointer"
+                            className="px-2.5 py-0.5 rounded-full bg-sky-500/25 hover:bg-sky-500/40 text-sky-200 border border-sky-400/35 text-[10px] font-semibold cursor-pointer transition-colors"
                           >
-                            PING INVITE
+                            Ping
                           </button>
                         </div>
                       ))}
@@ -14565,7 +14591,7 @@ export default function App() {
                   )}
 
                   {houseInviteFeedback && (
-                    <div className="px-2 py-1 bg-[#dcfce7] border border-emerald-700 text-[10px] font-black text-emerald-950">
+                    <div className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/35 text-[10.5px] font-semibold text-emerald-200">
                       {houseInviteFeedback}
                     </div>
                   )}
@@ -14598,6 +14624,7 @@ export default function App() {
           >
             {!isGuestTourMode &&
               playMode !== 'editor' &&
+              activeSpecialModal !== 'house_interior' &&
               (() => {
                 const isWarzoneActive =
                   worldMode === 'warzone' || hud.worldMode === 'warzone';
@@ -14960,6 +14987,7 @@ export default function App() {
               3F. BOTTOM-LEFT: FROSTED SOCIAL CHAT BAR (Adaptive Desktop / Tablet / Phone)
              ================================================================= */}
           {playMode !== 'editor' &&
+            activeSpecialModal !== 'house_interior' &&
             hanaTourPhase !== 'smartphone' &&
             (hanaTourPhase !== 'bottom_dock' ||
               HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'chat_bar' ||
@@ -15318,6 +15346,7 @@ export default function App() {
               3F-2. BOTTOM-CENTER: inZOI MINI AVATAR CARD + QUICK SLOTS HERO DOCK
              ================================================================= */}
           {playMode !== 'editor' &&
+            activeSpecialModal !== 'house_interior' &&
             hanaTourPhase !== 'smartphone' &&
             (hanaTourPhase !== 'bottom_dock' ||
               HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'avatar_dock') &&
@@ -15748,6 +15777,7 @@ export default function App() {
               3G. BOTTOM-RIGHT: UNIFIED TIME, WEATHER & AUDIO CONTROL PILL (Desktop only; Phone/Tablet mounts in Top-Right)
              ================================================================= */}
           {playMode !== 'editor' &&
+            activeSpecialModal !== 'house_interior' &&
             hanaTourPhase !== 'smartphone' &&
             (hanaTourPhase !== 'bottom_dock' ||
               HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'clock_weather') &&
