@@ -208,12 +208,6 @@ import {
   type GraphicsQualityPreset,
 } from './game/cerriaGraphicsSettings';
 import {
-  MAIN_MAP_CAMERA_MODE_CHANGED_EVENT,
-  readStoredMainMapCameraMode,
-  writeStoredMainMapCameraMode,
-  type MainMapCameraMode,
-} from './game/cerriaCameraSettings';
-import {
   addBlockedPlayer,
   APARTMENT_VISIT_PERMISSION_OPTIONS,
   canReceivePrivateMessageFrom,
@@ -1294,24 +1288,6 @@ export default function App() {
   });
   const lastNonZeroSfxPctRef = useRef<number>(audioVolumePct > 0 ? audioVolumePct : 80);
   const lastNonZeroMusicPctRef = useRef<number>(musicVolumePct > 0 ? musicVolumePct : 80);
-  const [showJoystickOnDesktop, setShowJoystickOnDesktop] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem('bb_desktop_joystick_v1') === '1';
-    } catch {
-      return false;
-    }
-  });
-  const handleToggleShowJoystickOnDesktop = useCallback(() => {
-    setShowJoystickOnDesktop((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem('bb_desktop_joystick_v1', next ? '1' : '0');
-      } catch {
-        // storage unavailable - the in-session value still applies
-      }
-      return next;
-    });
-  }, []);
   const [isKioskModalOpen, setIsKioskModalOpen] = useState<boolean>(false);
   const [activeSpecialModal, setActiveSpecialModal] = useState<
     'none' | 'npc_merchant' | 'house_interior'
@@ -2368,10 +2344,6 @@ export default function App() {
 
   const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQualityPreset>(() =>
     readStoredGraphicsQuality(),
-  );
-
-  const [mainMapCameraMode, setMainMapCameraMode] = useState<MainMapCameraMode>(() =>
-    readStoredMainMapCameraMode(),
   );
 
   const [playerPrivacySettings, setPlayerPrivacySettings] = useState<PlayerPrivacySettings>(() =>
@@ -8779,16 +8751,6 @@ export default function App() {
     }
   }, []);
 
-  const handleChangeMainMapCameraMode = useCallback((nextMode: MainMapCameraMode) => {
-    const clean = writeStoredMainMapCameraMode(nextMode);
-    setMainMapCameraMode(clean);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent(MAIN_MAP_CAMERA_MODE_CHANGED_EVENT, { detail: { mode: clean } }),
-      );
-    }
-  }, []);
-
   const handleUpdatePlayerPrivacySettings = useCallback(
     (patch: Partial<PlayerPrivacySettings>) => {
       const prev = playerPrivacySettingsRef.current;
@@ -12273,28 +12235,17 @@ export default function App() {
     },
     playerBubbleBgColor: chatBubbleBgColor,
     playerBubbleTextColor: chatBubbleTextColor,
-    isInsidePrivateHouse,
     isMuted,
     audioVolumePct,
     onToggleAudio: handleToggleAudio,
     onChangeVolumePct: handleChangeVolumePct,
-    showJoystickOnDesktop,
-    onToggleShowJoystickOnDesktop: handleToggleShowJoystickOnDesktop,
     graphicsQuality,
     onChangeGraphicsQuality: handleChangeGraphicsQuality,
-    mainMapCameraMode,
-    onChangeMainMapCameraMode: handleChangeMainMapCameraMode,
     privacySettings: playerPrivacySettings,
     onUpdatePrivacySettings: handleUpdatePlayerPrivacySettings,
     onUnblockPlayer: handleUnblockPlayer,
     connectedAccountEmail: connectedGoogleEmail,
     onLogOut: () => handleLogOutAccount(true),
-    onOpenHouseDecoration: () => {
-      soundEngine.playUiClick();
-      setIsSocialChatModalOpen(false);
-      closeSmartphone();
-      setActiveSpecialModal('house_interior');
-    },
     onChangeBubbleBgColor: (hex: string) => {
       soundEngine.playUiClick();
       setChatBubbleBgColor(hex);
@@ -14093,164 +14044,6 @@ export default function App() {
           )}
 
           {/* =================================================================
-              3C-1A2. WARZONE TPS OVER-THE-SHOULDER CROSSHAIR & CONTROLS
-             ================================================================= */}
-          {playMode !== 'editor' &&
-            hud.worldMode === 'warzone' &&
-            hud.warzoneTps?.active &&
-            activeSpecialModal === 'none' &&
-            !tramRideCutsceneUi?.active &&
-            (() => {
-              const tps = hud.warzoneTps!;
-              const tickGap = Math.round(4 + tps.spread01 * 9.5);
-              const tickLen = tps.adsActive ? 7 : 6;
-              const strokeColor = tps.targetLocked
-                ? '#fb7185'
-                : tps.adsActive
-                  ? '#f8fafc'
-                  : 'rgba(255,255,255,0.92)';
-              const isVehicle = tps.vehicleKind !== 'none';
-              return (
-                <>
-                  {/* Center Tactical TPS Reticle */}
-                  <div
-                    data-warzone-tps-crosshair="true"
-                    className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20 select-none"
-                  >
-                    <svg
-                      width="56"
-                      height="56"
-                      viewBox="-28 -28 56 56"
-                      className="overflow-visible drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
-                      aria-hidden="true"
-                    >
-                      {isVehicle && (
-                        <circle
-                          cx="0"
-                          cy="0"
-                          r={tps.adsActive ? 14 : 18}
-                          fill="none"
-                          stroke={tps.targetLocked ? '#fb7185' : 'rgba(255,255,255,0.45)'}
-                          strokeWidth="1.25"
-                          strokeDasharray="6 4"
-                        />
-                      )}
-                      {tps.targetLocked && (
-                        <g stroke="#fb7185" strokeWidth="1.4" fill="none" opacity="0.92">
-                          <path d="M -14 -9 L -14 -14 L -9 -14" />
-                          <path d="M 9 -14 L 14 -14 L 14 -9" />
-                          <path d="M -14 9 L -14 14 L -9 14" />
-                          <path d="M 9 14 L 14 14 L 14 9" />
-                        </g>
-                      )}
-                      <line
-                        x1="0"
-                        y1={-(tickGap + tickLen)}
-                        x2="0"
-                        y2={-tickGap}
-                        stroke={strokeColor}
-                        strokeWidth="1.75"
-                        strokeLinecap="round"
-                      />
-                      <line
-                        x1="0"
-                        y1={tickGap}
-                        x2="0"
-                        y2={tickGap + tickLen}
-                        stroke={strokeColor}
-                        strokeWidth="1.75"
-                        strokeLinecap="round"
-                      />
-                      <line
-                        x1={-(tickGap + tickLen)}
-                        y1="0"
-                        x2={-tickGap}
-                        y2="0"
-                        stroke={strokeColor}
-                        strokeWidth="1.75"
-                        strokeLinecap="round"
-                      />
-                      <line
-                        x1={tickGap}
-                        y1="0"
-                        x2={tickGap + tickLen}
-                        y2="0"
-                        stroke={strokeColor}
-                        strokeWidth="1.75"
-                        strokeLinecap="round"
-                      />
-                      <circle
-                        cx="0"
-                        cy="0"
-                        r={tps.adsActive ? 1.6 : 1.4}
-                        fill={tps.targetLocked ? '#fb7185' : '#ffffff'}
-                      />
-                    </svg>
-                  </div>
-
-                  {/* Compact Warzone TPS Controls (Desktop & Touch) */}
-                  <div
-                    data-warzone-tps-controls="true"
-                    className="fixed bottom-14 right-3.5 z-30 flex items-center gap-1 p-1 rounded-lg bg-[#0f1522]/88 border border-white/15 shadow-[0_8px_22px_rgba(0,0,0,0.42)] select-none"
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        window.dispatchEvent(
-                          new CustomEvent('warzone-tps-control', {
-                            detail: { action: 'toggle_ads' },
-                          }),
-                        )
-                      }
-                      title="Toggle ADS Zoom (Right-Click Hold or Z)"
-                      className={`h-8 px-2.5 rounded-md text-[11px] font-semibold tracking-tight whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                        tps.adsActive
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'bg-white/5 text-white/90 hover:bg-white/12'
-                      }`}
-                    >
-                      ADS · Z
-                    </button>
-                    {!isVehicle && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          window.dispatchEvent(
-                            new CustomEvent('warzone-tps-control', {
-                              detail: { action: 'swap_shoulder' },
-                            }),
-                          )
-                        }
-                        title="Swap Shoulder View (G)"
-                        className="h-8 px-2.5 rounded-md bg-white/5 hover:bg-white/12 text-white/90 text-[11px] font-semibold tracking-tight whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-                      >
-                        {tps.shoulderSide === 'right' ? 'Shoulder R · G' : 'Shoulder L · G'}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        window.dispatchEvent(
-                          new CustomEvent('warzone-tps-control', {
-                            detail: { action: 'toggle_pointer_lock' },
-                          }),
-                        )
-                      }
-                      title="Lock Mouse for Free TPS Aiming (H · Esc to unlock)"
-                      className={`h-8 px-2.5 rounded-md text-[11px] font-semibold tracking-tight whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                        tps.pointerLocked
-                          ? 'bg-sky-400 text-slate-950'
-                          : 'bg-white/5 text-white/90 hover:bg-white/12'
-                      }`}
-                    >
-                      {tps.pointerLocked ? 'Aim Locked · Esc' : 'Aim Lock · H'}
-                    </button>
-                  </div>
-                </>
-              );
-            })()}
-
-          {/* =================================================================
               3C-1B. TOP-CENTER: LIVE AUTO-WALK / MOVING INDICATOR PILL
              ================================================================= */}
           {playMode !== 'editor' &&
@@ -14671,9 +14464,9 @@ export default function App() {
                 const hints = isWarzoneActive
                   ? [
                       'WASD Move · Shift Sprint',
-                      'LMB Shoot · RMB Aim',
+                      'LMB Shoot · RMB Grab Crate',
                       'Space Jump · R Reload',
-                      'E Grab Crate · F Craft',
+                      'E Interact · F Craft',
                     ]
                   : [
                       'WASD / Click Ground · Move',
@@ -16951,7 +16744,7 @@ export default function App() {
           activeTeleportKioskModal !== 'none'
         }
         onTriggerBuddyAction={dispatchBuddyAction}
-        forceShowJoystick={showJoystickOnDesktop}
+        forceShowJoystick={false}
         isWarzoneActive={worldMode === 'warzone' || hud.worldMode === 'warzone'}
         canFish={canCastWithEquippedRod}
         fishingPhase={fishingPhase}

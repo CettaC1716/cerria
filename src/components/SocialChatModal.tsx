@@ -63,10 +63,6 @@ import {
   type GraphicsQualityPreset,
 } from '../game/cerriaGraphicsSettings';
 import {
-  DEFAULT_MAIN_MAP_CAMERA_MODE,
-  type MainMapCameraMode,
-} from '../game/cerriaCameraSettings';
-import {
   APARTMENT_VISIT_PERMISSION_OPTIONS,
   canSendPrivateMessageTo,
   DEFAULT_PLAYER_PRIVACY_SETTINGS,
@@ -151,18 +147,12 @@ interface SocialChatModalProps {
   playerBubbleTextColor?: string;
   onChangeBubbleBgColor?: (hex: string) => void;
   onChangeBubbleTextColor?: (hex: string) => void;
-  isInsidePrivateHouse?: boolean;
-  onOpenHouseDecoration?: () => void;
   isMuted?: boolean;
   audioVolumePct?: number;
   onToggleAudio?: () => void;
   onChangeVolumePct?: (pct: number) => void;
-  showJoystickOnDesktop?: boolean;
-  onToggleShowJoystickOnDesktop?: () => void;
   graphicsQuality?: GraphicsQualityPreset;
   onChangeGraphicsQuality?: (preset: GraphicsQualityPreset) => void;
-  mainMapCameraMode?: MainMapCameraMode;
-  onChangeMainMapCameraMode?: (mode: MainMapCameraMode) => void;
   privacySettings?: PlayerPrivacySettings;
   onUpdatePrivacySettings?: (patch: Partial<PlayerPrivacySettings>) => void;
   onUnblockPlayer?: (targetIdOrName: string) => void;
@@ -386,18 +376,12 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
   playerBubbleTextColor = '#0f172a',
   onChangeBubbleBgColor,
   onChangeBubbleTextColor,
-  isInsidePrivateHouse = false,
-  onOpenHouseDecoration,
   isMuted: _isMuted = false,
   audioVolumePct: _audioVolumePct = 80,
   onToggleAudio: _onToggleAudio,
   onChangeVolumePct: _onChangeVolumePct,
-  showJoystickOnDesktop = false,
-  onToggleShowJoystickOnDesktop,
   graphicsQuality = DEFAULT_GRAPHICS_QUALITY,
   onChangeGraphicsQuality,
-  mainMapCameraMode = DEFAULT_MAIN_MAP_CAMERA_MODE,
-  onChangeMainMapCameraMode,
   privacySettings = DEFAULT_PLAYER_PRIVACY_SETTINGS,
   onUpdatePrivacySettings,
   onUnblockPlayer,
@@ -1035,7 +1019,7 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
     },
     settings: {
       title: 'Settings',
-      subtitle: 'Chat bubble, audio & controls',
+      subtitle: 'Chat bubble, graphics & privacy',
       icon: <Settings className="w-3.5 h-3.5 text-white stroke-[2.2]" aria-hidden="true" />,
       badgeBg: 'from-slate-500 to-zinc-700',
     },
@@ -3641,76 +3625,7 @@ export const SocialChatModal: React.FC<SocialChatModalProps> = ({
                   </div>
                 </section>
 
-                {/* 2. CONTROLS */}
-                <section data-settings-section="controls" className={cardClass}>
-                  <div className={sectionTitleClass}>Controls</div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={rowLabelClass}>On-screen joystick (Desktop)</span>
-                    <button
-                      type="button"
-                      data-setting-desktop-joystick-btn="true"
-                      onClick={() => onToggleShowJoystickOnDesktop?.()}
-                      className={`px-3 py-1 rounded-full font-semibold text-[10.5px] cursor-pointer shrink-0 transition-colors ${
-                        showJoystickOnDesktop
-                          ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-                          : isPhoneGlassMode
-                            ? 'bg-white/12 text-white/75 hover:bg-white/20 border border-white/15'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      <span>{showJoystickOnDesktop ? 'Shown' : 'Hidden'}</span>
-                    </button>
-                  </div>
-                  <p className={helperTextClass}>
-                    Show the touch joystick on desktop, so you can move without WASD.
-                  </p>
-
-                  {isInsidePrivateHouse && onOpenHouseDecoration && (
-                    <div
-                      className={`pt-2.5 border-t ${dividerClass} flex items-center justify-between gap-2.5`}
-                    >
-                      <div>
-                        <div className={rowLabelClass}>Private house interior</div>
-                        <div className={helperTextClass}>
-                          Open furniture &amp; room theme settings
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        data-chat-setting-decorate-btn="true"
-                        onClick={onOpenHouseDecoration}
-                        className="px-3 py-1.5 rounded-full bg-sky-500 hover:bg-sky-400 text-white font-semibold text-[11px] cursor-pointer shrink-0 transition-colors"
-                      >
-                        <span>Decorate</span>
-                      </button>
-                    </div>
-                  )}
-                </section>
-
-                {/* 3. CAMERA */}
-                <section data-settings-section="camera" className={cardClass}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className={sectionTitleClass}>Camera</div>
-                    <span className={helperTextClass}>Experimental</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={rowLabelClass}>Third-person camera (Main map)</span>
-                    {renderTogglePill(
-                      mainMapCameraMode === 'third_person',
-                      () =>
-                        onChangeMainMapCameraMode?.(
-                          mainMapCameraMode === 'third_person' ? 'classic' : 'third_person',
-                        ),
-                      { 'data-setting-main-map-tps-btn': 'true' },
-                    )}
-                  </div>
-                  <p className={helperTextClass}>
-                    Explore Cerria City from behind your character. Drag to orbit freely and scroll
-                    to zoom.
-                  </p>
-                </section>
-
-                {/* 4. GRAPHICS */}
+                {/* 2. GRAPHICS */}
                 <section data-settings-section="graphics" className={cardClass}>
                   <div className={sectionTitleClass}>Graphics</div>
                   <div className={rowLabelClass}>Graphics quality</div>

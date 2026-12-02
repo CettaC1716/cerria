@@ -7,21 +7,6 @@ import {
 } from './cerriaFaceCompositor';
 import { computeAdaptiveWorldCameraFov } from './cerriaAdaptiveViewportRules';
 import {
-  WARZONE_TPS_CAMERA_CONFIG,
-  clampWarzoneTpsPitch,
-  clampWarzoneTpsZoomOffset,
-  computeWarzoneTpsAimPoint,
-  computeWarzoneTpsCameraPose,
-  playerFacingYawToWarzoneCamYaw,
-  type WarzoneTpsVehicleKind,
-} from './cerriaWarzoneTpsCamera';
-import {
-  WARZONE_LOCOMOTION_CONFIG,
-  resolveWarzoneCrosshairAimAssist,
-  stepWarzoneTpsLocomotion,
-  type WarzoneAimAssistCandidate,
-} from './cerriaWarzoneLocomotion';
-import {
   isWarzoneRealmActive,
   resolveMapPropRealm,
   resolveWorldRealmVisibility,
@@ -384,14 +369,6 @@ import {
   shouldRunAdaptiveQualityControls,
   type GraphicsQualityPreset,
 } from './cerriaGraphicsSettings';
-import {
-  MAIN_MAP_CAMERA_MODE_CHANGED_EVENT,
-  MAIN_MAP_TPS_CAMERA_CONFIG,
-  computeMainMapThirdPersonCameraPose,
-  readStoredMainMapCameraMode,
-  sanitizeMainMapCameraMode,
-  type MainMapCameraMode,
-} from './cerriaCameraSettings';
 import { readStoredPrivacySettings } from './cerriaPrivacySettings';
 import {
   loadAllRealBlitzAssets,
@@ -9442,132 +9419,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       pitch: 0,
     };
 
-    // Warzone Arena Dedicated Third-Person Over-the-Shoulder (TPS) Camera State
-    let warzoneTpsPitch = WARZONE_TPS_CAMERA_CONFIG.defaultPitchRad;
-    let warzoneTpsAdsHeld = false;
-    let warzoneTpsAdsToggled = false;
-    let warzoneTpsAdsBlend = 0;
-    let warzoneTpsVehicleBlend = 0;
-    let warzoneTpsAirborneBlend = 0;
-    let warzoneTpsSprintBlend = 0;
-    let warzoneTpsShoulderTarget: 1 | -1 = 1;
-    let warzoneTpsShoulderSmooth = 1;
-    let warzoneTpsZoomOffsetM = 0;
-    let warzoneTpsRecoilKick = 0;
-    let warzoneTpsPointerLocked = false;
-    let warzoneTpsPointerLockBlocked = false;
-    let warzoneTpsManualUnlock = false;
-    let warzoneTpsLocoIsSprinting = false;
-    let warzoneTpsTargetLocked = false;
-    let warzoneTpsCamInitialized = false;
-    const warzoneTpsCamPosSmooth = new THREE.Vector3();
-    const warzoneTpsLookSmooth = new THREE.Vector3();
-    const warzoneAimAssistCandidates: WarzoneAimAssistCandidate[] = [];
-    const warzoneRightClickMeta = {
-      active: false,
-      downAtMs: 0,
-      startX: 0,
-      startY: 0,
-      movedPx: 0,
-    };
-
-    const isWarzoneTpsInputMode = () =>
-      worldModeRef.current === 'warzone' &&
-      npcCameraMode === 'none' &&
-      playModeRef.current !== 'editor' &&
-      !isFullMapOverview &&
-      !citizenPortraitState &&
-      !posePortraitState;
-
-    // Experimental Main Map Third-Person Camera State (City / Lobby / Safezone)
-    let activeMainMapCameraMode: MainMapCameraMode = readStoredMainMapCameraMode();
-    let mainMapTpsPitch = MAIN_MAP_TPS_CAMERA_CONFIG.defaultPitchRad;
-    let mainMapTpsZoomOffsetM = 0;
-    let mainMapTpsSprintBlend = 0;
-    let mainMapTpsScooterBlend = 0;
-    let mainMapTpsTramBlend = 0;
-    let mainMapTpsAirborneBlend = 0;
-    let mainMapTpsCamInitialized = false;
-    let mainMapTpsFovSmooth = MAIN_MAP_TPS_CAMERA_CONFIG.hipFovDeg;
-    const mainMapTpsCamPosSmooth = new THREE.Vector3();
-    const mainMapTpsLookSmooth = new THREE.Vector3();
-
-    const isMainMapThirdPersonActive = () =>
-      activeMainMapCameraMode === 'third_person' &&
-      worldModeRef.current !== 'warzone' &&
-      npcCameraMode === 'none' &&
-      playModeRef.current !== 'editor' &&
-      gameStateRef.current === 'playing' &&
-      !isFullMapOverview &&
-      !buildingViewMode &&
-      !skyshieldViewMode &&
-      !planeViewMode &&
-      !parkViewMode &&
-      !mountedTank &&
-      !(playerUnit?.isSitting && activeSeatedSpot) &&
-      !citizenPortraitState &&
-      !posePortraitState &&
-      !activeTramRideCutscene?.active;
-
-    const resetWarzoneTpsCameraState = (alignToYawRad?: number) => {
-      warzoneTpsAdsHeld = false;
-      warzoneTpsAdsToggled = false;
-      warzoneTpsAdsBlend = 0;
-      warzoneTpsRecoilKick = 0;
-      warzoneTpsPitch = WARZONE_TPS_CAMERA_CONFIG.defaultPitchRad;
-      warzoneTpsZoomOffsetM = 0;
-      warzoneTpsLocoIsSprinting = false;
-      warzoneTpsTargetLocked = false;
-      warzoneTpsManualUnlock = false;
-      warzoneTpsCamInitialized = false;
-      warzoneRightClickMeta.active = false;
-      outdoorWorldCamPitchOffset = 0;
-      if (typeof alignToYawRad === 'number' && Number.isFinite(alignToYawRad)) {
-        outdoorWorldCamYaw = alignToYawRad;
-      }
-      if (document.pointerLockElement === renderer.domElement) {
-        try {
-          document.exitPointerLock?.();
-        } catch {
-          // Ignore pointer lock exit errors in restricted iframes.
-        }
-      }
-    };
-
-    const requestWarzoneTpsPointerLock = () => {
-      if (!isWarzoneTpsInputMode() || warzoneTpsPointerLockBlocked) return;
-      if (document.pointerLockElement === renderer.domElement) return;
-      try {
-        if (typeof renderer.domElement.requestPointerLock === 'function') {
-          const maybePromise = renderer.domElement.requestPointerLock() as unknown as Promise<void> | undefined;
-          if (maybePromise && typeof maybePromise.catch === 'function') {
-            maybePromise.catch(() => {
-              // Browser or sandbox iframe declined pointer lock; drag-look remains active.
-              warzoneTpsPointerLockBlocked = true;
-            });
-          }
-        }
-      } catch {
-        warzoneTpsPointerLockBlocked = true;
-      }
-    };
-
-    const toggleWarzoneTpsPointerLock = () => {
-      if (!isWarzoneTpsInputMode()) return;
-      try {
-        if (document.pointerLockElement === renderer.domElement) {
-          warzoneTpsManualUnlock = true;
-          document.exitPointerLock?.();
-        } else {
-          warzoneTpsManualUnlock = false;
-          warzoneTpsPointerLockBlocked = false;
-          requestWarzoneTpsPointerLock();
-        }
-      } catch {
-        // Fallback silently to drag-look when pointer lock is disallowed.
-      }
-    };
-
     // Furniture moves are staged: a drag/rotate updates the live mesh, but
     // the state emitted to the UI keeps carrying the pre-move transform
     // until the player confirms the move in the studio dock — so nothing
@@ -14285,7 +14136,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       );
       playerUnit.saluteSign.sprite.visible = true;
       kioskStatusTimer = 5.5;
-      resetWarzoneTpsCameraState();
+      outdoorWorldCamYaw = 0;
+      outdoorWorldCamPitchOffset = 0;
       emitHudImmediately();
       window.dispatchEvent(
         new CustomEvent('city-tram-ride-complete', {
@@ -14568,7 +14420,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       playerUnit.saluteSign.sprite.visible = true;
       kioskStatusMessage = `${randomPadSpawn.label} ACTIVE! Team: ${targetTeam.toUpperCase()} (${formatWarzoneLivesHudLabel(playerWarzoneLives, PLAYER_WARZONE_MAX_LIVES)}).`;
       kioskStatusTimer = 5.5;
-      resetWarzoneTpsCameraState(playerFacingYawToWarzoneCamYaw(randomPadSpawn.spawnYaw));
+      outdoorWorldCamYaw = 0;
+      outdoorWorldCamPitchOffset = 0;
       worldModeRef.current = 'warzone';
       emitHudImmediately();
       window.dispatchEvent(
@@ -19408,19 +19261,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           emitHudImmediately();
           window.dispatchEvent(new CustomEvent('toggle-kiosk-ui'));
         }
-      } else if (e.code === 'KeyG' && isWarzoneTpsInputMode()) {
-        e.preventDefault();
-        warzoneTpsShoulderTarget = warzoneTpsShoulderTarget === 1 ? -1 : 1;
-        soundEngine.playUiClick();
-        emitHudImmediately();
-      } else if (e.code === 'KeyZ' && isWarzoneTpsInputMode()) {
-        e.preventDefault();
-        warzoneTpsAdsToggled = !warzoneTpsAdsToggled;
-        soundEngine.playUiClick();
-        emitHudImmediately();
-      } else if (e.code === 'KeyH' && isWarzoneTpsInputMode()) {
-        e.preventDefault();
-        toggleWarzoneTpsPointerLock();
       } else if (e.code === 'KeyV') {
         e.preventDefault();
         handleCursorOrCycleTeamCommand(true);
@@ -19688,12 +19528,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         const dy = e.clientY - seatedOrbitDragStart.y;
         seatedCameraYaw = seatedOrbitDragStart.yaw - dx * 0.007;
         seatedCameraPitch = clamp(seatedOrbitDragStart.pitch + dy * 0.0055, 0.06, 0.85);
-      } else if (warzoneTpsPointerLocked && isWarzoneTpsInputMode()) {
-        const adsSensScale = warzoneTpsAdsHeld || warzoneTpsAdsToggled ? 0.65 : 1.0;
-        const lookYawSpeed = 0.0024 * adsSensScale;
-        const lookPitchSpeed = 0.0021 * adsSensScale;
-        outdoorWorldCamYaw -= e.movementX * lookYawSpeed;
-        warzoneTpsPitch = clampWarzoneTpsPitch(warzoneTpsPitch + e.movementY * lookPitchSpeed);
       } else if (
         isOrbitingOutdoorCamera &&
         npcCameraMode === 'none' &&
@@ -19701,31 +19535,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         !posePortraitState
       ) {
         const dx = e.clientX - outdoorOrbitDragStart.x;
-        const dy = e.clientY - outdoorOrbitDragStart.y;
-        if (warzoneRightClickMeta.active) {
-          warzoneRightClickMeta.movedPx = Math.max(
-            warzoneRightClickMeta.movedPx,
-            Math.hypot(e.clientX - warzoneRightClickMeta.startX, e.clientY - warzoneRightClickMeta.startY),
-          );
-        }
-        if (worldModeRef.current === 'warzone') {
-          const adsSensScale = warzoneTpsAdsHeld || warzoneTpsAdsToggled ? 0.68 : 1.0;
-          outdoorWorldCamYaw = outdoorOrbitDragStart.yaw - dx * 0.0062 * adsSensScale;
-          warzoneTpsPitch = clampWarzoneTpsPitch(
-            outdoorOrbitDragStart.pitch + dy * 0.0052 * adsSensScale,
-          );
-          outdoorWorldCamPitchOffset = 0;
-        } else if (isMainMapThirdPersonActive()) {
-          outdoorWorldCamYaw = outdoorOrbitDragStart.yaw - dx * 0.0068;
-          mainMapTpsPitch = clampWarzoneTpsPitch(
-            outdoorOrbitDragStart.pitch + dy * 0.0054,
-            MAIN_MAP_TPS_CAMERA_CONFIG,
-          );
-          outdoorWorldCamPitchOffset = 0;
-        } else {
-          outdoorWorldCamYaw = outdoorOrbitDragStart.yaw - dx * 0.007;
-          outdoorWorldCamPitchOffset = 0;
-        }
+        outdoorWorldCamYaw = outdoorOrbitDragStart.yaw - dx * 0.007;
+        outdoorWorldCamPitchOffset = 0;
       }
     };
 
@@ -20041,12 +19852,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             x: e.clientX,
             y: e.clientY,
             yaw: outdoorWorldCamYaw,
-            pitch:
-              worldModeRef.current === 'warzone'
-                ? warzoneTpsPitch
-                : isMainMapThirdPersonActive()
-                  ? mainMapTpsPitch
-                  : outdoorWorldCamPitchOffset,
+            pitch: outdoorWorldCamPitchOffset,
           };
           if (e.target === renderer.domElement && worldModeRef.current !== 'warzone') {
             clickToWalkPointerDown = {
@@ -20056,14 +19862,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               mode: npcCameraMode,
               houseFurnitureClicked: false,
             };
-          } else if (
-            e.target === renderer.domElement &&
-            isWarzoneTpsInputMode() &&
-            !warzoneTpsPointerLocked &&
-            !warzoneTpsManualUnlock &&
-            e.pointerType === 'mouse'
-          ) {
-            requestWarzoneTpsPointerLock();
           }
         }
 
@@ -20075,32 +19873,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             x: e.clientX,
             y: e.clientY,
             yaw: outdoorWorldCamYaw,
-            pitch:
-              worldModeRef.current === 'warzone'
-                ? warzoneTpsPitch
-                : isMainMapThirdPersonActive()
-                  ? mainMapTpsPitch
-                  : outdoorWorldCamPitchOffset,
+            pitch: outdoorWorldCamPitchOffset,
           };
         }
-        if (isWarzoneTpsInputMode()) {
-          warzoneTpsAdsHeld = true;
-          warzoneRightClickMeta.active = true;
-          warzoneRightClickMeta.downAtMs = performance.now();
-          warzoneRightClickMeta.startX = e.clientX;
-          warzoneRightClickMeta.startY = e.clientY;
-          warzoneRightClickMeta.movedPx = 0;
-          if (
-            e.target === renderer.domElement &&
-            !warzoneTpsPointerLocked &&
-            !warzoneTpsManualUnlock &&
-            e.pointerType === 'mouse'
-          ) {
-            requestWarzoneTpsPointerLock();
-          }
-        } else {
-          handlePlayerPickupOrThrowCrate();
-        }
+        handlePlayerPickupOrThrowCrate();
       }
     };
 
@@ -20230,20 +20006,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         if (e.button === 0) {
           isPointerDown = false;
         }
-        if (e.button === 2) {
-          warzoneTpsAdsHeld = false;
-          if (warzoneRightClickMeta.active) {
-            const heldMs = performance.now() - warzoneRightClickMeta.downAtMs;
-            const dragPx = Math.max(
-              warzoneRightClickMeta.movedPx,
-              Math.hypot(e.clientX - warzoneRightClickMeta.startX, e.clientY - warzoneRightClickMeta.startY),
-            );
-            warzoneRightClickMeta.active = false;
-            if (isWarzoneTpsInputMode() && heldMs < 230 && dragPx < 8) {
-              handlePlayerPickupOrThrowCrate();
-            }
-          }
-        }
         isOrbitingSeatedCamera = false;
         isOrbitingOutdoorCamera = false;
       }
@@ -20313,19 +20075,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           houseVisitCamDist + Math.sign(e.deltaY) * 0.3,
           INDOOR_ORBIT_CAMERA_CONFIG.house_visit.minDist,
           INDOOR_ORBIT_CAMERA_CONFIG.house_visit.maxDist,
-        );
-        return;
-      }
-      if (isWarzoneTpsInputMode()) {
-        warzoneTpsZoomOffsetM = clampWarzoneTpsZoomOffset(
-          warzoneTpsZoomOffsetM + Math.sign(e.deltaY) * 0.32,
-        );
-        return;
-      }
-      if (isMainMapThirdPersonActive()) {
-        mainMapTpsZoomOffsetM = clampWarzoneTpsZoomOffset(
-          mainMapTpsZoomOffsetM + Math.sign(e.deltaY) * 0.42,
-          MAIN_MAP_TPS_CAMERA_CONFIG,
         );
         return;
       }
@@ -22376,39 +22125,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     window.addEventListener('cancel-cafe-work-anim', onCancelCafeWorkAnim);
     window.addEventListener('stop-cafe-work-shift', onCancelCafeWorkAnim);
     window.addEventListener('exit-glasshouse-cafe', onCancelCafeWorkAnim);
-    const onWarzonePointerLockChange = () => {
-      warzoneTpsPointerLocked = document.pointerLockElement === renderer.domElement;
-      if (!warzoneTpsPointerLocked) {
-        isOrbitingOutdoorCamera = false;
-      }
-      emitHudImmediately();
-    };
-    const onWarzoneTpsControlEvent = (event: Event) => {
-      const action = (
-        event as CustomEvent<{ action?: 'toggle_ads' | 'swap_shoulder' | 'toggle_pointer_lock' }>
-      ).detail?.action;
-      if (!isWarzoneTpsInputMode()) return;
-      if (action === 'toggle_ads') {
-        warzoneTpsAdsToggled = !warzoneTpsAdsToggled;
-        soundEngine.playUiClick();
-        emitHudImmediately();
-      } else if (action === 'swap_shoulder') {
-        warzoneTpsShoulderTarget = warzoneTpsShoulderTarget === 1 ? -1 : 1;
-        soundEngine.playUiClick();
-        emitHudImmediately();
-      } else if (action === 'toggle_pointer_lock') {
-        toggleWarzoneTpsPointerLock();
-      }
-    };
-    const onWarzoneTpsBlurReset = () => {
-      warzoneTpsAdsHeld = false;
-      warzoneRightClickMeta.active = false;
-    };
-
     window.addEventListener('mobile-joystick-input', onMobileJoystickInput);
-    window.addEventListener('warzone-tps-control', onWarzoneTpsControlEvent);
-    window.addEventListener('blur', onWarzoneTpsBlurReset);
-    document.addEventListener('pointerlockchange', onWarzonePointerLockChange);
     window.addEventListener('blur', onWindowBlurOrVisibilityReset);
     document.addEventListener('visibilitychange', onWindowBlurOrVisibilityReset);
     window.addEventListener('focusin', onDocumentFocusIn);
@@ -24799,53 +24516,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     };
     window.addEventListener(GRAPHICS_QUALITY_CHANGED_EVENT, onGraphicsQualityChanged);
 
-    const onMainMapCameraModeChanged = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ mode?: MainMapCameraMode }>).detail;
-      const nextMode = sanitizeMainMapCameraMode(detail?.mode);
-      if (nextMode === activeMainMapCameraMode) return;
-      activeMainMapCameraMode = nextMode;
-      outdoorWorldCamPitchOffset = 0;
-
-      if (nextMode === 'third_person') {
-        mainMapTpsPitch = MAIN_MAP_TPS_CAMERA_CONFIG.defaultPitchRad;
-        mainMapTpsZoomOffsetM = 0;
-        if (playerUnit && worldModeRef.current !== 'warzone' && npcCameraMode === 'none') {
-          outdoorWorldCamYaw = playerFacingYawToWarzoneCamYaw(playerUnit.yaw);
-        }
-        if (hasLastRenderedCamPose && worldModeRef.current !== 'warzone' && npcCameraMode === 'none') {
-          mainMapTpsCamPosSmooth.set(
-            lastRenderedCamPos.x,
-            lastRenderedCamPos.y,
-            lastRenderedCamPos.z,
-          );
-          mainMapTpsLookSmooth.set(
-            lastRenderedLookAt.x,
-            lastRenderedLookAt.y,
-            lastRenderedLookAt.z,
-          );
-          mainMapTpsFovSmooth = lastRenderedFov || camera.fov;
-          mainMapTpsCamInitialized = true;
-        } else {
-          mainMapTpsCamInitialized = false;
-        }
-      } else {
-        mainMapTpsCamInitialized = false;
-        if (
-          hasLastRenderedCamPose &&
-          worldModeRef.current !== 'warzone' &&
-          npcCameraMode === 'none' &&
-          !citizenPortraitState &&
-          !posePortraitState
-        ) {
-          citizenReturnFromCamPos = { ...lastRenderedCamPos };
-          citizenReturnFromLookAt = { ...lastRenderedLookAt };
-          citizenReturnFromFov = lastRenderedFov || camera.fov;
-          citizenReturnBlend01 = 1;
-        }
-      }
-    };
-    window.addEventListener(MAIN_MAP_CAMERA_MODE_CHANGED_EVENT, onMainMapCameraModeChanged);
-
     const animate = (now: number) => {
       if (isDisposed || isWorldPausedForWardrobe) return;
       frameTickCount++;
@@ -25984,25 +25654,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         let moveX = ghostGuard.vx;
         let moveZ = ghostGuard.vz;
         const joyMag = Math.hypot(mobileJoyRight, mobileJoyForward);
-        const rawWarzoneInputFwd = ghostGuard.shouldClearKeys
-          ? 0
-          : joyMag > 0.06
-            ? mobileJoyForward
-            : ghostGuard.inputForward;
-        const rawWarzoneInputRight = ghostGuard.shouldClearKeys
-          ? 0
-          : joyMag > 0.06
-            ? mobileJoyRight
-            : ghostGuard.inputRight;
         if (
-          !ghostGuard.shouldClearKeys &&
-          (worldModeRef.current === 'warzone' || isMainMapThirdPersonActive()) &&
-          npcCameraMode === 'none'
-        ) {
-          // TPS cameras are always aligned to outdoorWorldCamYaw (never team-mirrored)
-          moveX = rawWarzoneInputRight;
-          moveZ = -rawWarzoneInputFwd;
-        } else if (
           !ghostGuard.shouldClearKeys &&
           joyMag > 0.06 &&
           npcCameraMode !== 'house_visit' &&
@@ -27758,58 +27410,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               );
             }
             const isCafeWorkAnimActive = cafeWorkAnimSync.phase !== 'idle';
-            const isWarzoneTpsFootLocomotion =
-              worldModeRef.current === 'warzone' &&
-              npcCameraMode === 'none' &&
-              !isFishingActive &&
-              !isCafeWorkAnimActive &&
-              !activePairedSession;
-            let warzoneTpsFaceCrosshair = false;
-            if (isWarzoneTpsFootLocomotion) {
-              const isArmedInWarzone =
-                playerUnit.weaponId !== 'unarmed' && playerUnit.weaponId !== 'fishing_rod';
-              const isFiringInWarzone = Boolean(isPointerDown || playerUnit.isFiringLaser);
-              const wzLoco = stepWarzoneTpsLocomotion({
-                rawInputForward: rawWarzoneInputFwd,
-                rawInputRight: rawWarzoneInputRight,
-                cameraYawRad: outdoorWorldCamYaw,
-                currentVx: playerUnit.vx,
-                currentVz: playerUnit.vz,
-                dt,
-                isShiftHeld: Boolean(isBoosting || mobileJoySprint),
-                isAdsActive: Boolean(warzoneTpsAdsHeld || warzoneTpsAdsToggled),
-                isFiring: isFiringInWarzone,
-                isArmed: isArmedInWarzone,
-                isCarryingCrate: playerUnit.carryingCrate !== 'none',
-                isGrounded: playerUnit.isGrounded && playerUnit.jumpOffset <= 0.08,
-                classSpeedMultiplier: spec.speedMultiplier,
-              });
-              warzoneTpsLocoIsSprinting = wzLoco.isSprinting;
-              warzoneTpsFaceCrosshair = wzLoco.shouldFaceCrosshair;
-              playerUnit.rig.forceLocomotionGait = wzLoco.gait;
-              playerUnit.vx = wzLoco.vx;
-              playerUnit.vz = wzLoco.vz;
-              if (wzLoco.speedMps > 0.03) {
-                if (activeQuickPoseState) {
-                  activeQuickPoseState = null;
-                  playerUnit.rig.activeSocialClipName = undefined;
-                  window.dispatchEvent(
-                    new CustomEvent('quick-pose-status', { detail: { active: false } }),
-                  );
-                }
-                if (playerUnit.isSitting && activeSeatedSpot) {
-                  const exitPos = getLobbySeatStandUpPos(activeSeatedSpot);
-                  playerUnit.x = exitPos.x;
-                  playerUnit.z = exitPos.z;
-                  activeSeatedSpot = null;
-                  isOrbitingSeatedCamera = false;
-                  playerUnit.isSitting = false;
-                }
-                playerUnit.x = wrapPlanetCoord(playerUnit.x + playerUnit.vx * dt);
-                playerUnit.z = wrapPlanetCoord(playerUnit.z + playerUnit.vz * dt);
-              }
-            } else if (isFishingActive) {
-              warzoneTpsLocoIsSprinting = false;
+            if (isFishingActive) {
               playerUnit.vx = 0;
               playerUnit.vz = 0;
               if (shorelineFishingSync.hasLockedCastYaw) {
@@ -28222,9 +27823,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               playerUnit.yaw = activeSeatedSpot.yaw;
             } else if (
               !isPeacefulPlayerZone &&
-              (isArmedAimStance ||
-                warzoneTpsFaceCrosshair ||
-                (worldModeRef.current === 'warzone' && (warzoneTpsAdsHeld || warzoneTpsAdsToggled))) &&
+              isArmedAimStance &&
               Math.hypot(aimDx, aimDz) > 0.2
             ) {
               playerUnit.yaw = Math.atan2(-aimDz, aimDx);
@@ -28311,13 +27910,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   ? 0.11
                   : 0.19;
                 playerUnit.weaponRecoil = 1.0;
-                if (worldModeRef.current === 'warzone') {
-                  const kickStep = isBazooka ? 0.052 : isGatling ? 0.011 : isRifle ? 0.018 : 0.022;
-                  warzoneTpsRecoilKick = Math.min(
-                    WARZONE_TPS_CAMERA_CONFIG.recoilMaxPitchRad,
-                    warzoneTpsRecoilKick + kickStep,
-                  );
-                }
                 if (isBazooka) {
                   soundEngine.playBazookaLaunch();
                 } else if (isGatling) {
@@ -29488,11 +29080,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               if (Math.abs(dYaw) > 2.4 || b.isSitting || b.isSleeping || Boolean(scooterPose)) {
                 b.visualYaw = b.yaw;
               } else {
-                const turnRate =
-                  b.isPlayer && worldModeRef.current === 'warzone' && npcCameraMode === 'none'
-                    ? WARZONE_LOCOMOTION_CONFIG.visualTurnRateRadPerSec
-                    : 12;
-                const maxStep = turnRate * dt;
+                const maxStep = 12 * dt;
                 b.visualYaw += Math.max(-maxStep, Math.min(maxStep, dYaw));
               }
             }
@@ -32982,11 +32570,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           cameraFovModeRef.current === 'ortho18'
             ? CERRIA_CONSTANTS.camera.pseudoOrthoFov
             : CERRIA_CONSTANTS.camera.fov;
-        if (
-          worldModeRef.current !== 'warzone' &&
-          !isMainMapThirdPersonActive() &&
-          camera.fov !== desiredPlayFov
-        ) {
+        if (camera.fov !== desiredPlayFov) {
           camera.fov = desiredPlayFov;
           camera.updateProjectionMatrix();
         }
@@ -33291,11 +32875,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               renderer.render(scene, camera);
               soundEngine.playPickup();
               spawnBurstParticles(playerUnit.x, 1.5, playerUnit.z, 18);
-              if (nextWorldMode === 'warzone') {
-                resetWarzoneTpsCameraState(playerFacingYawToWarzoneCamYaw(destSpec.spawnYaw));
-              } else {
-                resetWarzoneTpsCameraState();
-              }
+              outdoorWorldCamYaw = 0;
+              outdoorWorldCamPitchOffset = 0;
               worldModeRef.current = nextWorldMode;
               // Follow Me (`activeWalkTogether`) companion rides City Transit WITH the player!
               if (activeWalkTogether && nextWorldMode !== 'warzone') {
@@ -33538,438 +33119,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           lastRenderedCamPos = { x: camX, y: camY, z: camZ };
           lastRenderedLookAt = { x: lookTargetX, y: lookTargetY, z: lookTargetZ };
           lastRenderedFov = seatedFov;
-          hasLastRenderedCamPose = true;
-          raycaster.setFromCamera(mouseNdc, camera);
-          raycaster.ray.intersectPlane(groundPlane, aimWorldPoint);
-        } else if (
-          worldModeRef.current === 'warzone' &&
-          state === 'playing' &&
-          !isFullMapOverview &&
-          !buildingViewMode &&
-          !skyshieldViewMode &&
-          !planeViewMode &&
-          !parkViewMode
-        ) {
-          // =====================================================================
-          // WARZONE ARENA THIRD-PERSON OVER-THE-SHOULDER (TPS) CAMERA
-          // =====================================================================
-          const tpsDt = Math.min(rawDt, 0.05);
-          const adsTarget = warzoneTpsAdsHeld || warzoneTpsAdsToggled ? 1 : 0;
-          const activeVehKind: WarzoneTpsVehicleKind = mountedTank
-            ? mountedTank.vehicleKind === 'plane'
-              ? 'plane'
-              : mountedTank.vehicleKind === 'truck'
-                ? 'truck'
-                : 'tank'
-            : 'none';
-          const vehTarget = activeVehKind !== 'none' ? 1 : 0;
-          const jumpOff = playerUnit ? Math.max(0, playerUnit.jumpOffset) : 0;
-          const airTarget = activeVehKind === 'none' ? clamp(jumpOff / 4.2, 0, 1) : 0;
-          const sprintTarget =
-            activeVehKind === 'none' && !adsTarget && warzoneTpsLocoIsSprinting ? 1 : 0;
-
-          warzoneTpsAdsBlend = THREE.MathUtils.damp(warzoneTpsAdsBlend, adsTarget, 14.0, tpsDt);
-          warzoneTpsVehicleBlend = THREE.MathUtils.damp(
-            warzoneTpsVehicleBlend,
-            vehTarget,
-            7.5,
-            tpsDt,
-          );
-          warzoneTpsAirborneBlend = THREE.MathUtils.damp(
-            warzoneTpsAirborneBlend,
-            airTarget,
-            8.0,
-            tpsDt,
-          );
-          warzoneTpsSprintBlend = THREE.MathUtils.damp(
-            warzoneTpsSprintBlend,
-            sprintTarget,
-            6.5,
-            tpsDt,
-          );
-          warzoneTpsShoulderSmooth = THREE.MathUtils.damp(
-            warzoneTpsShoulderSmooth,
-            warzoneTpsShoulderTarget,
-            12.0,
-            tpsDt,
-          );
-          if (playerUnit?.isFiringLaser) {
-            warzoneTpsRecoilKick = THREE.MathUtils.damp(warzoneTpsRecoilKick, 0.012, 14.0, tpsDt);
-          } else {
-            warzoneTpsRecoilKick = THREE.MathUtils.damp(warzoneTpsRecoilKick, 0, 16.0, tpsDt);
-          }
-
-          const tpsFocusX = mountedTank ? mountedTank.x : (playerUnit?.x ?? finalLookX);
-          const tpsFocusZ = mountedTank ? mountedTank.z : (playerUnit?.z ?? finalLookZ);
-          const tpsGroundY = getTerrainElevation(tpsFocusX, tpsFocusZ);
-          const tpsFootY = mountedTank
-            ? tpsGroundY + (mountedTank.vehicleKind === 'plane' ? (mountedTank.altitude ?? 0) : 0)
-            : tpsGroundY + jumpOff;
-
-          const tpsPose = computeWarzoneTpsCameraPose({
-            focusX: tpsFocusX,
-            footY: tpsFootY,
-            focusZ: tpsFocusZ,
-            yawRad: outdoorWorldCamYaw,
-            pitchRad: warzoneTpsPitch,
-            adsBlend01: warzoneTpsAdsBlend,
-            vehicleKind: activeVehKind,
-            vehicleBlend01: warzoneTpsVehicleBlend,
-            airborneBlend01: warzoneTpsAirborneBlend,
-            sprintBlend01: warzoneTpsSprintBlend,
-            shoulderSide: warzoneTpsShoulderSmooth,
-            zoomOffsetM: warzoneTpsZoomOffsetM,
-            recoilPitchKickRad: warzoneTpsRecoilKick,
-            sampleTerrainElevation: getTerrainElevation,
-            structures: getStaticWorldStructures(),
-          });
-
-          if (!warzoneTpsCamInitialized) {
-            warzoneTpsCamPosSmooth.set(
-              tpsPose.cameraPos.x,
-              tpsPose.cameraPos.y,
-              tpsPose.cameraPos.z,
-            );
-            warzoneTpsLookSmooth.set(
-              tpsPose.lookAtPos.x,
-              tpsPose.lookAtPos.y,
-              tpsPose.lookAtPos.z,
-            );
-            warzoneTpsCamInitialized = true;
-          } else {
-            const posLambda = tpsPose.wasWallClipped ? 30.0 : 22.0;
-            const posAlpha = 1 - Math.exp(-posLambda * tpsDt);
-            const lookAlpha = 1 - Math.exp(-26.0 * tpsDt);
-            warzoneTpsCamPosSmooth.x = THREE.MathUtils.lerp(
-              warzoneTpsCamPosSmooth.x,
-              tpsPose.cameraPos.x,
-              posAlpha,
-            );
-            warzoneTpsCamPosSmooth.y = THREE.MathUtils.lerp(
-              warzoneTpsCamPosSmooth.y,
-              tpsPose.cameraPos.y,
-              posAlpha,
-            );
-            warzoneTpsCamPosSmooth.z = THREE.MathUtils.lerp(
-              warzoneTpsCamPosSmooth.z,
-              tpsPose.cameraPos.z,
-              posAlpha,
-            );
-            warzoneTpsLookSmooth.x = THREE.MathUtils.lerp(
-              warzoneTpsLookSmooth.x,
-              tpsPose.lookAtPos.x,
-              lookAlpha,
-            );
-            warzoneTpsLookSmooth.y = THREE.MathUtils.lerp(
-              warzoneTpsLookSmooth.y,
-              tpsPose.lookAtPos.y,
-              lookAlpha,
-            );
-            warzoneTpsLookSmooth.z = THREE.MathUtils.lerp(
-              warzoneTpsLookSmooth.z,
-              tpsPose.lookAtPos.z,
-              lookAlpha,
-            );
-          }
-
-          // Subtle shake trauma punch on explosions/hits
-          const shakeAmp = shakeTrauma * shakeTrauma * 0.24;
-          const shakeOffX = shakeAmp > 0.001 ? Math.sin(timeSec * 52.0) * shakeAmp : 0;
-          const shakeOffY = shakeAmp > 0.001 ? Math.cos(timeSec * 61.0) * shakeAmp * 0.75 : 0;
-
-          const applyTpsFov = computeAdaptiveWorldCameraFov(tpsPose.fovDeg, camera.aspect);
-          if (Math.abs(camera.fov - applyTpsFov) > 0.02) {
-            camera.fov = applyTpsFov;
-            camera.updateProjectionMatrix();
-          }
-
-          camera.up.set(0, 1, 0);
-          camera.position.set(
-            warzoneTpsCamPosSmooth.x + shakeOffX,
-            warzoneTpsCamPosSmooth.y + shakeOffY,
-            warzoneTpsCamPosSmooth.z,
-          );
-          camera.lookAt(
-            warzoneTpsLookSmooth.x,
-            warzoneTpsLookSmooth.y,
-            warzoneTpsLookSmooth.z,
-          );
-          camera.updateMatrixWorld();
-
-          lastRenderedCamPos = {
-            x: camera.position.x,
-            y: camera.position.y,
-            z: camera.position.z,
-          };
-          lastRenderedLookAt = {
-            x: warzoneTpsLookSmooth.x,
-            y: warzoneTpsLookSmooth.y,
-            z: warzoneTpsLookSmooth.z,
-          };
-          lastRenderedFov = applyTpsFov;
-          hasLastRenderedCamPose = true;
-
-          // Resolve center-screen crosshair world aim point via direct 3D camera raycast + soft TPS enemy magnetism
-          const playerTeamNow = playerUnit?.team ?? 'blue';
-          const shooterIdNow = mountedTank ? `tank_${mountedTank.id}` : `buddy_${playerUnit?.id ?? 0}`;
-          const crosshairColliders = buildWorldRaycastColliders(
-            shooterIdNow,
-            lastRenderedCamPos.x,
-            lastRenderedCamPos.z,
-            playerTeamNow,
-            tpsPose.aimDir,
-          );
-          const camCrosshairHit = castMuzzleRaycast3D(
-            lastRenderedCamPos,
-            tpsPose.aimDir,
-            crosshairColliders,
-            {
-              maxDistance: 92,
-              layerMask: RAYCAST_LAYERS.DEFAULT_MUZZLE_MASK,
-              shooterId: shooterIdNow,
-              shooterTeam: playerTeamNow,
-            },
-          );
-
-          warzoneAimAssistCandidates.length = 0;
-          for (let bi = 0; bi < buddyUnits.length; bi++) {
-            const bu = buddyUnits[bi];
-            if (!bu.alive || bu.team === playerTeamNow) continue;
-            warzoneAimAssistCandidates.push({
-              id: `buddy_${bu.id}`,
-              x: bu.x,
-              y: getTerrainElevation(bu.x, bu.z) + bu.jumpOffset + 1.12,
-              z: bu.z,
-              radius: 0.62,
-            });
-          }
-          for (let ti = 0; ti < tanks.length; ti++) {
-            const tk = tanks[ti];
-            if (tk.hp <= 0 || tk.team === playerTeamNow) continue;
-            warzoneAimAssistCandidates.push({
-              id: `tank_${tk.id}`,
-              x: tk.x,
-              y: getTerrainElevation(tk.x, tk.z) + (tk.vehicleKind === 'plane' ? (tk.altitude ?? 0) : 1.35),
-              z: tk.z,
-              radius: 1.65,
-            });
-          }
-
-          const softAssistHit =
-            camCrosshairHit.hit && camCrosshairHit.isTargetLocked
-              ? null
-              : resolveWarzoneCrosshairAimAssist({
-                  cameraPos: lastRenderedCamPos,
-                  aimDir: tpsPose.aimDir,
-                  candidates: warzoneAimAssistCandidates,
-                  isAdsActive: Boolean(warzoneTpsAdsHeld || warzoneTpsAdsToggled),
-                });
-
-          if (camCrosshairHit.hit && camCrosshairHit.isTargetLocked) {
-            aimWorldPoint.set(
-              camCrosshairHit.point.x,
-              camCrosshairHit.point.y,
-              camCrosshairHit.point.z,
-            );
-            warzoneTpsTargetLocked = true;
-          } else if (softAssistHit) {
-            aimWorldPoint.set(softAssistHit.x, softAssistHit.y, softAssistHit.z);
-            warzoneTpsTargetLocked = true;
-          } else if (camCrosshairHit.hit && camCrosshairHit.distance >= 4.0) {
-            aimWorldPoint.set(
-              camCrosshairHit.point.x,
-              camCrosshairHit.point.y,
-              camCrosshairHit.point.z,
-            );
-            warzoneTpsTargetLocked = false;
-          } else {
-            const tpsAimPt = computeWarzoneTpsAimPoint({
-              cameraPos: lastRenderedCamPos,
-              aimDir: tpsPose.aimDir,
-              playerX: tpsFocusX,
-              playerFootY: tpsFootY,
-              playerZ: tpsFocusZ,
-              aimPlaneHeightOffsetM: activeVehKind !== 'none' ? 1.35 : 1.05,
-            });
-            aimWorldPoint.set(tpsAimPt.x, tpsAimPt.y, tpsAimPt.z);
-            warzoneTpsTargetLocked = false;
-          }
-        } else if (isMainMapThirdPersonActive()) {
-          // =====================================================================
-          // EXPERIMENTAL MAIN MAP THIRD-PERSON CAMERA (City / Lobby / Safezone)
-          // =====================================================================
-          const tpsDt = Math.min(rawDt, 0.05);
-          const isRidingTramNow = ridingTramCarIdx !== null;
-          const isRidingScooterNow = Boolean(scooterRideState) && !isRidingTramNow;
-          const jumpOff = playerUnit ? Math.max(0, playerUnit.jumpOffset) : 0;
-          const airTarget = !isRidingTramNow ? clamp(jumpOff / 4.0, 0, 1) : 0;
-          const horizSpeed = playerUnit ? Math.hypot(playerUnit.vx, playerUnit.vz) : 0;
-          const isSprintingNow =
-            !isRidingTramNow &&
-            !isRidingScooterNow &&
-            (Boolean(keys['ShiftLeft'] || keys['ShiftRight'] || mobileJoySprint) ||
-              horizSpeed > 5.2) &&
-            horizSpeed > 1.2;
-
-          mainMapTpsSprintBlend = THREE.MathUtils.damp(
-            mainMapTpsSprintBlend,
-            isSprintingNow ? 1 : 0,
-            6.5,
-            tpsDt,
-          );
-          mainMapTpsScooterBlend = THREE.MathUtils.damp(
-            mainMapTpsScooterBlend,
-            isRidingScooterNow ? 1 : 0,
-            6.5,
-            tpsDt,
-          );
-          mainMapTpsTramBlend = THREE.MathUtils.damp(
-            mainMapTpsTramBlend,
-            isRidingTramNow ? 1 : 0,
-            5.5,
-            tpsDt,
-          );
-          mainMapTpsAirborneBlend = THREE.MathUtils.damp(
-            mainMapTpsAirborneBlend,
-            airTarget,
-            8.0,
-            tpsDt,
-          );
-
-          const focusX = playerUnit?.x ?? finalLookX;
-          const focusZ = playerUnit?.z ?? finalLookZ;
-          const groundY = getTerrainElevation(focusX, focusZ);
-          const footY = groundY + (isRidingTramNow ? 0.35 : jumpOff);
-
-          const cityTpsPose = computeMainMapThirdPersonCameraPose({
-            focusX,
-            footY,
-            focusZ,
-            yawRad: outdoorWorldCamYaw,
-            pitchRad: mainMapTpsPitch,
-            sprintBlend01: mainMapTpsSprintBlend,
-            scooterBlend01: mainMapTpsScooterBlend,
-            tramBlend01: mainMapTpsTramBlend,
-            airborneBlend01: mainMapTpsAirborneBlend,
-            zoomOffsetM: mainMapTpsZoomOffsetM,
-            sampleTerrainElevation: getTerrainElevation,
-            structures: getStaticWorldStructures(),
-          });
-
-          const jumpDx = mainMapTpsCamPosSmooth.x - cityTpsPose.cameraPos.x;
-          const jumpDy = mainMapTpsCamPosSmooth.y - cityTpsPose.cameraPos.y;
-          const jumpDz = mainMapTpsCamPosSmooth.z - cityTpsPose.cameraPos.z;
-          const needsImmediateSnap =
-            !mainMapTpsCamInitialized ||
-            jumpDx * jumpDx + jumpDy * jumpDy + jumpDz * jumpDz > 400;
-
-          if (needsImmediateSnap) {
-            mainMapTpsCamPosSmooth.set(
-              cityTpsPose.cameraPos.x,
-              cityTpsPose.cameraPos.y,
-              cityTpsPose.cameraPos.z,
-            );
-            mainMapTpsLookSmooth.set(
-              cityTpsPose.lookAtPos.x,
-              cityTpsPose.lookAtPos.y,
-              cityTpsPose.lookAtPos.z,
-            );
-            mainMapTpsFovSmooth = computeAdaptiveWorldCameraFov(cityTpsPose.fovDeg, camera.aspect);
-            mainMapTpsCamInitialized = true;
-          } else {
-            const posLambda = cityTpsPose.wasWallClipped ? 28.0 : 14.0;
-            const posAlpha = 1 - Math.exp(-posLambda * tpsDt);
-            const lookAlpha = 1 - Math.exp(-18.0 * tpsDt);
-            mainMapTpsCamPosSmooth.x = THREE.MathUtils.lerp(
-              mainMapTpsCamPosSmooth.x,
-              cityTpsPose.cameraPos.x,
-              posAlpha,
-            );
-            mainMapTpsCamPosSmooth.y = THREE.MathUtils.lerp(
-              mainMapTpsCamPosSmooth.y,
-              cityTpsPose.cameraPos.y,
-              posAlpha,
-            );
-            mainMapTpsCamPosSmooth.z = THREE.MathUtils.lerp(
-              mainMapTpsCamPosSmooth.z,
-              cityTpsPose.cameraPos.z,
-              posAlpha,
-            );
-            mainMapTpsLookSmooth.x = THREE.MathUtils.lerp(
-              mainMapTpsLookSmooth.x,
-              cityTpsPose.lookAtPos.x,
-              lookAlpha,
-            );
-            mainMapTpsLookSmooth.y = THREE.MathUtils.lerp(
-              mainMapTpsLookSmooth.y,
-              cityTpsPose.lookAtPos.y,
-              lookAlpha,
-            );
-            mainMapTpsLookSmooth.z = THREE.MathUtils.lerp(
-              mainMapTpsLookSmooth.z,
-              cityTpsPose.lookAtPos.z,
-              lookAlpha,
-            );
-            const targetAdaptiveFov = computeAdaptiveWorldCameraFov(
-              cityTpsPose.fovDeg,
-              camera.aspect,
-            );
-            mainMapTpsFovSmooth = THREE.MathUtils.damp(
-              mainMapTpsFovSmooth,
-              targetAdaptiveFov,
-              10.0,
-              tpsDt,
-            );
-          }
-
-          const retEase =
-            citizenReturnBlend01 > 0
-              ? citizenReturnBlend01 * citizenReturnBlend01 * (3 - 2 * citizenReturnBlend01)
-              : 0;
-          const applyFov = THREE.MathUtils.lerp(mainMapTpsFovSmooth, citizenReturnFromFov, retEase);
-          if (Math.abs(camera.fov - applyFov) > 0.02) {
-            camera.fov = applyFov;
-            camera.updateProjectionMatrix();
-          }
-          const applyCamX = THREE.MathUtils.lerp(
-            mainMapTpsCamPosSmooth.x,
-            citizenReturnFromCamPos.x,
-            retEase,
-          );
-          const applyCamY = THREE.MathUtils.lerp(
-            mainMapTpsCamPosSmooth.y,
-            citizenReturnFromCamPos.y,
-            retEase,
-          );
-          const applyCamZ = THREE.MathUtils.lerp(
-            mainMapTpsCamPosSmooth.z,
-            citizenReturnFromCamPos.z,
-            retEase,
-          );
-          const applyLookX = THREE.MathUtils.lerp(
-            mainMapTpsLookSmooth.x,
-            citizenReturnFromLookAt.x,
-            retEase,
-          );
-          const applyLookY = THREE.MathUtils.lerp(
-            mainMapTpsLookSmooth.y,
-            citizenReturnFromLookAt.y,
-            retEase,
-          );
-          const applyLookZ = THREE.MathUtils.lerp(
-            mainMapTpsLookSmooth.z,
-            citizenReturnFromLookAt.z,
-            retEase,
-          );
-
-          camera.up.set(0, 1, 0);
-          camera.position.set(applyCamX, applyCamY, applyCamZ);
-          camera.lookAt(applyLookX, applyLookY, applyLookZ);
-          camera.updateMatrixWorld();
-
-          lastRenderedCamPos = { x: applyCamX, y: applyCamY, z: applyCamZ };
-          lastRenderedLookAt = { x: applyLookX, y: applyLookY, z: applyLookZ };
-          lastRenderedFov = applyFov;
           hasLastRenderedCamPose = true;
           raycaster.setFromCamera(mouseNdc, camera);
           raycaster.ray.intersectPlane(groundPlane, aimWorldPoint);
@@ -41389,40 +40538,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         redOnlineLabel: popBar.redLabel,
         worldMode: worldModeRef.current,
         cityArenaMode,
-        warzoneTps: {
-          active:
-            worldModeRef.current === 'warzone' &&
-            npcCameraMode === 'none' &&
-            playModeRef.current !== 'editor' &&
-            !isFullMapOverview,
-          adsActive: warzoneTpsAdsHeld || warzoneTpsAdsToggled,
-          adsBlend01: Math.round(warzoneTpsAdsBlend * 100) / 100,
-          shoulderSide: warzoneTpsShoulderTarget >= 0 ? 'right' : 'left',
-          pointerLocked: warzoneTpsPointerLocked,
-          targetLocked: Boolean(warzoneTpsTargetLocked || activeMuzzleRaycastResult?.isTargetLocked),
-          vehicleKind: mountedTank
-            ? mountedTank.vehicleKind === 'plane'
-              ? 'plane'
-              : mountedTank.vehicleKind === 'truck'
-                ? 'truck'
-                : 'tank'
-            : 'none',
-          isAirborne: Boolean(!mountedTank && playerUnit && playerUnit.jumpOffset > 0.35),
-          isFiring: Boolean(
-            isPointerDown || playerUnit.isFiringLaser || (playerUnit.weaponRecoil ?? 0) > 0.25,
-          ),
-          spread01: Math.round(
-            clamp(
-              (1 - warzoneTpsAdsBlend * 0.72) *
-                (0.28 +
-                  (playerUnit.weaponRecoil ?? 0) * 0.45 +
-                  warzoneTpsAirborneBlend * 0.35 +
-                  warzoneTpsSprintBlend * 0.2),
-              0.08,
-              1,
-            ) * 100,
-          ) / 100,
-        },
         isRidingCityTram: ridingTramCarIdx !== null,
         isNearCityTram: canUnitBoardCityTramAtAnyPoint(
           actorX,
@@ -43003,12 +42118,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('wardrobe-studio-pause', onWardrobeStudioPause);
       window.removeEventListener(GRAPHICS_QUALITY_CHANGED_EVENT, onGraphicsQualityChanged);
-      window.removeEventListener(MAIN_MAP_CAMERA_MODE_CHANGED_EVENT, onMainMapCameraModeChanged);
       window.removeEventListener('buddy-action', onBuddyActionEvent);
       window.removeEventListener('mobile-joystick-input', onMobileJoystickInput);
-      window.removeEventListener('warzone-tps-control', onWarzoneTpsControlEvent);
-      window.removeEventListener('blur', onWarzoneTpsBlurReset);
-      document.removeEventListener('pointerlockchange', onWarzonePointerLockChange);
       window.removeEventListener('blur', onWindowBlurOrVisibilityReset);
       document.removeEventListener('visibilitychange', onWindowBlurOrVisibilityReset);
       window.removeEventListener('focusin', onDocumentFocusIn);
