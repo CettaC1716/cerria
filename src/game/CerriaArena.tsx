@@ -1809,6 +1809,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         const tSpec = CITY_TRANSIT_DESTINATIONS[ti];
         if (
           tSpec.id === 'central_plaza' ||
+          tSpec.id === 'glasshouse_cafe' ||
           tSpec.id === 'beachfront_harbor' ||
           tSpec.id === 'kai_fish_market' ||
           tSpec.id === 'warzone_arena'
@@ -14379,7 +14380,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       for (const spec of CITY_TRANSIT_DESTINATIONS) {
         const kioskMesh = getCityTransitKioskMeshById(spec.id);
         if (kioskMesh) {
-          kioskMesh.visible = !isWarzoneMode;
+          kioskMesh.visible = !isWarzoneMode && spec.id !== 'glasshouse_cafe';
         }
       }
       for (const extraKioskName of [
