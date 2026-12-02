@@ -2901,3 +2901,117 @@ test('Cerria Female Master BaseDoll has pure Cerria naming and zero exposed shou
     );
   }
 });
+
+test('Atelier Drop Unisex White Cap auto-fits Female & Male rigs, tucks upper crown hair non-destructively, and restores hair on unequip', async () => {
+  const capPath = 'public/assets/outfit/cerria_hat_atelier_white_blaze_cap_b57a5051.glb';
+  const maleBasePath = 'public/assets/avatars/new-male-player.glb';
+  const femaleBasePath = 'public/assets/avatars/new-female-player.glb';
+  if (!fs.existsSync(capPath) || !fs.existsSync(maleBasePath) || !fs.existsSync(femaleBasePath)) {
+    return;
+  }
+
+  // Verify all 6 Atelier Drop GLBs exist on disk with pure cerria_* naming
+  const atelierGlbs = [
+    'public/assets/outfit/cerria_torso_atelier_blaze_red_logo.glb',
+    'public/assets/outfit/cerria_torso_atelier_blaze_red_tee_m.glb',
+    'public/assets/outfit/cerria_legs_atelier_white_belted_m_f7331549.glb',
+    'public/assets/outfit/cerria_legs_atelier_white_cotton_shorts_7eef4157.glb',
+    capPath,
+    'public/assets/outfit/cerria_feet_atelier_blaze_red_sneakers_11449973.glb',
+  ];
+  for (const p of atelierGlbs) {
+    assert.ok(fs.existsSync(p), `Missing Atelier Drop GLB: ${p}`);
+    const raw = fs.readFileSync(p);
+    const jlen = raw.readUInt32LE(12);
+    const jtext = raw.subarray(20, 20 + jlen).toString('utf8').toLowerCase();
+    assert.ok(!jtext.includes('blitz') && !jtext.includes('avakin'), `${p} must use pure cerria_* naming`);
+  }
+
+  const [capGltf, maleGltf, femaleGltf] = await Promise.all([
+    loadRealDracoGlbForTest(capPath),
+    loadRealDracoGlbForTest(maleBasePath),
+    loadRealDracoGlbForTest(femaleBasePath),
+  ]);
+
+  // 1. Male rig: cap auto-elevates for Male head, upper spiky hair tucks inside crown, unequip restores pristine hair
+  const maleGroup = new THREE.Group();
+  const maleRig = createMinimalBuddyRig(maleGroup);
+  upgradeBuddyRigWithCharCerriaGlb(maleRig, maleGltf);
+
+  let maleHairMesh: THREE.Mesh | null = null;
+  maleGroup.traverse((n) => {
+    if ((n as THREE.Mesh).isMesh && /^hair_.*_mesh$/i.test(n.name) && !n.name.toLowerCase().includes('outline')) {
+      maleHairMesh = n as THREE.Mesh;
+    }
+  });
+  assert.ok(maleHairMesh, 'Expected starter hair mesh on Male rig');
+  const mPosBefore = new Float32Array(((maleHairMesh as THREE.Mesh).geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array);
+  let maxHairYBefore = -Infinity;
+  for (let i = 1; i < mPosBefore.length; i += 3) {
+    if (mPosBefore[i] > maxHairYBefore) maxHairYBefore = mPosBefore[i];
+  }
+
+  assert.equal(applyEquippedApparelSlotToBuddyRig(maleRig, 'hat', capGltf), true);
+
+  let maxHatYMale = -Infinity;
+  maleGroup.traverse((n) => {
+    if ((n as THREE.Mesh).isMesh && /white_blaze_cap/i.test(n.name) && !n.name.toLowerCase().includes('outline')) {
+      const hp = (n as THREE.Mesh).geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < hp.count; i++) {
+        if (hp.getY(i) > maxHatYMale) maxHatYMale = hp.getY(i);
+      }
+    }
+  });
+  assert.ok(maxHatYMale > 1.59, `Expected unisex cap to auto-fit higher on Male head (got maxHatY=${maxHatYMale.toFixed(3)})`);
+
+  const mPosTucked = ((maleHairMesh as THREE.Mesh).geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+  let maxHairYTucked = -Infinity;
+  for (let i = 1; i < mPosTucked.length; i += 3) {
+    if (mPosTucked[i] > maxHairYTucked) maxHairYTucked = mPosTucked[i];
+  }
+  assert.ok(
+    maxHairYTucked < maxHairYBefore - 0.015,
+    `Expected upper Male crown hair to tuck inside cap (before=${maxHairYBefore.toFixed(3)}, tucked=${maxHairYTucked.toFixed(3)})`,
+  );
+
+  // Unequip cap -> hair restores 100% identically to pristine rest positions!
+  assert.equal(applyEquippedApparelSlotToBuddyRig(maleRig, 'hat', null), true);
+  const mPosRestored = ((maleHairMesh as THREE.Mesh).geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+  let maxRestoreErr = 0;
+  for (let i = 0; i < mPosBefore.length; i++) {
+    const diff = Math.abs(mPosRestored[i] - mPosBefore[i]);
+    if (diff > maxRestoreErr) maxRestoreErr = diff;
+  }
+  assert.ok(maxRestoreErr < 1e-6, `Unequipping hat must restore 100% pristine hair geometry (err=${maxRestoreErr})`);
+
+  // 2. Female rig: flowing lower hair below hat rim stays 100% untouched while crown tucks cleanly
+  const femaleGroup = new THREE.Group();
+  const femaleRig = createMinimalBuddyRig(femaleGroup);
+  upgradeBuddyRigWithCharCerriaGlb(femaleRig, femaleGltf);
+  let femaleHairMesh: THREE.Mesh | null = null;
+  femaleGroup.traverse((n) => {
+    if ((n as THREE.Mesh).isMesh && /^hair_.*_mesh$/i.test(n.name) && !n.name.toLowerCase().includes('outline')) {
+      femaleHairMesh = n as THREE.Mesh;
+    }
+  });
+  assert.ok(femaleHairMesh, 'Expected starter hair mesh on Female rig');
+  const fPosBefore = new Float32Array(((femaleHairMesh as THREE.Mesh).geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array);
+
+  assert.equal(applyEquippedApparelSlotToBuddyRig(femaleRig, 'hat', capGltf), true);
+  const fPosTucked = ((femaleHairMesh as THREE.Mesh).geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+  let maxLowerHairShift = 0;
+  let lowerHairCount = 0;
+  for (let i = 0; i < fPosBefore.length; i += 3) {
+    if (fPosBefore[i + 1] < 1.44) {
+      lowerHairCount++;
+      const d = Math.hypot(
+        fPosTucked[i] - fPosBefore[i],
+        fPosTucked[i + 1] - fPosBefore[i + 1],
+        fPosTucked[i + 2] - fPosBefore[i + 2],
+      );
+      if (d > maxLowerHairShift) maxLowerHairShift = d;
+    }
+  }
+  assert.ok(lowerHairCount > 20, 'Expected flowing lower hair below cap rim on Female starter hair');
+  assert.ok(maxLowerHairShift < 1e-6, `Flowing lower hair below hat rim must stay 100% untouched (got ${maxLowerHairShift})`);
+});

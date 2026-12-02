@@ -314,9 +314,9 @@ export function buildWestPlazaDepartments(): Record<
 > {
   const defaultOptionTier = [{ id: 'standard', label: 'Standard', priceDeltaRespite: 0 }];
 
-  // 1. OUTFITS — All Wardrobe outfit items (Sets, Tops, Bottoms, Shoes, Hair)
+  // 1. OUTFITS — All Wardrobe outfit items (Sets, Tops, Bottoms, Shoes, Hair, Hats)
   const wardrobeOutfitSlotDefs: ReadonlyArray<{
-    slot: 'set' | 'top' | 'bottoms' | 'shoes' | 'hair';
+    slot: 'set' | 'top' | 'bottoms' | 'shoes' | 'hair' | 'hat';
     subGroup: string;
     typeLabel: string;
     femaleArchetype: StoreProduct3DArchetype;
@@ -354,6 +354,13 @@ export function buildWestPlazaDepartments(): Record<
       slot: 'hair',
       subGroup: 'Hair',
       typeLabel: 'Hairstyle',
+      femaleArchetype: 'fedora_hat',
+      maleArchetype: 'fedora_hat',
+    },
+    {
+      slot: 'hat',
+      subGroup: 'Hat',
+      typeLabel: 'Headwear',
       femaleArchetype: 'fedora_hat',
       maleArchetype: 'fedora_hat',
     },

@@ -20237,6 +20237,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             legsUrl?: string | null;
             feetUrl?: string | null;
             hairUrl?: string | null;
+            hatUrl?: string | null;
             hideOuterClothes?: boolean;
             clothingTintHex?: string | null;
             bodyShape?: BuddyBodyShapeProfile | null;
@@ -20263,6 +20264,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               legsUrl: parsed.legsUrl ?? null,
               feetUrl: parsed.feetUrl ?? null,
               hairUrl: parsed.hairUrl ?? null,
+              hatUrl: parsed.hatUrl ?? null,
               hideOuterClothes: Boolean(parsed.hideOuterClothes),
               clothingTintHex: parsed.clothingTintHex ?? null,
               bodyShape: parsed.bodyShape ?? null,
@@ -20280,6 +20282,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               legsUrl: parsed.legsUrl ?? null,
               feetUrl: parsed.feetUrl ?? null,
               hairUrl: parsed.hairUrl ?? null,
+              hatUrl: parsed.hatUrl ?? null,
               hideOuterClothes: Boolean(parsed.hideOuterClothes),
             }).then(async () => {
               applyBuddyRigBodyShape(rig, parsed.bodyShape ?? null);
@@ -33578,6 +33581,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 legsUrl?: string | null;
                 feetUrl?: string | null;
                 hairUrl?: string | null;
+                hatUrl?: string | null;
                 hideOuterClothes?: boolean;
                 clothingTintHex?: string | null;
                 bodyShape?: BuddyBodyShapeProfile | null;
@@ -33600,6 +33604,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 legsUrl: parsedOutfit.legsUrl ?? null,
                 feetUrl: parsedOutfit.feetUrl ?? null,
                 hairUrl: parsedOutfit.hairUrl ?? null,
+                hatUrl: parsedOutfit.hatUrl ?? null,
                 hideOuterClothes: Boolean(parsedOutfit.hideOuterClothes),
               }).then(async () => {
                 applyBuddyRigBodyShape(targetRig, parsedOutfit.bodyShape ?? null);

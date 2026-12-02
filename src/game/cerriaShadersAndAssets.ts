@@ -17561,7 +17561,7 @@ export function parseModularAssetSlotFragment(
   const hashIdx = assetUrl.indexOf('#');
   if (hashIdx < 0) return null;
   const frag = assetUrl.slice(hashIdx + 1).trim();
-  const match = /(?:^|&)slot=(torso|legs|feet|hair|hands|neck|costume)(?:&|$)/i.exec(frag);
+  const match = /(?:^|&)slot=(torso|legs|feet|hair|hat|hands|neck|costume)(?:&|$)/i.exec(frag);
   return match ? (match[1].toLowerCase() as ModularAssetSlotFragment) : null;
 }
 
@@ -18552,6 +18552,39 @@ function cloneAndBindModularSkinnedMeshes(
       }
     }
 
+    // Unisex Auto Head-Fit: Female-authored unisex hats (crown avgY < 1.555) sit ~1.8cm higher & ~2.0cm forward
+    // with a slightly broader crown on Male BaseDoll rigs so 1 unisex GLB fits both Male & Female seamlessly.
+    if (slotTag === 'hat' && isRigMaleAvatar(controller.glbRoot)) {
+      const hp = clonedGeom.getAttribute('position') as THREE.BufferAttribute | undefined;
+      if (hp && hp.count > 0) {
+        let sumX = 0;
+        let sumY = 0;
+        let sumZ = 0;
+        let minY = Infinity;
+        for (let i = 0; i < hp.count; i++) {
+          sumX += hp.getX(i);
+          const py = hp.getY(i);
+          sumY += py;
+          if (py < minY) minY = py;
+          sumZ += hp.getZ(i);
+        }
+        const cx = sumX / hp.count;
+        const cy = sumY / hp.count;
+        const cz = sumZ / hp.count;
+        if (cy < 1.555 || minY < 1.495) {
+          for (let i = 0; i < hp.count; i++) {
+            const nx = cx + (hp.getX(i) - cx) * 1.055;
+            const ny = cy + (hp.getY(i) - cy) * 1.04 + 0.018;
+            const nz = cz + (hp.getZ(i) - cz) * 1.065 + 0.020;
+            hp.setXYZ(i, nx, ny, nz);
+          }
+          hp.needsUpdate = true;
+          clonedGeom.computeBoundingBox();
+          clonedGeom.computeBoundingSphere();
+        }
+      }
+    }
+
     const boundSkeleton = new THREE.Skeleton(resolution.mappedBones, syncResult.syncedInverses);
     clonedMesh.bind(boundSkeleton, syncResult.syncedBindMatrix);
 
@@ -18872,6 +18905,9 @@ export function applyEquippedTorsoToBuddyRig(
       ));
   if (applied) {
     rig.customGlbController?.secondaryPhysics?.refresh();
+    if (rig.customGlbController?.glbRoot) {
+      updateHatCrownHairTuck(rig.customGlbController.glbRoot);
+    }
     syncRigControllerDefaultMaterials(rig.customGlbController);
   }
   return applied;
@@ -18914,11 +18950,12 @@ export async function setBuddyRigEquippedTorsoByUrl(
   return applied;
 }
 
-export type ModularApparelSlotName = 'hair' | 'legs' | 'feet' | 'hands' | 'neck';
+export type ModularApparelSlotName = 'hair' | 'hat' | 'legs' | 'feet' | 'hands' | 'neck';
 
 export interface BuddyModularOutfitUrls {
   costumeUrl?: string | null;
   hairUrl?: string | null;
+  hatUrl?: string | null;
   torsoUrl?: string | null;
   legsUrl?: string | null;
   feetUrl?: string | null;
@@ -19907,6 +19944,171 @@ function hasFullBilateralHandCoverage(
   return false;
 }
 
+/**
+ * Auto Hat-Crown Hair Tuck (Opsi 1):
+ * Non-destructively compresses upper-crown hair vertices smoothly inside an equipped hat's
+ * dome while preserving sideburns, lower bangs, ear-tucked locks, and flowing long hair
+ * below the hat rim. Restores 100% pristine hair geometry when the hat is removed, and
+ * automatically re-applies whenever either `hat` or `hair` changes.
+ */
+function updateHatCrownHairTuck(glbRoot: THREE.Group): void {
+  const attachedHats = ((glbRoot.userData.attachedCustomSlotMeshes_hat ?? []) as THREE.Mesh[]).filter(
+    (m) => m.visible && !(m.name || '').toLowerCase().includes('outline'),
+  );
+  const defaultHair = getDefaultSlotMeshesOnRig(glbRoot, 'hair');
+  const attachedHair = (glbRoot.userData.attachedCustomSlotMeshes_hair ?? []) as THREE.Mesh[];
+  const allHairMeshes: THREE.Mesh[] = [];
+  const seenHair = new Set<THREE.Mesh>();
+  for (const hm of [...defaultHair, ...attachedHair]) {
+    if (hm && !seenHair.has(hm)) {
+      seenHair.add(hm);
+      allHairMeshes.push(hm);
+    }
+  }
+  if (allHairMeshes.length === 0) return;
+
+  // Restore only upper-crown hair vertices (y >= 1.42) so lower-shoulder secondaryPhysics hair draping stays 100% intact
+  for (const hm of allHairMeshes) {
+    if (!hm.geometry) continue;
+    const geo = ensurePerRigUniqueSkinGeometry(hm);
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (!pos || pos.count === 0) continue;
+    const prevUpper = geo.userData.__hatTuckSavedUpperPos as Float32Array | undefined;
+    if (prevUpper && prevUpper.length === pos.array.length) {
+      let restored = false;
+      for (let i = 0; i < pos.count; i++) {
+        const sy = prevUpper[i * 3 + 1];
+        if (sy >= 1.42) {
+          pos.setXYZ(i, prevUpper[i * 3], sy, prevUpper[i * 3 + 2]);
+          restored = true;
+        }
+      }
+      if (restored) {
+        pos.needsUpdate = true;
+        geo.computeBoundingSphere();
+      }
+    } else {
+      geo.userData.__hatTuckSavedUpperPos = new Float32Array(pos.array as Float32Array);
+    }
+  }
+
+  if (attachedHats.length === 0) {
+    return;
+  }
+
+  // Measure the equipped hat's actual crown dome bounds (excluding protruding front visor/brim)
+  let minHatY = Infinity;
+  let maxHatY = -Infinity;
+  const hatPts: Array<[number, number, number]> = [];
+  for (const hatMesh of attachedHats) {
+    const hp = hatMesh.geometry?.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (!hp || hp.count === 0) continue;
+    for (let i = 0; i < hp.count; i++) {
+      const px = hp.getX(i);
+      const py = hp.getY(i);
+      const pz = hp.getZ(i);
+      if (py < minHatY) minHatY = py;
+      if (py > maxHatY) maxHatY = py;
+      hatPts.push([px, py, pz]);
+    }
+  }
+  if (!Number.isFinite(minHatY) || !Number.isFinite(maxHatY) || hatPts.length === 0) return;
+
+  const crownHeight = Math.max(0.04, maxHatY - minHatY);
+  const upperBandY = minHatY + crownHeight * 0.45;
+  let sumX = 0;
+  let sumZ = 0;
+  let upperCount = 0;
+  for (const [px, py, pz] of hatPts) {
+    if (py >= upperBandY) {
+      sumX += px;
+      sumZ += pz;
+      upperCount++;
+    }
+  }
+  const crownCx = upperCount > 0 ? sumX / upperCount : 0;
+  const crownCz = upperCount > 0 ? sumZ / upperCount : -0.05;
+
+  // Measure tight crown lateral radius (X half-width) & back-to-front crown radius (excluding visor protrusion)
+  let maxCrownAbsX = 0;
+  let maxCrownBackZ = 0;
+  for (const [px, py, pz] of hatPts) {
+    if (py >= upperBandY) {
+      const dx = Math.abs(px - crownCx);
+      if (dx > maxCrownAbsX) maxCrownAbsX = dx;
+      const dz = crownCz - pz;
+      if (dz > maxCrownBackZ) maxCrownBackZ = dz;
+    }
+  }
+  const innerRx = Math.max(0.055, (maxCrownAbsX > 0.04 ? maxCrownAbsX : 0.095) - 0.017);
+  const innerRz = Math.max(0.060, (maxCrownBackZ > 0.04 ? maxCrownBackZ : 0.105) - 0.019);
+  const tuckStartY = minHatY + 0.006;
+  const tuckFullY = minHatY + 0.036;
+  const crownCeilingY = minHatY + crownHeight * 0.36;
+
+  for (const hm of allHairMeshes) {
+    if (!hm.geometry) continue;
+    const geo = ensurePerRigUniqueSkinGeometry(hm);
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (!pos || pos.count === 0) continue;
+    const isOutline = (hm.name || '').toLowerCase().includes('outline');
+    const rxLimit = isOutline ? innerRx - 0.003 : innerRx;
+    const rzLimit = isOutline ? innerRz - 0.003 : innerRz;
+    let changed = false;
+
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      const pz = pos.getZ(i);
+      if (py <= tuckStartY) continue;
+
+      // Smoothstep transition across the hat rim so hair emerging below the cap flows naturally with zero kinks
+      const u = Math.max(0, Math.min(1, (py - tuckStartY) / Math.max(0.01, tuckFullY - tuckStartY)));
+      const blend = u * u * (3 - 2 * u);
+
+      // Compress upper crown height smoothly below the cap dome ceiling
+      const targetY =
+        py > crownCeilingY
+          ? crownCeilingY + (py - crownCeilingY) * 0.14
+          : py;
+      const ny = py + (targetY - py) * blend;
+
+      // Tuck radially inward inside the cap's inner elliptical crown envelope (tighter near the top of the dome)
+      const domeRatio = Math.max(0, Math.min(1, (ny - tuckStartY) / Math.max(0.03, maxHatY - tuckStartY)));
+      const domeTaper = Math.sqrt(Math.max(0.18, 1.0 - domeRatio * domeRatio * 0.65));
+      const allowedRx = rxLimit * domeTaper;
+      const allowedRz = rzLimit * domeTaper;
+
+      const dx = px - crownCx;
+      const dz = pz - crownCz;
+      const ellipDist = Math.hypot(dx / allowedRx, dz / allowedRz);
+      let nx = px;
+      let nz = pz;
+      if (ellipDist > 1.0) {
+        const shrink = 1.0 / ellipDist;
+        const targetX = crownCx + dx * shrink;
+        const targetZ = crownCz + dz * shrink;
+        nx = px + (targetX - px) * blend;
+        nz = pz + (targetZ - pz) * blend;
+      }
+
+      if (
+        Math.abs(nx - px) > 1e-6 ||
+        Math.abs(ny - py) > 1e-6 ||
+        Math.abs(nz - pz) > 1e-6
+      ) {
+        pos.setXYZ(i, nx, ny, nz);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      pos.needsUpdate = true;
+      geo.computeBoundingSphere();
+    }
+  }
+}
+
 function applySlotSkinnedMeshesToBuddyRig(
   rig: BuddyCharacterRig,
   slot: ModularApparelSlotName,
@@ -19935,6 +20137,9 @@ function applySlotSkinnedMeshesToBuddyRig(
         }
       }
       updateBlitzBaseDollBodySkinTrim(glbRoot, slot, null);
+    }
+    if (slot === 'hat' || slot === 'hair') {
+      updateHatCrownHairTuck(glbRoot);
     }
     return true;
   }
@@ -20021,6 +20226,9 @@ function applySlotSkinnedMeshesToBuddyRig(
       }
     }
   }
+  if (slot === 'hat' || slot === 'hair') {
+    updateHatCrownHairTuck(glbRoot);
+  }
   return true;
 }
 
@@ -20043,6 +20251,9 @@ export function applyEquippedApparelSlotToBuddyRig(
       ));
   if (applied) {
     rig.customGlbController?.secondaryPhysics?.refresh();
+    if (rig.customGlbController?.glbRoot) {
+      updateHatCrownHairTuck(rig.customGlbController.glbRoot);
+    }
     syncRigControllerDefaultMaterials(rig.customGlbController);
   }
   return applied;
@@ -20057,6 +20268,7 @@ const COSTUME_BUCKET_PREFIXES: ReadonlyArray<readonly [string, CostumeMeshBucket
   ['hands_', 'hands'],
   ['neck_', 'neck'],
   ['hair_', 'hair'],
+  ['hat_', 'hat'],
 ];
 
 function classifyCostumeMeshSlot(meshName: string): CostumeMeshBucketKey {
@@ -20097,6 +20309,7 @@ export function applyEquippedCostumeToBuddyRig(
     }
     glbRoot.userData.activeCostumeSlots = [];
     controller.secondaryPhysics?.refresh();
+    updateHatCrownHairTuck(glbRoot);
     syncRigControllerDefaultMaterials(controller);
     return true;
   }
@@ -20138,6 +20351,7 @@ export function applyEquippedCostumeToBuddyRig(
   glbRoot.userData.activeCostumeSlots = appliedSlots;
   if (appliedAny) {
     controller.secondaryPhysics?.refresh();
+    updateHatCrownHairTuck(glbRoot);
     syncRigControllerDefaultMaterials(controller);
   }
   return appliedAny;
@@ -20228,13 +20442,14 @@ export async function setBuddyRigModularOutfitUrls(
   const effectiveTorsoUrl = hideOuter ? null : outfit.torsoUrl;
   const effectiveLegsUrl = hideOuter ? null : outfit.legsUrl;
 
-  const slotEntries: Array<readonly ['hair' | 'legs' | 'feet', string | null | undefined]> = [
+  const slotEntries: Array<readonly ['hair' | 'hat' | 'legs' | 'feet', string | null | undefined]> = [
     ['hair', outfit.hairUrl],
+    ['hat', outfit.hatUrl],
     ['legs', effectiveLegsUrl],
     ['feet', outfit.feetUrl],
   ];
 
-  const [costumeGltf, torsoGltf, hairGltf, legsGltf, feetGltf] = await Promise.all([
+  const [costumeGltf, torsoGltf, hairGltf, hatGltf, legsGltf, feetGltf] = await Promise.all([
     effectiveCostumeUrl?.trim()
       ? loadModularApparelGltf(effectiveCostumeUrl.trim())
       : Promise.resolve(null),
@@ -20267,8 +20482,9 @@ export async function setBuddyRigModularOutfitUrls(
         parseModularAssetSlotFragment(effectiveTorsoUrl),
       ) || ok;
   }
-  const loadedBySlot: Record<'hair' | 'legs' | 'feet', GLTF | null> = {
+  const loadedBySlot: Record<'hair' | 'hat' | 'legs' | 'feet', GLTF | null> = {
     hair: hairGltf,
+    hat: hatGltf,
     legs: legsGltf,
     feet: feetGltf,
   };

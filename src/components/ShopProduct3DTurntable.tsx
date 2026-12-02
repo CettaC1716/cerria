@@ -3752,6 +3752,7 @@ export const StorefrontAvatarTryOnStage: React.FC<StorefrontAvatarTryOnStageProp
     draft.bottomsId,
     draft.shoesId,
     draft.hairId,
+    draft.hatId,
     draft.eyeStyleId,
     draft.browStyleId,
     draft.lipStyleId,

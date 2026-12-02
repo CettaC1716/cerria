@@ -232,6 +232,23 @@ const UnderwearGlyphIcon: React.FC<{ className?: string }> = ({ className }) => 
   </svg>
 );
 
+const HatGlyphIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M5 14C5 9.8 8.1 6.5 12 6.5C15.9 6.5 19 9.8 19 14"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+    <path
+      d="M3.5 14.5H20.8C21.5 14.5 22 15 21.8 15.6C21.5 16.5 20.4 17 19 17H5C3.9 17 3 16.3 3 15.3C3 14.8 3.2 14.5 3.5 14.5Z"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 const CATEGORY_RAIL_ITEMS: ReadonlyArray<{
   id: WardrobeStudioCategoryId;
   label: string;
@@ -241,6 +258,7 @@ const CATEGORY_RAIL_ITEMS: ReadonlyArray<{
   { id: 'bottoms', label: 'Bottoms', Icon: UserRound },
   { id: 'set', label: 'Set', Icon: Crown },
   { id: 'hair', label: 'Hair', Icon: Wind },
+  { id: 'hat', label: 'Hat', Icon: HatGlyphIcon },
   { id: 'shoes', label: 'Shoes', Icon: Footprints },
   { id: 'underwear', label: 'Underwear', Icon: UnderwearGlyphIcon },
 ];
@@ -1314,6 +1332,7 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
     draft.bottomsId,
     draft.shoesId,
     draft.hairId,
+    draft.hatId,
     draft.hideOuterForUnderwear,
     characterGender,
     externalCatalogRevision,
@@ -1726,6 +1745,9 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
       if (item.slot === 'hair') {
         return item.isStarterDefault ? draft.hairId === null : draft.hairId === item.id;
       }
+      if (item.slot === 'hat') {
+        return item.isStarterDefault ? (draft.hatId ?? null) === null : draft.hatId === item.id;
+      }
       if (item.slot === 'underwear') {
         if (item.isStarterDefault) {
           return (
@@ -1937,9 +1959,11 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
                     ? 'Full Set'
                     : activeCategory === 'hair'
                       ? 'Hair'
-                      : activeCategory === 'underwear'
-                        ? 'Underwear'
-                        : 'Shoes';
+                      : activeCategory === 'hat'
+                        ? 'Hat'
+                        : activeCategory === 'underwear'
+                          ? 'Underwear'
+                          : 'Shoes';
 
   const orbSizeClass =
     studioLayout.mode === 'phone_landscape_split'
@@ -2047,6 +2071,7 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
               {item.slot === 'bottoms' && <UserRound className="w-7 h-7 stroke-[1.75]" />}
               {item.slot === 'shoes' && <Footprints className="w-7 h-7 stroke-[1.75]" />}
               {item.slot === 'hair' && <Wind className="w-7 h-7 stroke-[1.75]" />}
+              {item.slot === 'hat' && <HatGlyphIcon className="w-7 h-7" />}
               {item.slot === 'set' && <Crown className="w-7 h-7 stroke-[1.75]" />}
             </div>
           )}

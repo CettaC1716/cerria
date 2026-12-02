@@ -1817,6 +1817,8 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
           return draft.shoesId === id;
         case 'hair':
           return draft.hairId === id;
+        case 'hat':
+          return draft.hatId === id;
         case 'underwear':
           return draft.underwearId === id || draft.corewearId === id;
         case 'face_eyes':
@@ -1945,6 +1947,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
         d.bottomsId ||
         d.shoesId ||
         d.hairId ||
+        d.hatId ||
         d.underwearId ||
         d.corewearId ||
         d.eyeStyleId ||
@@ -1985,7 +1988,9 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
               ? 'Shoes'
               : activeWardrobeItem.slot === 'hair'
                 ? 'Hair'
-                : 'Item');
+                : activeWardrobeItem.slot === 'hat'
+                  ? 'Hat'
+                  : 'Item');
 
     setTryOnStoreItemByWardrobeId((prev) => ({
       ...prev,
@@ -2049,6 +2054,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       { id: draft.bottomsId, fallbackLabel: 'Bottoms' },
       { id: draft.shoesId, fallbackLabel: 'Shoes' },
       { id: draft.hairId, fallbackLabel: 'Hair' },
+      { id: draft.hatId, fallbackLabel: 'Hat' },
       { id: draft.underwearId, fallbackLabel: 'Underwear' },
       { id: draft.corewearId, fallbackLabel: 'Corewear' },
       { id: draft.eyeStyleId, fallbackLabel: 'Eyes' },

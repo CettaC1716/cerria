@@ -2139,6 +2139,7 @@ export default function App() {
           bottomsId: typeof parsed.bottomsId === 'string' ? parsed.bottomsId : null,
           shoesId: typeof parsed.shoesId === 'string' ? parsed.shoesId : null,
           hairId: typeof parsed.hairId === 'string' ? parsed.hairId : null,
+          hatId: typeof parsed.hatId === 'string' ? parsed.hatId : null,
           setId: typeof parsed.setId === 'string' ? parsed.setId : null,
           underwearId: typeof parsed.underwearId === 'string' ? parsed.underwearId : null,
           corewearId: typeof parsed.corewearId === 'string' ? parsed.corewearId : null,

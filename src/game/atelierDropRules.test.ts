@@ -58,6 +58,11 @@ test('resolveAtelierDropShowcaseItems maps 6 unique West Plaza (Hana) limited ed
     assert.equal(entry.catalogItem.priceCurrency, 'RESPITE');
     assert.ok(entry.catalogItem.basePriceRespite > 0);
     assert.ok(entry.remainingMint > 0 && entry.remainingMint <= entry.editionCap);
+    assert.ok(
+      entry.catalogItem.previewGlbPath?.includes('cerria_') &&
+        entry.catalogItem.previewGlbPath?.includes('atelier'),
+      `Expected Blaze Red Atelier Drop GLB for ${entry.slotId}, got ${entry.catalogItem.previewGlbPath}`,
+    );
   }
 });
 

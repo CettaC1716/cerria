@@ -19,6 +19,7 @@ export type WardrobeStudioCategoryId =
   | 'bottoms'
   | 'set'
   | 'hair'
+  | 'hat'
   | 'shoes'
   | 'underwear'
   | 'body_shape'
@@ -174,6 +175,7 @@ export interface WardrobeOutfitDraft {
   bottomsId: string | null;
   shoesId: string | null;
   hairId: string | null;
+  hatId?: string | null;
   setId: string | null;
   underwearId?: string | null;
   corewearId?: string | null;
@@ -266,6 +268,7 @@ export const EMPTY_WARDROBE_DRAFT: WardrobeOutfitDraft = {
   bottomsId: null,
   shoesId: null,
   hairId: null,
+  hatId: null,
   setId: null,
   underwearId: null,
   corewearId: null,
@@ -389,6 +392,19 @@ export const WARDROBE_STUDIO_ITEMS: readonly WardrobeCatalogItem[] = [
     glbPath: null,
     swatchGradient: ['#27272a', '#09090b'],
     accentHex: '#71717a',
+  },
+  {
+    id: 'starter_hat_none',
+    slot: 'hat',
+    gender: 'unisex',
+    name: 'No Hat',
+    subtitle: 'Bare Headwear Slot',
+    collection: 'Starter Essentials',
+    priceCerbuck: 0,
+    isStarterDefault: true,
+    glbPath: null,
+    swatchGradient: ['#334155', '#0f172a'],
+    accentHex: '#94a3b8',
   },
 
   // =========================================================================
@@ -2368,6 +2384,7 @@ export function areWardrobeDraftsEqual(a: WardrobeOutfitDraft, b: WardrobeOutfit
     a.bottomsId === b.bottomsId &&
     a.shoesId === b.shoesId &&
     a.hairId === b.hairId &&
+    (a.hatId ?? null) === (b.hatId ?? null) &&
     a.setId === b.setId &&
     (a.underwearId ?? null) === (b.underwearId ?? null) &&
     (a.corewearId ?? null) === (b.corewearId ?? null) &&
@@ -2719,7 +2736,7 @@ export function applyItemSelectionToDraft(
   }
 
   // Selecting an individual garment item clears a full costume set if it's top/bottoms/shoes
-  if (item.slot !== 'hair') {
+  if (item.slot !== 'hair' && item.slot !== 'hat') {
     next.setId = null;
   }
 
@@ -2759,6 +2776,8 @@ export function applyItemSelectionToDraft(
     next.shoesId = next.shoesId === resolvedId ? null : resolvedId;
   } else if (item.slot === 'hair') {
     next.hairId = next.hairId === resolvedId ? null : resolvedId;
+  } else if (item.slot === 'hat') {
+    next.hatId = (next.hatId ?? null) === resolvedId ? null : resolvedId;
   }
   return next;
 }
@@ -2777,6 +2796,7 @@ export function collectUnownedItemsInDraft(
     draft.bottomsId,
     draft.shoesId,
     draft.hairId,
+    draft.hatId,
     draft.underwearId,
     draft.corewearId,
     draft.bodyShapeId,
@@ -2881,6 +2901,7 @@ export function sanitizeDraftToOwnedOnly(
       bottomsId: keepIfOwned(draft.bottomsId),
       shoesId: keepIfOwned(draft.shoesId),
       hairId: keepIfOwned(draft.hairId),
+      hatId: keepIfOwned(draft.hatId),
       setId: keepIfOwned(draft.setId),
       underwearId: keepIfOwned(draft.underwearId),
       corewearId: keepIfOwned(draft.corewearId),
@@ -3181,6 +3202,7 @@ export function resolveWardrobeDraftToModularOutfitUrls(
     legsUrl: resolveSlotUrl(draft.bottomsId),
     feetUrl: resolveSlotUrl(draft.shoesId),
     hairUrl: resolveSlotUrl(draft.hairId),
+    hatUrl: resolveSlotUrl(draft.hatId ?? null),
     hideOuterClothes: Boolean(draft.hideOuterForUnderwear),
   };
 }
@@ -3375,7 +3397,7 @@ export function createSavedPresetFromDraft(
   };
 }
 
-export type DefaultAvatarGarmentSlot = 'torso' | 'legs' | 'feet' | 'hair' | 'hands' | 'neck';
+export type DefaultAvatarGarmentSlot = 'torso' | 'legs' | 'feet' | 'hair' | 'hat' | 'hands' | 'neck';
 
 /**
  * Classifies a built-in default avatar mesh (and its companion `_Outline` shell) into its
@@ -3409,6 +3431,7 @@ export function classifyDefaultAvatarSlotFromMeshName(
   if (clean.startsWith('legs_')) return 'legs';
   if (clean.startsWith('feet_')) return 'feet';
   if (clean.startsWith('hair_')) return 'hair';
+  if (clean.startsWith('hat_')) return 'hat';
   if (clean.startsWith('hands_')) return 'hands';
   if (clean.startsWith('neck_')) return 'neck';
 
