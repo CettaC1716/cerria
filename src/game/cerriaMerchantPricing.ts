@@ -623,14 +623,40 @@ export function mergeOwnedCatalogWithChainNep245(
       nep245CatalogItemIds.add(item.id);
     }
   }
-  const preserved = currentOwnedIds.filter((id) => !nep245CatalogItemIds.has(id));
-  const reconciled: string[] = [];
+  // Preserve all non-NEP-245 items AND preserve server-verified Storefront furniture purchases
+  // stored in Supabase `owned_token_ids` (which settle via RESPITE ft_transfer rather than legacy
+  // NEP-245 mints). For each NEP-245 catalog SKU, take max(currentCount, chainCount) so on-chain
+  // balances are always reflected without wiping out verified Storefront purchases.
+  const currentCountsById = new Map<string, number>();
+  const preserved: string[] = [];
+  for (const id of currentOwnedIds) {
+    if (nep245CatalogItemIds.has(id)) {
+      currentCountsById.set(id, (currentCountsById.get(id) ?? 0) + 1);
+    } else {
+      preserved.push(id);
+    }
+  }
+  const chainCountsById = new Map<string, number>();
   for (const [tokenId, count] of Object.entries(onChainNep245Counts)) {
     const item = nep245ItemByTokenId.get(tokenId);
     if (!item) continue;
     const copies = Math.max(0, Math.floor(Number(count) || 0));
+    if (copies > 0) {
+      chainCountsById.set(item.id, Math.max(chainCountsById.get(item.id) ?? 0, copies));
+    }
+  }
+  const mergedNep245Ids = new Set<string>([
+    ...currentCountsById.keys(),
+    ...chainCountsById.keys(),
+  ]);
+  const reconciled: string[] = [];
+  for (const itemId of mergedNep245Ids) {
+    const copies = Math.max(
+      currentCountsById.get(itemId) ?? 0,
+      chainCountsById.get(itemId) ?? 0,
+    );
     for (let i = 0; i < copies; i += 1) {
-      reconciled.push(item.id);
+      reconciled.push(itemId);
     }
   }
   return [...preserved, ...reconciled];

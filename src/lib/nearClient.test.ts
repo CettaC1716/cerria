@@ -876,7 +876,7 @@ test('wallet HISTORY formatting normalizes EXCHANGE label and real item/starter 
   );
 });
 
-test('mergeOwnedCatalogWithChainNep245 reconciles NEP-245 furniture while keeping non-NEP-245 items', () => {
+test('mergeOwnedCatalogWithChainNep245 merges NEP-245 counts while preserving server-verified furniture purchases', () => {
   const merged = mergeOwnedCatalogWithChainNep245(
     ['nep171:house:ownership', 'fishing_rod_carbon_pro', 'sakura_bonsai_pot'],
     {
@@ -886,8 +886,15 @@ test('mergeOwnedCatalogWithChainNep245 reconciles NEP-245 furniture while keepin
 
   assert.equal(merged.includes('nep171:house:ownership'), true);
   assert.equal(merged.includes('fishing_rod_carbon_pro'), true);
-  assert.equal(merged.includes('sakura_bonsai_pot'), false);
+  // Server-verified Storefront furniture (RESPITE ft_transfer) is preserved even when NEP-245 count is 0
+  assert.equal(merged.includes('sakura_bonsai_pot'), true);
   assert.equal(merged.filter((id) => id === 'tatami_tea_table').length, 2);
+
+  // Empty on-chain NEP-245 map never wipes out verified furniture from Supabase owned_token_ids
+  assert.deepEqual(
+    mergeOwnedCatalogWithChainNep245(['tatami_tea_table', 'sakura_bonsai_pot'], {}),
+    ['tatami_tea_table', 'sakura_bonsai_pot']
+  );
 
   // Null RPC response preserves existing local ownership list without dropping anything
   assert.deepEqual(

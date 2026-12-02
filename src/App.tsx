@@ -18414,6 +18414,7 @@ export default function App() {
                   : plazaId === 'BEACHFRONT-HARBOR'
                     ? 'beach_house'
                     : 'central_plaza';
+              const lineTxHashesByItemId: Record<string, string> = {};
               if (purchase.grossRespite > 0) {
                 if (!buyerAccount) {
                   return {
@@ -18462,6 +18463,7 @@ export default function App() {
                   }
                   confirmedTxHash = txRes.txHash;
                   confirmedExplorerUrl = txRes.explorerUrl;
+                  lineTxHashesByItemId[line.item.id] = txRes.txHash;
                 }
               }
               handleRecordMerchantPurchaseCloseness(
@@ -18474,7 +18476,8 @@ export default function App() {
                 'RESPITE',
               );
               const qtyByItemId: Record<string, number> = {};
-              const purchasedInventoryItemIds: string[] = [];
+              const purchasedUniqueIds: string[] = [];
+              const purchasedStackableUnits: string[] = [];
               const purchasedGiftBagUnits: string[] = [];
               let unitsBought = 0;
 
@@ -18482,15 +18485,38 @@ export default function App() {
                 qtyByItemId[line.item.id] = (qtyByItemId[line.item.id] || 0) + line.quantity;
                 unitsBought += line.quantity;
                 if (line.item.linkedInventoryItemId) {
-                  purchasedInventoryItemIds.push(line.item.linkedInventoryItemId);
-                  const giftEntry = getGiftCatalogItem(line.item.linkedInventoryItemId);
+                  const invId = line.item.linkedInventoryItemId;
+                  const catalogMatch = MERCHANT_CATALOG_ITEMS.find((m) => m.id === invId);
+                  if (catalogMatch?.interiorSlot) {
+                    for (let q = 0; q < line.quantity; q += 1) {
+                      purchasedStackableUnits.push(invId);
+                    }
+                  } else {
+                    purchasedUniqueIds.push(invId);
+                  }
+                  const giftEntry = getGiftCatalogItem(invId);
                   if (giftEntry && isGiftPickerEligibleItem(giftEntry)) {
                     for (let q = 0; q < line.quantity; q += 1) {
-                      purchasedGiftBagUnits.push(line.item.linkedInventoryItemId);
+                      purchasedGiftBagUnits.push(invId);
                     }
                   }
                 }
               }
+
+              const purchasedInventoryItemIds = [
+                ...purchasedUniqueIds,
+                ...purchasedStackableUnits,
+              ];
+              const mergeOwnedMerchantLists = (prev: readonly string[]): string[] => {
+                const next = [...prev];
+                for (const uid of purchasedUniqueIds) {
+                  if (!next.includes(uid)) next.push(uid);
+                }
+                for (const sid of purchasedStackableUnits) {
+                  next.push(sid);
+                }
+                return next;
+              };
 
               const updatedItems = config.items.map((it) => {
                 const bought = qtyByItemId[it.id] || 0;
@@ -18518,6 +18544,10 @@ export default function App() {
               setRespiteBalance(nextRespite);
               const respiteBuyerAccount = hud.nearWalletId || '';
               if (respiteBuyerAccount) {
+                const mergedForSync =
+                  purchasedInventoryItemIds.length > 0
+                    ? mergeOwnedMerchantLists(ownedMerchantItemIdsRef.current)
+                    : undefined;
                 // Note: for grossRespite > 0, `verifyCatalogPurchaseOnBackend` has already
                 // recorded the authoritative `VERIFIED_BUY_ITEM` receipt & updated `owned_token_ids` server-side.
                 void syncPlayerBalancesToSupabase({
@@ -18525,13 +18555,46 @@ export default function App() {
                   cerbuckBalance: hudRef.current.gold,
                   cercoinBalance: cercoinBalanceRef.current,
                   respiteBalance: nextRespite,
-                  ownedTokenIds:
-                    purchasedInventoryItemIds.length > 0
-                      ? Array.from(
-                          new Set([...ownedMerchantItemIdsRef.current, ...purchasedInventoryItemIds]),
-                        )
-                      : undefined,
+                  ownedTokenIds: mergedForSync,
                 });
+                const sellerDisplayName =
+                  plazaId === 'WEST-PLAZA'
+                    ? 'Hana West Plaza Hub'
+                    : plazaId === 'BEACHFRONT-HARBOR'
+                      ? 'Kai Beachfront Harbor'
+                      : 'Nadia Central Plaza Hub';
+                for (const line of purchase.items) {
+                  const invId = line.item.linkedInventoryItemId || line.item.id;
+                  const isHouseDeed =
+                    invId === 'private_house_deed' || invId === 'spring_courtyard_villa_deed';
+                  const lineTotal = line.unitPriceRespite * line.quantity;
+                  void createLetterForAccount({
+                    recipientAccount: respiteBuyerAccount,
+                    kind: isHouseDeed ? 'property_purchase' : 'item_purchase',
+                    title: isHouseDeed
+                      ? `Real Estate Sales Contract — ${line.item.title}`
+                      : `Certificate of Ownership — ${line.item.title}`,
+                    payload: {
+                      buyerAccount: respiteBuyerAccount,
+                      sellerName: sellerDisplayName,
+                      sellerAccount: NEAR_CONFIG.masterAccountId,
+                      itemName: line.quantity > 1 ? `${line.item.title} ×${line.quantity}` : line.item.title,
+                      itemId: invId,
+                      assetKind: line.item.categoryLabel,
+                      priceAmount: lineTotal,
+                      priceCurrency: 'RESPITE',
+                      settlementContract: NEAR_CONFIG.nep141RespiteContractId,
+                    },
+                    txHash: lineTxHashesByItemId[line.item.id] || confirmedTxHash || undefined,
+                  }).then((delivered) => {
+                    if (delivered) {
+                      void fetchLettersForAccount(respiteBuyerAccount).then((rows) => {
+                        setInboxLetters(rows);
+                        setUnreadLetterCount(rows.filter((r) => !r.isRead).length);
+                      });
+                    }
+                  });
+                }
               }
               if (purchasedGiftBagUnits.length > 0) {
                 setOwnedGiftBagItemIds((prev) => {
@@ -18548,9 +18611,7 @@ export default function App() {
                 });
               }
               if (purchasedInventoryItemIds.length > 0) {
-                setOwnedMerchantItemIds((prev) =>
-                  Array.from(new Set([...prev, ...purchasedInventoryItemIds])),
-                );
+                setOwnedMerchantItemIds((prev) => mergeOwnedMerchantLists(prev));
                 if (
                   purchasedInventoryItemIds.includes('private_house_deed') ||
                   purchasedInventoryItemIds.includes('spring_courtyard_villa_deed')
@@ -18666,6 +18727,44 @@ export default function App() {
                           )
                         : undefined,
                   });
+                  const sellerDisplayName =
+                    plazaId === 'WEST-PLAZA'
+                      ? 'Hana West Plaza Hub'
+                      : plazaId === 'BEACHFRONT-HARBOR'
+                        ? 'Kai Beachfront Harbor'
+                        : 'Nadia Central Plaza Hub';
+                  for (const line of purchase.items) {
+                    const invId = line.item.linkedInventoryItemId || line.item.id;
+                    const isHouseDeed =
+                      invId === 'private_house_deed' || invId === 'spring_courtyard_villa_deed';
+                    const lineTotal = line.unitPriceCercoin * line.quantity;
+                    void createLetterForAccount({
+                      recipientAccount: cercoinBuyerAccount,
+                      kind: isHouseDeed ? 'property_purchase' : 'item_purchase',
+                      title: isHouseDeed
+                        ? `Real Estate Sales Contract — ${line.item.title}`
+                        : `Purchase Receipt — ${line.item.title}`,
+                      payload: {
+                        buyerAccount: cercoinBuyerAccount,
+                        sellerName: sellerDisplayName,
+                        itemName:
+                          line.quantity > 1
+                            ? `${line.item.title} ×${line.quantity}`
+                            : line.item.title,
+                        itemId: invId,
+                        assetKind: line.item.categoryLabel,
+                        priceAmount: lineTotal,
+                        priceCurrency: 'CERCOIN',
+                      },
+                    }).then((delivered) => {
+                      if (delivered) {
+                        void fetchLettersForAccount(cercoinBuyerAccount).then((rows) => {
+                          setInboxLetters(rows);
+                          setUnreadLetterCount(rows.filter((r) => !r.isRead).length);
+                        });
+                      }
+                    });
+                  }
                 }
               }
               if (purchasedGiftBagUnits.length > 0) {

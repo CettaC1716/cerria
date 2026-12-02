@@ -1556,7 +1556,18 @@ export async function handleNearRelayerRequest(
             prevOwned = rows[0].owned_token_ids.map((x) => String(x));
           }
         }
-        const mergedOwned = Array.from(new Set([...prevOwned, skuId]));
+        const STACKABLE_FURNITURE_SKUS = new Set([
+          'tatami_tea_table',
+          'sakura_bonsai_pot',
+          'shoji_lamp_arch',
+          'velvet_lounge_sofa',
+          'retro_arcade_cab',
+          'katana_display_stand',
+          'zen_koi_aquarium',
+        ]);
+        const mergedOwned = STACKABLE_FURNITURE_SKUS.has(skuId)
+          ? [...prevOwned, ...Array.from({ length: quantity }, () => skuId)]
+          : Array.from(new Set([...prevOwned, skuId]));
         const patchPayload: Record<string, unknown> = {
           owned_token_ids: mergedOwned,
           updated_at: new Date().toISOString(),
