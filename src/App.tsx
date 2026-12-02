@@ -713,6 +713,17 @@ import {
   type HanaOnboardingTourPhase,
 } from './components/HanaOnboardingTourOverlay';
 import { KaiSmartphoneCallOverlay } from './components/KaiSmartphoneCallOverlay';
+import {
+  CerriaAnnouncementBanner,
+  CerriaMaintenanceOverlay,
+  LiveOpsAdminModal,
+} from './components/LiveOpsAdminModal';
+import {
+  DEFAULT_LIVE_OPS_CONFIG,
+  fetchLiveOpsConfig,
+  filterStoreItemsByLiveOps,
+  type CerriaLiveOpsConfig,
+} from './lib/liveOpsConfig';
 import { HudWeatherAndTimeControl } from './components/HudWeatherAndTimeControl';
 const CitySelfieCameraOverlay = lazyDeferredModal(
   () => import('./components/CitySelfieCameraOverlay'),
@@ -1046,6 +1057,35 @@ export default function App() {
   const [showWalletSwapGuide, setShowWalletSwapGuide] = useState<boolean>(false);
   const [hanaTourPhase, setHanaTourPhase] = useState<HanaOnboardingTourPhase>('none');
   const [hanaTourStepIdx, setHanaTourStepIdx] = useState<number>(0);
+
+  // Live-Ops Remote Config (Maintenance Mode, Announcement Banner, Catalog Visibility)
+  const [liveOpsConfig, setLiveOpsConfig] = useState<CerriaLiveOpsConfig>(DEFAULT_LIVE_OPS_CONFIG);
+  const [isRetryingMaintenance, setIsRetryingMaintenance] = useState(false);
+  const [dismissedAnnouncementText, setDismissedAnnouncementText] = useState('');
+  const [isLiveOpsAdminOpen, setIsLiveOpsAdminOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return new URLSearchParams(window.location.search).get('admin') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    let active = true;
+    const loadLiveOps = async () => {
+      const cfg = await fetchLiveOpsConfig();
+      if (active) setLiveOpsConfig(cfg);
+    };
+    void loadLiveOps();
+    const pollId = window.setInterval(() => {
+      void loadLiveOps();
+    }, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(pollId);
+    };
+  }, []);
   // Onboarding spotlight: after the starter claim AND the first NEAR -> RESPITE
   // swap, the MISSIONS button pulses until the player opens Daily Missions
   // once — Hana covers claim + exchange, the missions carry the rest.
@@ -18340,11 +18380,15 @@ export default function App() {
           });
         };
         const districtStudioActions = undefined;
+        const liveFilteredConfig: LotStorefrontConfig = {
+          ...config,
+          items: filterStoreItemsByLiveOps(config.items, liveOpsConfig),
+        };
         return (
           <ShopStorefrontTabletModal
             lotId={plazaId}
             buildingFormId={formId}
-            config={config}
+            config={liveFilteredConfig}
             isOwner={false}
             ownerAccountId={ownerAccount}
             visitorAccountId={(hud.nearWalletId || playerUid || 'guest').trim()}
@@ -20069,6 +20113,30 @@ export default function App() {
             </div>
           );
         })()}
+      {/* Live-Ops Announcement Banner, Maintenance Mode Overlay, and ?admin=1 Control Modal */}
+      <CerriaAnnouncementBanner
+        config={liveOpsConfig}
+        dismissedText={dismissedAnnouncementText}
+        onDismiss={(txt) => setDismissedAnnouncementText(txt)}
+      />
+      {!isLiveOpsAdminOpen && (
+        <CerriaMaintenanceOverlay
+          config={liveOpsConfig}
+          isRetrying={isRetryingMaintenance}
+          onRetry={() => {
+            setIsRetryingMaintenance(true);
+            void fetchLiveOpsConfig()
+              .then((cfg) => setLiveOpsConfig(cfg))
+              .finally(() => setIsRetryingMaintenance(false));
+          }}
+        />
+      )}
+      <LiveOpsAdminModal
+        isOpen={isLiveOpsAdminOpen}
+        config={liveOpsConfig}
+        onConfigSaved={(next) => setLiveOpsConfig(next)}
+        onClose={() => setIsLiveOpsAdminOpen(false)}
+      />
     </main>
   );
 }
