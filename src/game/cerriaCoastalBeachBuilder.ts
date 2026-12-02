@@ -2185,212 +2185,20 @@ export function buildSouthEastCoastalBeachfront3D<TWind>(
   juiceKioskGrp.scale.setScalar(1.52);
   seBeachGroup.add(juiceKioskGrp);
 
-  const KIOSK_W = 5.0;
-  const KIOSK_D = 3.6;
-  const KIOSK_WALL_H = 3.15;
-
-  // Sub-deck (stays <= 84.74m in world X so Kai stands flush on the boardwalk at x = 85.8m)
-  addBeachPart(
-    juiceKioskGrp,
-    makeRoundedBoxGeo(KIOSK_W + 0.4, 0.09, KIOSK_D + 0.2, 0.028, 2),
-    '#c89d6c',
-    [0, 0.055, -0.10],
-    [0, 0, 0],
-    0.015,
+  populateKaiJuiceKioskGroup(juiceKioskGrp, {
+    addBeachPart,
+    registerCoastalNightGlowPart,
     coastalTimberTex,
-  );
-
-  // Continuous U-shaped floor sill plate seated directly into sub-deck (eliminating 0.020m air gap)
-  addBeachPart(
-    juiceKioskGrp,
-    makeUShapedSillExtrudeGeo(KIOSK_W + 0.06, KIOSK_D + 0.06, 0.28, 0.075, 0.014),
-    COL_DRIFTWOOD_DARK,
-    [0, 0.125, -0.02],
-    [0, 0, 0],
-    0.011,
-    coastalTimberTex,
-  );
-
-  const kioskPostGeo = makeRoundedBoxGeo(0.24, KIOSK_WALL_H + 0.05, 0.24, 0.04, 2);
-  for (const cx of [-2.42, 2.42]) {
-    for (const cz of [-1.72, 1.72]) {
-      addBeachPart(juiceKioskGrp, kioskPostGeo, COL_DRIFTWOOD, [cx, 0.095 + (KIOSK_WALL_H + 0.05) * 0.5, cz], [0, 0, 0], 0.014, coastalTimberTex);
-    }
-  }
-
-  // Weatherboard Rear Wall & Door (inset slightly from post top/bottom and faces so zero coplanar ZF)
-  addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(KIOSK_W - 0.24, KIOSK_WALL_H + 0.02, 0.18, 0.03, 2), '#f5efe4', [0, 0.105 + (KIOSK_WALL_H + 0.02) * 0.5, -1.68], [0, 0, 0], 0, coastalWeatherboardTex);
-  addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(1.22, 2.30, 0.08, 0.025, 2), COL_DRIFTWOOD, [-0.95, 1.245, -1.78], [0, 0, 0], 0, coastalTimberTex);
-  addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(1.06, 2.14, 0.10, 0.022, 2), '#eee6d6', [-0.95, 1.255, -1.80], [0, 0, 0], 0, coastalWeatherboardTex);
-  addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(0.68, 0.42, 0.12, 0.015, 1), '#876139', [-0.95, 0.56, -1.81], [0, 0, 0], 0, lobbyLouverTex);
-  addBeachPart(juiceKioskGrp, new THREE.SphereGeometry(0.055, 14, 12), '#d97706', [-0.52, 1.18, -1.86], [0, 0, 0], 0.006);
-  addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(0.88, 0.38, 0.09, 0.018, 1), COL_DRIFTWOOD, [1.15, 2.48, -1.79], [0, 0, 0], 0, lobbyLouverTex);
-
-  // Left & Right Side Walls with True Triangular Extruded Gables + Curved Mini Awnings
-  const kioskSideWallGeo = makeRoundedBoxGeo(0.18, KIOSK_WALL_H + 0.008, KIOSK_D - 0.28, 0.03, 2);
-  const kioskGableGeo = makeGablePedimentGeo(KIOSK_D - 0.24, 0.94, 0.18);
-  const makeSideAwningGeo = (dir: number) => {
-    const g = makeCurvedAwningShellGeo(1.18, 0.68, 0.04, 0.055);
-    g.rotateX(0.38);
-    g.rotateY(dir * (Math.PI / 2));
-    return g;
-  };
-  const sideAwningGeos = { [-1]: makeSideAwningGeo(-1), [1]: makeSideAwningGeo(1) } as const;
-  for (const sx of [-2.38, 2.38]) {
-    const dir = sx < 0 ? -1 : 1;
-    addBeachPart(juiceKioskGrp, kioskSideWallGeo, '#f5efe4', [sx, 0.10 + (KIOSK_WALL_H + 0.008) * 0.5, 0], [0, 0, 0], 0, coastalWeatherboardTex);
-    addBeachPart(juiceKioskGrp, kioskGableGeo, '#f5efe4', [sx, KIOSK_WALL_H + 0.08, 0], [0, Math.PI / 2, 0], 0, coastalWeatherboardTex);
-    addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(0.10, 1.24, 1.04, 0.02, 2), COL_DRIFTWOOD, [sx + dir * 0.09, 1.92, 0.05], [0, 0, 0], 0, coastalTimberTex);
-    addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(0.12, 1.06, 0.86, 0.015, 1), '#a8845c', [sx + dir * 0.10, 1.92, 0.05], [0, 0, 0], 0, lobbyLouverTex);
-    addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(0.32, 0.24, 1.12, 0.03, 2), COL_DRIFTWOOD, [sx + dir * 0.24, 1.18, 0.05], [0, 0, 0], 0, coastalTimberTex);
-    addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(0.24, 0.06, 1.02, 0.015, 1), '#4a3525', [sx + dir * 0.24, 1.29, 0.05], [0, 0, 0], 0.007);
-    addBeachPart(juiceKioskGrp, sideAwningGeos[dir], '#ffffff', [sx + dir * 0.36, 2.66, 0.05], [0, 0, 0], 0.010, coastalAwningTex);
-  }
-
-  for (const [kpX, kpZ] of [
-    [-2.58, 2.36],
-    [-2.58, -1.42],
-  ] as [number, number][]) {
-    addBeachPart(juiceKioskGrp, smallUrnGeo, '#d6cec2', [kpX, 0.34, kpZ], [0, 0, 0], 0.011, coastalTravertineTex);
-    addBeachPart(juiceKioskGrp, smallSoilGeo, '#4a3525', [kpX, 0.54, kpZ], [0, 0, 0], 0.007);
-  }
-
-  // Front Counter Bay + Menu + Rounded Bullnose Service Ledge (grounded into sub-deck)
-  addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(KIOSK_W - 0.24, 1.20, 0.20, 0.03, 2), '#f5efe4', [0, 0.695, 1.66], [0, 0, 0], 0.015, coastalWeatherboardTex);
-  addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(1.38, 1.68, 0.20, 0.025, 2), '#f5efe4', [-1.72, 2.12, 1.66], [0, 0, 0], 0.012, coastalWeatherboardTex);
-  addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(KIOSK_W - 0.24, 0.42, 0.20, 0.025, 2), '#f5efe4', [0, 3.06, 1.66], [0, 0, 0], 0.012, coastalWeatherboardTex);
-
-  const chalkGeo = makeRoundedBoxGeo(1.16, 1.38, 0.08, 0.02, 2);
-  chalkGeo.userData.preserveCustomUv = true;
-  addBeachPart(juiceKioskGrp, chalkGeo, '#ffffff', [-1.72, 2.08, 1.80], [0, 0, 0], 0.012, kioskChalkboardTex);
-
-  addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(KIOSK_W + 0.16, 0.14, 0.72, 0.045, 2), '#b88652', [0, 1.32, 1.88], [0, 0, 0], 0.014, coastalTimberTex);
-  const corbelGeo = makeRoundedBoxGeo(0.10, 0.28, 0.36, 0.025, 2);
-  for (const bx of [-2.1, -0.7, 0.7, 2.1]) {
-    addBeachPart(juiceKioskGrp, corbelGeo, COL_DRIFTWOOD_DARK, [bx, 1.12, 1.95], [-0.45, 0, 0], 0.009, coastalTimberTex);
-  }
-
-  // Interior Counter Bay, Glass Fruit Trays & Smooth 20-seg Blender
-  addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(4.5, 1.15, 1.15, 0.04, 2), '#d8ceb8', [0, 0.70, 0.95], [0, 0, 0], 0.011, coastalTravertineTex);
-  addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(2.6, 0.08, 0.36, 0.02, 2), COL_DRIFTWOOD, [0.45, 2.35, 0.25], [0, 0, 0], 0.009, coastalTimberTex);
-  const bottleGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.26, 14);
-  for (const jx of [-0.4, 0.1, 0.6, 1.1]) {
-    addBeachPart(juiceKioskGrp, bottleGeo, '#e2e8f0', [jx, 2.52, 0.25], [0, 0, 0], 0.006);
-  }
-  const fruitGeo = new THREE.SphereGeometry(0.085, 12, 10);
-  for (const [trayX, fruitCol1, fruitCol2] of [
-    [-0.25, '#f97316', '#facc15'],
-    [0.75, '#84cc16', '#f59e0b'],
-  ] as [number, string, string][]) {
-    addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(0.82, 0.18, 0.48, 0.03, 2), '#c89d6c', [trayX, 1.44, 1.56], [0, 0, 0], 0.009, coastalTimberTex);
-    addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(0.80, 0.26, 0.44, 0.04, 2), '#bae6fd', [trayX, 1.66, 1.56], [0, 0, 0], 0.007);
-    for (let fx = -0.24; fx <= 0.25; fx += 0.16) {
-      addBeachPart(juiceKioskGrp, fruitGeo, fx < 0 ? fruitCol1 : fruitCol2, [trayX + fx, 1.56, 1.56], [0, 0, 0], 0.005);
-    }
-  }
-  addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(0.32, 0.26, 0.32, 0.04, 2), '#334155', [1.62, 1.50, 1.58], [0, 0, 0], 0.009);
-  addBeachPart(juiceKioskGrp, new THREE.CylinderGeometry(0.13, 0.10, 0.36, 18), '#fb923c', [1.62, 1.81, 1.58], [0, 0, 0], 0.007);
-  addBeachPart(juiceKioskGrp, makeBullnoseDiscGeo(0.14, 0.06, 18, 0.015), '#1e293b', [1.62, 2.02, 1.58], [0, 0, 0], 0.005);
-
-  // Sculpted Round Wooden Bar Stools with Bullnose Tops & Tubular Torus Footrest Rings
-  const barStoolTopGeo = makeBullnoseDiscGeo(0.30, 0.08, 24, 0.025);
-  const barStoolLegGeo = applyCylinderWoodMetricUvs(new THREE.CylinderGeometry(0.032, 0.026, 0.78, 12), 0.03, 0.78);
-  const barStoolRingGeo = new THREE.TorusGeometry(0.21, 0.022, 10, 24);
-  barStoolRingGeo.rotateX(Math.PI / 2);
-  for (const stoolX of [-1.85, -0.85]) {
-    const stoolZ = 2.42;
-    addBeachPart(juiceKioskGrp, barStoolTopGeo, '#c89d6c', [stoolX, 0.88, stoolZ], [0, 0, 0], 0, coastalTimberTex);
-    for (const [lx, lz] of [
-      [-0.16, -0.16],
-      [0.16, -0.16],
-      [-0.16, 0.16],
-      [0.16, 0.16],
-    ] as [number, number][]) {
-      addBeachPart(
-        juiceKioskGrp,
-        barStoolLegGeo,
-        COL_DRIFTWOOD_DARK,
-        [stoolX + lx, 0.48, stoolZ + lz],
-        [lz * 0.25, 0, -lx * 0.25],
-        0,
-        coastalTimberTex,
-      );
-    }
-    addBeachPart(juiceKioskGrp, barStoolRingGeo, COL_DRIFTWOOD_DARK, [stoolX, 0.34, stoolZ], [0, 0, 0], 0, coastalTimberTex);
-  }
-
-  // Hanging Green Coconuts & Woven Lathe Sun Hat
-  const hangingCordGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.55, 10);
-  const cocoSphereGeo = new THREE.SphereGeometry(0.15, 14, 12);
-  for (const [hx, hz] of [
-    [-2.56, 2.45],
-    [2.52, 2.45],
-  ] as [number, number][]) {
-    addBeachPart(juiceKioskGrp, hangingCordGeo, '#a67b4e', [hx, 2.52, hz], [0, 0, 0], 0.006);
-    for (const [cx, cy, cz] of [
-      [-0.10, 2.22, 0.0],
-      [0.10, 2.18, 0.08],
-      [0.0, 2.04, -0.06],
-    ] as [number, number, number][]) {
-      addBeachPart(juiceKioskGrp, cocoSphereGeo, '#65a34e', [hx + cx, cy, hz + cz], [0, 0, 0], 0.009);
-    }
-  }
-  const sunHatGeo = makeStrawSunHatGeo();
-  sunHatGeo.userData.preserveCustomUv = true;
-  addBeachPart(juiceKioskGrp, sunHatGeo, '#e6c88a', [2.44, 2.05, 1.88], [Math.PI / 2 - 0.15, 0, -0.2], 0.009);
-
-  // Rounded Coconut Crates & Coconuts
-  const crateBoxGeo = makeRoundedBoxGeo(1.08, 0.64, 0.82, 0.04, 2);
-  const looseCocoGeo = new THREE.SphereGeometry(0.16, 14, 12);
-  for (const [crateX, crateZ, crateRot] of [
-    [2.05, 2.25, 0.08],
-    [2.85, 1.45, -0.12],
-  ] as [number, number, number][]) {
-    addBeachPart(juiceKioskGrp, crateBoxGeo, '#b58858', [crateX, 0.44, crateZ], [0, crateRot, 0], 0.012, coastalTimberTex);
-    for (const [ox, oy, oz] of [
-      [-0.26, 0.82, -0.14],
-      [0.02, 0.85, 0.12],
-      [0.28, 0.80, -0.10],
-      [-0.12, 0.96, 0.02],
-      [0.18, 0.94, 0.06],
-    ] as [number, number, number][]) {
-      addBeachPart(juiceKioskGrp, looseCocoGeo, '#68a84f', [crateX + ox, oy, crateZ + oz], [0, 0, 0], 0.009);
-    }
-  }
-  const strawGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.22, 8);
-  for (const [lx, lz] of [
-    [1.32, 2.42],
-    [1.62, 2.56],
-    [1.48, 2.24],
-  ] as [number, number][]) {
-    addBeachPart(juiceKioskGrp, looseCocoGeo, '#68a84f', [lx, 0.27, lz], [0, 0, 0], 0.009);
-    addBeachPart(juiceKioskGrp, strawGeo, '#f8fafc', [lx + 0.03, 0.44, lz], [0.2, 0, -0.25], 0);
-  }
-
-  // Chamfered Coastal Roof Planes + Rounded Ridge Beam
-  const kioskRoofOuterGeo = makeRoundedBoxGeo(KIOSK_W + 0.65, 0.14, 2.38, 0.035, 2);
-  const kioskRoofSoffitGeo = makeRoundedBoxGeo(KIOSK_W + 0.55, 0.10, 2.32, 0.025, 2);
-  for (const zSide of [-1, 1] as const) {
-    addBeachPart(juiceKioskGrp, kioskRoofOuterGeo, '#6d9cb5', [0, KIOSK_WALL_H + 0.56, zSide * 1.02], [zSide * 0.38, 0, 0], 0.016);
-    addBeachPart(juiceKioskGrp, kioskRoofSoffitGeo, COL_DRIFTWOOD, [0, KIOSK_WALL_H + 0.48, zSide * 1.02], [zSide * 0.38, 0, 0], 0.011, coastalTimberTex);
-  }
-  addBeachPart(juiceKioskGrp, makeRoundedBoxGeo(KIOSK_W + 0.70, 0.16, 0.28, 0.045, 2), '#4c7c96', [0, KIOSK_WALL_H + 0.98, 0], [0, 0, 0], 0.013);
-
-  // Continuous Curved Arched Awning + Continuous Extruded Scalloped Valance
-  const mainAwningGeo = makeCurvedAwningShellGeo(KIOSK_W + 0.36, 1.82, 0.14, 0.065);
-  addBeachPart(juiceKioskGrp, mainAwningGeo, '#ffffff', [0, 2.94, 2.40], [0.40, 0, 0], 0.015, coastalAwningTex);
-  const mainValanceGeo = makeScallopedValanceCurtainGeo(KIOSK_W + 0.34, 0.34, 0.045, 12);
-  addBeachPart(juiceKioskGrp, mainValanceGeo, '#ffffff', [0, 2.53, 3.22], [0.06, 0, 0], 0.011, coastalAwningTex);
-
-  const awningStrutGeo = makeRoundedBoxGeo(0.10, 0.10, 1.38, 0.025, 2);
-  for (const stX of [-2.36, 2.36]) {
-    addBeachPart(juiceKioskGrp, awningStrutGeo, COL_DRIFTWOOD_DARK, [stX, 2.42, 2.28], [-0.58, 0, 0], 0.011, coastalTimberTex);
-  }
-  // Warm Under-Awning Edison Bulbs for Kai's Fish Market Kiosk (batched into shared coastalNightGlowMat, 0 PointLights)
-  const kaiBulbGeo = new THREE.SphereGeometry(0.10, 10, 8);
-  for (const bx of [-1.45, 0.0, 1.45]) {
-    registerCoastalNightGlowPart(juiceKioskGrp, kaiBulbGeo, [bx, 2.52, 2.18]);
-  }
+    coastalWeatherboardTex,
+    coastalTravertineTex,
+    coastalAwningTex,
+    kioskChalkboardTex,
+    lobbyLouverTex,
+    smallUrnGeo,
+    smallSoilGeo,
+    colDriftwood: COL_DRIFTWOOD,
+    colDriftwoodDark: COL_DRIFTWOOD_DARK,
+  });
 
   // =========================================================================
   // 5. SURFBOARD RENTAL RACK & SCULPTED ROUND-RAIL SURFBOARDS
@@ -2402,92 +2210,13 @@ export function buildSouthEastCoastalBeachfront3D<TWind>(
   surfRackGrp.scale.setScalar(1.18);
   seBeachGroup.add(surfRackGrp);
 
-  const rackSkidGeo = makeRoundedBoxGeo(0.24, 0.18, 1.48, 0.035, 2);
-  const rackLegGeo = makeRoundedBoxGeo(0.18, 2.38, 0.18, 0.035, 2);
-  for (const sx of [-1.95, 1.95]) {
-    addBeachPart(surfRackGrp, rackSkidGeo, COL_DRIFTWOOD_DARK, [sx, 0.09, 0], [0, 0, 0], 0.012, coastalTimberTex);
-    addBeachPart(surfRackGrp, rackLegGeo, COL_DRIFTWOOD, [sx, 1.24, 0.22], [-0.18, 0, 0], 0.014, coastalTimberTex);
-    addBeachPart(surfRackGrp, rackLegGeo, COL_DRIFTWOOD, [sx, 1.24, -0.22], [0.18, 0, 0], 0.014, coastalTimberTex);
-  }
-  addBeachPart(surfRackGrp, makeRoundedBoxGeo(4.35, 0.14, 1.22, 0.032, 2), '#c89d6c', [0, 0.22, 0], [0, 0, 0], 0.014, coastalTimberTex);
-  const rackXBraceGeo = makeRoundedBoxGeo(4.15, 0.14, 0.10, 0.025, 2);
-  addBeachPart(surfRackGrp, rackXBraceGeo, COL_DRIFTWOOD_DARK, [0, 1.18, -0.26], [0.16, 0, 0.44], 0.012, coastalTimberTex);
-  addBeachPart(surfRackGrp, rackXBraceGeo, COL_DRIFTWOOD_DARK, [0, 1.18, -0.26], [0.16, 0, -0.44], 0.012, coastalTimberTex);
-  addBeachPart(surfRackGrp, makeRoundedBoxGeo(5.45, 0.16, 0.18, 0.035, 2), COL_DRIFTWOOD, [0, 1.98, 0.0], [0, 0, 0], 0.014, coastalTimberTex);
-
-  const dividerPegGeo = applyCylinderWoodMetricUvs(new THREE.CylinderGeometry(0.04, 0.04, 0.68, 14), 0.04, 0.68);
-  for (let pIdx = 0; pIdx < 6; pIdx++) {
-    addBeachPart(surfRackGrp, dividerPegGeo, COL_DRIFTWOOD_DARK, [-1.75 + pIdx * 0.70, 1.98, 0.28], [Math.PI / 2, 0, 0], 0, coastalTimberTex);
-  }
-
-  const surfboardsSpec: {
-    x: number;
-    h: number;
-    w: number;
-    mainCol: string;
-    stripeCol: string;
-    padCol: string;
-    isSwallowTail?: boolean;
-    hasWaveArt?: boolean;
-  }[] = [
-    { x: -1.40, h: 3.15, w: 0.56, mainCol: '#6ec4c8', stripeCol: '#f4d35e', padCol: '#e9c46a' },
-    { x: -0.70, h: 3.10, w: 0.54, mainCol: '#f28b6d', stripeCol: '#f6a58c', padCol: '#c85a42' },
-    { x: 0.00, h: 2.86, w: 0.52, mainCol: '#95d5b2', stripeCol: '#74c69d', padCol: '#2d3748' },
-    { x: 0.70, h: 2.72, w: 0.55, mainCol: '#4a8ec2', stripeCol: '#90e0ef', padCol: '#1e293b', isSwallowTail: true },
-    { x: 1.40, h: 2.68, w: 0.52, mainCol: '#f8fafc', stripeCol: '#38bdf8', padCol: '#3b82f6', hasWaveArt: true },
-  ];
-
-  const leashGeo = new THREE.TorusGeometry(0.14, 0.025, 10, 20);
-  leashGeo.rotateX(Math.PI / 2);
-  const finGeo = makeRoundedBoxGeo(0.03, 0.22, 0.16, 0.01, 1);
-
-  for (const sb of surfboardsSpec) {
-    const sbGrp = new THREE.Group();
-    sbGrp.position.set(sb.x, 0.28, 0.22);
-    sbGrp.rotation.x = -0.24;
-    surfRackGrp.add(sbGrp);
-
-    const boardGeo = makeSculptedSurfboardGeo(sb.w, sb.h, 0.056, sb.isSwallowTail);
-    addBeachPart(sbGrp, boardGeo, sb.mainCol, [0, sb.h * 0.52 + 0.10, 0], [0, 0, 0], 0.014);
-    addBeachPart(sbGrp, makeRoundedBoxGeo(sb.w * 0.28, sb.h * 0.78, 0.098, 0.015, 1), sb.stripeCol, [0, sb.h * 0.52 + 0.10, 0.006], [0, 0, 0], 0);
-    if (sb.hasWaveArt) {
-      addBeachPart(sbGrp, makeRoundedBoxGeo(sb.w * 0.62, sb.h * 0.34, 0.10, 0.02, 1), '#38bdf8', [0, sb.h * 0.32 + 0.10, 0.008], [0, 0, 0], 0);
-    }
-    addBeachPart(sbGrp, makeRoundedBoxGeo(sb.w * 0.50, 0.40, 0.04, 0.012, 1), sb.padCol, [0, 0.42, 0.048], [0, 0, 0], 0.007);
-    for (const fx of [-0.12, 0.12]) {
-      addBeachPart(sbGrp, finGeo, '#e2e8f0', [fx, 0.38, -0.08], [0.35, 0, 0], 0.007);
-    }
-    addBeachPart(surfRackGrp, leashGeo, '#1e293b', [sb.x + 0.08, 0.32, 0.36], [0, 0.3, 0], 0.006);
-  }
-
-  const signBoardGeo = makeRoundedBoxGeo(0.72, 0.42, 0.06, 0.016, 2);
-  signBoardGeo.userData.preserveCustomUv = true;
-  const signWireGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.26, 8);
-  for (const signSideX of [-2.42, 2.42]) {
-    addBeachPart(surfRackGrp, signWireGeo, '#876139', [signSideX - 0.18, 1.82, 0], [0, 0, 0], 0);
-    addBeachPart(surfRackGrp, signWireGeo, '#876139', [signSideX + 0.18, 1.82, 0], [0, 0, 0], 0);
-    addBeachPart(surfRackGrp, signBoardGeo, '#ffffff', [signSideX, 1.52, 0], [0, 0, 0], 0.011, surfSignTex);
-  }
-
-  addBeachPart(surfRackGrp, makeRoundedBoxGeo(0.38, 0.32, 0.36, 0.035, 2), '#b58858', [2.15, 1.18, 0.12], [0, 0, 0], 0.011, coastalTimberTex);
-  const waxGeo = makeRoundedBoxGeo(0.14, 0.16, 0.14, 0.02, 1);
-  addBeachPart(surfRackGrp, waxGeo, '#fde047', [2.12, 1.38, 0.08], [0, 0.2, 0], 0.007);
-  addBeachPart(surfRackGrp, waxGeo, '#38bdf8', [2.22, 1.38, 0.18], [0, -0.2, 0], 0.007);
-
-  const buoyGrp = new THREE.Group();
-  buoyGrp.position.set(2.26, 0.85, 0.26);
-  buoyGrp.rotation.y = 0.25;
-  surfRackGrp.add(buoyGrp);
-  addBeachPart(buoyGrp, new THREE.TorusGeometry(0.36, 0.11, 14, 24), '#f8fafc', [0, 0, 0], [0, 0, 0], 0.012);
-  const buoyBandGeo = new THREE.CylinderGeometry(0.118, 0.118, 0.18, 14);
-  for (const [bx, by, rotZ] of [
-    [0, 0.36, 0],
-    [0, -0.36, 0],
-    [0.36, 0, Math.PI / 2],
-    [-0.36, 0, Math.PI / 2],
-  ] as [number, number, number][]) {
-    addBeachPart(buoyGrp, buoyBandGeo, '#ef4444', [bx, by, 0], [0, 0, rotZ + Math.PI / 2], 0);
-  }
+  populateSurfboardRentalRackGroup(surfRackGrp, {
+    addBeachPart,
+    coastalTimberTex,
+    surfSignTex,
+    colDriftwood: COL_DRIFTWOOD,
+    colDriftwoodDark: COL_DRIFTWOOD_DARK,
+  });
 
   // =========================================================================
   // 6. LIFEGUARD WATCHTOWER, RESORT SUN LOUNGERS & SCULPTED ADIRONDACK BEACH CHAIRS
@@ -3506,4 +3235,842 @@ export function buildSouthEastCoastalBeachfront3D<TWind>(
     coastalTimberTex,
     addBeachPart,
   };
+}
+
+type CoastalAddBeachPartFn = (
+  parent: THREE.Object3D,
+  geo: THREE.BufferGeometry,
+  colorHex: string,
+  pos: [number, number, number],
+  rot?: [number, number, number],
+  strokeW?: number,
+  mapTex?: THREE.Texture,
+  pbrOverrides?: { roughness?: number; bumpScale?: number; metalness?: number; side?: THREE.Side },
+) => THREE.Mesh;
+
+interface KaiJuiceKioskBuildDeps {
+  addBeachPart: CoastalAddBeachPartFn;
+  registerCoastalNightGlowPart: (
+    parent: THREE.Object3D,
+    geo: THREE.BufferGeometry,
+    pos: [number, number, number],
+    rot?: [number, number, number],
+  ) => void;
+  coastalTimberTex: THREE.Texture;
+  coastalWeatherboardTex: THREE.Texture;
+  coastalTravertineTex: THREE.Texture;
+  coastalAwningTex: THREE.Texture;
+  kioskChalkboardTex: THREE.Texture;
+  lobbyLouverTex?: THREE.Texture;
+  smallUrnGeo: THREE.BufferGeometry;
+  smallSoilGeo: THREE.BufferGeometry;
+  colDriftwood: string;
+  colDriftwoodDark: string;
+}
+
+function populateKaiJuiceKioskGroup(
+  juiceKioskGrp: THREE.Group,
+  {
+    addBeachPart,
+    registerCoastalNightGlowPart,
+    coastalTimberTex,
+    coastalWeatherboardTex,
+    coastalTravertineTex,
+    coastalAwningTex,
+    kioskChalkboardTex,
+    lobbyLouverTex,
+    smallUrnGeo,
+    smallSoilGeo,
+    colDriftwood,
+    colDriftwoodDark,
+  }: KaiJuiceKioskBuildDeps,
+): void {
+  const KIOSK_W = 5.0;
+  const KIOSK_D = 3.6;
+  const KIOSK_WALL_H = 3.15;
+
+  // Sub-deck (stays <= 84.74m in world X so Kai stands flush on the boardwalk at x = 85.8m)
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(KIOSK_W + 0.4, 0.09, KIOSK_D + 0.2, 0.028, 2),
+    '#c89d6c',
+    [0, 0.055, -0.10],
+    [0, 0, 0],
+    0.015,
+    coastalTimberTex,
+  );
+
+  // Continuous U-shaped floor sill plate seated directly into sub-deck
+  addBeachPart(
+    juiceKioskGrp,
+    makeUShapedSillExtrudeGeo(KIOSK_W + 0.06, KIOSK_D + 0.06, 0.28, 0.075, 0.014),
+    colDriftwoodDark,
+    [0, 0.125, -0.02],
+    [0, 0, 0],
+    0.011,
+    coastalTimberTex,
+  );
+
+  const kioskPostGeo = makeRoundedBoxGeo(0.24, KIOSK_WALL_H + 0.05, 0.24, 0.04, 2);
+  for (const cx of [-2.42, 2.42]) {
+    for (const cz of [-1.72, 1.72]) {
+      addBeachPart(
+        juiceKioskGrp,
+        kioskPostGeo,
+        colDriftwood,
+        [cx, 0.095 + (KIOSK_WALL_H + 0.05) * 0.5, cz],
+        [0, 0, 0],
+        0.014,
+        coastalTimberTex,
+      );
+    }
+  }
+
+  // Weatherboard Rear Wall & Door
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(KIOSK_W - 0.24, KIOSK_WALL_H + 0.02, 0.18, 0.03, 2),
+    '#f5efe4',
+    [0, 0.105 + (KIOSK_WALL_H + 0.02) * 0.5, -1.68],
+    [0, 0, 0],
+    0,
+    coastalWeatherboardTex,
+  );
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(1.22, 2.30, 0.08, 0.025, 2),
+    colDriftwood,
+    [-0.95, 1.245, -1.78],
+    [0, 0, 0],
+    0,
+    coastalTimberTex,
+  );
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(1.06, 2.14, 0.10, 0.022, 2),
+    '#eee6d6',
+    [-0.95, 1.255, -1.80],
+    [0, 0, 0],
+    0,
+    coastalWeatherboardTex,
+  );
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(0.68, 0.42, 0.12, 0.015, 1),
+    '#876139',
+    [-0.95, 0.56, -1.81],
+    [0, 0, 0],
+    0,
+    lobbyLouverTex ?? coastalTimberTex,
+  );
+  addBeachPart(
+    juiceKioskGrp,
+    new THREE.SphereGeometry(0.055, 14, 12),
+    '#d97706',
+    [-0.52, 1.18, -1.86],
+    [0, 0, 0],
+    0.006,
+  );
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(0.88, 0.38, 0.09, 0.018, 1),
+    colDriftwood,
+    [1.15, 2.48, -1.79],
+    [0, 0, 0],
+    0,
+    lobbyLouverTex ?? coastalTimberTex,
+  );
+
+  // Left & Right Side Walls with True Triangular Extruded Gables + Curved Mini Awnings
+  const kioskSideWallGeo = makeRoundedBoxGeo(0.18, KIOSK_WALL_H + 0.008, KIOSK_D - 0.28, 0.03, 2);
+  const kioskGableGeo = makeGablePedimentGeo(KIOSK_D - 0.24, 0.94, 0.18);
+  const makeSideAwningGeo = (dir: number) => {
+    const g = makeCurvedAwningShellGeo(1.18, 0.68, 0.04, 0.055);
+    g.rotateX(0.38);
+    g.rotateY(dir * (Math.PI / 2));
+    return g;
+  };
+  const sideAwningGeos = { [-1]: makeSideAwningGeo(-1), [1]: makeSideAwningGeo(1) } as const;
+  for (const sx of [-2.38, 2.38]) {
+    const dir = sx < 0 ? -1 : 1;
+    addBeachPart(
+      juiceKioskGrp,
+      kioskSideWallGeo,
+      '#f5efe4',
+      [sx, 0.10 + (KIOSK_WALL_H + 0.008) * 0.5, 0],
+      [0, 0, 0],
+      0,
+      coastalWeatherboardTex,
+    );
+    addBeachPart(
+      juiceKioskGrp,
+      kioskGableGeo,
+      '#f5efe4',
+      [sx, KIOSK_WALL_H + 0.08, 0],
+      [0, Math.PI / 2, 0],
+      0,
+      coastalWeatherboardTex,
+    );
+    addBeachPart(
+      juiceKioskGrp,
+      makeRoundedBoxGeo(0.10, 1.24, 1.04, 0.02, 2),
+      colDriftwood,
+      [sx + dir * 0.09, 1.92, 0.05],
+      [0, 0, 0],
+      0,
+      coastalTimberTex,
+    );
+    addBeachPart(
+      juiceKioskGrp,
+      makeRoundedBoxGeo(0.12, 1.06, 0.86, 0.015, 1),
+      '#a8845c',
+      [sx + dir * 0.10, 1.92, 0.05],
+      [0, 0, 0],
+      0,
+      lobbyLouverTex ?? coastalTimberTex,
+    );
+    addBeachPart(
+      juiceKioskGrp,
+      makeRoundedBoxGeo(0.32, 0.24, 1.12, 0.03, 2),
+      colDriftwood,
+      [sx + dir * 0.24, 1.18, 0.05],
+      [0, 0, 0],
+      0,
+      coastalTimberTex,
+    );
+    addBeachPart(
+      juiceKioskGrp,
+      makeRoundedBoxGeo(0.24, 0.06, 1.02, 0.015, 1),
+      '#4a3525',
+      [sx + dir * 0.24, 1.29, 0.05],
+      [0, 0, 0],
+      0.007,
+    );
+    addBeachPart(
+      juiceKioskGrp,
+      sideAwningGeos[dir],
+      '#ffffff',
+      [sx + dir * 0.36, 2.66, 0.05],
+      [0, 0, 0],
+      0.010,
+      coastalAwningTex,
+    );
+  }
+
+  for (const [kpX, kpZ] of [
+    [-2.58, 2.36],
+    [-2.58, -1.42],
+  ] as [number, number][]) {
+    addBeachPart(
+      juiceKioskGrp,
+      smallUrnGeo,
+      '#d6cec2',
+      [kpX, 0.34, kpZ],
+      [0, 0, 0],
+      0.011,
+      coastalTravertineTex,
+    );
+    addBeachPart(juiceKioskGrp, smallSoilGeo, '#4a3525', [kpX, 0.54, kpZ], [0, 0, 0], 0.007);
+  }
+
+  // Front Counter Bay + Menu + Rounded Bullnose Service Ledge
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(KIOSK_W - 0.24, 1.20, 0.20, 0.03, 2),
+    '#f5efe4',
+    [0, 0.695, 1.66],
+    [0, 0, 0],
+    0.015,
+    coastalWeatherboardTex,
+  );
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(1.38, 1.68, 0.20, 0.025, 2),
+    '#f5efe4',
+    [-1.72, 2.12, 1.66],
+    [0, 0, 0],
+    0.012,
+    coastalWeatherboardTex,
+  );
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(KIOSK_W - 0.24, 0.42, 0.20, 0.025, 2),
+    '#f5efe4',
+    [0, 3.06, 1.66],
+    [0, 0, 0],
+    0.012,
+    coastalWeatherboardTex,
+  );
+
+  const chalkGeo = makeRoundedBoxGeo(1.16, 1.38, 0.08, 0.02, 2);
+  chalkGeo.userData.preserveCustomUv = true;
+  addBeachPart(
+    juiceKioskGrp,
+    chalkGeo,
+    '#ffffff',
+    [-1.72, 2.08, 1.80],
+    [0, 0, 0],
+    0.012,
+    kioskChalkboardTex,
+  );
+
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(KIOSK_W + 0.16, 0.14, 0.72, 0.045, 2),
+    '#b88652',
+    [0, 1.32, 1.88],
+    [0, 0, 0],
+    0.014,
+    coastalTimberTex,
+  );
+  const corbelGeo = makeRoundedBoxGeo(0.10, 0.28, 0.36, 0.025, 2);
+  for (const bx of [-2.1, -0.7, 0.7, 2.1]) {
+    addBeachPart(
+      juiceKioskGrp,
+      corbelGeo,
+      colDriftwoodDark,
+      [bx, 1.12, 1.95],
+      [-0.45, 0, 0],
+      0.009,
+      coastalTimberTex,
+    );
+  }
+
+  // Interior Counter Bay, Glass Fruit Trays & Smooth 20-seg Blender
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(4.5, 1.15, 1.15, 0.04, 2),
+    '#d8ceb8',
+    [0, 0.70, 0.95],
+    [0, 0, 0],
+    0.011,
+    coastalTravertineTex,
+  );
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(2.6, 0.08, 0.36, 0.02, 2),
+    colDriftwood,
+    [0.45, 2.35, 0.25],
+    [0, 0, 0],
+    0.009,
+    coastalTimberTex,
+  );
+  const bottleGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.26, 14);
+  for (const jx of [-0.4, 0.1, 0.6, 1.1]) {
+    addBeachPart(juiceKioskGrp, bottleGeo, '#e2e8f0', [jx, 2.52, 0.25], [0, 0, 0], 0.006);
+  }
+  const fruitGeo = new THREE.SphereGeometry(0.085, 12, 10);
+  for (const [trayX, fruitCol1, fruitCol2] of [
+    [-0.25, '#f97316', '#facc15'],
+    [0.75, '#84cc16', '#f59e0b'],
+  ] as [number, string, string][]) {
+    addBeachPart(
+      juiceKioskGrp,
+      makeRoundedBoxGeo(0.82, 0.18, 0.48, 0.03, 2),
+      '#c89d6c',
+      [trayX, 1.44, 1.56],
+      [0, 0, 0],
+      0.009,
+      coastalTimberTex,
+    );
+    addBeachPart(
+      juiceKioskGrp,
+      makeRoundedBoxGeo(0.80, 0.26, 0.44, 0.04, 2),
+      '#bae6fd',
+      [trayX, 1.66, 1.56],
+      [0, 0, 0],
+      0.007,
+    );
+    for (let fx = -0.24; fx <= 0.25; fx += 0.16) {
+      addBeachPart(
+        juiceKioskGrp,
+        fruitGeo,
+        fx < 0 ? fruitCol1 : fruitCol2,
+        [trayX + fx, 1.56, 1.56],
+        [0, 0, 0],
+        0.005,
+      );
+    }
+  }
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(0.32, 0.26, 0.32, 0.04, 2),
+    '#334155',
+    [1.62, 1.50, 1.58],
+    [0, 0, 0],
+    0.009,
+  );
+  addBeachPart(
+    juiceKioskGrp,
+    new THREE.CylinderGeometry(0.13, 0.10, 0.36, 18),
+    '#fb923c',
+    [1.62, 1.81, 1.58],
+    [0, 0, 0],
+    0.007,
+  );
+  addBeachPart(
+    juiceKioskGrp,
+    makeBullnoseDiscGeo(0.14, 0.06, 18, 0.015),
+    '#1e293b',
+    [1.62, 2.02, 1.58],
+    [0, 0, 0],
+    0.005,
+  );
+
+  // Sculpted Round Wooden Bar Stools with Bullnose Tops & Tubular Torus Footrest Rings
+  const barStoolTopGeo = makeBullnoseDiscGeo(0.30, 0.08, 24, 0.025);
+  const barStoolLegGeo = applyCylinderWoodMetricUvs(
+    new THREE.CylinderGeometry(0.032, 0.026, 0.78, 12),
+    0.03,
+    0.78,
+  );
+  const barStoolRingGeo = new THREE.TorusGeometry(0.21, 0.022, 10, 24);
+  barStoolRingGeo.rotateX(Math.PI / 2);
+  for (const stoolX of [-1.85, -0.85]) {
+    const stoolZ = 2.42;
+    addBeachPart(
+      juiceKioskGrp,
+      barStoolTopGeo,
+      '#c89d6c',
+      [stoolX, 0.88, stoolZ],
+      [0, 0, 0],
+      0,
+      coastalTimberTex,
+    );
+    for (const [lx, lz] of [
+      [-0.16, -0.16],
+      [0.16, -0.16],
+      [-0.16, 0.16],
+      [0.16, 0.16],
+    ] as [number, number][]) {
+      addBeachPart(
+        juiceKioskGrp,
+        barStoolLegGeo,
+        colDriftwoodDark,
+        [stoolX + lx, 0.48, stoolZ + lz],
+        [lz * 0.25, 0, -lx * 0.25],
+        0,
+        coastalTimberTex,
+      );
+    }
+    addBeachPart(
+      juiceKioskGrp,
+      barStoolRingGeo,
+      colDriftwoodDark,
+      [stoolX, 0.34, stoolZ],
+      [0, 0, 0],
+      0,
+      coastalTimberTex,
+    );
+  }
+
+  // Hanging Green Coconuts & Woven Lathe Sun Hat
+  const hangingCordGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.55, 10);
+  const cocoSphereGeo = new THREE.SphereGeometry(0.15, 14, 12);
+  for (const [hx, hz] of [
+    [-2.56, 2.45],
+    [2.52, 2.45],
+  ] as [number, number][]) {
+    addBeachPart(juiceKioskGrp, hangingCordGeo, '#a67b4e', [hx, 2.52, hz], [0, 0, 0], 0.006);
+    for (const [cx, cy, cz] of [
+      [-0.10, 2.22, 0.0],
+      [0.10, 2.18, 0.08],
+      [0.0, 2.04, -0.06],
+    ] as [number, number, number][]) {
+      addBeachPart(
+        juiceKioskGrp,
+        cocoSphereGeo,
+        '#65a34e',
+        [hx + cx, cy, hz + cz],
+        [0, 0, 0],
+        0.009,
+      );
+    }
+  }
+  const sunHatGeo = makeStrawSunHatGeo();
+  sunHatGeo.userData.preserveCustomUv = true;
+  addBeachPart(
+    juiceKioskGrp,
+    sunHatGeo,
+    '#e6c88a',
+    [2.44, 2.05, 1.88],
+    [Math.PI / 2 - 0.15, 0, -0.2],
+    0.009,
+  );
+
+  // Rounded Coconut Crates & Coconuts
+  const crateBoxGeo = makeRoundedBoxGeo(1.08, 0.64, 0.82, 0.04, 2);
+  const looseCocoGeo = new THREE.SphereGeometry(0.16, 14, 12);
+  for (const [crateX, crateZ, crateRot] of [
+    [2.05, 2.25, 0.08],
+    [2.85, 1.45, -0.12],
+  ] as [number, number, number][]) {
+    addBeachPart(
+      juiceKioskGrp,
+      crateBoxGeo,
+      '#b58858',
+      [crateX, 0.44, crateZ],
+      [0, crateRot, 0],
+      0.012,
+      coastalTimberTex,
+    );
+    for (const [ox, oy, oz] of [
+      [-0.26, 0.82, -0.14],
+      [0.02, 0.85, 0.12],
+      [0.28, 0.80, -0.10],
+      [-0.12, 0.96, 0.02],
+      [0.18, 0.94, 0.06],
+    ] as [number, number, number][]) {
+      addBeachPart(
+        juiceKioskGrp,
+        looseCocoGeo,
+        '#68a84f',
+        [crateX + ox, oy, crateZ + oz],
+        [0, 0, 0],
+        0.009,
+      );
+    }
+  }
+  const strawGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.22, 8);
+  for (const [lx, lz] of [
+    [1.32, 2.42],
+    [1.62, 2.56],
+    [1.48, 2.24],
+  ] as [number, number][]) {
+    addBeachPart(juiceKioskGrp, looseCocoGeo, '#68a84f', [lx, 0.27, lz], [0, 0, 0], 0.009);
+    addBeachPart(juiceKioskGrp, strawGeo, '#f8fafc', [lx + 0.03, 0.44, lz], [0.2, 0, -0.25], 0);
+  }
+
+  // Chamfered Coastal Roof Planes + Rounded Ridge Beam
+  const kioskRoofOuterGeo = makeRoundedBoxGeo(KIOSK_W + 0.65, 0.14, 2.38, 0.035, 2);
+  const kioskRoofSoffitGeo = makeRoundedBoxGeo(KIOSK_W + 0.55, 0.10, 2.32, 0.025, 2);
+  for (const zSide of [-1, 1] as const) {
+    addBeachPart(
+      juiceKioskGrp,
+      kioskRoofOuterGeo,
+      '#6d9cb5',
+      [0, KIOSK_WALL_H + 0.56, zSide * 1.02],
+      [zSide * 0.38, 0, 0],
+      0.016,
+    );
+    addBeachPart(
+      juiceKioskGrp,
+      kioskRoofSoffitGeo,
+      colDriftwood,
+      [0, KIOSK_WALL_H + 0.48, zSide * 1.02],
+      [zSide * 0.38, 0, 0],
+      0.011,
+      coastalTimberTex,
+    );
+  }
+  addBeachPart(
+    juiceKioskGrp,
+    makeRoundedBoxGeo(KIOSK_W + 0.70, 0.16, 0.28, 0.045, 2),
+    '#4c7c96',
+    [0, KIOSK_WALL_H + 0.98, 0],
+    [0, 0, 0],
+    0.013,
+  );
+
+  // Continuous Curved Arched Awning + Continuous Extruded Scalloped Valance
+  const mainAwningGeo = makeCurvedAwningShellGeo(KIOSK_W + 0.36, 1.82, 0.14, 0.065);
+  addBeachPart(
+    juiceKioskGrp,
+    mainAwningGeo,
+    '#ffffff',
+    [0, 2.94, 2.40],
+    [0.40, 0, 0],
+    0.015,
+    coastalAwningTex,
+  );
+  const mainValanceGeo = makeScallopedValanceCurtainGeo(KIOSK_W + 0.34, 0.34, 0.045, 12);
+  addBeachPart(
+    juiceKioskGrp,
+    mainValanceGeo,
+    '#ffffff',
+    [0, 2.53, 3.22],
+    [0.06, 0, 0],
+    0.011,
+    coastalAwningTex,
+  );
+
+  const awningStrutGeo = makeRoundedBoxGeo(0.10, 0.10, 1.38, 0.025, 2);
+  for (const stX of [-2.36, 2.36]) {
+    addBeachPart(
+      juiceKioskGrp,
+      awningStrutGeo,
+      colDriftwoodDark,
+      [stX, 2.42, 2.28],
+      [-0.58, 0, 0],
+      0.011,
+      coastalTimberTex,
+    );
+  }
+  const kaiBulbGeo = new THREE.SphereGeometry(0.10, 10, 8);
+  for (const bx of [-1.45, 0.0, 1.45]) {
+    registerCoastalNightGlowPart(juiceKioskGrp, kaiBulbGeo, [bx, 2.52, 2.18]);
+  }
+}
+
+function populateSurfboardRentalRackGroup(
+  surfRackGrp: THREE.Group,
+  {
+    addBeachPart,
+    coastalTimberTex,
+    surfSignTex,
+    colDriftwood,
+    colDriftwoodDark,
+  }: {
+    addBeachPart: CoastalAddBeachPartFn;
+    coastalTimberTex: THREE.Texture;
+    surfSignTex: THREE.Texture;
+    colDriftwood: string;
+    colDriftwoodDark: string;
+  },
+): void {
+  const rackSkidGeo = makeRoundedBoxGeo(0.24, 0.18, 1.48, 0.035, 2);
+  const rackLegGeo = makeRoundedBoxGeo(0.18, 2.38, 0.18, 0.035, 2);
+  for (const sx of [-1.95, 1.95]) {
+    addBeachPart(surfRackGrp, rackSkidGeo, colDriftwoodDark, [sx, 0.09, 0], [0, 0, 0], 0.012, coastalTimberTex);
+    addBeachPart(surfRackGrp, rackLegGeo, colDriftwood, [sx, 1.24, 0.22], [-0.18, 0, 0], 0.014, coastalTimberTex);
+    addBeachPart(surfRackGrp, rackLegGeo, colDriftwood, [sx, 1.24, -0.22], [0.18, 0, 0], 0.014, coastalTimberTex);
+  }
+  addBeachPart(surfRackGrp, makeRoundedBoxGeo(4.35, 0.14, 1.22, 0.032, 2), '#c89d6c', [0, 0.22, 0], [0, 0, 0], 0.014, coastalTimberTex);
+  const rackXBraceGeo = makeRoundedBoxGeo(4.15, 0.14, 0.10, 0.025, 2);
+  addBeachPart(surfRackGrp, rackXBraceGeo, colDriftwoodDark, [0, 1.18, -0.26], [0.16, 0, 0.44], 0.012, coastalTimberTex);
+  addBeachPart(surfRackGrp, rackXBraceGeo, colDriftwoodDark, [0, 1.18, -0.26], [0.16, 0, -0.44], 0.012, coastalTimberTex);
+  addBeachPart(surfRackGrp, makeRoundedBoxGeo(5.45, 0.16, 0.18, 0.035, 2), colDriftwood, [0, 1.98, 0.0], [0, 0, 0], 0.014, coastalTimberTex);
+
+  const dividerPegGeo = applyCylinderWoodMetricUvs(new THREE.CylinderGeometry(0.04, 0.04, 0.68, 14), 0.04, 0.68);
+  for (let pIdx = 0; pIdx < 6; pIdx++) {
+    addBeachPart(surfRackGrp, dividerPegGeo, colDriftwoodDark, [-1.75 + pIdx * 0.70, 1.98, 0.28], [Math.PI / 2, 0, 0], 0, coastalTimberTex);
+  }
+
+  const surfboardsSpec: {
+    x: number;
+    h: number;
+    w: number;
+    mainCol: string;
+    stripeCol: string;
+    padCol: string;
+    isSwallowTail?: boolean;
+    hasWaveArt?: boolean;
+  }[] = [
+    { x: -1.40, h: 3.15, w: 0.56, mainCol: '#6ec4c8', stripeCol: '#f4d35e', padCol: '#e9c46a' },
+    { x: -0.70, h: 3.10, w: 0.54, mainCol: '#f28b6d', stripeCol: '#f6a58c', padCol: '#c85a42' },
+    { x: 0.00, h: 2.86, w: 0.52, mainCol: '#95d5b2', stripeCol: '#74c69d', padCol: '#2d3748' },
+    { x: 0.70, h: 2.72, w: 0.55, mainCol: '#4a8ec2', stripeCol: '#90e0ef', padCol: '#1e293b', isSwallowTail: true },
+    { x: 1.40, h: 2.68, w: 0.52, mainCol: '#f8fafc', stripeCol: '#38bdf8', padCol: '#3b82f6', hasWaveArt: true },
+  ];
+
+  const leashGeo = new THREE.TorusGeometry(0.14, 0.025, 10, 20);
+  leashGeo.rotateX(Math.PI / 2);
+  const finGeo = makeRoundedBoxGeo(0.03, 0.22, 0.16, 0.01, 1);
+
+  for (const sb of surfboardsSpec) {
+    const sbGrp = new THREE.Group();
+    sbGrp.position.set(sb.x, 0.28, 0.22);
+    sbGrp.rotation.x = -0.24;
+    surfRackGrp.add(sbGrp);
+
+    const boardGeo = makeSculptedSurfboardGeo(sb.w, sb.h, 0.056, sb.isSwallowTail);
+    addBeachPart(sbGrp, boardGeo, sb.mainCol, [0, sb.h * 0.52 + 0.10, 0], [0, 0, 0], 0.014);
+    addBeachPart(sbGrp, makeRoundedBoxGeo(sb.w * 0.28, sb.h * 0.78, 0.098, 0.015, 1), sb.stripeCol, [0, sb.h * 0.52 + 0.10, 0.006], [0, 0, 0], 0);
+    if (sb.hasWaveArt) {
+      addBeachPart(sbGrp, makeRoundedBoxGeo(sb.w * 0.62, sb.h * 0.34, 0.10, 0.02, 1), '#38bdf8', [0, sb.h * 0.32 + 0.10, 0.008], [0, 0, 0], 0);
+    }
+    addBeachPart(sbGrp, makeRoundedBoxGeo(sb.w * 0.50, 0.40, 0.04, 0.012, 1), sb.padCol, [0, 0.42, 0.048], [0, 0, 0], 0.007);
+    for (const fx of [-0.12, 0.12]) {
+      addBeachPart(sbGrp, finGeo, '#e2e8f0', [fx, 0.38, -0.08], [0.35, 0, 0], 0.007);
+    }
+    addBeachPart(surfRackGrp, leashGeo, '#1e293b', [sb.x + 0.08, 0.32, 0.36], [0, 0.3, 0], 0.006);
+  }
+
+  const signBoardGeo = makeRoundedBoxGeo(0.72, 0.42, 0.06, 0.016, 2);
+  signBoardGeo.userData.preserveCustomUv = true;
+  const signWireGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.26, 8);
+  for (const signSideX of [-2.42, 2.42]) {
+    addBeachPart(surfRackGrp, signWireGeo, '#876139', [signSideX - 0.18, 1.82, 0], [0, 0, 0], 0);
+    addBeachPart(surfRackGrp, signWireGeo, '#876139', [signSideX + 0.18, 1.82, 0], [0, 0, 0], 0);
+    addBeachPart(surfRackGrp, signBoardGeo, '#ffffff', [signSideX, 1.52, 0], [0, 0, 0], 0.011, surfSignTex);
+  }
+
+  addBeachPart(surfRackGrp, makeRoundedBoxGeo(0.38, 0.32, 0.36, 0.035, 2), '#b58858', [2.15, 1.18, 0.12], [0, 0, 0], 0.011, coastalTimberTex);
+  const waxGeo = makeRoundedBoxGeo(0.14, 0.16, 0.14, 0.02, 1);
+  addBeachPart(surfRackGrp, waxGeo, '#fde047', [2.12, 1.38, 0.08], [0, 0.2, 0], 0.007);
+  addBeachPart(surfRackGrp, waxGeo, '#38bdf8', [2.22, 1.38, 0.18], [0, -0.2, 0], 0.007);
+
+  const buoyGrp = new THREE.Group();
+  buoyGrp.position.set(2.26, 0.85, 0.26);
+  buoyGrp.rotation.y = 0.25;
+  surfRackGrp.add(buoyGrp);
+  addBeachPart(buoyGrp, new THREE.TorusGeometry(0.36, 0.11, 14, 24), '#f8fafc', [0, 0, 0], [0, 0, 0], 0.012);
+  const buoyBandGeo = new THREE.CylinderGeometry(0.118, 0.118, 0.18, 14);
+  for (const [bx, by, rotZ] of [
+    [0, 0.36, 0],
+    [0, -0.36, 0],
+    [0.36, 0, Math.PI / 2],
+    [-0.36, 0, Math.PI / 2],
+  ] as [number, number, number][]) {
+    addBeachPart(buoyGrp, buoyBandGeo, '#ef4444', [bx, by, 0], [0, 0, rotZ + Math.PI / 2], 0);
+  }
+}
+
+/**
+ * Standalone 3D storefront diorama reusing Kai's EXACT real in-game
+ * `BeachsideJuiceAndCoconutKiosk` + `SurfboardRentalRackDisplay` geometry,
+ * PBR timber/weatherboard textures, striped scalloped awning, and tropical juice chalkboard.
+ */
+export function buildKaiBeachfrontKioskDiorama3D(): THREE.Group {
+  const dioramaRoot = new THREE.Group();
+  dioramaRoot.name = 'KaiBeachfrontHarborRealDiorama';
+
+  const coastalOakSet = createPbrTimberTextureSet('coastal_oak');
+  const boardwalkDeckSet = createPbrTimberTextureSet('boardwalk_deck');
+  const weatherboardSet = createPbrTimberTextureSet('weatherboard');
+  const coastalTimberTex = coastalOakSet.map;
+  const boardwalkDeckTex = boardwalkDeckSet.map;
+  const coastalWeatherboardTex = weatherboardSet.map;
+  const coastalAwningTex = createCoastalStripedAwningTexture();
+  const coastalTravertineTex = createCoastalTravertineTexture();
+  const kioskChalkboardTex = createKioskChalkboardTexture();
+  const surfSignTex = createSurfRentalSignTexture();
+
+  const pbrTripletByMap = new Map<string, PbrTextureTriplet>([
+    [coastalOakSet.map.uuid, coastalOakSet],
+    [boardwalkDeckSet.map.uuid, boardwalkDeckSet],
+    [weatherboardSet.map.uuid, weatherboardSet],
+  ]);
+  const pbrMatCache = new Map<string, THREE.MeshStandardMaterial>();
+  const dummyConcreteTex = coastalTravertineTex;
+
+  const resolveWoodTint = (rawHex: string): string => {
+    const h = rawHex.toLowerCase();
+    if (h === '#ffffff' || h === '#f5efe4' || h === '#eee6d6') return '#ffffff';
+    if (h === '#d5af80' || h === '#d4ae7e' || h === '#cfa576' || h === '#c89d6c') return '#fff6ea';
+    if (h === '#b88b5b' || h === '#b88652' || h === '#b58858' || h === '#a67b4e') return '#f4dec4';
+    if (h === '#876139' || h === '#7d5934') return '#d8b38c';
+    return rawHex;
+  };
+
+  const addDioramaBeachPart: CoastalAddBeachPartFn = (
+    parent,
+    geo,
+    colorHex,
+    pos,
+    rot = [0, 0, 0],
+    _strokeW = 0,
+    mapTex,
+    pbrOverrides,
+  ) => {
+    applyBeachContinuousBoxUVs(
+      geo,
+      mapTex,
+      coastalTimberTex,
+      boardwalkDeckTex,
+      coastalWeatherboardTex,
+      dummyConcreteTex,
+      coastalTravertineTex,
+      [],
+    );
+    const triplet = mapTex ? pbrTripletByMap.get(mapTex.uuid) : undefined;
+    const mat = triplet
+      ? getOrCreatePbrWoodMaterial(pbrMatCache, {
+          colorHex: resolveWoodTint(colorHex),
+          textures: triplet,
+          roughness: pbrOverrides?.roughness ?? (triplet === weatherboardSet ? 0.84 : 0.86),
+          bumpScale: pbrOverrides?.bumpScale ?? 0.028,
+          metalness: pbrOverrides?.metalness ?? 0.02,
+          side: pbrOverrides?.side ?? THREE.FrontSide,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: mapTex ? '#ffffff' : colorHex,
+          map: mapTex ?? null,
+          roughness: pbrOverrides?.roughness ?? 0.66,
+          metalness: pbrOverrides?.metalness ?? 0.04,
+          side: pbrOverrides?.side ?? THREE.FrontSide,
+        });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    mesh.rotation.set(rot[0], rot[1], rot[2]);
+    parent.add(mesh);
+    return mesh;
+  };
+
+  const bulbMat = new THREE.MeshStandardMaterial({
+    color: '#FFF4CC',
+    emissive: new THREE.Color('#FFCB6B'),
+    emissiveIntensity: 0.85,
+    roughness: 0.25,
+  });
+
+  // Subtle coastal boardwalk plinth + sunlit lagoon rim so Kai's real kiosk sits grounded
+  const lagoonBase = new THREE.Mesh(
+    makeRoundedBoxGeo(12.2, 0.28, 7.6, 0.08, 2),
+    new THREE.MeshStandardMaterial({ color: '#20A9B8', roughness: 0.26, metalness: 0.12 }),
+  );
+  lagoonBase.position.set(0.75, 0.14, 0.25);
+  dioramaRoot.add(lagoonBase);
+
+  const sandRim = new THREE.Mesh(
+    makeRoundedBoxGeo(11.3, 0.14, 6.7, 0.06, 2),
+    new THREE.MeshStandardMaterial({ color: '#F0D8AC', roughness: 0.88, metalness: 0.01 }),
+  );
+  sandRim.position.set(0.75, 0.32, 0.2);
+  dioramaRoot.add(sandRim);
+
+  addDioramaBeachPart(
+    dioramaRoot,
+    makeRoundedBoxGeo(10.6, 0.18, 5.8, 0.05, 2),
+    '#c89d6c',
+    [0.75, 0.44, 0.15],
+    [0, 0, 0],
+    0,
+    boardwalkDeckTex,
+  );
+
+  // 1. Kai's EXACT in-game Beachside Juice & Coconut Kiosk
+  const kioskGrp = new THREE.Group();
+  kioskGrp.position.set(-1.35, 0.52, -0.15);
+  dioramaRoot.add(kioskGrp);
+
+  const smallUrnGeo = makeCoastalUrnPotGeo(0.24, 0.32, 0.44, 20);
+  smallUrnGeo.userData.preserveCustomUv = true;
+  const smallSoilGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.04, 16);
+
+  populateKaiJuiceKioskGroup(kioskGrp, {
+    addBeachPart: addDioramaBeachPart,
+    registerCoastalNightGlowPart: (parent, geo, pos, rot = [0, 0, 0]) => {
+      const m = new THREE.Mesh(geo, bulbMat);
+      m.position.set(pos[0], pos[1], pos[2]);
+      m.rotation.set(rot[0], rot[1], rot[2]);
+      parent.add(m);
+    },
+    coastalTimberTex,
+    coastalWeatherboardTex,
+    coastalTravertineTex,
+    coastalAwningTex,
+    kioskChalkboardTex,
+    smallUrnGeo,
+    smallSoilGeo,
+    colDriftwood: '#b58858',
+    colDriftwoodDark: '#876139',
+  });
+
+  // 2. Kai's EXACT neighboring Surfboard Rental Rack (5 sculpted boards + buoy + surf signs)
+  const surfRackGrp = new THREE.Group();
+  surfRackGrp.position.set(3.85, 0.52, 0.15);
+  surfRackGrp.rotation.y = -0.22;
+  surfRackGrp.scale.setScalar(0.84);
+  dioramaRoot.add(surfRackGrp);
+
+  populateSurfboardRentalRackGroup(surfRackGrp, {
+    addBeachPart: addDioramaBeachPart,
+    coastalTimberTex,
+    surfSignTex,
+    colDriftwood: '#b58858',
+    colDriftwoodDark: '#876139',
+  });
+
+  return dioramaRoot;
 }

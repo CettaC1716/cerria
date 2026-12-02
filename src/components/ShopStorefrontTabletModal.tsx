@@ -609,6 +609,162 @@ const ProductArchetypeArtwork: React.FC<{
             />
           </g>
         )}
+
+        {archetype === 'fishing_rod' && (
+          <g>
+            {/* Diagonal carbon/gold fishing rod with cork handle, spinning reel & coral bobber */}
+            <line
+              x1="15"
+              y1="50"
+              x2="23"
+              y2="42"
+              stroke="#C79A63"
+              strokeWidth="5.2"
+              strokeLinecap="round"
+            />
+            <line
+              x1="22"
+              y1="43"
+              x2="48"
+              y2="15"
+              stroke={primaryHex}
+              strokeWidth="3.2"
+              strokeLinecap="round"
+            />
+            <circle cx="28" cy="40" r="5" fill={secondaryHex} stroke="#0F3D4C" strokeWidth="1.8" />
+            <circle cx="28" cy="40" r="2" fill={accentHex} />
+            <path
+              d="M48 15 Q53 26 48 36"
+              fill="none"
+              stroke="#3B6D7B"
+              strokeWidth="1.6"
+              strokeDasharray="2.5 2"
+            />
+            <circle cx="48" cy="39" r="4.5" fill={accentHex} stroke="#0F3D4C" strokeWidth="1.6" />
+            <path d="M44 39 A4 4 0 0 0 52 39 Z" fill="#FFFFFF" />
+          </g>
+        )}
+
+        {archetype === 'fishing_reel' && (
+          <g>
+            <rect x="27" y="12" width="10" height="10" rx="2" fill={secondaryHex} />
+            <circle cx="32" cy="34" r="14" fill={primaryHex} stroke="#0F3D4C" strokeWidth="2.2" />
+            <circle cx="32" cy="34" r="8" fill={secondaryHex} stroke="#FFFFFF" strokeWidth="1.8" />
+            <circle cx="32" cy="34" r="3.2" fill={accentHex} />
+            <line x1="38" y1="34" x2="50" y2="26" stroke={accentHex} strokeWidth="3.2" strokeLinecap="round" />
+            <circle cx="51" cy="25" r="3.5" fill="#0F3D4C" />
+          </g>
+        )}
+
+        {archetype === 'fishing_lure' && (
+          <g>
+            <ellipse
+              cx="32"
+              cy="30"
+              rx="17"
+              ry="8.5"
+              transform="rotate(-18 32 30)"
+              fill={primaryHex}
+              stroke="#0F3D4C"
+              strokeWidth="2"
+            />
+            <path
+              d="M20 35 Q33 28 45 27"
+              fill="none"
+              stroke={accentHex}
+              strokeWidth="3.2"
+              strokeLinecap="round"
+            />
+            <polygon points="14,36 8,30 9,42" fill={accentHex} stroke="#0F3D4C" strokeWidth="1.5" />
+            <circle cx="43" cy="25" r="2.6" fill="#FFFFFF" />
+            <circle cx="43.6" cy="25" r="1.2" fill="#0F3D4C" />
+            <path
+              d="M27 38 C25 46, 33 49, 36 44"
+              fill="none"
+              stroke="#0F3D4C"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+          </g>
+        )}
+
+        {archetype === 'fishing_cooler' && (
+          <g>
+            <rect
+              x="12"
+              y="22"
+              width="40"
+              height="26"
+              rx="5"
+              fill={primaryHex}
+              stroke="#0F3D4C"
+              strokeWidth="2.2"
+            />
+            <rect
+              x="10"
+              y="17"
+              width="44"
+              height="8"
+              rx="3.5"
+              fill="#FFFFFF"
+              stroke="#0F3D4C"
+              strokeWidth="2.2"
+            />
+            <rect x="19" y="21" width="5" height="7" rx="1.5" fill={accentHex} />
+            <rect x="40" y="21" width="5" height="7" rx="1.5" fill={accentHex} />
+            <line x1="15" y1="35" x2="49" y2="35" stroke="#FFFFFF" strokeWidth="2.4" opacity="0.7" />
+          </g>
+        )}
+
+        {archetype === 'fishing_sonar' && (
+          <g>
+            <line x1="42" y1="10" x2="42" y2="19" stroke={accentHex} strokeWidth="2.6" strokeLinecap="round" />
+            <rect
+              x="17"
+              y="16"
+              width="30"
+              height="36"
+              rx="6"
+              fill={secondaryHex}
+              stroke="#0F3D4C"
+              strokeWidth="2.2"
+            />
+            <rect x="21" y="21" width="22" height="19" rx="3" fill="#0D4F5C" />
+            <circle cx="32" cy="30.5" r="7" fill="none" stroke="#38BDF8" strokeWidth="1.2" opacity="0.65" />
+            <circle cx="32" cy="30.5" r="3.5" fill="none" stroke="#38BDF8" strokeWidth="1.2" opacity="0.85" />
+            <circle cx="36" cy="27" r="2.2" fill={accentHex} />
+            <circle cx="26" cy="46" r="2.2" fill="#FFFFFF" opacity="0.85" />
+            <circle cx="38" cy="46" r="2.2" fill={accentHex} />
+          </g>
+        )}
+
+        {archetype === 'tropical_drink' && (
+          <g>
+            {/* Cocktail umbrella */}
+            <line x1="26" y1="26" x2="18" y2="14" stroke="#9A6B3E" strokeWidth="2" strokeLinecap="round" />
+            <path d="M10 17 Q17 8 27 14 Z" fill={accentHex} stroke="#0F3D4C" strokeWidth="1.5" />
+            {/* Straw */}
+            <line x1="36" y1="28" x2="43" y2="12" stroke={accentHex} strokeWidth="2.8" strokeLinecap="round" />
+            {primaryHex.toLowerCase() === '#7a5230' ? (
+              <>
+                <circle cx="32" cy="37" r="14" fill="#7A5230" stroke="#0F3D4C" strokeWidth="2.2" />
+                <ellipse cx="32" cy="26" rx="9" ry="3.2" fill="#FAF4E8" stroke="#0F3D4C" strokeWidth="1.6" />
+              </>
+            ) : (
+              <>
+                <path
+                  d="M21 24 L43 24 L39 51 L25 51 Z"
+                  fill={primaryHex}
+                  stroke="#0F3D4C"
+                  strokeWidth="2.2"
+                  strokeLinejoin="round"
+                />
+                <ellipse cx="32" cy="24" rx="11" ry="3" fill={secondaryHex} stroke="#0F3D4C" strokeWidth="1.6" />
+                <circle cx="44" cy="25" r="4.5" fill="#FDE047" stroke="#0F3D4C" strokeWidth="1.5" />
+              </>
+            )}
+          </g>
+        )}
       </svg>
     </div>
   );
@@ -2375,10 +2531,13 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       ].filter((it): it is StoreCatalogItem => Boolean(it));
     }
     if (isBeachfrontHarborHub) {
+      const paidBeachwear = beachfrontHarborDepts.beachwear.items.filter(
+        (it) => storeItemUnitPrice(it) > 0,
+      );
       return [
         beachfrontHarborDepts.fishing_gear.items[0],
         beachfrontHarborDepts.beach_bar.items[0],
-        beachfrontHarborDepts.beachwear.items[0],
+        paidBeachwear[0] ?? beachfrontHarborDepts.beach_bar.items[3],
         beachfrontHarborDepts.fishing_gear.items[4] ?? beachfrontHarborDepts.fishing_gear.items[1],
       ].filter((it): it is StoreCatalogItem => Boolean(it));
     }
@@ -2411,9 +2570,12 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       ].filter((it): it is StoreCatalogItem => Boolean(it));
     }
     if (isBeachfrontHarborHub) {
+      const paidBeachwear = beachfrontHarborDepts.beachwear.items.filter(
+        (it) => storeItemUnitPrice(it) > 0,
+      );
       return [
         beachfrontHarborDepts.beach_bar.items[1] ?? beachfrontHarborDepts.beach_bar.items[0],
-        beachfrontHarborDepts.beachwear.items[1] ?? beachfrontHarborDepts.beachwear.items[0],
+        paidBeachwear[1] ?? paidBeachwear[0] ?? beachfrontHarborDepts.fishing_gear.items[1],
         beachfrontHarborDepts.fishing_gear.items[2] ?? beachfrontHarborDepts.fishing_gear.items[0],
         beachfrontHarborDepts.beach_bar.items[2] ?? beachfrontHarborDepts.beach_bar.items[0],
       ].filter((it): it is StoreCatalogItem => Boolean(it));
