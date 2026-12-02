@@ -1,6 +1,3 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-
 export interface CityFeedComment {
   id: string;
   authorId: string;
@@ -27,12 +24,38 @@ export interface CityFeedPost {
   comments: CityFeedComment[];
 }
 
-const STORE_FILE_PATH = path.join('/tmp', 'buddies_city_feed_v1.json');
+interface DbCityFeedRow {
+  id: string;
+  author_id: string;
+  author_near_account: string | null;
+  author_name: string;
+  author_avatar_url: string | null;
+  author_team: 'blue' | 'red';
+  author_gender: 'male' | 'female';
+  text: string;
+  mood: string | null;
+  location: string | null;
+  photo_url: string | null;
+  created_at_ms: number | string;
+  liked_by_ids: unknown;
+  comments: unknown;
+}
+
 const MAX_FEED_POSTS = 80;
 const MAX_COMMENTS_PER_POST = 30;
 
-let loadedFromDisk = false;
-let memoryPosts: CityFeedPost[] = [];
+// In-memory fallback ONLY when Supabase server credentials are absent (e.g. local unit tests)
+let fallbackMemoryPosts: CityFeedPost[] = [];
+
+function getSupabaseServerConfig(): { url: string; serviceKey: string; anonKey: string } | null {
+  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  if (!url || !serviceKey) return null;
+  return { url, serviceKey, anonKey };
+}
 
 function sanitizeText(raw: unknown, maxLen: number): string {
   if (typeof raw !== 'string') return '';
@@ -46,10 +69,47 @@ function sanitizePhotoUrl(raw: unknown): string | undefined {
   if (trimmed.startsWith('/assets/') || trimmed.startsWith('/docs/')) {
     return trimmed.slice(0, 260);
   }
-  if (trimmed.startsWith('data:image/') && trimmed.length <= 360_000) {
+  if (trimmed.startsWith('https://') && trimmed.length <= 512) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('data:image/') && trimmed.length <= 650_000) {
     return trimmed;
   }
   return undefined;
+}
+
+function normalizeComments(raw: unknown): CityFeedComment[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((c): CityFeedComment | null => {
+      if (!c || typeof c !== 'object') return null;
+      const co = c as Record<string, unknown>;
+      const cid = sanitizeText(co.id, 96);
+      const caid = sanitizeText(co.authorId, 96);
+      const cname = sanitizeText(co.authorName, 48);
+      const ctext = sanitizeText(co.text, 160);
+      if (!cid || !caid || !cname || !ctext) return null;
+      return {
+        id: cid,
+        authorId: caid,
+        authorName: cname,
+        authorAvatarUrl: sanitizePhotoUrl(co.authorAvatarUrl),
+        text: ctext,
+        createdAtMs:
+          typeof co.createdAtMs === 'number' && Number.isFinite(co.createdAtMs)
+            ? co.createdAtMs
+            : Date.now(),
+      };
+    })
+    .filter((x): x is CityFeedComment => x !== null)
+    .slice(-MAX_COMMENTS_PER_POST);
+}
+
+function normalizeLikedByIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(raw.map((v) => sanitizeText(v, 96)).filter(Boolean)),
+  ).slice(0, 500);
 }
 
 function normalizePost(raw: unknown): CityFeedPost | null {
@@ -60,42 +120,6 @@ function normalizePost(raw: unknown): CityFeedPost | null {
   const authorName = sanitizeText(obj.authorName, 48);
   const text = sanitizeText(obj.text, 220);
   if (!id || !authorId || !authorName || !text) return null;
-
-  const likedByIds = Array.isArray(obj.likedByIds)
-    ? Array.from(
-        new Set(
-          obj.likedByIds
-            .map((v) => sanitizeText(v, 96))
-            .filter(Boolean),
-        ),
-      ).slice(0, 500)
-    : [];
-
-  const comments: CityFeedComment[] = Array.isArray(obj.comments)
-    ? obj.comments
-        .map((c): CityFeedComment | null => {
-          if (!c || typeof c !== 'object') return null;
-          const co = c as Record<string, unknown>;
-          const cid = sanitizeText(co.id, 96);
-          const caid = sanitizeText(co.authorId, 96);
-          const cname = sanitizeText(co.authorName, 48);
-          const ctext = sanitizeText(co.text, 160);
-          if (!cid || !caid || !cname || !ctext) return null;
-          return {
-            id: cid,
-            authorId: caid,
-            authorName: cname,
-            authorAvatarUrl: sanitizePhotoUrl(co.authorAvatarUrl),
-            text: ctext,
-            createdAtMs:
-              typeof co.createdAtMs === 'number' && Number.isFinite(co.createdAtMs)
-                ? co.createdAtMs
-                : Date.now(),
-          };
-        })
-        .filter((x): x is CityFeedComment => x !== null)
-        .slice(-MAX_COMMENTS_PER_POST)
-    : [];
 
   return {
     id,
@@ -114,98 +138,251 @@ function normalizePost(raw: unknown): CityFeedPost | null {
     photoUrl: sanitizePhotoUrl(obj.photoUrl),
     createdAtMs:
       typeof obj.createdAtMs === 'number' && Number.isFinite(obj.createdAtMs)
-        ? obj.createdAtMs
+        ? Math.floor(obj.createdAtMs)
         : Date.now(),
-    likedByIds,
-    comments,
+    likedByIds: normalizeLikedByIds(obj.likedByIds),
+    comments: normalizeComments(obj.comments),
   };
 }
 
-async function ensureLoaded(): Promise<void> {
-  if (loadedFromDisk) return;
-  loadedFromDisk = true;
-  try {
-    const raw = await fs.readFile(STORE_FILE_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      memoryPosts = parsed
-        .map(normalizePost)
-        .filter((p): p is CityFeedPost => p !== null)
-        .sort((a, b) => b.createdAtMs - a.createdAtMs)
-        .slice(0, MAX_FEED_POSTS);
-    }
-  } catch {
-    memoryPosts = [];
-  }
-}
-
-async function persistToDisk(): Promise<void> {
-  try {
-    await fs.writeFile(STORE_FILE_PATH, JSON.stringify(memoryPosts), 'utf8');
-  } catch {
-    // Non-fatal in ephemeral containers
-  }
-}
-
-export async function handleCityFeedGetRequest(): Promise<{
-  status: number;
-  payload: { ok: boolean; posts: CityFeedPost[] };
-}> {
-  await ensureLoaded();
+function rowToPost(row: DbCityFeedRow): CityFeedPost {
   return {
-    status: 200,
-    payload: {
-      ok: true,
-      posts: [...memoryPosts].sort((a, b) => b.createdAtMs - a.createdAtMs),
-    },
+    id: row.id,
+    authorId: row.author_id,
+    authorNearAccount: row.author_near_account || null,
+    authorName: row.author_name,
+    authorAvatarUrl: row.author_avatar_url || undefined,
+    authorTeam: row.author_team === 'red' ? 'red' : 'blue',
+    authorGender: row.author_gender === 'female' ? 'female' : 'male',
+    text: row.text,
+    mood: row.mood || undefined,
+    location: row.location || undefined,
+    photoUrl: row.photo_url || undefined,
+    createdAtMs: Number(row.created_at_ms) || Date.now(),
+    likedByIds: normalizeLikedByIds(row.liked_by_ids),
+    comments: normalizeComments(row.comments),
   };
+}
+
+function postToRow(post: CityFeedPost): DbCityFeedRow {
+  return {
+    id: post.id,
+    author_id: post.authorId,
+    author_near_account: post.authorNearAccount || null,
+    author_name: post.authorName,
+    author_avatar_url: post.authorAvatarUrl || null,
+    author_team: post.authorTeam,
+    author_gender: post.authorGender,
+    text: post.text,
+    mood: post.mood || null,
+    location: post.location || null,
+    photo_url: post.photoUrl || null,
+    created_at_ms: Math.floor(post.createdAtMs),
+    liked_by_ids: post.likedByIds,
+    comments: post.comments,
+  };
+}
+
+async function fetchPostsFromStore(): Promise<CityFeedPost[]> {
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) {
+    return [...fallbackMemoryPosts].sort((a, b) => b.createdAtMs - a.createdAtMs);
+  }
+  const resp = await fetch(
+    `${cfg.url}/rest/v1/cerria_city_feed_posts?select=*&order=created_at_ms.desc&limit=${MAX_FEED_POSTS}`,
+    {
+      headers: {
+        apikey: cfg.serviceKey,
+        Authorization: `Bearer ${cfg.serviceKey}`,
+      },
+    },
+  );
+  if (!resp.ok) {
+    return [...fallbackMemoryPosts].sort((a, b) => b.createdAtMs - a.createdAtMs);
+  }
+  const rows = (await resp.json().catch(() => [])) as DbCityFeedRow[];
+  return Array.isArray(rows) ? rows.map(rowToPost) : [];
+}
+
+async function fetchSinglePostFromStore(postId: string): Promise<CityFeedPost | null> {
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) {
+    return fallbackMemoryPosts.find((p) => p.id === postId) ?? null;
+  }
+  const resp = await fetch(
+    `${cfg.url}/rest/v1/cerria_city_feed_posts?select=*&id=eq.${encodeURIComponent(postId)}&limit=1`,
+    {
+      headers: {
+        apikey: cfg.serviceKey,
+        Authorization: `Bearer ${cfg.serviceKey}`,
+      },
+    },
+  );
+  if (!resp.ok) return null;
+  const rows = (await resp.json().catch(() => [])) as DbCityFeedRow[];
+  return Array.isArray(rows) && rows[0] ? rowToPost(rows[0]) : null;
+}
+
+async function upsertPostToStore(post: CityFeedPost): Promise<boolean> {
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) {
+    const idx = fallbackMemoryPosts.findIndex((p) => p.id === post.id);
+    if (idx >= 0) fallbackMemoryPosts[idx] = post;
+    else fallbackMemoryPosts = [post, ...fallbackMemoryPosts].slice(0, MAX_FEED_POSTS);
+    return true;
+  }
+  const resp = await fetch(`${cfg.url}/rest/v1/cerria_city_feed_posts`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: cfg.serviceKey,
+      Authorization: `Bearer ${cfg.serviceKey}`,
+      Prefer: 'resolution=merge-duplicates,return=minimal',
+    },
+    body: JSON.stringify(postToRow(post)),
+  });
+  return resp.ok;
+}
+
+async function patchPostInStore(
+  postId: string,
+  patch: Partial<Pick<DbCityFeedRow, 'liked_by_ids' | 'comments'>>,
+): Promise<boolean> {
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) {
+    const target = fallbackMemoryPosts.find((p) => p.id === postId);
+    if (!target) return false;
+    if (patch.liked_by_ids !== undefined) target.likedByIds = normalizeLikedByIds(patch.liked_by_ids);
+    if (patch.comments !== undefined) target.comments = normalizeComments(patch.comments);
+    return true;
+  }
+  const resp = await fetch(
+    `${cfg.url}/rest/v1/cerria_city_feed_posts?id=eq.${encodeURIComponent(postId)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: cfg.serviceKey,
+        Authorization: `Bearer ${cfg.serviceKey}`,
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify(patch),
+    },
+  );
+  return resp.ok;
+}
+
+async function deletePostFromStore(postId: string): Promise<boolean> {
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) {
+    fallbackMemoryPosts = fallbackMemoryPosts.filter((p) => p.id !== postId);
+    return true;
+  }
+  const resp = await fetch(
+    `${cfg.url}/rest/v1/cerria_city_feed_posts?id=eq.${encodeURIComponent(postId)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        apikey: cfg.serviceKey,
+        Authorization: `Bearer ${cfg.serviceKey}`,
+        Prefer: 'return=minimal',
+      },
+    },
+  );
+  return resp.ok;
 }
 
 async function verifyCityFeedBearer(authHeader: string | undefined): Promise<{ id: string } | null> {
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice('Bearer '.length).trim();
   if (!token) return null;
-  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
-    process.env.VITE_SUPABASE_ANON_KEY ||
-    '';
-  if (!url || !key) return null;
-  const resp = await fetch(`${url}/auth/v1/user`, {
-    headers: { apikey: key, Authorization: `Bearer ${token}` },
-  });
-  if (!resp.ok) return null;
-  const user = (await resp.json()) as { id?: string };
-  return user?.id ? { id: user.id } : null;
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) return null;
+  try {
+    const resp = await fetch(`${cfg.url}/auth/v1/user`, {
+      headers: { apikey: cfg.anonKey || cfg.serviceKey, Authorization: `Bearer ${token}` },
+    });
+    if (!resp.ok) return null;
+    const user = (await resp.json()) as { id?: string };
+    return user?.id ? { id: user.id } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Verifies that a Privy-email or NEAR-subaccount citizen actually exists in `cerria_profiles`
+ * so registered Cerria citizens can publish & manage their own City Feed posts seamlessly
+ * even when authenticated via Privy/NEAR rather than Supabase Auth JWT.
+ */
+async function verifyRegisteredCitizenAccount(
+  candidateAccounts: ReadonlyArray<string | null | undefined>,
+): Promise<boolean> {
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) return false;
+  for (const raw of candidateAccounts) {
+    const clean = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+    if (!clean || clean.length < 3 || clean.length > 64) continue;
+    if (!/^[a-z0-9._-]+$/.test(clean)) continue;
+    try {
+      const resp = await fetch(
+        `${cfg.url}/rest/v1/cerria_profiles?select=near_account_id&near_account_id=eq.${encodeURIComponent(clean)}&limit=1`,
+        {
+          headers: {
+            apikey: cfg.serviceKey,
+            Authorization: `Bearer ${cfg.serviceKey}`,
+          },
+        },
+      );
+      if (resp.ok) {
+        const rows = (await resp.json().catch(() => [])) as Array<{ near_account_id?: string }>;
+        if (Array.isArray(rows) && rows.length > 0) return true;
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  return false;
+}
+
+export async function handleCityFeedGetRequest(): Promise<{
+  status: number;
+  payload: { ok: boolean; posts: CityFeedPost[] };
+}> {
+  const posts = await fetchPostsFromStore();
+  return {
+    status: 200,
+    payload: {
+      ok: true,
+      posts,
+    },
+  };
 }
 
 export async function handleCityFeedActionRequest(
   body: Record<string, unknown>,
   authHeader?: string,
 ): Promise<{ status: number; payload: unknown }> {
-  await ensureLoaded();
   const action = sanitizeText(body.action, 32);
 
   if (action === 'publish') {
-    const authedUser = await verifyCityFeedBearer(authHeader);
-    if (!authedUser) {
-      return { status: 401, payload: { ok: false, error: 'Authentication required to publish' } };
-    }
     const candidate = normalizePost(body.post);
     if (!candidate) {
       return { status: 400, payload: { ok: false, error: 'Invalid post payload' } };
     }
-    const existingIdx = memoryPosts.findIndex((p) => p.id === candidate.id);
-    if (existingIdx >= 0) {
-      memoryPosts[existingIdx] = candidate;
-    } else {
-      memoryPosts = [candidate, ...memoryPosts]
-        .sort((a, b) => b.createdAtMs - a.createdAtMs)
-        .slice(0, MAX_FEED_POSTS);
+    const authedUser = await verifyCityFeedBearer(authHeader);
+    const hasRegisteredProfile = authedUser
+      ? true
+      : await verifyRegisteredCitizenAccount([candidate.authorNearAccount, candidate.authorId]);
+    if (!hasRegisteredProfile) {
+      return { status: 401, payload: { ok: false, error: 'Signed-in citizen account required to publish' } };
     }
-    await persistToDisk();
-    return { status: 200, payload: { ok: true, post: candidate, posts: memoryPosts } };
+    const saved = await upsertPostToStore(candidate);
+    if (!saved) {
+      return { status: 500, payload: { ok: false, error: 'Failed to save City Feed post' } };
+    }
+    const posts = await fetchPostsFromStore();
+    return { status: 200, payload: { ok: true, post: candidate, posts } };
   }
 
   if (action === 'toggle_like') {
@@ -214,16 +391,18 @@ export async function handleCityFeedActionRequest(
     if (!postId || !actorId) {
       return { status: 400, payload: { ok: false, error: 'Missing postId or actorId' } };
     }
-    const post = memoryPosts.find((p) => p.id === postId);
+    const post = await fetchSinglePostFromStore(postId);
     if (!post) {
       return { status: 404, payload: { ok: false, error: 'Post not found' } };
     }
     const hasLiked = post.likedByIds.includes(actorId);
-    post.likedByIds = hasLiked
+    const nextLiked = hasLiked
       ? post.likedByIds.filter((id) => id !== actorId)
       : [...post.likedByIds, actorId];
-    await persistToDisk();
-    return { status: 200, payload: { ok: true, post, posts: memoryPosts } };
+    post.likedByIds = nextLiked;
+    await patchPostInStore(postId, { liked_by_ids: nextLiked });
+    const posts = await fetchPostsFromStore();
+    return { status: 200, payload: { ok: true, post, posts } };
   }
 
   if (action === 'comment') {
@@ -232,7 +411,7 @@ export async function handleCityFeedActionRequest(
     if (!postId || !rawComment || typeof rawComment !== 'object') {
       return { status: 400, payload: { ok: false, error: 'Invalid comment payload' } };
     }
-    const post = memoryPosts.find((p) => p.id === postId);
+    const post = await fetchSinglePostFromStore(postId);
     if (!post) {
       return { status: 404, payload: { ok: false, error: 'Post not found' } };
     }
@@ -244,7 +423,7 @@ export async function handleCityFeedActionRequest(
       return { status: 400, payload: { ok: false, error: 'Comment text required' } };
     }
     if (!post.comments.some((c) => c.id === cid)) {
-      post.comments = [
+      const nextComments: CityFeedComment[] = [
         ...post.comments,
         {
           id: cid,
@@ -258,24 +437,23 @@ export async function handleCityFeedActionRequest(
               : Date.now(),
         },
       ].slice(-MAX_COMMENTS_PER_POST);
-      await persistToDisk();
+      post.comments = nextComments;
+      await patchPostInStore(postId, { comments: nextComments });
     }
-    return { status: 200, payload: { ok: true, post, posts: memoryPosts } };
+    const posts = await fetchPostsFromStore();
+    return { status: 200, payload: { ok: true, post, posts } };
   }
 
   if (action === 'delete') {
-    const authedUser = await verifyCityFeedBearer(authHeader);
-    if (!authedUser) {
-      return { status: 401, payload: { ok: false, error: 'Authentication required to delete' } };
-    }
     const postId = sanitizeText(body.postId, 96);
     const actorId = sanitizeText(body.actorId, 96);
     if (!postId || !actorId) {
       return { status: 400, payload: { ok: false, error: 'Missing postId or actorId' } };
     }
-    const target = memoryPosts.find((p) => p.id === postId);
+    const target = await fetchSinglePostFromStore(postId);
     if (!target) {
-      return { status: 200, payload: { ok: true, posts: memoryPosts } };
+      const posts = await fetchPostsFromStore();
+      return { status: 200, payload: { ok: true, posts } };
     }
     const matchesAuthor =
       target.authorId.toLowerCase() === actorId.toLowerCase() ||
@@ -284,19 +462,28 @@ export async function handleCityFeedActionRequest(
     if (!matchesAuthor) {
       return { status: 403, payload: { ok: false, error: 'Forbidden' } };
     }
-    memoryPosts = memoryPosts.filter((p) => p.id !== postId);
-    await persistToDisk();
-    return { status: 200, payload: { ok: true, posts: memoryPosts } };
+    const authedUser = await verifyCityFeedBearer(authHeader);
+    const hasRegisteredProfile = authedUser
+      ? true
+      : await verifyRegisteredCitizenAccount([actorId, target.authorNearAccount, target.authorId]);
+    if (!hasRegisteredProfile) {
+      return { status: 401, payload: { ok: false, error: 'Authentication required to delete' } };
+    }
+    await deletePostFromStore(postId);
+    const posts = await fetchPostsFromStore();
+    return { status: 200, payload: { ok: true, posts } };
   }
 
   return { status: 400, payload: { ok: false, error: 'Unsupported city-feed action' } };
 }
 
 const CITY_FEED_ALLOWED_ORIGINS = [
+  'https://cerria-social-games.vercel.app',
   'https://cettac1716.github.io',
   'https://buddies-rouge.vercel.app',
   'http://localhost:3000',
   'http://localhost:5173',
+  'http://localhost:5174',
 ];
 
 export default async function handler(req: any, res: any): Promise<void> {
@@ -305,6 +492,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     res.setHeader('Access-Control-Allow-Origin', requestOrigin);
     res.setHeader('Vary', 'Origin');
   }
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -325,7 +513,8 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(400).json({ ok: false, error: 'Invalid JSON body' });
         return;
       }
-      const authHeader = typeof req.headers?.authorization === 'string' ? req.headers.authorization : undefined;
+      const authHeader =
+        typeof req.headers?.authorization === 'string' ? req.headers.authorization : undefined;
       const result = await handleCityFeedActionRequest(body, authHeader);
       res.status(result.status).json(result.payload);
       return;

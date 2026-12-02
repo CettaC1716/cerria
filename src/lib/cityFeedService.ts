@@ -184,13 +184,42 @@ export function subscribeToCityFeedRealtime(
   }
 }
 
+async function buildCityFeedPostHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (supabase) {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (token) headers.Authorization = `Bearer ${token}`;
+    } catch {
+      // continue without Supabase JWT (registered citizen profile fallback)
+    }
+  }
+  return headers;
+}
+
 export async function fetchCityFeedPosts(): Promise<CityFeedPost[]> {
   const cached = readCachedCityFeedPosts();
   try {
-    const resp = await fetch(resolveApiUrl('/api/city-feed'));
+    const resp = await fetch(resolveApiUrl('/api/city-feed'), { cache: 'no-store' });
     if (!resp.ok) return cached;
     const data = (await resp.json()) as { ok?: boolean; posts?: CityFeedPost[] };
     if (data?.ok && Array.isArray(data.posts)) {
+      // Backfill any locally-cached registered posts created before Supabase persistence
+      const serverIds = new Set(data.posts.map((p) => p.id));
+      const unsyncedLocal = cached.filter(
+        (p) => !serverIds.has(p.id) && Boolean(p.authorNearAccount || p.authorId),
+      );
+      if (unsyncedLocal.length > 0) {
+        const headers = await buildCityFeedPostHeaders();
+        for (const localPost of unsyncedLocal.slice(0, 6)) {
+          void fetch(resolveApiUrl('/api/city-feed'), {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ action: 'publish', post: localPost }),
+          }).catch(() => {});
+        }
+      }
       const merged = mergeCityFeedPosts(cached, data.posts);
       writeCachedCityFeedPosts(merged);
       return merged;
@@ -207,9 +236,10 @@ export async function publishCityFeedPost(post: CityFeedPost): Promise<CityFeedP
   broadcastCityFeedEvent({ type: 'publish', post });
 
   try {
+    const headers = await buildCityFeedPostHeaders();
     const resp = await fetch(resolveApiUrl('/api/city-feed'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ action: 'publish', post }),
     });
     if (resp.ok) {
@@ -320,9 +350,10 @@ export async function deleteCityFeedPost(
   broadcastCityFeedEvent({ type: 'delete', postId, actorId });
 
   try {
+    const headers = await buildCityFeedPostHeaders();
     const resp = await fetch(resolveApiUrl('/api/city-feed'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ action: 'delete', postId, actorId }),
     });
     if (resp.ok) {
