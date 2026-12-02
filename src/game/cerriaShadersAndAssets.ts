@@ -6835,7 +6835,7 @@ export async function loadAllRealBlitzAssets(
       return gltf;
     },
   );
-  const playerFemaleGlbPromise = loadOptionalGltf('/assets/avatars/cerria-female-03.glb').then(
+  const playerFemaleGlbPromise = loadOptionalGltf('/assets/avatars/cerria-female-03.glb?v=2').then(
     (gltf) => {
       if (gltf?.scene) {
         gltf.scene.userData.useMixamoLocomotionSuite = true;
@@ -13207,7 +13207,7 @@ function convertToStylizedPlayerCharacterMaterial(
     return thinOutlineMat;
   }
 
-  const isBlitzMaskMat = lowerName.startsWith('blitz_mask_');
+  const isBlitzMaskMat = lowerName.startsWith('blitz_mask_') || lowerName.startsWith('cerria_mask_');
   const isSkinMat = lowerName.includes('skin') || isBlitzMaskMat;
   const isHairMat =
     !isSkinMat &&
@@ -13503,7 +13503,7 @@ function isBlitzModularModel(root: THREE.Object3D | null | undefined): boolean {
   if (!root) return false;
   let found = false;
   root.traverse((obj) => {
-    if (!found && /^blitz_basedoll_(?:female|male)_mesh/i.test(obj.name || '')) {
+    if (!found && /^(?:cerria|blitz)_basedoll_(?:female|male)_mesh/i.test(obj.name || '')) {
       found = true;
     }
   });
@@ -13569,8 +13569,14 @@ function createBackSideOutlineMaterial(
   const stdMat = srcMat as THREE.MeshBasicMaterial & THREE.MeshStandardMaterial;
   const baseMap = stdMat.map ?? null;
   const lowerName = (stdMat.name || '').toLowerCase();
-  const isSkinMat = lowerName.includes('skin') || lowerName.startsWith('blitz_mask_');
-  const isHeadMat = lowerName === 'blitz_mask_head' || lowerName.startsWith('head_');
+  const isSkinMat =
+    lowerName.includes('skin') ||
+    lowerName.startsWith('blitz_mask_') ||
+    lowerName.startsWith('cerria_mask_');
+  const isHeadMat =
+    lowerName === 'blitz_mask_head' ||
+    lowerName === 'cerria_mask_head' ||
+    lowerName.startsWith('head_');
   const isCutoutHair =
     !isSkinMat &&
     isHairMeshHint &&
@@ -14845,7 +14851,7 @@ function getSanitizedCharCerriaTemplate(gltf: GLTF): SanitizedCharCerriaTemplate
       if (
         /^head_1\d\d/i.test(node.name) ||
         /(?:1m|2m)(?:highres)?(?:pbr|_|$)/i.test(node.name) ||
-        /^blitz_basedoll_male_mesh$/i.test(node.name)
+        /^(?:cerria|blitz)_basedoll_male_mesh$/i.test(node.name)
       ) {
         isMaleCustomCharacter = true;
       }
@@ -14904,7 +14910,7 @@ function getSanitizedCharCerriaTemplate(gltf: GLTF): SanitizedCharCerriaTemplate
           ? [(node as THREE.Mesh).material as THREE.Material]
           : [];
       for (const m of mList) {
-        if (/blitz_mask_head/i.test(m?.name || '')) {
+        if (/(?:cerria|blitz)_mask_head/i.test(m?.name || '')) {
           const std = m as THREE.MeshStandardMaterial;
           if (std.map) {
             blitzHeadSkinAtlasMap = std.map;
@@ -14922,7 +14928,7 @@ function getSanitizedCharCerriaTemplate(gltf: GLTF): SanitizedCharCerriaTemplate
             ? [(node as THREE.Mesh).material as THREE.Material]
             : [];
         for (const m of mList) {
-          if (/blitz_mask_/i.test(m?.name || '') && !/blitz_mask_head/i.test(m?.name || '')) {
+          if (/(?:cerria|blitz)_mask_/i.test(m?.name || '') && !/(?:cerria|blitz)_mask_head/i.test(m?.name || '')) {
             const std = m as THREE.MeshStandardMaterial;
             if (!std.map) {
               std.map = blitzHeadSkinAtlasMap;
@@ -14999,10 +15005,10 @@ function getSanitizedCharCerriaTemplate(gltf: GLTF): SanitizedCharCerriaTemplate
   // head is never recessed; updateBlitzBaseDollBodySkinTrim protects vy > 1.335 for neck/head).
   if (unifyWithRuntimeBackSideOutlines && pendingRuntimeOutlines.length >= 2) {
     const bodySkinItems = pendingRuntimeOutlines.filter((item) => {
-      if (!/^Blitz_BaseDoll_(?:Female|Male)_Mesh_\d+$/i.test(item.baseMesh.name || '')) {
+      if (!/^(?:cerria|blitz)_BaseDoll_(?:Female|Male)_Mesh_\d+$/i.test(item.baseMesh.name || '')) {
         return false;
       }
-      const hasHead = item.origMaterials.some((m) => /blitz_mask_head/i.test(m?.name || ''));
+      const hasHead = item.origMaterials.some((m) => /(?:cerria|blitz)_mask_head/i.test(m?.name || ''));
       return !hasHead;
     });
     if (bodySkinItems.length >= 2) {
@@ -15082,7 +15088,7 @@ function getSanitizedCharCerriaTemplate(gltf: GLTF): SanitizedCharCerriaTemplate
       !Array.isArray(outMat) &&
       !staticClothExcludeRe.test(baseNameLower) &&
       !isReplaceableDefaultGarment &&
-      !/^(?:hair|legs|feet|torso|blitz_basedoll)_/i.test(baseNameLower)
+      !/^(?:hair|legs|feet|torso|cerria_basedoll|blitz_basedoll)_/i.test(baseNameLower)
     ) {
       createdStaticClothOutlines.push(outMesh);
     }
@@ -19129,7 +19135,7 @@ function getBlitzBaseDollBodySkinStates(
     const mesh = node as THREE.Mesh;
     const lower = (mesh.name || '').toLowerCase();
     const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
-    const isHeadOrNeck = mats.some((m) => /blitz_mask_(?:head|neck)/i.test(m?.name || ''));
+    const isHeadOrNeck = mats.some((m) => /(?:cerria|blitz)_mask_(?:head|neck)/i.test(m?.name || ''));
     if (isHeadOrNeck) {
       const m = lower.match(/_mesh_(\d+)$/i);
       if (m) excludedOutlineSuffixes.add(m[1]);
@@ -19144,14 +19150,14 @@ function getBlitzBaseDollBodySkinStates(
     const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
     const isBodySkinMerged = /_bodyskin(?:_outline)?$/i.test(lower);
     const isHeadOrNeckMat =
-      !isBodySkinMerged && mats.some((m) => /blitz_mask_(?:head|neck)/i.test(m?.name || ''));
+      !isBodySkinMerged && mats.some((m) => /(?:cerria|blitz)_mask_(?:head|neck)/i.test(m?.name || ''));
     if (isHeadOrNeckMat) return;
     const outMatch = lower.match(/_mesh_(?:outline_(\d+)|(\d+)_outline)$/i);
     const outIdx = outMatch ? (outMatch[1] ?? outMatch[2]) : null;
     if (outIdx && excludedOutlineSuffixes.has(outIdx)) return;
     if (
-      /^blitz_basedoll_(?:male|female)(?:_mesh)?_bodyskin(?:_outline)?$/i.test(lower) ||
-      /^blitz_basedoll_(?:male|female)_mesh_(?:\d+(?:_outline)?|outline(?:_\d+)?)$/i.test(lower)
+      /^(?:cerria|blitz)_basedoll_(?:male|female)(?:_mesh)?_bodyskin(?:_outline)?$/i.test(lower) ||
+      /^(?:cerria|blitz)_basedoll_(?:male|female)_mesh_(?:\d+(?:_outline)?|outline(?:_\d+)?)$/i.test(lower)
     ) {
       ensurePerRigUniqueSkinGeometry(mesh);
       found.push({ mesh, originalIndex: getOrCapturePristineSkinIndex(mesh.geometry) });
@@ -19161,23 +19167,70 @@ function getBlitzBaseDollBodySkinStates(
   return found;
 }
 
-const SKIN_RECESS_CELL_M = 0.028;
-const SKIN_RECESS_SEARCH_R = 0.032;
-const SKIN_RECESS_MAX_TANGENTIAL_R = 0.011;
-const SKIN_RECESS_SIGNED_THRESH = -0.0085;
-const SKIN_RECESS_TARGET_CLEARANCE = 0.0115;
-const SKIN_RECESS_MAX_PUSH = 0.036;
+const SKIN_RECESS_TRI_CELL_M = 0.040;
+const SKIN_RECESS_RAY_MIN_T = -0.028;
+const SKIN_RECESS_RAY_MAX_T = 0.024;
+const SKIN_RECESS_GAP_THRESH = 0.0105;
+const SKIN_RECESS_TARGET_CLEARANCE = 0.0120;
+const SKIN_RECESS_MAX_PUSH = 0.026;
+const SKIN_RECESS_MIN_NORMAL_ALIGN = 0.35;
 
 function hashSpatialCell(cx: number, cy: number, cz: number): number {
   return (cx + 512) * 1048576 + (cy + 512) * 1024 + (cz + 512);
 }
 
 /**
- * Matches Cerria Studio (`l3_builder.py`) 1:1: keeps the Blitz Master BaseDoll body skin
- * 100% watertight (NEVER deletes body triangles -> zero holes on back, stomach, shoulders,
- * hips, thighs, or feet on any outfit) and instead smoothly recesses only the exact skin
- * vertices (+ companion outline vertices) that hug tightly beneath or poke through visible
- * opaque clothing using a fast 3D spatial hash + 1-ring boundary smoothing.
+ * Exact Möller–Trumbore ray-triangle intersection along a skin vertex's outward normal `(dx, dy, dz)`.
+ * Returns signed hit distance `t` (`t > 0`: cloth is `t` m outside skin; `t < 0`: skin pokes out of cloth by `-t` m),
+ * or `null` when the skin vertex is NOT covered by this triangle (e.g. exposed bare shoulders, keyholes, thighs, crotch).
+ */
+function intersectSkinNormalRayTriangle(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  cx: number,
+  cy: number,
+  cz: number,
+): number | null {
+  const e1x = bx - ax;
+  const e1y = by - ay;
+  const e1z = bz - az;
+  const e2x = cx - ax;
+  const e2y = cy - ay;
+  const e2z = cz - az;
+  const hx = dy * e2z - dz * e2y;
+  const hy = dz * e2x - dx * e2z;
+  const hz = dx * e2y - dy * e2x;
+  const a = e1x * hx + e1y * hy + e1z * hz;
+  if (Math.abs(a) < 1e-8) return null;
+  const f = 1 / a;
+  const sx = ox - ax;
+  const sy = oy - ay;
+  const sz = oz - az;
+  const u = f * (sx * hx + sy * hy + sz * hz);
+  if (u < -0.02 || u > 1.02) return null;
+  const qx = sy * e1z - sz * e1y;
+  const qy = sz * e1x - sx * e1z;
+  const qz = sx * e1y - sy * e1x;
+  const v = f * (dx * qx + dy * qy + dz * qz);
+  if (v < -0.02 || u + v > 1.02) return null;
+  return f * (e2x * qx + e2y * qy + e2z * qz);
+}
+
+/**
+ * Non-destructive 100% watertight Cerria BaseDoll skin recess using exact ray-triangle coverage +
+ * global cross-submesh welding (`Chest <-> UpperArm`, `Pelvis <-> Thigh`, `Midriff <-> Pelvis`).
+ * Exposed bare skin (off-shoulder rims, keyholes, exposed thighs, crotch) receives 0.00 mm push,
+ * while covered skin vertices that hug or poke through cloth recess smoothly inward without ripping seams.
  */
 function updateBlitzBaseDollBodySkinTrim<K extends keyof BlitzBodySkinActiveTrims>(
   glbRoot: THREE.Group,
@@ -19206,32 +19259,11 @@ function updateBlitzBaseDollBodySkinTrim<K extends keyof BlitzBodySkinActiveTrim
     restorePristineSkinPositions(geo);
   }
 
-  // 2. Collect all currently visible active garment meshes on the rig
-  const clothGrid = new Map<number, number[]>();
-  const addClothSample = (
-    px: number,
-    py: number,
-    pz: number,
-    nx: number,
-    ny: number,
-    nz: number,
-  ): void => {
-    const nLen = Math.hypot(nx, ny, nz);
-    if (nLen <= 1e-5) return;
-    const inv = 1 / nLen;
-    const cx = Math.floor(px / SKIN_RECESS_CELL_M);
-    const cy = Math.floor(py / SKIN_RECESS_CELL_M);
-    const cz = Math.floor(pz / SKIN_RECESS_CELL_M);
-    const key = hashSpatialCell(cx, cy, cz);
-    let bucket = clothGrid.get(key);
-    if (!bucket) {
-      bucket = [];
-      clothGrid.set(key, bucket);
-    }
-    bucket.push(px, py, pz, nx * inv, ny * inv, nz * inv);
-  };
+  // 2. Collect all currently visible active garment triangles into a fast spatial hash
+  const clothTriGrid = new Map<number, number[]>();
+  const clothTris: number[] = [];
+  let clothTriCount = 0;
 
-  let clothSampleCount = 0;
   let openFootSkinMinY = Infinity;
   let openFootSkinMaxY = -Infinity;
   let openFootSkinMaxZ = -Infinity;
@@ -19303,45 +19335,60 @@ function updateBlitzBaseDollBodySkinTrim<K extends keyof BlitzBodySkinActiveTrim
         }
       }
     }
-    if (!geo.getAttribute('normal')) {
-      geo.computeVertexNormals();
-    }
-    const norm = geo.getAttribute('normal') as THREE.BufferAttribute | undefined;
-    if (!norm) return;
 
-    // Add every garment vertex
-    for (let i = 0; i < pos.count; i++) {
-      addClothSample(
-        pos.getX(i),
-        pos.getY(i),
-        pos.getZ(i),
-        norm.getX(i),
-        norm.getY(i),
-        norm.getZ(i),
-      );
-      clothSampleCount++;
-    }
-    // Add triangle centroids + edge midpoints so wide low-poly cloth quads shield skin without gaps
     const idx = geo.getIndex();
-    const triCount = idx ? idx.count : pos.count;
-    for (let i = 0; i + 2 < triCount; i += 3) {
+    const triVertCount = idx ? idx.count : pos.count;
+    for (let i = 0; i + 2 < triVertCount; i += 3) {
       const ia = idx ? idx.getX(i) : i;
       const ib = idx ? idx.getX(i + 1) : i + 1;
       const ic = idx ? idx.getX(i + 2) : i + 2;
-      const ax = pos.getX(ia), ay = pos.getY(ia), az = pos.getZ(ia);
-      const bx = pos.getX(ib), by = pos.getY(ib), bz = pos.getZ(ib);
-      const cx = pos.getX(ic), cy = pos.getY(ic), cz = pos.getZ(ic);
-      const nax = norm.getX(ia), nay = norm.getY(ia), naz = norm.getZ(ia);
-      const nbx = norm.getX(ib), nby = norm.getY(ib), nbz = norm.getZ(ib);
-      const ncx = norm.getX(ic), ncy = norm.getY(ic), ncz = norm.getZ(ic);
-      addClothSample((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3, nax + nbx + ncx, nay + nby + ncy, naz + nbz + ncz);
-      addClothSample((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5, nax + nbx, nay + nby, naz + nbz);
-      addClothSample((bx + cx) * 0.5, (by + cy) * 0.5, (bz + cz) * 0.5, nbx + ncx, nby + ncy, nbz + ncz);
-      addClothSample((cx + ax) * 0.5, (cy + ay) * 0.5, (cz + az) * 0.5, ncx + nax, ncy + nay, ncz + naz);
+      const ax = pos.getX(ia);
+      const ay = pos.getY(ia);
+      const az = pos.getZ(ia);
+      const bx = pos.getX(ib);
+      const by = pos.getY(ib);
+      const bz = pos.getZ(ib);
+      const cx = pos.getX(ic);
+      const cy = pos.getY(ic);
+      const cz = pos.getZ(ic);
+      const e1x = bx - ax;
+      const e1y = by - ay;
+      const e1z = bz - az;
+      const e2x = cx - ax;
+      const e2y = cy - ay;
+      const e2z = cz - az;
+      const fnx = e1y * e2z - e1z * e2y;
+      const fny = e1z * e2x - e1x * e2z;
+      const fnz = e1x * e2y - e1y * e2x;
+      const flen = Math.hypot(fnx, fny, fnz);
+      if (flen < 1e-8) continue;
+      const invF = 1 / flen;
+      const tid = clothTriCount++;
+      clothTris.push(ax, ay, az, bx, by, bz, cx, cy, cz, fnx * invF, fny * invF, fnz * invF);
+
+      const minGx = Math.floor(Math.min(ax, bx, cx) / SKIN_RECESS_TRI_CELL_M) - 1;
+      const maxGx = Math.floor(Math.max(ax, bx, cx) / SKIN_RECESS_TRI_CELL_M) + 1;
+      const minGy = Math.floor(Math.min(ay, by, cy) / SKIN_RECESS_TRI_CELL_M) - 1;
+      const maxGy = Math.floor(Math.max(ay, by, cy) / SKIN_RECESS_TRI_CELL_M) + 1;
+      const minGz = Math.floor(Math.min(az, bz, cz) / SKIN_RECESS_TRI_CELL_M) - 1;
+      const maxGz = Math.floor(Math.max(az, bz, cz) / SKIN_RECESS_TRI_CELL_M) + 1;
+      for (let gx = minGx; gx <= maxGx; gx++) {
+        for (let gy = minGy; gy <= maxGy; gy++) {
+          for (let gz = minGz; gz <= maxGz; gz++) {
+            const cellKey = hashSpatialCell(gx, gy, gz);
+            let bucket = clothTriGrid.get(cellKey);
+            if (!bucket) {
+              bucket = [];
+              clothTriGrid.set(cellKey, bucket);
+            }
+            bucket.push(tid);
+          }
+        }
+      }
     }
   });
 
-  if (clothSampleCount === 0) return;
+  if (clothTriCount === 0) return;
 
   // 2.5 Footwear mode classification + procedural high-heel foot arching (BEFORE cloth recessing):
   // - Mode A: Shoes with a full built-in OpenFootSkin_Mesh (>= 0.082m ankle height, not a protruding flat duplicate)
@@ -19483,114 +19530,48 @@ function updateBlitzBaseDollBodySkinTrim<K extends keyof BlitzBodySkinActiveTrim
     }
   }
 
-  const computeAndApplyRecess = (
-    entry: StoredRigDefaultTorsoState['skinMeshes'][number],
-    invertNormals: boolean,
-  ): Float32Array | null => {
+  // 3. Global cross-submesh welded exact ray-triangle recess across ALL BaseDoll skin submeshes simultaneously!
+  //    By welding vertex keys, normals, and adjacency across Chest <-> UpperArm, Midriff <-> Pelvis,
+  //    and Pelvis <-> Thigh, seams NEVER rip apart and exposed bare skin (shoulders, keyholes, thighs, crotch)
+  //    stays at 0.00 mm pristine sculpted silhouette.
+  interface SkinSubmeshWork {
+    entry: StoredRigDefaultTorsoState['skinMeshes'][number];
+    geo: THREE.BufferGeometry;
+    pos: THREE.BufferAttribute;
+    norm: THREE.BufferAttribute;
+    vKeys: string[];
+    invertNormals: boolean;
+  }
+
+  const baseSkinWorks: SkinSubmeshWork[] = [];
+  const globalWeldedNormals = new Map<string, [number, number, number]>();
+  const globalAdj = new Map<string, Set<string>>();
+
+  for (const entry of bodySkinEntries) {
+    const lower = (entry.mesh.name || '').toLowerCase();
+    if (lower.includes('outline')) continue;
     const geo = ensurePerRigUniqueSkinGeometry(entry.mesh);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
-    if (!pos || pos.count === 0) return null;
+    if (!pos || pos.count === 0) continue;
     if (!geo.getAttribute('normal')) {
       geo.computeVertexNormals();
     }
     const norm = geo.getAttribute('normal') as THREE.BufferAttribute | undefined;
-    if (!norm) return null;
-
+    if (!norm) continue;
     const nv = pos.count;
-    const rawPush = new Float32Array(nv);
-    const maxD2 = SKIN_RECESS_SEARCH_R * SKIN_RECESS_SEARCH_R;
-    const maxTanD2 = SKIN_RECESS_MAX_TANGENTIAL_R * SKIN_RECESS_MAX_TANGENTIAL_R;
-    const nSign = invertNormals ? -1 : 1;
-    let maxPush = 0;
-
-    for (let i = 0; i < nv; i++) {
-      const vx = pos.getX(i);
-      const vy = pos.getY(i);
-      const vz = pos.getZ(i);
-      if (Math.abs(vx) > 0.655) continue; // always protect hands/fingers on merged _BodySkin
-      if (vy > 1.335) continue; // never recess neck/head boundary
-      // Protect the Calf <-> Feet ankle seam (y ~ 0.1017m) from recess-pinching on low-top sneakers/loafers
-      let ankleSeamScale = 1.0;
-      if (vy >= 0.072 && vy <= 0.128) {
-        const dAnkle = Math.abs(vy - 0.1017);
-        ankleSeamScale = Math.max(0, Math.min(1, (dAnkle - 0.014) / 0.016));
-        if (ankleSeamScale <= 1e-4) continue;
-      }
-
-      const nx = norm.getX(i) * nSign;
-      const ny = norm.getY(i) * nSign;
-      const nz = norm.getZ(i) * nSign;
-      const cx = Math.floor(vx / SKIN_RECESS_CELL_M);
-      const cy = Math.floor(vy / SKIN_RECESS_CELL_M);
-      const cz = Math.floor(vz / SKIN_RECESS_CELL_M);
-
-      let bestD2 = maxD2;
-      let bestSigned = -999;
-      for (let ox = -1; ox <= 1; ox++) {
-        for (let oy = -1; oy <= 1; oy++) {
-          for (let oz = -1; oz <= 1; oz++) {
-            const bucket = clothGrid.get(hashSpatialCell(cx + ox, cy + oy, cz + oz));
-            if (!bucket) continue;
-            for (let bi = 0; bi < bucket.length; bi += 6) {
-              const pnx = bucket[bi + 3];
-              const pny = bucket[bi + 4];
-              const pnz = bucket[bi + 5];
-              if (pnx * nx + pny * ny + pnz * nz <= 0.15) continue;
-              const dx = vx - bucket[bi];
-              const dy = vy - bucket[bi + 1];
-              const dz = vz - bucket[bi + 2];
-              const d2 = dx * dx + dy * dy + dz * dz;
-              if (d2 >= bestD2) continue;
-              const signed = dx * pnx + dy * pny + dz * pnz;
-              const tanD2 = d2 - signed * signed;
-              if (tanD2 > maxTanD2) continue;
-              bestD2 = d2;
-              bestSigned = signed;
-            }
-          }
-        }
-      }
-
-      if (bestSigned > SKIN_RECESS_SIGNED_THRESH) {
-        let push =
-          Math.min(
-            SKIN_RECESS_MAX_PUSH,
-            Math.max(0, bestSigned + SKIN_RECESS_TARGET_CLEARANCE),
-          ) * ankleSeamScale;
-        // Softly taper recess right near an open skirt/pants waistband (top 4.2cm of legs garment)
-        // so exposed midriff/waist skin never gets pinched inward above the waistband rim.
-        const legsTopY = activeTrims.legs?.maxGarmentY;
-        const torsoMinY = activeTrims.torso?.hemCoverMinY;
-        const hasExposedMidriffAboveLegs =
-          legsTopY !== undefined &&
-          (torsoMinY === undefined || torsoMinY > legsTopY + 0.015);
-        if (hasExposedMidriffAboveLegs && legsTopY !== undefined && vy >= legsTopY - 0.045 && vy <= legsTopY + 0.030) {
-          const depthBelowRim = legsTopY - vy;
-          const rimT = Math.max(0, Math.min(1, depthBelowRim / 0.045));
-          const smoothRimScale = rimT * rimT * (3 - 2 * rimT);
-          const minPokeGuard = bestSigned > 0.0005 ? Math.min(0.012, bestSigned + 0.003) : 0;
-          push = Math.max(minPokeGuard, push * smoothRimScale);
-        }
-        rawPush[i] = push;
-        if (push > maxPush) maxPush = push;
-      }
-    }
-
-    if (maxPush <= 1e-6) return null;
-
-    // Weld across UV seams & apply 1-ring boundary smoothing (matching l3_builder.py)
     const vKeys = new Array<string>(nv);
-    const keyMaxPush = new Map<string, number>();
     for (let i = 0; i < nv; i++) {
       const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
       vKeys[i] = k;
-      const prev = keyMaxPush.get(k);
-      if (prev === undefined || rawPush[i] > prev) {
-        keyMaxPush.set(k, rawPush[i]);
+      const acc = globalWeldedNormals.get(k);
+      if (acc) {
+        acc[0] += norm.getX(i);
+        acc[1] += norm.getY(i);
+        acc[2] += norm.getZ(i);
+      } else {
+        globalWeldedNormals.set(k, [norm.getX(i), norm.getY(i), norm.getZ(i)]);
       }
     }
-
-    const adj = new Map<string, Set<string>>();
     const idx = entry.originalIndex ?? geo.getIndex();
     if (idx) {
       const arr = idx.array;
@@ -19600,10 +19581,10 @@ function updateBlitzBaseDollBodySkinTrim<K extends keyof BlitzBodySkinActiveTrim
         const kc = vKeys[Number(arr[t + 2])];
         const link = (u: string, v: string) => {
           if (u === v) return;
-          let s = adj.get(u);
+          let s = globalAdj.get(u);
           if (!s) {
             s = new Set<string>();
-            adj.set(u, s);
+            globalAdj.set(u, s);
           }
           s.add(v);
         };
@@ -19615,46 +19596,162 @@ function updateBlitzBaseDollBodySkinTrim<K extends keyof BlitzBodySkinActiveTrim
         link(ka, kc);
       }
     }
+    baseSkinWorks.push({ entry, geo, pos, norm, vKeys, invertNormals: false });
+  }
 
-    const smoothedByKey = new Map<string, number>();
-    for (const [k, p] of keyMaxPush.entries()) {
-      if (p > 0) {
-        smoothedByKey.set(k, p);
-      } else {
-        const nb = adj.get(k);
-        if (nb && nb.size > 0) {
-          let sum = 0;
-          for (const q of nb) sum += keyMaxPush.get(q) ?? 0;
-          smoothedByKey.set(k, 0.45 * (sum / nb.size));
-        } else {
-          smoothedByKey.set(k, 0);
+  // Normalize global welded seam normals
+  for (const acc of globalWeldedNormals.values()) {
+    const len = Math.hypot(acc[0], acc[1], acc[2]);
+    if (len > 1e-6) {
+      acc[0] /= len;
+      acc[1] /= len;
+      acc[2] /= len;
+    }
+  }
+
+  const evalExactRayPush = (
+    vx: number,
+    vy: number,
+    vz: number,
+    nx: number,
+    ny: number,
+    nz: number,
+  ): number => {
+    if (Math.abs(vx) > 0.655) return 0; // always protect hands/fingers
+    if (vy > 1.335) return 0; // never recess neck/head boundary
+    // Protect the Calf <-> Feet ankle seam (y ~ 0.1017m) from recess-pinching on low-top sneakers/loafers
+    let ankleSeamScale = 1.0;
+    if (vy >= 0.072 && vy <= 0.128) {
+      const dAnkle = Math.abs(vy - 0.1017);
+      ankleSeamScale = Math.max(0, Math.min(1, (dAnkle - 0.014) / 0.016));
+      if (ankleSeamScale <= 1e-4) return 0;
+    }
+
+    const cx = Math.floor(vx / SKIN_RECESS_TRI_CELL_M);
+    const cy = Math.floor(vy / SKIN_RECESS_TRI_CELL_M);
+    const cz = Math.floor(vz / SKIN_RECESS_TRI_CELL_M);
+    const bucket = clothTriGrid.get(hashSpatialCell(cx, cy, cz));
+    if (!bucket || bucket.length === 0) return 0;
+
+    let bestT = 999.0;
+    let bestAbsT = 999.0;
+    for (let bi = 0; bi < bucket.length; bi++) {
+      const base = bucket[bi] * 12;
+      const fnx = clothTris[base + 9];
+      const fny = clothTris[base + 10];
+      const fnz = clothTris[base + 11];
+      // Reject perpendicular rolled-collar / rolled-shorts-hem faces so bare shoulders & thighs are NEVER falsely hit!
+      if (Math.abs(fnx * nx + fny * ny + fnz * nz) < SKIN_RECESS_MIN_NORMAL_ALIGN) continue;
+      const t = intersectSkinNormalRayTriangle(
+        vx,
+        vy,
+        vz,
+        nx,
+        ny,
+        nz,
+        clothTris[base],
+        clothTris[base + 1],
+        clothTris[base + 2],
+        clothTris[base + 3],
+        clothTris[base + 4],
+        clothTris[base + 5],
+        clothTris[base + 6],
+        clothTris[base + 7],
+        clothTris[base + 8],
+      );
+      if (t !== null && t >= SKIN_RECESS_RAY_MIN_T && t <= SKIN_RECESS_RAY_MAX_T) {
+        const absT = Math.abs(t);
+        if (absT < bestAbsT) {
+          bestAbsT = absT;
+          bestT = t;
         }
       }
     }
 
-    const disp = new Float32Array(nv * 3);
-    for (let i = 0; i < nv; i++) {
-      const push = smoothedByKey.get(vKeys[i]) ?? 0;
-      if (push <= 1e-6) continue;
-      const dx = -norm.getX(i) * nSign * push;
-      const dy = -norm.getY(i) * nSign * push;
-      const dz = -norm.getZ(i) * nSign * push;
-      disp[i * 3] = dx;
-      disp[i * 3 + 1] = dy;
-      disp[i * 3 + 2] = dz;
-      pos.setXYZ(i, pos.getX(i) + dx, pos.getY(i) + dy, pos.getZ(i) + dz);
-    }
-    pos.needsUpdate = true;
-    return disp;
+    if (bestT >= SKIN_RECESS_GAP_THRESH) return 0;
+    return Math.min(SKIN_RECESS_MAX_PUSH, Math.max(0, SKIN_RECESS_TARGET_CLEARANCE - bestT)) * ankleSeamScale;
   };
 
-  // 3. Apply non-destructive recess to every BaseDoll skin mesh + its 1:1 companion outline
-  for (const entry of bodySkinEntries) {
-    const lower = (entry.mesh.name || '').toLowerCase();
-    if (lower.includes('outline')) continue;
-    const disp = computeAndApplyRecess(entry, false);
+  const globalKeyMaxPush = new Map<string, number>();
+  let globalMaxPush = 0;
+  for (const work of baseSkinWorks) {
+    const nv = work.pos.count;
+    for (let i = 0; i < nv; i++) {
+      const k = work.vKeys[i];
+      if (globalKeyMaxPush.has(k)) continue;
+      const wn = globalWeldedNormals.get(k);
+      const nx = wn ? wn[0] : work.norm.getX(i);
+      const ny = wn ? wn[1] : work.norm.getY(i);
+      const nz = wn ? wn[2] : work.norm.getZ(i);
+      const push = evalExactRayPush(work.pos.getX(i), work.pos.getY(i), work.pos.getZ(i), nx, ny, nz);
+      globalKeyMaxPush.set(k, push);
+      if (push > globalMaxPush) globalMaxPush = push;
+    }
+  }
 
-    // Find companion outline (`_mesh_3_outline`, `_mesh_outline_3`, or `_bodyskin_outline`)
+  // Inward-only boundary smoothing: exposed bare-skin vertices (push === 0) stay strictly at 0.00 mm;
+  // covered vertices bordering exposed bare skin taper smoothly inward instead of pulling bare skin!
+  const globalSmoothedPush = new Map<string, number>();
+  if (globalMaxPush > 1e-6) {
+    for (const [k, p] of globalKeyMaxPush.entries()) {
+      if (p <= 1e-6) {
+        globalSmoothedPush.set(k, 0);
+        continue;
+      }
+      const nb = globalAdj.get(k);
+      if (nb && nb.size > 0) {
+        let exposedCount = 0;
+        let sum = 0;
+        for (const q of nb) {
+          const qp = globalKeyMaxPush.get(q) ?? 0;
+          sum += qp;
+          if (qp <= 1e-6) exposedCount++;
+        }
+        if (exposedCount > 0) {
+          // Gently taper covered hem vertex only when not actively poking out (> 6.5mm)
+          const avg = sum / nb.size;
+          globalSmoothedPush.set(k, p > SKIN_RECESS_TARGET_CLEARANCE + 0.001 ? p : Math.max(avg, p * 0.65));
+        } else {
+          globalSmoothedPush.set(k, p);
+        }
+      } else {
+        globalSmoothedPush.set(k, p);
+      }
+    }
+  }
+
+  // Apply unified welded displacement to every BaseDoll skin submesh + its 1:1 companion outline
+  for (const work of baseSkinWorks) {
+    const nv = work.pos.count;
+    let disp: Float32Array | null = null;
+    if (globalMaxPush > 1e-6) {
+      disp = new Float32Array(nv * 3);
+      let anyMoved = false;
+      for (let i = 0; i < nv; i++) {
+        const k = work.vKeys[i];
+        const push = globalSmoothedPush.get(k) ?? 0;
+        if (push <= 1e-6) continue;
+        const wn = globalWeldedNormals.get(k);
+        const nx = wn ? wn[0] : work.norm.getX(i);
+        const ny = wn ? wn[1] : work.norm.getY(i);
+        const nz = wn ? wn[2] : work.norm.getZ(i);
+        const dx = -nx * push;
+        const dy = -ny * push;
+        const dz = -nz * push;
+        disp[i * 3] = dx;
+        disp[i * 3 + 1] = dy;
+        disp[i * 3 + 2] = dz;
+        work.pos.setXYZ(i, work.pos.getX(i) + dx, work.pos.getY(i) + dy, work.pos.getZ(i) + dz);
+        anyMoved = true;
+      }
+      if (anyMoved) {
+        work.pos.needsUpdate = true;
+      } else {
+        disp = null;
+      }
+    }
+
+    const lower = (work.entry.mesh.name || '').toLowerCase();
     const altCompanionKey = /_mesh_\d+$/i.test(lower)
       ? lower.replace(/_mesh_(\d+)$/i, '_mesh_outline_$1')
       : `${lower}_outline`;
@@ -19684,7 +19781,22 @@ function updateBlitzBaseDollBodySkinTrim<K extends keyof BlitzBodySkinActiveTrim
   for (const entry of bodySkinEntries) {
     const lower = (entry.mesh.name || '').toLowerCase();
     if (!lower.includes('outline') || pairedOutlines.has(entry.mesh)) continue;
-    computeAndApplyRecess(entry, true);
+    const outGeo = ensurePerRigUniqueSkinGeometry(entry.mesh);
+    const outPos = outGeo.getAttribute('position') as THREE.BufferAttribute | undefined;
+    const outNorm = outGeo.getAttribute('normal') as THREE.BufferAttribute | undefined;
+    if (!outPos || !outNorm) continue;
+    let moved = false;
+    for (let i = 0; i < outPos.count; i++) {
+      const nx = -outNorm.getX(i);
+      const ny = -outNorm.getY(i);
+      const nz = -outNorm.getZ(i);
+      const push = evalExactRayPush(outPos.getX(i), outPos.getY(i), outPos.getZ(i), nx, ny, nz);
+      if (push > 1e-6) {
+        outPos.setXYZ(i, outPos.getX(i) - nx * push, outPos.getY(i) - ny * push, outPos.getZ(i) - nz * push);
+        moved = true;
+      }
+    }
+    if (moved) outPos.needsUpdate = true;
   }
 
   // 4. For footwear with a full built-in OpenFootSkin_Mesh (sandals & open-toe heels), cleanly remove

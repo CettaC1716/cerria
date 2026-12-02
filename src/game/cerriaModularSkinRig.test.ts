@@ -2734,7 +2734,7 @@ test('Blitz BaseDoll stays 100% watertight (zero holes) and recesses only covere
     bodyGroup.traverse((node) => {
       if (!(node as THREE.Mesh).isMesh) return;
       const mesh = node as THREE.Mesh;
-      if (!/^blitz_basedoll_female_mesh_(?:3|4|bodyskin)$/i.test(mesh.name)) return;
+      if (!/^(?:cerria|blitz)_basedoll_female_mesh_(?:3|4|bodyskin)$/i.test(mesh.name)) return;
       const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
       const idx = mesh.geometry.getIndex();
       if (!pos || !idx) return;
@@ -2795,5 +2795,76 @@ test('Blitz BaseDoll stays 100% watertight (zero holes) and recesses only covere
   assert.ok(
     withRinger.frontChestAvgZ < baseline.frontChestAvgZ - 0.002,
     `Covered front chest skin should recess smoothly inward under tee (before=${baseline.frontChestAvgZ.toFixed(4)}, after=${withRinger.frontChestAvgZ.toFixed(4)})`,
+  );
+});
+
+test('Cerria Female Master BaseDoll has pure Cerria naming and zero exposed shoulder/thigh denting on off-shoulder knit & short shorts', async () => {
+  const basePath = 'public/assets/avatars/new-female-player.glb';
+  const knitPath = 'public/assets/outfit/cerria_torso_campaign_knit_f2870c81.glb';
+  const shortsPath = 'public/assets/outfit/cerria_legs_mira_shorts_o3_f.glb';
+  if (!fs.existsSync(basePath) || !fs.existsSync(knitPath) || !fs.existsSync(shortsPath)) {
+    return;
+  }
+
+  // 1. Verify zero legacy naming inside the GLB JSON chunk of new-female-player.glb & campaign knit
+  for (const p of [basePath, knitPath]) {
+    const raw = fs.readFileSync(p);
+    const jlen = raw.readUInt32LE(12);
+    const jsonText = raw.subarray(20, 20 + jlen).toString('utf8').toLowerCase();
+    assert.ok(!jsonText.includes('blitz'), `${p} must not contain legacy 'blitz' naming`);
+    assert.ok(!jsonText.includes('avakin'), `${p} must not contain legacy 'avakin' naming`);
+  }
+
+  const [baseGltf, knitGltf, shortsGltf] = await Promise.all([
+    loadRealDracoGlbForTest(basePath),
+    loadRealDracoGlbForTest(knitPath),
+    loadRealDracoGlbForTest(shortsPath),
+  ]);
+
+  const bodyGroup = new THREE.Group();
+  const rig = createMinimalBuddyRig(bodyGroup);
+  upgradeBuddyRigWithCharCerriaGlb(rig, baseGltf);
+
+  // Capture 100% pristine undented BaseDoll coordinates (before any garment recess runs)
+  const pristineExposed = new Map<string, [number, number, number]>();
+  bodyGroup.traverse((node) => {
+    if (!(node as THREE.Mesh).isMesh) return;
+    const mesh = node as THREE.Mesh;
+    if (!/^(?:cerria|blitz)_basedoll_female_mesh_(?:\d+|bodyskin)$/i.test(mesh.name)) return;
+    const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (!pos) return;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      // Track exposed bare top-of-shoulder (y > 1.275, |x| < 0.175) and exposed lower thigh (y in [0.55, 0.68])
+      if ((y > 1.275 && Math.abs(x) < 0.175) || (y >= 0.55 && y <= 0.68)) {
+        pristineExposed.set(`${mesh.name}:${i}`, [x, y, z]);
+      }
+    }
+  });
+  assert.ok(pristineExposed.size > 50, 'Expected exposed shoulder & thigh pristine vertices');
+
+  // Equip off-shoulder Campaign Knit + Mira Short Shorts
+  applyEquippedTorsoToBuddyRig(rig, knitGltf);
+  applyEquippedApparelSlotToBuddyRig(rig, 'legs', shortsGltf);
+
+  let maxExposedShift = 0;
+  bodyGroup.traverse((node) => {
+    if (!(node as THREE.Mesh).isMesh) return;
+    const mesh = node as THREE.Mesh;
+    if (!/^(?:cerria|blitz)_basedoll_female_mesh_(?:\d+|bodyskin)$/i.test(mesh.name)) return;
+    const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (!pos) return;
+    for (let i = 0; i < pos.count; i++) {
+      const bPos = pristineExposed.get(`${mesh.name}:${i}`);
+      if (!bPos) continue;
+      const d = Math.hypot(pos.getX(i) - bPos[0], pos.getY(i) - bPos[1], pos.getZ(i) - bPos[2]);
+      if (d > maxExposedShift) maxExposedShift = d;
+    }
+  });
+  assert.ok(
+    maxExposedShift < 0.0005,
+    `Exposed bare shoulder & thigh skin must remain 0.00mm undented (<0.5mm), got ${(maxExposedShift * 1000).toFixed(2)}mm`,
   );
 });

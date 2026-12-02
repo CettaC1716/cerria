@@ -138,12 +138,17 @@ export function classifyAvatarMeshRole(meshName: string): AvatarMeshRole {
   if (!rawLower) return 'other';
   const isOutline = rawLower.endsWith('_outline') || rawLower.includes('_outline');
   const rawBaseLower = rawLower.replace(/_outline$/i, '');
-  // New Blender Blitz_* modular dolls: exact base primitive (no _N suffix) is the head mesh;
-  // _1.._10 are body skin parts; Blitz_Hair_* / Blitz_*_Hair are hair; shoes/legs/top/acc are clothing.
-  if (rawBaseLower === 'blitz_basedoll_female_mesh' || rawBaseLower === 'blitz_basedoll_male_mesh') {
+  // Modular Cerria/Blitz BaseDolls: exact base primitive (no _N suffix) is the head mesh;
+  // _1.._10 are body skin parts; Hair_* is hair; shoes/legs/top/acc are clothing.
+  if (
+    rawBaseLower === 'cerria_basedoll_female_mesh' ||
+    rawBaseLower === 'cerria_basedoll_male_mesh' ||
+    rawBaseLower === 'blitz_basedoll_female_mesh' ||
+    rawBaseLower === 'blitz_basedoll_male_mesh'
+  ) {
     return isOutline ? 'head_outline' : 'head';
   }
-  if (rawBaseLower.startsWith('blitz_basedoll_')) {
+  if (rawBaseLower.startsWith('cerria_basedoll_') || rawBaseLower.startsWith('blitz_basedoll_')) {
     return isOutline ? 'torso_skin_outline' : 'torso_skin';
   }
   if (rawBaseLower.startsWith('blitz_')) {
@@ -1507,7 +1512,7 @@ export function sanitizeAvatarAnatomyAndSkinSeams(
   // hidden skin; skip legacy seam culling/tucking so hand/head/outfit geometry stays untouched.
   let hasBlitzBaseDoll = false;
   sceneRoot.traverse((obj) => {
-    if (!hasBlitzBaseDoll && /^blitz_basedoll_(?:female|male)_mesh/i.test(obj.name || '')) {
+    if (!hasBlitzBaseDoll && /^(?:cerria|blitz)_basedoll_(?:female|male)_mesh/i.test(obj.name || '')) {
       hasBlitzBaseDoll = true;
     }
   });
@@ -1645,7 +1650,10 @@ export function computeStandardizedAvatarRigMetrics(
       ) {
         hasFeetOrLegs = true;
       }
-    } else if (role === 'torso_skin' && (mesh.name || '').toLowerCase().startsWith('blitz_basedoll_')) {
+    } else if (
+      role === 'torso_skin' &&
+      /^(?:cerria|blitz)_basedoll_/i.test(mesh.name || '')
+    ) {
       hasFeetOrLegs = true;
     }
   });

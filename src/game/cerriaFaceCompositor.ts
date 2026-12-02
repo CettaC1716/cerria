@@ -879,7 +879,7 @@ export function ensurePerRigUniqueSkinMaterials(
   }
 
   const isolateOne = (rawMat: THREE.Material): THREE.Material => {
-    if (!rawMat || !/blitz_mask_/i.test(rawMat.name || '')) {
+    if (!rawMat || !/(?:cerria|blitz)_mask_/i.test(rawMat.name || '')) {
       return rawMat;
     }
     if (!rawMat.userData?.__baseFaceOriginalMap && (rawMat as THREE.MeshStandardMaterial).map) {
@@ -935,7 +935,7 @@ export function ensurePerRigUniqueSkinMaterials(
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const rawMat of mats) {
       if (!rawMat || seen.has(rawMat)) continue;
-      if (/blitz_mask_/i.test(rawMat.name || '')) {
+      if (/(?:cerria|blitz)_mask_/i.test(rawMat.name || '')) {
         seen.add(rawMat);
         found.push(rawMat as THREE.MeshStandardMaterial);
       }
