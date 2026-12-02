@@ -278,71 +278,74 @@ def clean_end_fascia(rgb, pearl_col, is_front=True):
     return sym
 
 
-def build_moncong_wrap_texture(fascia_rgb, pearl_col, out_w=840, out_h=512, is_front=True):
+def build_moncong_wrap_texture(fascia_rgb, pearl_col, zn_bot_saloon=0.355, zn_top_saloon=0.735, out_w=840, out_h=512, is_front=True):
     """
     Composites ONE 100% SEAMLESS continuous wrap-around texture for the ENTIRE 3D curved moncong
     (phi in [-pi/2 .. +pi/2] -> u in [0..1], zn in [0..1] -> v in [0..1]):
-      - Outer wings u in [0.00..0.19] & [0.81..1.00]: sweeping panoramic teardrop side cab windows
-        matching the EXACT passenger saloon window beltline (zn in [0.36..0.72]) at u=0 & u=1!
-      - Clean sculpted pearl-white A-pillars at u in [0.19..0.24] & [0.76..0.81]
-      - Center panoramic visor u in [0.22..0.78]: 1:1 blueprint Front/Rear fascia softly alpha-blended
-        onto the uniform pearl-white moncong body!
-    Result: ZERO UV seam anywhere on the curved nose, headlights, taillights, A-pillars, or cab glass!
+      - Outer wings u in [0.00..0.21] & [0.79..1.00]: sleek rounded swept side cab windows
+        matched pixel-for-pixel to the saloon's exact (zn_bot_saloon..zn_top_saloon) black band!
+      - Clean sculpted pure-white A-pillars at u in [0.21..0.25] & [0.75..0.79]
+      - Center panoramic visor u in [0.215..0.785]: 1:1 blueprint Front/Rear fascia softly alpha-blended
+        onto the uniform showroom-white moncong body!
     """
     canvas = np.full((out_h, out_w, 3), pearl_col, dtype=np.float32)
 
-    # Coordinate grids: u in [0..1] (0=right cheek, 0.5=front centerline, 1=left cheek), zn in [0..1] (0=bottom, 1=top)
     uu = np.linspace(0.0, 1.0, out_w)[None, :]
     zz = np.linspace(1.0, 0.0, out_h)[:, None]  # top row = zn=1.0, bottom row = zn=0.0
 
-    # Subtle realistic vertical pearl clearcoat shading (slightly cooler/darker right at the bottom skirt)
-    skirt_shade = np.where(zz < 0.045, 0.35 + (zz / 0.045) * 0.58, 0.93 + 0.07 * np.clip((zz - 0.045) / 0.30, 0.0, 1.0))
+    # Subtle clean dark under-skirt edge at very bottom
+    skirt_shade = np.where(zz < 0.040, 0.30 + (zz / 0.040) * 0.68, 1.0)
     canvas *= skirt_shade[:, :, None]
 
-    # 1. SWEEPING PANORAMIC SIDE CAB WINDOWS on both cheeks (aligned pixel-exact to saloon beltline zn=[0.355..0.725]!)
-    #    Matches blueprint `3. LEFT SIDE ELEVATION` & Utsunomiya HU300: sleek swept arch curving cleanly down along
-    #    the A-pillar with a smooth rounded front-bottom corner (ZERO pinched beak, ZERO oval droop)!
-    d_side = np.minimum(uu, 1.0 - uu)  # 0 at saloon door post -> 0.5 at front centerline
-    win_w = 0.205
-    t_win = np.clip(d_side / win_w, 0.0, 1.0)
+    # 1. SLEEK ROUNDED SWEPT SIDE CAB WINDOWS (0-pixel step with saloon door band + generous smooth automotive fillet!)
+    #    Matches real Utsunomiya HU300 & LRV blueprint:
+    #    - At d_side = 0 (saloon edge): spans EXACTLY [zn_bot_saloon .. zn_top_saloon] with horizontal tangents!
+    #    - Sweeps forward smoothly to win_w = 0.195 with a curved descending top brow, taut slightly-rising lower sill,
+    #      and a large smooth rounded front nose corner (ZERO saggy belly, ZERO sharp 90-deg corner point!).
+    d_side = np.minimum(uu, 1.0 - uu)
+    win_w = 0.195
+    xw = d_side / win_w  # 0 at saloon seam -> 1 at front edge of side cab window
+    win_h = max(0.18, zn_top_saloon - zn_bot_saloon)
+    # Normalized vertical coordinate yw in [0..1] across the saloon band height
+    yw = (zz - zn_bot_saloon) / win_h
 
-    # Top edge sweeps smoothly down following the windshield rake (0.725 -> 0.355 along a smooth convex curve!)
-    # Bottom edge stays sleek & taut (0.355 -> gently swooping down to 0.305 -> curving smoothly up to meet top!)
-    # Using a smooth super-elliptical quarter-arch SDF guarantees 100% smooth rounded corners with ZERO sharp kinks!
-    cx_w = 0.0
-    cy_w = 0.355
-    # Map (d_side, zz) into normalized window space: xw in [0..1] across win_w, yw in [0..1] across window height
-    xw = d_side / win_w
-    bot_curve = 0.355 - 0.048 * np.sin(np.clip(xw, 0.0, 1.0) * math.pi)
-    top_curve = 0.725 - 0.025 * (np.clip(xw, 0.0, 1.0) ** 1.4)
-    # Smooth sweeping quarter-ellipse upper-front edge (top-left at xw=0 -> sweeps gracefully down to front-bottom corner!)
-    y_norm = (zz - bot_curve) / np.maximum(0.05, top_curve - bot_curve)
-    # Inside smooth rounded super-ellipse arch: xw^2.1 + max(0, y_norm)^2.1 <= 1.0 AND y_norm >= 0
-    arch_dist = (np.clip(xw, 0.0, 2.0) ** 2.15) + (np.clip(y_norm, 0.0, 2.0) ** 2.15)
-    in_mask = (arch_dist <= 1.00) & (y_norm >= 0.0) & (d_side <= win_w)
-    # Inner tinted glass inset cleanly inside the glossy black ceramic frit border
-    in_glass = (arch_dist <= 0.80) & (y_norm >= 0.095) & (d_side <= win_w - 0.015)
+    # Construct a C2-smooth rounded swept teardrop SDF in (xw, yw) space:
+    # - Horizontal tangent at top-left (0, 1) and bottom-left (0, 0) so it flows seamlessly out of the saloon band!
+    # - Smooth rounded front-bottom nose curve around (xw=0.86, yw=0.22) with zero sharp corner!
+    # Transform yw slightly upward as xw increases so the lower sill sweeps gracefully upward like a modern LRV!
+    sill_lift = 0.14 * (np.clip(xw, 0.0, 1.2) ** 1.75)
+    y_shifted = (yw - sill_lift) / np.maximum(0.25, 1.0 - sill_lift)
+    # Smooth rounded super-ellipse centered at (cx=0.0, cy=0.28) with upper arch radius 0.72 & lower belly radius 0.28:
+    # At xw=0: upper arch hits y_shifted=1.0 (exact zn_top_saloon!) and lower curve hits y_shifted=0.0 (exact zn_bot_saloon!)
+    # For xw>0: top & bottom curves smoothly converge to a ROUNDED vertical-tangent front nose at (xw=1.0, y_shifted=0.28)!
+    cy_n = 0.28
+    dy_n = np.where(y_shifted >= cy_n, (y_shifted - cy_n) / (1.0 - cy_n), (cy_n - y_shifted) / cy_n)
+    # Exponent 2.35 gives sleek automotive straighter top/bottom run + silky-smooth rounded nose fillet (ZERO point!)
+    sdf_val = (np.clip(xw, 0.0, 2.0) ** 2.35) + (np.clip(dy_n, 0.0, 2.0) ** 2.35)
 
-    # Smooth anti-aliased masks via soft distance blur
+    in_mask = (sdf_val <= 1.00) & (d_side <= win_w)
+    in_glass = (sdf_val <= 0.80) & (d_side <= win_w - 0.014)
+
     mask_alpha = box_blur_2d(in_mask.astype(np.float32), passes=2)
     glass_alpha = box_blur_2d(in_glass.astype(np.float32), passes=2)
 
-    # Rich glossy obsidian frit frame + realistic blue-green tinted panoramic cabin glass with soft interior depth
-    frit_col = np.array([0.11, 0.125, 0.135], dtype=np.float32)
-    glass_grad = np.clip((zz - 0.28) / 0.45, 0.0, 1.0)
+    # Rich glossy piano-black frit frame + mirror-clean deep jet-black tinted glass (ZERO olive/grey dust!)
+    frit_col = np.array([0.040, 0.050, 0.070], dtype=np.float32)
+    glass_grad = np.clip((zz - zn_bot_saloon) / win_h, 0.0, 1.0)
+    diag_band = np.exp(-(((d_side * 5.2 - (zz - 0.44)) / 0.085) ** 2)) * 0.13
     glass_col = np.stack([
-        0.22 + 0.14 * glass_grad,
-        0.27 + 0.15 * glass_grad,
-        0.28 + 0.14 * glass_grad,
+        0.042 + 0.036 * glass_grad + diag_band * 0.85,
+        0.058 + 0.050 * glass_grad + diag_band * 0.92,
+        0.090 + 0.070 * glass_grad + diag_band * 1.00,
     ], axis=-1).astype(np.float32)
 
     canvas = canvas * (1.0 - mask_alpha[:, :, None]) + frit_col * mask_alpha[:, :, None]
     canvas = canvas * (1.0 - glass_alpha[:, :, None]) + glass_col * glass_alpha[:, :, None]
 
-    # Subtle crisp lower body crease line continuing smoothly from the saloon skirt
-    crease_y = 0.165 + 0.012 * t_win
-    in_crease = (d_side <= 0.16) & (np.abs(zz - crease_y) < 0.0045)
-    canvas[in_crease] *= 0.82
+    # Subtle crisp cool-silver lower body crease line continuing smoothly from the saloon skirt
+    crease_y = 0.165 + 0.010 * np.clip(xw, 0.0, 1.0)
+    in_crease = (d_side <= 0.15) & (np.abs(zz - crease_y) < 0.0038)
+    canvas[in_crease] *= 0.88
 
     # 2. COMPOSITE 1:1 BLUEPRINT FRONT / REAR PANORAMIC FASCIA SEAMLESSLY IN THE CENTER [u = 0.215 .. 0.785]!
     #    Notice the wide clean pearl-white A-pillar buffer between side cab glass (u=0.174) and fascia glass (~u=0.25)!
@@ -379,22 +382,15 @@ def build_tram_pbr_atlas(blueprint_path):
       - Bottom-Right U=[0.82..1.00], V=[0.00..0.50] : Clean Pearl-Silver Metallic Roof + Subtle Panel Seams
     """
     full_rgb = load_image_rgb(blueprint_path)
-    pearl_col = np.array([0.90, 0.92, 0.94], dtype=np.float32)
+    # Pure crisp showroom glossy white (cool balanced — ZERO warm/dusty cream sepia tint!)
+    pearl_col = np.array([0.975, 0.986, 1.000], dtype=np.float32)
 
     # Extract all clean blueprint elevations (pantograph strictly excluded above y=444!)
     front_raw, _ = extract_clean_elevation(full_rgb, (148, 88, 355, 336), is_side=False)
     rear_raw, _ = extract_clean_elevation(full_rgb, (715, 92, 906, 326), is_side=False, trim_top_frac=0.105)
     left_side_rgb, _ = extract_clean_elevation(full_rgb, (72, 444, 954, 598), is_side=True)
 
-    # Symmetrical callout-free Front & Rear fascias -> seamless full wrap-around moncong textures!
-    front_fascia = clean_end_fascia(front_raw, pearl_col, is_front=True)
-    rear_fascia = clean_end_fascia(rear_raw, pearl_col, is_front=False)
-    front_moncong_wrap = build_moncong_wrap_texture(front_fascia, pearl_col, out_w=840, out_h=512, is_front=True)
-    rear_moncong_wrap = build_moncong_wrap_texture(rear_fascia, pearl_col, out_w=840, out_h=512, is_front=False)
-
     # STRAIGHT SALOON SIDES (strictly excluding the curved nose/tail cab tip! Starts right at the vertical door post!):
-    # On left_side_rgb: nose cab window ends at x=0.095*sw (front door starts right at 0.095*sw!).
-    # Rear door ends right at 0.905*sw (tail cab window begins after 0.905*sw!).
     sw = left_side_rgb.shape[1]
     sh = left_side_rgb.shape[0]
     pillar_strip = left_side_rgb[:, int(sw * 0.326) : int(sw * 0.335)].copy()
@@ -414,12 +410,37 @@ def build_tram_pbr_atlas(blueprint_path):
     # Flip horizontally so u=0 is Rear Saloon Post (-2.85m) and u=1 is Articulation Joint (+5.25m)!
     rear_car_side_aligned = rear_car_side[:, ::-1, :].copy()
 
-    # Clean top 5.5% roof trim & joint corner chamfer on straight saloon strips
+    # Clean top 5.5% roof trim, joint corner chamfer, AND erase the half-cut 2D side-mirror bracket above the cab door!
     top_trim = max(2, int(sh * 0.055))
     front_car_side_aligned[:top_trim, :, :] = pearl_col
     rear_car_side_aligned[:top_trim, :, :] = pearl_col
     front_car_side_aligned[: int(sh * 0.18), : int(front_car_side_aligned.shape[1] * 0.08), :] = pearl_col
     rear_car_side_aligned[: int(sh * 0.18), -int(rear_car_side_aligned.shape[1] * 0.08) :, :] = pearl_col
+    # Clean above-window white header right at the cab seam (removes half-cut blueprint mirror bracket!)
+    front_car_side_aligned[: int(sh * 0.255), -int(front_car_side_aligned.shape[1] * 0.05) :, :] = pearl_col
+    rear_car_side_aligned[: int(sh * 0.255), : int(rear_car_side_aligned.shape[1] * 0.05), :] = pearl_col
+
+    # Measure EXACT vertical black window-band bounds at the saloon-to-moncong seam (0-pixel step guarantee!)
+    def measure_seam_band(side_arr, col_idx):
+        col = side_arr[:, col_idx, :]
+        lum = 0.299 * col[:, 0] + 0.587 * col[:, 1] + 0.114 * col[:, 2]
+        # Window band lives in middle vertical range [15%..72%] from top (zn in [0.28..0.85])
+        y_lo, y_hi = int(sh * 0.15), int(sh * 0.72)
+        dark_rows = np.flatnonzero(lum[y_lo:y_hi] < 0.48) + y_lo
+        if len(dark_rows) > 8:
+            zn_top = 1.0 - (float(dark_rows[0]) / float(sh))
+            zn_bot = 1.0 - (float(dark_rows[-1]) / float(sh))
+            return zn_bot, zn_top
+        return 0.355, 0.735
+
+    f_zbot, f_ztop = measure_seam_band(front_car_side_aligned, -3)
+    r_zbot, r_ztop = measure_seam_band(rear_car_side_aligned, 2)
+
+    # Symmetrical callout-free Front & Rear fascias -> seamless full wrap-around moncong textures!
+    front_fascia = clean_end_fascia(front_raw, pearl_col, is_front=True)
+    rear_fascia = clean_end_fascia(rear_raw, pearl_col, is_front=False)
+    front_moncong_wrap = build_moncong_wrap_texture(front_fascia, pearl_col, zn_bot_saloon=f_zbot, zn_top_saloon=f_ztop, out_w=840, out_h=512, is_front=True)
+    rear_moncong_wrap = build_moncong_wrap_texture(rear_fascia, pearl_col, zn_bot_saloon=r_zbot, zn_top_saloon=r_ztop, out_w=840, out_h=512, is_front=False)
 
     # Build 2048 x 1024 atlas
     W, H = 2048, 1024
@@ -436,37 +457,38 @@ def build_tram_pbr_atlas(blueprint_path):
     # Bottom-Mid: Seamless Wrap-Around Rear Moncong (u: 840..1680, y: 512..1024)
     atlas[half_h:H, 840:1680] = rear_moncong_wrap
 
-    # Bottom-Right: Clean Pearl-White Automotive Roof Texture with Subtle Panel Seams (u: 1680..2048)
+    # Bottom-Right: Clean Pure Showroom Glossy White Roof with Crisp Cool Panel Seams (u: 1680..2048)
     roof_w = W - 1680
     roof_patch = np.full((half_h, roof_w, 3), pearl_col, dtype=np.float32)
     yy = np.linspace(-1.0, 1.0, half_h)[:, None]
-    shade = 1.0 - 0.06 * (yy ** 2)
+    shade = 1.0 - 0.03 * (yy ** 2)
     roof_patch *= shade[:, :, None]
-    roof_patch[int(half_h * 0.30) : int(half_h * 0.70), :] *= 0.94
+    roof_patch[int(half_h * 0.30) : int(half_h * 0.70), :] *= 0.97
     for frac in (0.20, 0.50, 0.80):
         c = int(roof_w * frac)
-        roof_patch[:, max(0, c - 2) : min(roof_w, c + 2)] *= 0.82
+        roof_patch[:, max(0, c - 1) : min(roof_w, c + 1)] *= 0.88
     atlas[half_h:H, 1680:W] = roof_patch
 
     atlas = np.clip(atlas, 0.0, 1.0)
 
-    # Derive Paired Emissive Map (Warm-Amber LED Destination Signs, Front LED Headlights, Rear Red Taillights!)
+    # Derive Paired Emissive Map FIRST (from original blueprint colors before showroom color-regrade!)
     R, G, B = atlas[:, :, 0], atlas[:, :, 1], atlas[:, :, 2]
     luma = 0.299 * R + 0.587 * G + 0.114 * B
+    chroma = np.maximum(np.maximum(R, G), B) - np.minimum(np.minimum(R, G), B)
 
     emissive = np.zeros_like(atlas)
     # 1. Warm Amber LED destination sign pixels (golden/orange pixels inside dark upper windshield / side sign)
-    is_amber_led = (R > 0.48) & (G > 0.30) & ((R - B) > 0.18) & (B < 0.45)
+    is_amber_led = (R > 0.45) & (G > 0.28) & ((R - B) > 0.16) & (B < 0.48)
     emissive[is_amber_led] = np.stack([
-        np.clip(R[is_amber_led] * 1.4, 0, 1),
-        np.clip(G[is_amber_led] * 1.05, 0, 1),
-        np.clip(B[is_amber_led] * 0.25, 0, 1),
+        np.clip(R[is_amber_led] * 1.45, 0, 1),
+        np.clip(G[is_amber_led] * 1.08, 0, 1),
+        np.clip(B[is_amber_led] * 0.22, 0, 1),
     ], axis=-1)
 
     # 2. Rear Swept Crimson Taillights (strictly inside Bottom-Mid Rear Moncong quadrant [840..1680]!)
     rear_zone = np.zeros((H, W), dtype=bool)
     rear_zone[half_h + int(half_h * 0.52) : H - int(half_h * 0.12), 840:1680] = True
-    is_taillight = rear_zone & (R > 0.42) & ((R - G) > 0.16) & ((R - B) > 0.16)
+    is_taillight = rear_zone & (R > 0.40) & ((R - G) > 0.15) & ((R - B) > 0.15)
     emissive[is_taillight] = np.stack([
         np.full(np.sum(is_taillight), 1.0, dtype=np.float32),
         np.full(np.sum(is_taillight), 0.12, dtype=np.float32),
@@ -474,28 +496,69 @@ def build_tram_pbr_atlas(blueprint_path):
     ], axis=-1)
 
     # 3. Front Swept LED Teardrop Headlights (strictly inside the bright white lens bulbs inside [0..840]!)
-    #    Fascia sits in x=[180..660], y=[half_h+48..half_h+499] -> headlights symmetrically around x=265 and x=575!
     yy_grid, xx_grid = np.mgrid[0:H, 0:W]
     hl_cy = half_h + int(half_h * 0.695)
     hl_l = (((xx_grid - 265.0) / 48.0) ** 2 + ((yy_grid - hl_cy) / 42.0) ** 2) <= 1.0
     hl_r = (((xx_grid - 575.0) / 48.0) ** 2 + ((yy_grid - hl_cy) / 42.0) ** 2) <= 1.0
-    is_headlight = (hl_l | hl_r) & (luma > 0.895)
+    is_headlight = (hl_l | hl_r) & (luma > 0.88)
     emissive[is_headlight] = np.stack([
         np.full(np.sum(is_headlight), 0.92, dtype=np.float32),
         np.full(np.sum(is_headlight), 0.97, dtype=np.float32),
         np.full(np.sum(is_headlight), 1.00, dtype=np.float32),
     ], axis=-1)
 
-    # Smooth Anti-Aliased ORM (silky-smooth glass reflections + pearl automotive clearcoat!)
-    paint_t = np.clip((luma - 0.46) / 0.18, 0.0, 1.0).astype(np.float32)
-    roughness = (0.10 * (1.0 - paint_t) + 0.25 * paint_t).astype(np.float32)
-    metallic = (0.24 * (1.0 - paint_t) + 0.18 * paint_t).astype(np.float32)
-    mullion_t = np.clip((0.16 - luma) / 0.10, 0.0, 1.0).astype(np.float32)
-    roughness = roughness * (1.0 - mullion_t) + 0.34 * mullion_t
-    roughness = box_blur_2d(roughness, passes=4)
-    metallic = box_blur_2d(metallic, passes=4)
-    roughness[half_h:H, 1680:W] = 0.26
-    metallic[half_h:H, 1680:W] = 0.20
+    # ==========================================================================
+    # SHOWROOM GLOSSY FINISH REGRADE:
+    #   - Eliminates 100% of dusty cream/sepia blueprint paper tint & olive glass grain!
+    #   - White Paint -> Pure crisp showroom white (#f9fbff .. #ffffff)
+    #   - Windows & Panoramic Glazing -> Clean deep glossy piano-black (#080d16 .. #131e2e)
+    #     with subtle crisp diagonal showroom glass reflection streaks!
+    #   - Preserves Amber LED signs, Crimson Taillights, Headlights, and Front Silver Chin!
+    # ==========================================================================
+    keep_accent = morph_dilate(is_amber_led | is_taillight | is_headlight, 2)
+
+    # Smooth continuous classification between Glossy Jet-Black Glass (luma < 0.50) and Pure Showroom White Paint (luma >= 0.64)
+    # Zero hard rectangular overrides -> buttery-smooth automotive transition across windshield, silver chin, and bumper!
+    white_t = np.clip((luma - 0.50) / 0.16, 0.0, 1.0)
+    # Clean showroom pure white target (lifting dusty 0.66..0.90 blueprint whites to 0.94..1.00 cool white!)
+    white_lum = 0.92 + 0.08 * np.clip((luma - 0.50) / 0.44, 0.0, 1.0)
+    clean_white = np.stack([
+        white_lum * 0.985,
+        white_lum * 0.993,
+        np.minimum(1.0, white_lum * 1.005),
+    ], axis=-1).astype(np.float32)
+
+    # Clean deep glossy piano-black glass target (replacing dusty olive-grey watercolor glass!)
+    u_norm = xx_grid / float(W)
+    v_norm = yy_grid / float(H)
+    sheen = (
+        np.exp(-(((np.mod(u_norm * 5.5 + v_norm * 1.8, 1.0) - 0.35) / 0.075) ** 2)) * 0.085
+        + np.exp(-(((np.mod(u_norm * 5.5 + v_norm * 1.8, 1.0) - 0.49) / 0.032) ** 2)) * 0.060
+    ).astype(np.float32)
+    pane_mask = np.clip((luma - 0.15) / 0.14, 0.0, 1.0).astype(np.float32)
+    glass_base_l = 0.035 + 0.055 * np.clip((luma - 0.14) / 0.36, 0.0, 1.0)
+    clean_glass = np.stack([
+        glass_base_l * 0.88 + sheen * pane_mask * 0.85,
+        glass_base_l * 1.02 + sheen * pane_mask * 0.93,
+        glass_base_l * 1.32 + sheen * pane_mask * 1.05,
+    ], axis=-1).astype(np.float32)
+
+    regraded = clean_glass * (1.0 - white_t[:, :, None]) + clean_white * white_t[:, :, None]
+
+    # Keep vivid emissive accents (amber LED signs, crimson taillights, diamond-white headlights) crisp & punchy
+    regraded[keep_accent] = atlas[keep_accent]
+    # Keep roof quadrant pure clean white
+    regraded[half_h:H, 1680:W] = roof_patch
+    atlas = np.clip(regraded, 0.0, 1.0)
+
+    # Smooth Anti-Aliased Glossy ORM (Mirror piano-black glass rough=0.05, Wet showroom white clearcoat rough=0.14!)
+    paint_t = np.clip((luma - 0.50) / 0.16, 0.0, 1.0).astype(np.float32)
+    roughness = (0.05 * (1.0 - paint_t) + 0.14 * paint_t).astype(np.float32)
+    metallic = (0.18 * (1.0 - paint_t) + 0.08 * paint_t).astype(np.float32)
+    roughness = box_blur_2d(roughness, passes=3)
+    metallic = box_blur_2d(metallic, passes=3)
+    roughness[half_h:H, 1680:W] = 0.14
+    metallic[half_h:H, 1680:W] = 0.08
     orm = np.stack([np.ones_like(roughness), roughness, metallic], axis=-1)
 
     def make_bl_img(name, rgb_topdown, colorspace="sRGB"):
@@ -872,8 +935,8 @@ def add_cyl_to_list(parts, name, radius, depth, loc, rot, mat, segs=20):
 
 def build_lrv_car_hardware(parent, name, is_front_car):
     """Builds all 3D mechanical exterior trim (HVAC, camera pods, wiper, wheels, bogies) joined into 1 mesh."""
-    m_pearl = make_simple_pbr("Mat_LRV_HvacPearl", (0.76, 0.79, 0.82), metallic=0.22, roughness=0.28)
-    m_dark = make_simple_pbr("Mat_LRV_HardwareDark", (0.075, 0.085, 0.100), metallic=0.55, roughness=0.40)
+    m_pearl = make_simple_pbr("Mat_LRV_HvacPearl", (0.97, 0.985, 1.00), metallic=0.08, roughness=0.14)
+    m_dark = make_simple_pbr("Mat_LRV_HardwareDark", (0.06, 0.08, 0.12), metallic=0.22, roughness=0.18)
 
     parts = []
     # 1. SLEEK LOW-PROFILE ROOFTOP HVAC FAIRING (NO PANTOGRAPH!)
@@ -930,10 +993,8 @@ def build_lrv_car_hardware(parent, name, is_front_car):
                     segs=18,
                 )
 
-    # 5. COUPLED-END ARTICULATION BULKHEAD COLLAR (compact elliptical seal: only 0.28m axial protrusion
-    #    so it NEVER pokes through the opposite car's roof or side walls on tight R=9m corners!)
-    drum_x = -5.18 if is_front_car else 5.18
-    add_box_to_list(parts, "ArticulationCollar", (0.36, 3.28, 4.28), (drum_x, 0.0, 2.52), (0, 0, 0), m_dark, bevel=0.14)
+    # (Coupled-end articulation bulkhead is already cleanly capped by the car shell at +/-5.25m;
+    #  omitting any protruding collar box/drum guarantees ZERO roof-shoulder poke-through!)
 
     # Join all hardware trim into ONE single mesh object (only 2 drawcalls: pearl + dark hardware!)
     bpy.ops.object.select_all(action="DESELECT")
