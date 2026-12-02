@@ -2127,14 +2127,16 @@ export function upgradeMeshToBlitzWorldMaterial(
           vec3 colorWithBounce = mix(albedo, uBounceColor, bounceAmt);
 
           float hemiFill = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+          float glossMix = clamp(uGlossStrength, 0.0, 1.0);
           vec3 warmShadowMul = mix(vec3(0.56, 0.50, 0.46), vec3(0.66, 0.66, 0.70), hemiFill * 0.55);
-          // Clean glossy automotive clearcoat vehicles (uGlossStrength > 0) use crisp cool-white sky shadows (zero muddy brown dust!)
-          vec3 cleanGlossShadowMul = mix(vec3(0.72, 0.76, 0.84), vec3(0.84, 0.88, 0.95), hemiFill * 0.65);
-          vec3 dayShadowMul = mix(warmShadowMul, cleanGlossShadowMul, clamp(uGlossStrength, 0.0, 1.0));
+          // Clean glossy automotive clearcoat vehicles (uGlossStrength > 0) use crisp cool-neutral shadows with true 3D depth (zero muddy dust, zero flat blowout!)
+          vec3 cleanGlossShadowMul = mix(vec3(0.54, 0.58, 0.66), vec3(0.66, 0.71, 0.79), hemiFill * 0.65);
+          vec3 dayShadowMul = mix(warmShadowMul, cleanGlossShadowMul, glossMix);
           vec3 nightShadowMul = mix(vec3(0.42, 0.45, 0.56), vec3(0.50, 0.54, 0.66), hemiFill * 0.55);
           vec3 shadowMul = mix(dayShadowMul, nightShadowMul, nightMix);
-          // Neutralize excessive warm yellow tint on showroom-white clearcoat surfaces while keeping sun direction & day/night!
-          vec3 cleanLightCol = mix(uLightColor, vec3(dot(uLightColor, vec3(0.299, 0.587, 0.114))) * vec3(1.01, 1.02, 1.04), clamp(uGlossStrength, 0.0, 1.0) * 0.72 * (1.0 - nightMix * 0.8));
+          // Calibrate exposure & neutralize warm yellow cast on showroom-white clearcoat vehicles so sunlit white sits cleanly in the world palette (~82-85% sRGB) with headroom for crisp specular highlights!
+          float lightLuma = dot(uLightColor, vec3(0.299, 0.587, 0.114));
+          vec3 cleanLightCol = mix(uLightColor, vec3(lightLuma) * vec3(0.73, 0.75, 0.78), glossMix * 0.88 * (1.0 - nightMix * 0.82));
           vec3 litColor = colorWithBounce * cleanLightCol * (0.94 + 0.14 * directSun);
           // Scale shadedColor by cleanLightCol so cast/form shadows stay strictly darker than litColor at dawn/day/dusk/night
           vec3 shadedColor = colorWithBounce * cleanLightCol * shadowMul;
@@ -2154,15 +2156,15 @@ export function upgradeMeshToBlitzWorldMaterial(
             float glassMask = smoothstep(0.36, 0.14, albedoLuma);
             float dayReflect = 1.0 - nightMix * 0.68;
 
-            // 1. Crisp sunlit specular highlight (mirror-tight on black glass, wet clearcoat on white paint)
-            float specPow = mix(32.0, 76.0, glassMask);
-            float specGain = mix(0.34, 0.78, glassMask);
-            float spec = pow(ndh, specPow) * specGain * mix(0.28, 1.0, castShadow) * dayReflect;
+            // 1. Crisp localized sunlit clearcoat highlight (mirror-tight on piano-black glass, wet automotive sheen on white paint)
+            float specPow = mix(48.0, 110.0, glassMask);
+            float specGain = mix(0.28, 0.56, glassMask);
+            float spec = pow(ndh, specPow) * specGain * mix(0.24, 1.0, castShadow) * dayReflect;
 
-            // 2. Smooth grazing-angle Fresnel sky reflection (gleaming blue-white sheen on curved glass & moncong!)
-            float fresnel = pow(1.0 - ndv, mix(3.4, 2.3, glassMask));
-            vec3 skyReflCol = mix(vec3(0.76, 0.86, 0.98), vec3(0.95, 0.98, 1.00), clamp(N.y * 0.5 + 0.5, 0.0, 1.0));
-            float reflGain = mix(0.20, 0.58, glassMask) * dayReflect;
+            // 2. Tight grazing-angle Fresnel sky reflection (keeps side windows rich deep piano-black instead of pale grey washout!)
+            float fresnel = pow(1.0 - ndv, mix(4.2, 3.8, glassMask));
+            vec3 skyReflCol = mix(vec3(0.54, 0.66, 0.80), vec3(0.78, 0.86, 0.94), hemiFill);
+            float reflGain = mix(0.09, 0.17, glassMask) * dayReflect;
 
             finalRgb += (skyReflCol * (fresnel * reflGain) + vec3(1.0, 0.995, 0.98) * spec) * uGlossStrength;
           }
@@ -41809,12 +41811,12 @@ export function createProceduralCityTramConsist(
           const matName = srcMat?.name ?? '';
           const hasBodyMap = Boolean(srcMat?.map);
           const tintHex = hasBodyMap
-            ? '#ffffff'
+            ? '#f2f5f9'
             : /HvacPearl/i.test(matName)
-            ? '#ffffff'
-            : '#18212f';
-          // Zero green grass bounce + full real-time showroom clearcoat & glossy piano-black glass reflections!
-          const glossStr = hasBodyMap ? 1.0 : /HvacPearl/i.test(matName) ? 0.85 : 0.65;
+            ? '#f2f5f9'
+            : '#141c28';
+          // Zero green grass bounce + balanced real-time showroom clearcoat & deep piano-black glass reflections!
+          const glossStr = hasBodyMap ? 0.95 : /HvacPearl/i.test(matName) ? 0.85 : 0.55;
 
           upgradeMeshToBlitzWorldMaterial(mesh, windUniforms, tintHex, 0.0, glossStr);
 
