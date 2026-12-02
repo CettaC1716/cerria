@@ -492,20 +492,27 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
         (characterGender === 'female' ? initialDraft : EMPTY_WARDROBE_DRAFT),
     ),
   }));
+  const characterGenderRef = useRef<'male' | 'female'>(characterGender);
+  characterGenderRef.current = characterGender;
+  const avatarMountGroupRef = useRef<THREE.Group | null>(null);
+  const studioIsSoftGlRef = useRef<boolean>(false);
+  const [studioStageReadySeq, setStudioStageReadySeq] = useState<number>(0);
+
   const history = historyByGender[characterGender];
   const setHistory = useCallback(
     (updater: React.SetStateAction<WardrobeHistoryState>) => {
+      const activeGender = characterGenderRef.current;
       setHistoryByGender((prev) => {
-        const cur = prev[characterGender];
+        const cur = prev[activeGender];
         const next = typeof updater === 'function' ? updater(cur) : updater;
         if (next === cur) return prev;
         return {
           ...prev,
-          [characterGender]: next,
+          [activeGender]: next,
         };
       });
     },
-    [characterGender],
+    [],
   );
   const [activeBottomTab, setActiveBottomTab] = useState<WardrobeBottomTabId>('outfit');
   const [activeCategory, setActiveCategory] = useState<WardrobeStudioCategoryId>('top');
@@ -941,65 +948,9 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
 
     const avatarMountGroup = new THREE.Group();
     turntable.add(avatarMountGroup);
-
-    const studioRig = createStudioDummyBuddyRig(avatarMountGroup, isSoftGl);
-    rigRef.current = studioRig;
-    activePoseActionRef.current = null;
-
-    // Load base avatar GLB for current gender, then apply active outfit draft & pose
-    (async () => {
-      const cached = getCachedLoadedBlitzAssets();
-      const baseGlbUrl =
-        characterGender === 'female'
-          ? '/assets/avatars/cerria-female-03.glb?v=3'
-          : '/assets/avatars/cerria-male-player.glb';
-      const baseGltf =
-        (characterGender === 'female' ? cached?.playerFemaleGlb : cached?.playerMaleGlb) ??
-        (await loadModularApparelGltf(baseGlbUrl));
-      if (disposed || !baseGltf) {
-        if (!disposed) setIsAvatarLoading(false);
-        return;
-      }
-
-      upgradeBuddyRigWithCharCerriaGlb(studioRig, baseGltf, null, null);
-      if (disposed) return;
-
-      const currentDraft = draftRef.current;
-      const urls = resolveWardrobeDraftToModularOutfitUrls(currentDraft, characterGender);
-      await setBuddyRigModularOutfitUrls(studioRig, urls);
-      if (disposed) return;
-
-      applyBuddyRigBodyShape(studioRig, resolveWardrobeDraftBodyShape(currentDraft));
-      applyBuddyRigFaceCustomization(
-        studioRig,
-        resolveWardrobeDraftFaceCustomization(currentDraft, characterGender),
-        characterGender,
-      );
-
-      if (currentDraft.clothingTintHex) {
-        applyCitizenClothingTint(studioRig, currentDraft.clothingTintHex, 0.45);
-      } else {
-        applyCitizenClothingTint(studioRig, '#ffffff', 0.0);
-      }
-
-      const animStyle = resolveWardrobeDraftAnimStyle(currentDraft);
-      activeDanceRef.current = { kind: animStyle.danceKind, tempoBpm: animStyle.tempoBpm };
-      if (animStyle.externalAnimGlbUrl && animStyle.externalClipKey) {
-        const extClip = await loadAndAttachExternalStyleAnimationClip(
-          studioRig,
-          animStyle.externalAnimGlbUrl,
-          animStyle.externalClipKey,
-        );
-        if (!disposed && extClip) {
-          applyStudioClipCandidates([extClip.name]);
-        } else if (!disposed) {
-          applyStudioClipCandidates(animStyle.clipCandidates);
-        }
-      } else {
-        applyStudioClipCandidates(animStyle.clipCandidates);
-      }
-      if (!disposed) setIsAvatarLoading(false);
-    })();
+    avatarMountGroupRef.current = avatarMountGroup;
+    studioIsSoftGlRef.current = isSoftGl;
+    setStudioStageReadySeq((s) => s + 1);
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
@@ -1184,7 +1135,7 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
       camera.position.set(0, smoothCamY, smoothDist);
       camera.lookAt(0, smoothTargetY, 0);
 
-      const ctrl = studioRig.customGlbController;
+      const ctrl = rigRef.current?.customGlbController;
       if (ctrl) {
         ctrl.mixer.update(dt);
         const head = ctrl.bones.get('Head');
@@ -1278,9 +1229,10 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
 
-      studioRig.customGlbController?.secondaryPhysics?.dispose();
-      studioRig.customGlbController?.mixer.stopAllAction();
+      rigRef.current?.customGlbController?.secondaryPhysics?.dispose();
+      rigRef.current?.customGlbController?.mixer.stopAllAction();
       rigRef.current = null;
+      avatarMountGroupRef.current = null;
       activePoseActionRef.current = null;
 
       floorShadowGeo.dispose();
@@ -1288,9 +1240,99 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
       floorShadowTex.dispose();
       renderer.dispose();
     };
-    // Rebuild studio stage cleanly when opened or gender changes
+    // Keep single WebGLRenderer & studio scene alive across Male/Female switches (0 WebGL context churn!)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, characterGender]);
+  }, [isOpen]);
+
+  // Lightweight avatar swap inside the existing WebGL studio stage when opening or toggling Male <-> Female
+  useEffect(() => {
+    if (!isOpen) return;
+    const mountGroup = avatarMountGroupRef.current;
+    if (!mountGroup) return;
+
+    let disposed = false;
+    setIsAvatarLoading(true);
+
+    // Dispose only the previous avatar rig without touching the WebGLRenderer or studio scene
+    rigRef.current?.customGlbController?.secondaryPhysics?.dispose();
+    rigRef.current?.customGlbController?.mixer.stopAllAction();
+    while (mountGroup.children.length > 0) {
+      mountGroup.remove(mountGroup.children[0]);
+    }
+    rigRef.current = null;
+    activePoseActionRef.current = null;
+
+    const studioRig = createStudioDummyBuddyRig(mountGroup, studioIsSoftGlRef.current);
+    rigRef.current = studioRig;
+
+    (async () => {
+      const cached = getCachedLoadedBlitzAssets();
+      const baseGlbUrl =
+        characterGender === 'female'
+          ? '/assets/avatars/cerria-female-03.glb?v=3'
+          : '/assets/avatars/cerria-male-player.glb';
+      const baseGltf =
+        (characterGender === 'female' ? cached?.playerFemaleGlb : cached?.playerMaleGlb) ??
+        (await loadModularApparelGltf(baseGlbUrl));
+      if (disposed || !baseGltf) {
+        if (!disposed) setIsAvatarLoading(false);
+        return;
+      }
+
+      upgradeBuddyRigWithCharCerriaGlb(studioRig, baseGltf, null, null);
+      if (disposed) return;
+
+      const currentDraft = draftRef.current;
+      const urls = resolveWardrobeDraftToModularOutfitUrls(currentDraft, characterGender);
+      await setBuddyRigModularOutfitUrls(studioRig, urls);
+      if (disposed) return;
+
+      applyBuddyRigBodyShape(studioRig, resolveWardrobeDraftBodyShape(currentDraft));
+      applyBuddyRigFaceCustomization(
+        studioRig,
+        resolveWardrobeDraftFaceCustomization(currentDraft, characterGender),
+        characterGender,
+      );
+
+      if (currentDraft.clothingTintHex) {
+        applyCitizenClothingTint(studioRig, currentDraft.clothingTintHex, 0.45);
+      } else {
+        applyCitizenClothingTint(studioRig, '#ffffff', 0.0);
+      }
+
+      const animStyle = resolveWardrobeDraftAnimStyle(currentDraft);
+      activeDanceRef.current = { kind: animStyle.danceKind, tempoBpm: animStyle.tempoBpm };
+      if (animStyle.externalAnimGlbUrl && animStyle.externalClipKey) {
+        const extClip = await loadAndAttachExternalStyleAnimationClip(
+          studioRig,
+          animStyle.externalAnimGlbUrl,
+          animStyle.externalClipKey,
+        );
+        if (!disposed && extClip) {
+          applyStudioClipCandidates([extClip.name]);
+        } else if (!disposed) {
+          applyStudioClipCandidates(animStyle.clipCandidates);
+        }
+      } else {
+        applyStudioClipCandidates(animStyle.clipCandidates);
+      }
+      if (!disposed) setIsAvatarLoading(false);
+    })();
+
+    return () => {
+      disposed = true;
+      studioRig.customGlbController?.secondaryPhysics?.dispose();
+      studioRig.customGlbController?.mixer.stopAllAction();
+      while (mountGroup.children.length > 0) {
+        mountGroup.remove(mountGroup.children[0]);
+      }
+      if (rigRef.current === studioRig) {
+        rigRef.current = null;
+      }
+      activePoseActionRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, characterGender, studioStageReadySeq]);
 
   // Async modular GLB garment swap — runs ONLY when modular garment slot IDs change
   useEffect(() => {
