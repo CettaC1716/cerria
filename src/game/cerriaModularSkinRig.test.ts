@@ -2877,4 +2877,27 @@ test('Cerria Female Master BaseDoll has pure Cerria naming and zero exposed shou
     maxExposedShift < 0.0005,
     `Exposed bare shoulder & thigh skin must remain 0.00mm undented (<0.5mm), got ${(maxExposedShift * 1000).toFixed(2)}mm`,
   );
+
+  // 3. Verify live player female avatar (cerria-female-03.glb) carries all 6 Body Shape morph targets on its BaseDoll
+  const liveFemalePath = 'public/assets/avatars/cerria-female-03.glb';
+  if (fs.existsSync(liveFemalePath)) {
+    const rawLive = fs.readFileSync(liveFemalePath);
+    const jlen = rawLive.readUInt32LE(12);
+    const liveJson = JSON.parse(rawLive.subarray(20, 20 + jlen).toString('utf8')) as {
+      meshes?: Array<{ name?: string; extras?: { targetNames?: string[] }; primitives?: Array<{ targets?: unknown[] }> }>;
+    };
+    const baseMesh = liveJson.meshes?.find(
+      (m) => /basedoll/i.test(m.name || '') && !/outline/i.test(m.name || ''),
+    );
+    assert.ok(baseMesh, 'cerria-female-03.glb must contain a BaseDoll mesh');
+    const tNames = baseMesh.extras?.targetNames ?? [];
+    for (const reqMorph of ['Bust_Size', 'Hip_Width', 'Glute_Projection', 'Waist_Slim', 'Thigh_Fullness', 'Shoulder_Width']) {
+      assert.ok(tNames.includes(reqMorph), `cerria-female-03.glb BaseDoll must include ${reqMorph} morph target`);
+    }
+    assert.equal(
+      baseMesh.primitives?.[0]?.targets?.length,
+      tNames.length,
+      'cerria-female-03.glb BaseDoll primitives must store all 6 morph targets',
+    );
+  }
 });

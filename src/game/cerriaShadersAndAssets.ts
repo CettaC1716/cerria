@@ -6835,7 +6835,7 @@ export async function loadAllRealBlitzAssets(
       return gltf;
     },
   );
-  const playerFemaleGlbPromise = loadOptionalGltf('/assets/avatars/cerria-female-03.glb?v=2').then(
+  const playerFemaleGlbPromise = loadOptionalGltf('/assets/avatars/cerria-female-03.glb?v=3').then(
     (gltf) => {
       if (gltf?.scene) {
         gltf.scene.userData.useMixamoLocomotionSuite = true;
@@ -20483,16 +20483,19 @@ export function applyBuddyRigBodyShape(
       const idx = dict[morphName];
       if (typeof idx === 'number' && idx >= 0 && idx < influences.length) {
         let weight = Math.max(0, Math.min(1, Number(rawWeight) || 0));
-        // Keep a clean ~2mm clearance under fitted garments by damping outward expansion morphs slightly on BaseDoll skin
-        if (
-          isBaseDollSkin &&
-          (morphName === 'Bust_Size' ||
+        // BaseDoll Bust_Size max delta (28.5mm) is ~11% larger than garment Bust_Size (25.5mm), so 0.89 matches 1:1 skin-tight;
+        // Hip/Glute/Thigh/Chest use 0.94 so body curves track fitted garments cleanly with zero floating gap!
+        if (isBaseDollSkin) {
+          if (morphName === 'Bust_Size') {
+            weight *= 0.89;
+          } else if (
             morphName === 'Hip_Width' ||
             morphName === 'Glute_Projection' ||
             morphName === 'Thigh_Fullness' ||
-            morphName === 'Chest_Build')
-        ) {
-          weight *= 0.84;
+            morphName === 'Chest_Build'
+          ) {
+            weight *= 0.94;
+          }
         }
         influences[idx] = weight;
         appliedMorphCount += 1;

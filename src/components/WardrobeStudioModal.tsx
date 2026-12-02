@@ -933,7 +933,7 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
       const cached = getCachedLoadedBlitzAssets();
       const baseGlbUrl =
         characterGender === 'female'
-          ? '/assets/avatars/cerria-female-03.glb?v=2'
+          ? '/assets/avatars/cerria-female-03.glb?v=3'
           : '/assets/avatars/cerria-male-player.glb';
       const baseGltf =
         (characterGender === 'female' ? cached?.playerFemaleGlb : cached?.playerMaleGlb) ??
