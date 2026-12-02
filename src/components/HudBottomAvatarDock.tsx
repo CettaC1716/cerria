@@ -61,6 +61,8 @@ export interface HudBottomAvatarDockProps {
   hasOwnedPairedAnimations?: boolean;
   isPairedModeActive?: boolean;
   isNpcChatSessionActive?: boolean;
+  /** Highlight the dock softly when Hana's onboarding spotlight focuses on it. */
+  isTourHighlighted?: boolean;
   /** WS27: Live pending togetherness action chip negotiated in chat, rendered in this NPC's profile dock. */
   pendingTogethernessChip?: PendingDockChip | null;
   /** True on first appearance of this category so a one-time small label accompanies the icon. */
@@ -241,6 +243,7 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
   hasOwnedPairedAnimations = false,
   isPairedModeActive = false,
   isNpcChatSessionActive = false,
+  isTourHighlighted = false,
   pendingTogethernessChip = null,
   showPendingChipLabel = false,
   onTapPendingTogethernessChip,
@@ -679,7 +682,11 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
       {/* Main Constant-Width 2-Tier Hero Dock (Scaled slightly on Tablet) */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
-        className="pointer-events-auto flex items-end gap-2"
+        className={`pointer-events-auto flex items-end gap-2 transition-all ${
+          isTourHighlighted
+            ? 'p-1.5 rounded-3xl ring-[3px] ring-amber-300 shadow-[0_0_28px_rgba(251,191,36,0.65)]'
+            : ''
+        }`}
       >
         {/* Left: Portrait Card with top-left overlapping status badge */}
         <div className="relative shrink-0">

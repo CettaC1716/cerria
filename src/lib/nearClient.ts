@@ -349,7 +349,7 @@ export async function checkCitizenSubAccountAvailability(handle: string): Promis
  */
 export function resolveApiUrl(path: string): string {
   if (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')) {
-    return `https://buddies-rouge.vercel.app${path}`;
+    return `https://cerria-social-games.vercel.app${path}`;
   }
   return path;
 }
@@ -390,49 +390,63 @@ export async function spawnSubAccountOnChainViaMaster(params: {
   const sessionPublicKey = await getOrCreateCitizenSessionPublicKey();
   const subAccountId = `${cleanHandle}.${NEAR_CONFIG.masterAccountId}`;
 
-  try {
-    const resp = await fetch(resolveApiUrl('/api/near-relayer'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'create_subaccount',
-        handle: cleanHandle,
-        sessionPublicKey,
-        email: params.email || undefined,
-        strictUniqueHandle: Boolean(params.strictUniqueHandle),
-      }),
-    });
-    const json = await resp.json().catch(() => null);
-    if (!resp.ok || json?.ok === false) {
+  const relayerUrl = resolveApiUrl('/api/near-relayer');
+  const requestInit: RequestInit = {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'create_subaccount',
+      handle: cleanHandle,
+      sessionPublicKey,
+      email: params.email || undefined,
+      strictUniqueHandle: Boolean(params.strictUniqueHandle),
+    }),
+  };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const resp = await fetch(relayerUrl, requestInit);
+      const json = await resp.json().catch(() => null);
+      if (!resp.ok || json?.ok === false) {
+        // Retry once on transient 5xx cold-start/gateway errors
+        if (attempt === 0 && resp.status >= 500) {
+          await new Promise((r) => setTimeout(r, 700));
+          continue;
+        }
+        return {
+          ok: false,
+          subAccountId,
+          sessionPublicKey,
+          custodyMode: 'session_key_ready',
+          code: json?.code ? String(json.code) : undefined,
+          error: String(
+            json?.error || `Could not create account ${subAccountId}. Try another name.`,
+          ),
+        };
+      }
+      if (json?.ok) {
+        setActiveWalletAuthKind('citizen-subaccount');
+        return {
+          ok: true,
+          subAccountId: String(json.subAccountId || subAccountId),
+          sessionPublicKey,
+          custodyMode: json.custodyMode || 'session_key_ready',
+          txHash: json.txHash ? String(json.txHash) : undefined,
+        };
+      }
+    } catch {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 700));
+        continue;
+      }
       return {
         ok: false,
         subAccountId,
         sessionPublicKey,
         custodyMode: 'session_key_ready',
-        code: json?.code ? String(json.code) : undefined,
-        error: String(
-          json?.error || `Could not create account ${subAccountId}. Try another name.`,
-        ),
+        error: 'Account service unreachable. Check your connection and try again.',
       };
     }
-    if (json?.ok) {
-      setActiveWalletAuthKind('citizen-subaccount');
-      return {
-        ok: true,
-        subAccountId: String(json.subAccountId || subAccountId),
-        sessionPublicKey,
-        custodyMode: json.custodyMode || 'session_key_ready',
-        txHash: json.txHash ? String(json.txHash) : undefined,
-      };
-    }
-  } catch {
-    return {
-      ok: false,
-      subAccountId,
-      sessionPublicKey,
-      custodyMode: 'session_key_ready',
-      error: 'Account service unreachable. Check your connection and try again.',
-    };
   }
 
   return {

@@ -11003,7 +11003,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     // =========================================================================
     // 3D GUIDED TUTORIAL WAYPOINT PATH (`hana` -> `kiosk` -> `none`)
     // =========================================================================
-    let activeTutorialWaypointTarget: 'none' | 'hana' | 'kiosk' | 'coord' = 'none';
+    let activeTutorialWaypointTarget: 'none' | 'hana' | 'kai' | 'tari' | 'kiosk' | 'coord' = 'none';
     const tutorialWaypointGroup = new THREE.Group();
     tutorialWaypointGroup.name = 'TutorialWaypointPathGroup3D';
     tutorialWaypointGroup.visible = false;
@@ -11062,7 +11062,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     const onSetTutorialWaypoint = (ev: Event) => {
       const detail = (
         ev as CustomEvent<{
-          target?: 'none' | 'hana' | 'kiosk' | 'coord';
+          target?: 'none' | 'hana' | 'kai' | 'tari' | 'kiosk' | 'coord';
           x?: number;
           z?: number;
           color?: string;
@@ -11089,11 +11089,19 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         }
       } else {
         activeTutorialWaypointTarget =
-          nextTarget === 'hana' || nextTarget === 'kiosk' ? nextTarget : 'none';
+          nextTarget === 'hana' ||
+          nextTarget === 'kai' ||
+          nextTarget === 'tari' ||
+          nextTarget === 'kiosk'
+            ? nextTarget
+            : 'none';
         tutorialWaypointPath = null;
         tutorialWaypointPathIdx = 0;
         tutorialWaypointMissionGuide =
-          activeTutorialWaypointTarget === 'hana' && Boolean(detail?.trackMissionGuide);
+          (activeTutorialWaypointTarget === 'hana' ||
+            activeTutorialWaypointTarget === 'kai' ||
+            activeTutorialWaypointTarget === 'tari') &&
+          Boolean(detail?.trackMissionGuide);
       }
       const hex =
         typeof detail?.color === 'string' && detail.color.length > 0
@@ -32782,6 +32790,70 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             hasLastRenderedCamPose = true;
           }
         }
+        // Indoor Glasshouse Cafe mission waypoint: continue guiding straight to Tari inside the cafe!
+        if (
+          activeTutorialWaypointTarget === 'tari' &&
+          !activeCitizenPortraitNpc &&
+          playerUnit &&
+          playerUnit.alive
+        ) {
+          const targetX = cafeMiraX;
+          const targetZ = cafeMiraZ;
+          const dx = targetX - playerUnit.x;
+          const dz = targetZ - playerUnit.z;
+          const dist = Math.hypot(dx, dz);
+          const yaw = Math.atan2(dx, dz);
+          if (tutorialWaypointMissionGuide && dist <= 2.35) {
+            activeTutorialWaypointTarget = 'none';
+            tutorialWaypointPath = null;
+            tutorialWaypointMissionGuide = false;
+            tutorialWaypointGroup.visible = false;
+            window.dispatchEvent(new CustomEvent('mission-guide-arrived'));
+          } else {
+            if (tutorialWaypointMissionGuide && now - missionGuideLastProgressAt >= 250) {
+              missionGuideLastProgressAt = now;
+              window.dispatchEvent(
+                new CustomEvent('mission-guide-progress', {
+                  detail: { distanceM: Math.round(dist) },
+                }),
+              );
+            }
+            const floorY = CAFE_ORIGIN_Y + 0.04;
+            tutorialWaypointGroup.visible = true;
+            const ringScale = 1.0 + Math.sin(timeSec * 4.5) * 0.12;
+            tutorialDestRingMesh.position.set(targetX, floorY + 0.1, targetZ);
+            tutorialDestRingMesh.scale.setScalar(ringScale);
+            tutorialDestRingMat.opacity = 0.65 + Math.sin(timeSec * 4.5) * 0.25;
+            const startOffset = 0.9;
+            const endOffset = 1.1;
+            const span = Math.max(0, dist - startOffset - endOffset);
+            const spacing = 1.45;
+            const neededCount = Math.min(
+              TUTORIAL_CHEVRON_COUNT,
+              span > 0.3 ? Math.max(1, Math.floor(span / spacing) + 1) : 0,
+            );
+            for (let ci = 0; ci < TUTORIAL_CHEVRON_COUNT; ci++) {
+              const item = tutorialChevronMeshes[ci];
+              if (ci >= neededCount) {
+                item.mesh.visible = false;
+                continue;
+              }
+              const frac = neededCount === 1 ? 0.5 : ci / neededCount;
+              const animatedFrac = (frac + ((timeSec * 0.42) % (1 / Math.max(1, neededCount)))) % 1;
+              const dAlong = startOffset + animatedFrac * span;
+              const cx = playerUnit.x + (dx / Math.max(0.01, dist)) * dAlong;
+              const cz = playerUnit.z + (dz / Math.max(0.01, dist)) * dAlong;
+              item.mesh.visible = true;
+              item.mesh.position.set(cx, floorY + 0.12, cz);
+              item.mesh.rotation.y = yaw;
+              const pulse = 0.5 + 0.5 * Math.sin(timeSec * 6.5 - ci * 0.75);
+              item.mat.opacity = 0.62 + pulse * 0.38;
+              item.mesh.scale.setScalar(0.82 + pulse * 0.18);
+            }
+          }
+        } else {
+          tutorialWaypointGroup.visible = false;
+        }
       } else if (npcCameraMode === 'casino_interior') {
         if (casinoInterior) casinoInterior.root.visible = true;
         const activeCasinoStationForVisuals =
@@ -32972,7 +33044,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         lobbyCafeNpc.exclamationGroup.visible = false;
         beachHouseNpc.exclamationGroup.visible = false;
 
-        // Update 3D Guided Tutorial Waypoint Chevron Path (`hana` or `kiosk`)
+        // Update 3D Guided Tutorial & Mission Waypoint Chevron Path (`hana`, `kai`, `tari`, `kiosk`, or `coord`)
         if (
           activeTutorialWaypointTarget !== 'none' &&
           worldModeRef.current !== 'warzone' &&
@@ -32990,6 +33062,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             lobbyCafeNpc.npcGrp.getWorldPosition(scratchLiveObjPos);
             targetX = scratchLiveObjPos.x;
             targetZ = scratchLiveObjPos.z;
+          } else if (activeTutorialWaypointTarget === 'kai') {
+            beachHouseNpc.npcGrp.getWorldPosition(scratchLiveObjPos);
+            targetX = scratchLiveObjPos.x;
+            targetZ = scratchLiveObjPos.z;
+          } else if (activeTutorialWaypointTarget === 'tari') {
+            // Outdoors: guide straight to the Glasshouse Cafe entrance door (continues inside to Tari once entered)
+            targetX = CAFE_EXTERIOR_DOOR_TRIGGER.x;
+            targetZ = CAFE_EXTERIOR_DOOR_TRIGGER.z;
           } else {
             // Guide to the nearest active City Transit Kiosk instead of always pointing back to West Plaza.
             const kioskTargets = getTransitKioskVisualTargets();
@@ -33050,12 +33130,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           const dist = Math.hypot(dx, dz);
           const yaw = Math.atan2(dx, dz);
 
-          // Mission guide (`coord` or live `hana` target): report distance to App and
-          // auto-complete the guide when the player reaches the destination.
-          if (
-            activeTutorialWaypointTarget === 'coord' ||
-            (activeTutorialWaypointTarget === 'hana' && tutorialWaypointMissionGuide)
-          ) {
+          // Mission guide (`coord` or live NPC targets `hana` / `kai` / `tari`): report distance to App
+          // and auto-complete only once the player actually walks right up to the NPC/target
+          // (never prematurely at the transit kiosk!).
+          const isLiveNpcMissionGuide =
+            tutorialWaypointMissionGuide &&
+            (activeTutorialWaypointTarget === 'hana' ||
+              activeTutorialWaypointTarget === 'kai' ||
+              activeTutorialWaypointTarget === 'tari');
+          if (activeTutorialWaypointTarget === 'coord' || isLiveNpcMissionGuide) {
             const finalDist = Math.hypot(guideFinalX - playerUnit.x, guideFinalZ - playerUnit.z);
             let reportDist = finalDist;
             if (roadPath) {
@@ -33067,8 +33150,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 );
               }
             }
-            const arrivalRadius = activeTutorialWaypointTarget === 'hana' ? 4.5 : 6;
-            if (finalDist <= arrivalRadius) {
+            const shouldWaitToEnterCafeForTari = activeTutorialWaypointTarget === 'tari';
+            const arrivalRadius =
+              activeTutorialWaypointTarget === 'kai'
+                ? 2.4
+                : activeTutorialWaypointTarget === 'hana'
+                  ? 2.8
+                  : 3.5;
+            if (!shouldWaitToEnterCafeForTari && finalDist <= arrivalRadius) {
               activeTutorialWaypointTarget = 'none';
               tutorialWaypointPath = null;
               tutorialWaypointMissionGuide = false;

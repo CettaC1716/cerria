@@ -893,13 +893,20 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
     hasHouseOwnership,
   ]);
 
-  // Typewriter effect for NPC dialogue
+  // Natural, cozy typewriter effect for NPC dialogue (readable pacing with gentle punctuation pauses)
   useEffect(() => {
     if (activeModalMode !== 'npc_merchant' || !npcFullText) return;
     if (npcTypedText.length >= npcFullText.length) return;
+    const prevChar = npcTypedText.length > 0 ? npcFullText[npcTypedText.length - 1] : '';
+    const delayMs =
+      prevChar === '.' || prevChar === '!' || prevChar === '?'
+        ? 115
+        : prevChar === ',' || prevChar === '—' || prevChar === ':'
+          ? 70
+          : 28;
     const timer = window.setTimeout(() => {
-      setNpcTypedText(npcFullText.slice(0, npcTypedText.length + 2));
-    }, 18);
+      setNpcTypedText(npcFullText.slice(0, npcTypedText.length + 1));
+    }, delayMs);
     return () => window.clearTimeout(timer);
   }, [activeModalMode, npcFullText, npcTypedText]);
 
@@ -2812,6 +2819,22 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                     hanaWelcomeBeat === 'gift_ready' &&
                     (!hanaWelcomeNearClaimed || showTesterPassJustClaimed);
 
+                  const hasSellableFishForKai = caughtFishBucket.some((f) => !f.isMintedNft);
+                  const isKaiTradeFinishedTypingOrActive =
+                    Boolean(tradePhase) ||
+                    (npcFullText.length > 0 && npcTypedText.length >= npcFullText.length);
+                  const showActiveKaiTradeInBubble =
+                    merchantLocation === 'beach_house' &&
+                    !isNpcThinking &&
+                    isKaiTradeFinishedTypingOrActive &&
+                    ((!tradePhase && hasSellableFishForKai) ||
+                      tradePhase === 'pick' ||
+                      (tradePhase === 'offering' && Boolean(tradeSession && tradeFish)) ||
+                      (tradePhase === 'agreed' &&
+                        Boolean(tradeSession && tradeSession.agreedPrice != null)) ||
+                      (tradePhase === 'done' && Boolean(tradeDoneInfo)) ||
+                      (tradePhase === 'walkaway' && Boolean(tradeSession)));
+
                   const handleAfterTesterPassClaimed = (fromActiveBubble: boolean) => {
                     setShowTesterPassJustClaimed(true);
                     setHanaWelcomeBeat('done');
@@ -2926,7 +2949,9 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                         <div
                           data-npc-chat-bubble="true"
                           className={`${
-                            showActivePropertyOffer || showActiveTesterPassInBubble
+                            showActivePropertyOffer ||
+                            showActiveTesterPassInBubble ||
+                            showActiveKaiTradeInBubble
                               ? 'w-full max-w-[94%]'
                               : 'max-w-[85%]'
                           } px-3.5 py-2.5 rounded-2xl rounded-tl-sm bg-[#eef0f4]/92 text-slate-900 border border-white/80 shadow-sm`}
@@ -2959,6 +2984,259 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                             renderInBubblePropertyOffer(activePropertyOffer.lang, () =>
                               setActivePropertyOfferBoth(null),
                             )}
+
+                          {/* Kai Fish Trade & Haggle Card embedded directly inside Kai's Chat Bubble (matches Hana Gift Card style) */}
+                          {showActiveKaiTradeInBubble && !tradePhase && hasSellableFishForKai && (
+                            <div
+                              data-kai-trade-entry="true"
+                              className="mt-2.5 p-3 rounded-xl bg-gradient-to-br from-[#0F4C5C] to-[#0E8A96] text-white shadow-xs space-y-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-extrabold tracking-wide">
+                                  🐟 {tradeLabels.entryTitle}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-amber-300/20 text-amber-200 border border-amber-300/45 text-[9.5px] font-bold shrink-0">
+                                  {tradeCurrency === 'RESPITE' ? 'RESPITE' : tradeLabels.paidIn}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-white/85 leading-snug">
+                                {tradeLabels.entrySub}
+                              </p>
+                              <button
+                                type="button"
+                                data-kai-trade-start-btn="true"
+                                onClick={startTradePick}
+                                className="w-full py-2 rounded-full bg-[#FACC15] hover:bg-[#FDE047] text-[#172530] shadow-xs font-extrabold text-xs cursor-pointer active:scale-[0.99] transition-all"
+                              >
+                                {tradeLabels.startHaggling}
+                              </button>
+                            </div>
+                          )}
+
+                          {showActiveKaiTradeInBubble && tradePhase === 'pick' && (
+                            <div
+                              data-kai-trade-card="pick"
+                              className="mt-2.5 p-3 rounded-xl bg-white/95 text-slate-900 border border-teal-200/80 shadow-xs space-y-2"
+                            >
+                              <div className="text-[11px] font-bold text-[#0F4C5C]">
+                                🐟 {tradeLabels.pickFish}
+                              </div>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {caughtFishBucket
+                                  .filter((f) => !f.isMintedNft)
+                                  .map((fish) => (
+                                    <button
+                                      key={fish.id}
+                                      type="button"
+                                      data-kai-trade-fish={fish.id}
+                                      onClick={() => chooseTradeFish(fish)}
+                                      className="p-2 rounded-lg bg-teal-50/70 hover:bg-teal-100/80 text-slate-900 border border-teal-200/70 hover:border-teal-400 text-left cursor-pointer transition-all"
+                                    >
+                                      <div className="text-[11px] font-semibold truncate">
+                                        {fish.speciesName}
+                                      </div>
+                                      <div className="text-[10px] text-slate-500">
+                                        {fish.weightKg.toFixed(2)} kg · {fish.rarity}
+                                      </div>
+                                    </button>
+                                  ))}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={endTrade}
+                                className="w-full py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer transition-colors"
+                              >
+                                {tradeLabels.cancel}
+                              </button>
+                            </div>
+                          )}
+
+                          {showActiveKaiTradeInBubble &&
+                            tradePhase === 'offering' &&
+                            tradeSession &&
+                            tradeFish && (
+                              <div
+                                data-kai-trade-card="offering"
+                                className="mt-2.5 p-3 rounded-xl bg-white/95 text-slate-900 border border-teal-200/80 shadow-xs space-y-2"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-bold text-[#0F4C5C] truncate">
+                                    🐟 {tradeFish.speciesName} · {tradeFish.weightKg.toFixed(2)} kg
+                                  </span>
+                                  <span className="text-[11px] font-semibold text-teal-600/70 shrink-0">
+                                    {'\u25CF'.repeat(tradeSession.roundsUsed)}
+                                    {'\u25CB'.repeat(
+                                      Math.max(0, tradeSession.maxRounds - tradeSession.roundsUsed),
+                                    )}
+                                  </span>
+                                </div>
+                                <div>
+                                  <div className="text-[10px] font-medium text-slate-500">
+                                    {tradeLabels.offerLabel}
+                                  </div>
+                                  <div className="text-xl font-extrabold text-slate-900 leading-tight mt-0.5">
+                                    {tradeSession.currentOffer} {tradeCurrency}
+                                  </div>
+                                  <div className="mt-1.5 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                                      style={{
+                                        width: `${Math.min(100, Math.round((tradeSession.currentOffer / tradeSession.baseValue) * 100))}%`,
+                                      }}
+                                    />
+                                  </div>
+                                  <div className="text-[10px] font-medium text-slate-500 mt-1">
+                                    {tradeLabels.standardPrice}: {tradeSession.baseValue}{' '}
+                                    {tradeCurrency}
+                                    {tradeSession.isFinalOffer ? ` · ${tradeLabels.finalOffer}` : ''}
+                                  </div>
+                                  <div className="text-[10px] italic text-slate-500 mt-0.5">
+                                    {TRADE_LINES[tradeLang][getTradeReasonKey(tradeSession)]}
+                                  </div>
+                                </div>
+                                <div className="flex gap-1.5">
+                                  <button
+                                    type="button"
+                                    data-kai-trade-accept-btn="true"
+                                    onClick={doTradeAccept}
+                                    className="flex-1 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs font-semibold text-[11px] cursor-pointer transition-colors"
+                                  >
+                                    {tradeLabels.accept}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    data-kai-trade-raise-btn="true"
+                                    onClick={doTradeRaise}
+                                    disabled={tradeSession.isFinalOffer}
+                                    className="flex-1 py-1.5 rounded-full bg-[#0E8A96] hover:bg-[#0B7480] disabled:opacity-40 text-white shadow-xs font-semibold text-[11px] cursor-pointer transition-colors"
+                                  >
+                                    {tradeLabels.haggle}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={doTradeWalkAway}
+                                    className="flex-1 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer transition-colors"
+                                  >
+                                    {tradeLabels.stop}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                          {showActiveKaiTradeInBubble &&
+                            tradePhase === 'agreed' &&
+                            tradeSession &&
+                            tradeSession.agreedPrice != null && (
+                              <div
+                                data-kai-trade-card="agreed"
+                                className="mt-2.5 p-3 rounded-xl bg-emerald-50 text-slate-900 border border-emerald-200 shadow-xs space-y-2"
+                              >
+                                <div className="text-xs font-bold text-emerald-700">
+                                  {tradeLabels.deal} · {tradeSession.agreedPrice} {tradeCurrency}
+                                </div>
+                                <div className="text-[11px] font-medium text-emerald-800">
+                                  ✓ {tradeLabels.fishPicked} · ● {tradeLabels.payment}
+                                </div>
+                                <div className="flex gap-1.5">
+                                  <button
+                                    type="button"
+                                    data-kai-trade-sell-btn="true"
+                                    disabled={tradeBusy}
+                                    onClick={doTradeSell}
+                                    className="flex-1 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs font-semibold text-[11px] cursor-pointer transition-colors"
+                                  >
+                                    {tradeLabels.sellNow}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={endTrade}
+                                    className="flex-1 py-1.5 rounded-full bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-semibold text-[11px] cursor-pointer transition-colors"
+                                  >
+                                    {tradeLabels.cancel}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                          {showActiveKaiTradeInBubble &&
+                            tradePhase === 'done' &&
+                            tradeDoneInfo && (
+                              <div
+                                data-kai-trade-card="done"
+                                className="mt-2.5 p-3 rounded-xl bg-emerald-50 text-slate-900 border border-emerald-200 shadow-xs space-y-2"
+                              >
+                                <div className="text-xs font-bold text-emerald-700">
+                                  ✓ {tradeLabels.sold} · {tradeDoneInfo.name} · +
+                                  {tradeDoneInfo.price} {tradeDoneInfo.currency}
+                                </div>
+                                <div className="flex gap-1.5">
+                                  {caughtFishBucket.some((f) => !f.isMintedNft) && (
+                                    <button
+                                      type="button"
+                                      onClick={startTradePick}
+                                      className="flex-1 py-1.5 rounded-full bg-[#0E8A96] hover:bg-[#0B7480] text-white shadow-xs font-semibold text-[11px] cursor-pointer transition-colors"
+                                    >
+                                      {tradeLabels.sellMore}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={endTrade}
+                                    className="flex-1 py-1.5 rounded-full bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-semibold text-[11px] cursor-pointer transition-colors"
+                                  >
+                                    {tradeLabels.close}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                          {showActiveKaiTradeInBubble &&
+                            tradePhase === 'walkaway' &&
+                            tradeSession && (
+                              <div
+                                data-kai-trade-card="walkaway"
+                                className="mt-2.5 p-3 rounded-xl bg-white/95 text-slate-900 border border-teal-200/80 shadow-xs space-y-2"
+                              >
+                                <div className="text-xs font-semibold text-[#0F4C5C]">
+                                  {tradeLabels.lastOffer} · {tradeSession.currentOffer}{' '}
+                                  {tradeCurrency}
+                                </div>
+                                <div className="text-[11px] italic text-slate-500">
+                                  {TRADE_LINES[tradeLang][getTradeReasonKey(tradeSession)]}
+                                </div>
+                                <div className="flex gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={doTradeAccept}
+                                    className="flex-1 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs font-semibold text-[11px] cursor-pointer transition-colors"
+                                  >
+                                    {tradeLabels.takeIt}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      soundEngine.playUiClick();
+                                      endTrade();
+                                      if (onOpenHarborCatalog) {
+                                        onOpenHarborCatalog('fish_market');
+                                      } else {
+                                        setActiveTab('fish_market');
+                                      }
+                                    }}
+                                    className="flex-1 py-1.5 rounded-full bg-[#0E8A96] hover:bg-[#0B7480] text-white shadow-xs font-semibold text-[11px] cursor-pointer transition-colors"
+                                  >
+                                    {tradeLabels.fishMarket}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={endTrade}
+                                    className="flex-1 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer transition-colors"
+                                  >
+                                    {tradeLabels.close}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
                         </div>
                       </div>
                     </>
@@ -2985,255 +3263,6 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                     </button>
                   </div>
                 )}
-
-                {/* Kai Chat Trade (F1 pilot): one mutating card, buttons only */}
-                {merchantLocation === 'beach_house' && !tradePhase &&
-                  caughtFishBucket.some((f) => !f.isMintedNft) && (
-                    <div
-                      data-kai-trade-entry="true"
-                      className="p-3.5 rounded-2xl bg-white text-slate-900 border border-slate-200/80 shadow-sm space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-sky-700">
-                          {tradeLabels.entryTitle}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-semibold">
-                          {tradeCurrency === 'RESPITE' ? 'Paid in RESPITE' : tradeLabels.paidIn}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500">
-                        {tradeLabels.entrySub}
-                      </p>
-                      <button
-                        type="button"
-                        data-kai-trade-start-btn="true"
-                        onClick={startTradePick}
-                        className="w-full py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white shadow-sm font-semibold text-xs cursor-pointer active:scale-[0.99] transition-all"
-                      >
-                        {tradeLabels.startHaggling}
-                      </button>
-                    </div>
-                  )}
-
-                {merchantLocation === 'beach_house' && tradePhase === 'pick' && (
-                  <div
-                    data-kai-trade-card="pick"
-                    className="p-3.5 rounded-2xl bg-white text-slate-900 border border-slate-200/80 shadow-sm space-y-2.5"
-                  >
-                    <div className="text-xs font-semibold text-sky-700">
-                      {tradeLabels.pickFish}
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      {caughtFishBucket
-                        .filter((f) => !f.isMintedNft)
-                        .map((fish) => (
-                          <button
-                            key={fish.id}
-                            type="button"
-                            data-kai-trade-fish={fish.id}
-                            onClick={() => chooseTradeFish(fish)}
-                            className="p-2.5 rounded-xl bg-slate-50 hover:bg-sky-50 text-slate-900 border border-slate-200/80 hover:border-sky-300 shadow-xs text-left cursor-pointer transition-all"
-                          >
-                            <div className="text-xs font-semibold truncate">
-                              {fish.speciesName}
-                            </div>
-                            <div className="text-[10.5px] text-slate-500">
-                              {fish.weightKg.toFixed(2)} kg · {fish.rarity}
-                            </div>
-                          </button>
-                        ))}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={endTrade}
-                      className="w-full py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs cursor-pointer transition-colors"
-                    >
-                      {tradeLabels.cancel}
-                    </button>
-                  </div>
-                )}
-
-                {merchantLocation === 'beach_house' &&
-                  tradePhase === 'offering' &&
-                  tradeSession &&
-                  tradeFish && (
-                    <div
-                      data-kai-trade-card="offering"
-                      className="p-3.5 rounded-2xl bg-white text-slate-900 border border-slate-200/80 shadow-sm space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-sky-700 truncate">
-                          {tradeFish.speciesName} · {tradeFish.weightKg.toFixed(2)} kg
-                        </span>
-                        <span className="text-xs font-semibold text-slate-400 shrink-0">
-                          {'\u25CF'.repeat(tradeSession.roundsUsed)}
-                          {'\u25CB'.repeat(
-                            Math.max(0, tradeSession.maxRounds - tradeSession.roundsUsed),
-                          )}
-                        </span>
-                      </div>
-                      <div>
-                        <div className="text-[10.5px] font-medium text-slate-500">
-                          {tradeLabels.offerLabel}
-                        </div>
-                        <div className="text-2xl font-bold text-slate-900 leading-tight mt-0.5">
-                          {tradeSession.currentOffer} {tradeCurrency}
-                        </div>
-                        <div className="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-                            style={{
-                              width: `${Math.min(100, Math.round((tradeSession.currentOffer / tradeSession.baseValue) * 100))}%`,
-                            }}
-                          />
-                        </div>
-                        <div className="text-[10.5px] font-medium text-slate-500 mt-1.5">
-                          {tradeLabels.standardPrice}: {tradeSession.baseValue} {tradeCurrency}
-                          {tradeSession.isFinalOffer ? ` · ${tradeLabels.finalOffer}` : ''}
-                        </div>
-                        <div className="text-[10.5px] italic text-slate-400 mt-0.5">
-                          {TRADE_LINES[tradeLang][getTradeReasonKey(tradeSession)]}
-                        </div>
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          data-kai-trade-accept-btn="true"
-                          onClick={doTradeAccept}
-                          className="flex-1 py-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs font-semibold text-xs cursor-pointer transition-colors"
-                        >
-                          {tradeLabels.accept}
-                        </button>
-                        <button
-                          type="button"
-                          data-kai-trade-raise-btn="true"
-                          onClick={doTradeRaise}
-                          disabled={tradeSession.isFinalOffer}
-                          className="flex-1 py-2 rounded-full bg-sky-500 hover:bg-sky-600 disabled:opacity-40 text-white shadow-xs font-semibold text-xs cursor-pointer transition-colors"
-                        >
-                          {tradeLabels.haggle}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={doTradeWalkAway}
-                          className="flex-1 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs cursor-pointer transition-colors"
-                        >
-                          {tradeLabels.stop}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                {merchantLocation === 'beach_house' &&
-                  tradePhase === 'agreed' &&
-                  tradeSession &&
-                  tradeSession.agreedPrice != null && (
-                    <div
-                      data-kai-trade-card="agreed"
-                      className="p-3.5 rounded-2xl bg-emerald-50/90 text-slate-900 border border-emerald-200/80 shadow-sm space-y-2.5"
-                    >
-                      <div className="text-xs font-bold text-emerald-700">
-                        {tradeLabels.deal} · {tradeSession.agreedPrice} {tradeCurrency}
-                      </div>
-                      <div className="text-xs font-medium text-emerald-800">
-                        ✓ {tradeLabels.fishPicked} · ● {tradeLabels.payment}
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          data-kai-trade-sell-btn="true"
-                          disabled={tradeBusy}
-                          onClick={doTradeSell}
-                          className="flex-1 py-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs font-semibold text-xs cursor-pointer transition-colors"
-                        >
-                          {tradeLabels.sellNow}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={endTrade}
-                          className="flex-1 py-2 rounded-full bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/80 font-semibold text-xs cursor-pointer transition-colors"
-                        >
-                          {tradeLabels.cancel}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                {merchantLocation === 'beach_house' && tradePhase === 'done' && tradeDoneInfo && (
-                  <div
-                    data-kai-trade-card="done"
-                    className="p-3.5 rounded-2xl bg-emerald-50/90 text-slate-900 border border-emerald-200/80 shadow-sm space-y-2.5"
-                  >
-                    <div className="text-xs font-bold text-emerald-700">
-                      ✓ {tradeLabels.sold} · {tradeDoneInfo.name} · +{tradeDoneInfo.price} {tradeDoneInfo.currency}
-                    </div>
-                    <div className="flex gap-2">
-                      {caughtFishBucket.some((f) => !f.isMintedNft) && (
-                        <button
-                          type="button"
-                          onClick={startTradePick}
-                          className="flex-1 py-2 rounded-full bg-sky-500 hover:bg-sky-600 text-white shadow-xs font-semibold text-xs cursor-pointer transition-colors"
-                        >
-                          {tradeLabels.sellMore}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={endTrade}
-                        className="flex-1 py-2 rounded-full bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/80 font-semibold text-xs cursor-pointer transition-colors"
-                      >
-                        {tradeLabels.close}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {merchantLocation === 'beach_house' &&
-                  tradePhase === 'walkaway' &&
-                  tradeSession && (
-                    <div
-                      data-kai-trade-card="walkaway"
-                      className="p-3.5 rounded-2xl bg-white text-slate-900 border border-slate-200/80 shadow-sm space-y-2.5"
-                    >
-                      <div className="text-xs font-semibold text-sky-700">
-                        {tradeLabels.lastOffer} · {tradeSession.currentOffer} {tradeCurrency}
-                      </div>
-                      <div className="text-[11px] italic text-slate-500">
-                        {TRADE_LINES[tradeLang][getTradeReasonKey(tradeSession)]}
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={doTradeAccept}
-                          className="flex-1 py-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white shadow-xs font-semibold text-xs cursor-pointer transition-colors"
-                        >
-                          {tradeLabels.takeIt}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            soundEngine.playUiClick();
-                            endTrade();
-                            if (onOpenHarborCatalog) {
-                              onOpenHarborCatalog('fish_market');
-                            } else {
-                              setActiveTab('fish_market');
-                            }
-                          }}
-                          className="flex-1 py-2 rounded-full bg-sky-500 hover:bg-sky-600 text-white shadow-xs font-semibold text-xs cursor-pointer transition-colors"
-                        >
-                          {tradeLabels.fishMarket}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={endTrade}
-                          className="flex-1 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs cursor-pointer transition-colors"
-                        >
-                          {tradeLabels.close}
-                        </button>
-                      </div>
-                    </div>
-                  )}
 
                 {/* Opsi A: Welcome off-chain balance (100 CerBucks + 20 CerCoins) is granted automatically on registration; paid Starter Pack (1 NEAR) & NEAR -> RESPITE swap live in Personal Wallet Exchange. */}
                 <div ref={chatScrollEndRef} />

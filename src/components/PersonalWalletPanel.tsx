@@ -206,7 +206,7 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
   );
   const [swapAmountStr, setSwapAmountStr] = useState<string>('0.30');
   const [isSwappingNear, setIsSwappingNear] = useState<boolean>(false);
-  const [cercoinPackets, setCercoinPackets] = useState<number>(1);
+  const [cerbuckExchangePct, setCerbuckExchangePct] = useState<25 | 50 | 75 | 100>(50);
   const [swapGuideDismissed, setSwapGuideDismissed] = useState<boolean>(false);
   const [exchangeFeedback, setExchangeFeedback] = useState<{
     type: 'success' | 'error';
@@ -695,7 +695,21 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
   const swapOutText = isNearToRespite
     ? `+${Math.round(swapNumericIn * NEAR_TO_RESPITE_RATE)}`
     : `+${(swapNumericIn / NEAR_TO_RESPITE_RATE).toFixed(2)}`;
-  const cerbuckTotalCost = cercoinPackets * Math.max(1, cerbuckCostFor10Cercoin);
+  const cerbuckUnitCost = Math.max(1, cerbuckCostFor10Cercoin);
+  const maxAffordableCercoinPackets = Math.floor(Math.max(0, cerbuckBalance) / cerbuckUnitCost);
+  const cercoinPackets =
+    maxAffordableCercoinPackets <= 0
+      ? 1
+      : cerbuckExchangePct === 100
+        ? maxAffordableCercoinPackets
+        : Math.max(
+            1,
+            Math.min(
+              maxAffordableCercoinPackets,
+              Math.floor((Math.max(0, cerbuckBalance) * (cerbuckExchangePct / 100)) / cerbuckUnitCost),
+            ),
+          );
+  const cerbuckTotalCost = cercoinPackets * cerbuckUnitCost;
   const cercoinTotalOut = cercoinPackets * 10;
 
   return (
@@ -1307,27 +1321,28 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                     </div>
                   </div>
 
-                  {/* MIDDLE CONTROL ROW: INSTANT + PACKETS */}
+                  {/* MIDDLE CONTROL ROW: INSTANT + PERCENTAGE PRESETS */}
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="px-2.5 py-1 rounded-full bg-[#1c2231] border border-white/15 text-[10px] font-extrabold text-amber-300 shrink-0">
                       ↓ Instant
                     </span>
                     <div className="flex items-center gap-1 justify-end flex-1">
-                      {[1, 2, 5, 10].map((pkt) => (
+                      {([25, 50, 75, 100] as const).map((pct) => (
                         <button
-                          key={pkt}
+                          key={pct}
                           type="button"
+                          data-cerbuck-exchange-pct={pct}
                           onClick={() => {
                             soundEngine.playUiClick();
-                            setCercoinPackets(pkt);
+                            setCerbuckExchangePct(pct);
                           }}
                           className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold transition-colors cursor-pointer ${
-                            cercoinPackets === pkt
+                            cerbuckExchangePct === pct
                               ? 'bg-white text-emerald-950'
                               : 'bg-[#1c2231] hover:bg-[#273046] text-white/85 border border-white/14'
                           }`}
                         >
-                          +{pkt * 10}
+                          {pct === 100 ? 'MAX' : `${pct}%`}
                         </button>
                       ))}
                     </div>
@@ -1357,12 +1372,12 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
                     </div>
                   </div>
 
-                  {/* COMPACT FOOTER: RATE + NO GAS */}
+                  {/* COMPACT FOOTER: RATE + NO FEE */}
                   <div className="flex items-center justify-between px-1 text-[10px] text-white/65">
                     <span className="font-mono">
                       {cerbuckCostFor10Cercoin} CerBucks = 10 CerCoins
                     </span>
-                    <span className="text-emerald-300">No gas fee</span>
+                    <span className="text-emerald-300">No fee</span>
                   </div>
                 </div>
               )}
@@ -1450,7 +1465,7 @@ export const PersonalWalletPanel: React.FC<PersonalWalletPanelProps> = ({
               >
                 {cerbuckBalance < cerbuckTotalCost
                   ? `Need ${cerbuckTotalCost.toLocaleString()} CerBucks`
-                  : `Exchange Now · Get +${cercoinTotalOut} CerCoins`}
+                  : `Exchange ${cerbuckTotalCost.toLocaleString()} CerBucks → +${cercoinTotalOut} CerCoins`}
               </button>
             )}
           </div>

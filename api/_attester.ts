@@ -100,6 +100,7 @@ export function signCanonicalMessage(key: Ed25519SignerKey, message: string): st
 export const ACCOUNT_ID_RE = /^[a-z0-9._-]+(\.testnet|\.near)$/;
 
 export const ATTEST_ALLOWED_ORIGINS = [
+  'https://cerria-social-games.vercel.app',
   'https://cettac1716.github.io',
   'https://buddies-rouge.vercel.app',
   'http://localhost:3000',

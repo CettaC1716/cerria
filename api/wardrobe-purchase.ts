@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { BLENDER_MODULAR_WARDROBE_ITEMS } from '../src/game/cerriaGeneratedWardrobeOutfits';
+import { BLENDER_MODULAR_WARDROBE_ITEMS } from '../src/game/cerriaGeneratedWardrobeOutfits.js';
 
 /**
  * Vercel Serverless Function: `/api/wardrobe-purchase`

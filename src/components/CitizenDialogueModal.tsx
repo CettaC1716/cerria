@@ -273,9 +273,9 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
     const resolvedNamed = resolveNpcId(targetProfile.id);
     if (resolvedNamed === 'tari' && !tariCafeShiftCompleted) {
       if (isInsideGlasshouseCafe) {
-        return "Hi! Welcome to Glasshouse Cafe — I'm Tari. You're welcome to work a part-time barista shift here: tap Start Work on the counter board to serve orders and earn CerBucks & XP. You can exchange CerBucks at the Cafe ATM right here (or in Smartphone → Wallet → Exchange) and spend them on cafe treats, outfits, furniture, gifts, or save up for a scooter and apartment at Hana's West Plaza Catalog!";
+        return "Hey, welcome to Glasshouse Cafe! I'm Tari — want to grab a coffee, or try a quick barista shift? Just tap Start Work on the counter board to earn CerBucks & XP!";
       }
-      return "Hi there! I'm Tari from Glasshouse Cafe on West Plaza. Drop by the cafe if you'd like a coffee or want to try a barista shift for CerBucks.";
+      return "Hey! I'm Tari from Glasshouse Cafe on West Plaza. Drop by anytime for a coffee or a quick barista shift!";
     }
     if (resolvedNamed) {
       const band = getNpcClosenessBand(effectiveClosenessStore, resolvedNamed);
@@ -424,13 +424,20 @@ export const CitizenDialogueModal: React.FC<CitizenDialogueModalProps> = ({
     return () => window.removeEventListener(NPC_PROACTIVE_TOPIC_EVENT, onProactiveEvent);
   }, [isNpcOpen, namedNpcId]);
 
-  // Typewriter effect matching Hana/Kai chat drawer cadence
+  // Natural, cozy typewriter cadence matching Hana/Kai chat drawer
   useEffect(() => {
     if (!isNpcOpen || !npcFullText) return;
     if (npcTypedText.length >= npcFullText.length) return;
+    const prevChar = npcTypedText.length > 0 ? npcFullText[npcTypedText.length - 1] : '';
+    const delayMs =
+      prevChar === '.' || prevChar === '!' || prevChar === '?'
+        ? 110
+        : prevChar === ',' || prevChar === '—' || prevChar === ':'
+          ? 68
+          : 28;
     const timer = window.setTimeout(() => {
-      setNpcTypedText(npcFullText.slice(0, npcTypedText.length + 2));
-    }, 16);
+      setNpcTypedText(npcFullText.slice(0, npcTypedText.length + 1));
+    }, delayMs);
     return () => window.clearTimeout(timer);
   }, [isNpcOpen, npcFullText, npcTypedText]);
 

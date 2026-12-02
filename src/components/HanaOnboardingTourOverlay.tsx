@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { soundEngine } from '../game/audio';
 
 export type HanaOnboardingTourPhase = 'none' | 'smartphone' | 'bottom_dock';
@@ -108,12 +108,39 @@ export const HanaOnboardingTourOverlay: React.FC<HanaOnboardingTourOverlayProps>
   onNext,
   onSkip,
 }) => {
-  if (phase === 'none') return null;
-
   const isSmartphonePhase = phase === 'smartphone';
   const steps = isSmartphonePhase ? HANA_SMARTPHONE_TOUR_STEPS : HANA_BOTTOM_DOCK_TOUR_STEPS;
   const clampedIdx = Math.max(0, Math.min(steps.length - 1, stepIndex));
   const currentStep = steps[clampedIdx];
+  const fullBody = phase === 'none' ? '' : currentStep.body;
+  const [typedLen, setTypedLen] = useState<number>(0);
+
+  // Reset typewriter whenever phase or step changes
+  useEffect(() => {
+    setTypedLen(0);
+  }, [phase, clampedIdx, fullBody]);
+
+  // Cozy, natural typewriter cadence (~34ms/char with gentle punctuation pauses)
+  useEffect(() => {
+    if (phase === 'none' || !fullBody) return;
+    if (typedLen >= fullBody.length) return;
+    const prevChar = typedLen > 0 ? fullBody[typedLen - 1] : '';
+    const delayMs =
+      prevChar === '.' || prevChar === '!' || prevChar === '?'
+        ? 140
+        : prevChar === ',' || prevChar === '—' || prevChar === ':'
+          ? 85
+          : 34;
+    const timer = window.setTimeout(() => {
+      setTypedLen((n) => Math.min(fullBody.length, n + 1));
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [phase, fullBody, typedLen]);
+
+  if (phase === 'none') return null;
+
+  const isTyping = typedLen < fullBody.length;
+  const visibleBody = fullBody.slice(0, typedLen);
   const isLastInPhase = clampedIdx === steps.length - 1;
 
   const ctaLabel = isSmartphonePhase
@@ -125,30 +152,41 @@ export const HanaOnboardingTourOverlay: React.FC<HanaOnboardingTourOverlayProps>
       : 'Next';
 
   const handleAdvance = () => {
+    if (isTyping) {
+      setTypedLen(fullBody.length);
+      return;
+    }
     soundEngine.playUiConfirm();
     onNext();
   };
 
-  // Phase 1 (Smartphone open on the left): Hana stands on the right beside the phone,
-  // speech tail pointing right toward Hana so the phone screen stays 100% unobstructed.
-  // Phase 2 (City HUD tour — classic Coral Island layout): Hana stands waist-up on the left
-  // with the warm cream-ivory dialogue box stretching cleanly across the lower viewport.
+  // Phase 1 (Smartphone open on the left, right edge at ~372px): generous breathing gap (60-80px)
+  // between the Smartphone frame and Hana's dialogue box so nothing feels cramped.
+  // Phase 2 (City HUD spotlight): other bottom docks are hidden so Hana + dialogue box sit
+  // proportionally right above the spotlighted dock with clean vertical clearance.
+  const isRightAlignedDock = !isSmartphonePhase && currentStep.targetId === 'clock_weather';
+  const portraitOnRight = isSmartphonePhase || isRightAlignedDock;
+
   const containerPositionClass = isSmartphonePhase
-    ? 'left-3 right-3 bottom-3 sm:left-[374px] sm:right-6 sm:bottom-6 max-w-[600px]'
-    : 'left-3 right-3 sm:left-6 sm:right-6 bottom-24 max-w-[780px] mx-auto';
+    ? 'left-3 right-3 bottom-4 sm:left-[432px] md:left-[452px] sm:right-8 sm:bottom-8 max-w-[640px]'
+    : currentStep.targetId === 'avatar_dock'
+      ? 'left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 bottom-[126px] sm:w-[min(700px,calc(100vw-4rem))]'
+      : currentStep.targetId === 'clock_weather'
+        ? 'left-3 right-3 sm:left-auto sm:right-8 bottom-[106px] sm:w-[min(700px,calc(100vw-4rem))]'
+        : 'left-3 right-3 sm:left-8 sm:right-auto bottom-[106px] sm:w-[min(700px,calc(100vw-4rem))]';
 
   return (
     <div
       data-hana-onboarding-tour={phase}
       data-hana-onboarding-step={currentStep.targetId}
       className={`fixed z-[75] pointer-events-none flex items-end ${
-        isSmartphonePhase ? 'flex-row-reverse' : 'flex-row'
+        portraitOnRight ? 'flex-row-reverse' : 'flex-row'
       } ${containerPositionClass}`}
     >
       {/* Coral Island-style waist-up Hana portrait standing cleanly beside the speech box */}
       <div
         className={`relative shrink-0 pointer-events-none select-none z-20 hidden sm:block ${
-          isSmartphonePhase ? 'w-[172px] -ml-7 -mb-5' : 'w-[210px] -mr-8 -mb-5'
+          portraitOnRight ? 'w-[176px] -ml-5 -mb-5' : 'w-[196px] -mr-6 -mb-5'
         }`}
       >
         <img
@@ -157,7 +195,7 @@ export const HanaOnboardingTourOverlay: React.FC<HanaOnboardingTourOverlayProps>
           draggable={false}
           className="w-full h-auto block"
           style={{
-            transform: isSmartphonePhase ? undefined : 'scaleX(-1)',
+            transform: portraitOnRight ? undefined : 'scaleX(-1)',
             filter: 'drop-shadow(0 12px 22px rgba(42, 28, 16, 0.36))',
           }}
         />
@@ -221,7 +259,7 @@ export const HanaOnboardingTourOverlay: React.FC<HanaOnboardingTourOverlayProps>
           <span
             aria-hidden="true"
             className={`hidden sm:block absolute top-5 w-[18px] h-[18px] rotate-45 bg-[#fbf8ef] ${
-              isSmartphonePhase
+              portraitOnRight
                 ? '-right-[9px] border-r-[1.5px] border-t-[1.5px]'
                 : '-left-[9px] border-l-[1.5px] border-b-[1.5px]'
             }`}
@@ -232,8 +270,14 @@ export const HanaOnboardingTourOverlay: React.FC<HanaOnboardingTourOverlayProps>
             <h3 className="text-[11px] font-extrabold tracking-[0.02em] text-[#a16236]">
               {currentStep.title}
             </h3>
-            <p className="text-[14px] leading-[1.55] font-semibold text-[#3c332c]">
-              {currentStep.body}
+            <p className="text-[14px] leading-[1.55] font-semibold text-[#3c332c] min-h-[44px]">
+              {visibleBody}
+              {isTyping && (
+                <span
+                  aria-hidden="true"
+                  className="inline-block w-[2px] h-[1em] align-[-0.14em] ml-0.5 bg-[#c57a45] animate-pulse"
+                />
+              )}
             </p>
           </div>
 

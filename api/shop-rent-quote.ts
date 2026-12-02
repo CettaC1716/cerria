@@ -7,7 +7,7 @@ import {
   signCanonicalMessage,
   type AttestHandlerResult,
   type Ed25519SignerKey,
-} from './_attester';
+} from './_attester.js';
 
 /**
  * Vercel Serverless Function: `/api/shop-rent-quote`

@@ -712,6 +712,7 @@ import {
   markHanaOnboardingTourCompleted,
   type HanaOnboardingTourPhase,
 } from './components/HanaOnboardingTourOverlay';
+import { KaiSmartphoneCallOverlay } from './components/KaiSmartphoneCallOverlay';
 import { HudWeatherAndTimeControl } from './components/HudWeatherAndTimeControl';
 const CitySelfieCameraOverlay = lazyDeferredModal(
   () => import('./components/CitySelfieCameraOverlay'),
@@ -3630,6 +3631,7 @@ export default function App() {
     acceptStationIds?: CityTransitStationId[];
     stationLabel?: string;
     roadRoute?: boolean;
+    waypointTarget?: 'hana' | 'kai' | 'tari' | 'coord';
   } | null>(null);
   const missionGuideRef = useRef<typeof missionGuide>(null);
   const [missionGuideDistanceM, setMissionGuideDistanceM] = useState<number | null>(null);
@@ -6105,7 +6107,7 @@ export default function App() {
           playerTeam: detail.team ?? prev.playerTeam,
         }));
         // Mission guide leg 2: the tram reached any matching station for this mission,
-        // so the waypoint switches from the transit kiosk to the exact final target.
+        // so the waypoint switches from the transit kiosk to the live NPC or exact final target.
         const guide = missionGuideRef.current;
         const acceptedStations =
           guide?.acceptStationIds && guide.acceptStationIds.length > 0
@@ -6115,7 +6117,7 @@ export default function App() {
               : [];
         if (
           guide &&
-          guide.stage === 'to_kiosk' &&
+          (guide.stage === 'to_kiosk' || guide.waypointTarget === 'kai' || guide.waypointTarget === 'tari') &&
           acceptedStations.includes(detail.destinationStationId)
         ) {
           let nextFinalX = guide.finalX;
@@ -6132,6 +6134,7 @@ export default function App() {
               nextFinalZ = 65.65;
             }
           }
+          const resolvedNpcTarget = guide.waypointTarget ?? 'coord';
           const nextGuide = {
             ...guide,
             stage: 'direct' as const,
@@ -6143,12 +6146,21 @@ export default function App() {
           setMissionGuideDistanceM(null);
           window.dispatchEvent(
             new CustomEvent('set-tutorial-waypoint', {
-              detail: {
-                target: 'coord',
-                x: nextFinalX,
-                z: nextFinalZ,
-                color: '#22ff5e',
-              },
+              detail:
+                resolvedNpcTarget === 'kai' ||
+                resolvedNpcTarget === 'tari' ||
+                resolvedNpcTarget === 'hana'
+                  ? {
+                      target: resolvedNpcTarget,
+                      color: '#22ff5e',
+                      trackMissionGuide: true,
+                    }
+                  : {
+                      target: 'coord',
+                      x: nextFinalX,
+                      z: nextFinalZ,
+                      color: '#22ff5e',
+                    },
             }),
           );
         }
@@ -12079,12 +12091,14 @@ export default function App() {
     let guideStationId: CityTransitStationId | null = null;
     let acceptStationIds: CityTransitStationId[] | undefined;
     let stationLabel: string | undefined;
+    let waypointTarget: 'hana' | 'kai' | 'tari' | 'coord' = 'coord';
     if (missionId === 'meet_kai') {
       finalX = 85.8;
       finalZ = 60.0;
       guideStationId = 'kai_fish_market';
       acceptStationIds = ['kai_fish_market', 'beachfront_harbor'];
       stationLabel = 'Kai Fish Market';
+      waypointTarget = 'kai';
     } else if (missionId === 'go_fishing') {
       // Primary beginner fishing spot: NW Fishing Lake (walkable directly from West Plaza / Central Park).
       finalX = -42.2;
@@ -12093,8 +12107,13 @@ export default function App() {
       acceptStationIds = ['nw_fishing_lake', 'kai_fish_market', 'beachfront_harbor'];
       stationLabel = 'NW Fishing Lake';
     } else if (missionId === 'work_cafe') {
-      finalX = -88.3;
+      // Glasshouse Cafe entrance door -> continues directly to Tari inside the cafe!
+      finalX = -90.55;
       finalZ = 22.35;
+      guideStationId = 'glasshouse_cafe';
+      acceptStationIds = ['glasshouse_cafe', 'central_plaza'];
+      stationLabel = 'Glasshouse Cafe';
+      waypointTarget = 'tari';
     } else {
       const dest = getCityTransitDestinationById(stationId);
       finalX = dest.spawnX;
@@ -12103,8 +12122,8 @@ export default function App() {
       acceptStationIds = [stationId];
       stationLabel = dest.shortTitle;
     }
-    // If the player is already close to the destination (e.g. West Plaza / Central Park for NW Lake,
-    // or already at Beachfront Harbor), guide straight to the spot without routing through a Transit Kiosk.
+    // If the player is already close to the destination (e.g. West Plaza / Central Park for Glasshouse Cafe or NW Lake,
+    // or already at Beachfront Harbor), guide straight to the NPC/spot without routing through a Transit Kiosk.
     const livePlayerDot = hudRef.current.radarDots.find((d) => d.kind === 'player');
     if (livePlayerDot && guideStationId !== null) {
       if (missionId === 'go_fishing') {
@@ -12134,7 +12153,7 @@ export default function App() {
       roadRoute = true;
     }
     // Far missions guide to the nearest transit kiosk first (leg 1); when the
-    // tram arrives at a matching mission station, leg 2 guides directly to the target.
+    // tram arrives at a matching mission station, leg 2 guides directly to the live NPC/target.
     const farGuide = guideStationId !== null;
     const nextGuide = {
       missionId,
@@ -12146,6 +12165,7 @@ export default function App() {
       acceptStationIds,
       stationLabel,
       roadRoute,
+      waypointTarget,
     };
     missionGuideRef.current = nextGuide;
     setMissionGuide(nextGuide);
@@ -12154,13 +12174,19 @@ export default function App() {
       new CustomEvent('set-tutorial-waypoint', {
         detail: farGuide
           ? { target: 'kiosk', color: '#22ff5e' }
-          : {
-              target: 'coord',
-              x: finalX,
-              z: finalZ,
-              color: '#22ff5e',
-              roadRoute,
-            },
+          : !roadRoute && (waypointTarget === 'kai' || waypointTarget === 'tari')
+            ? {
+                target: waypointTarget,
+                color: '#22ff5e',
+                trackMissionGuide: true,
+              }
+            : {
+                target: 'coord',
+                x: finalX,
+                z: finalZ,
+                color: '#22ff5e',
+                roadRoute,
+              },
       }),
     );
   };
@@ -14912,98 +14938,32 @@ export default function App() {
           )}
 
           {/* =================================================================
-              3E2. KAI INCOMING PHONE CALL (after first fish, if player hasn't met Kai yet)
+              3E2. KAI INCOMING PHONE CALL (inside Cerria OS Smartphone frame)
              ================================================================= */}
           {playMode !== 'editor' && kaiIncomingCall !== 'idle' && (
-            <div className="fixed inset-x-0 bottom-24 z-40 flex justify-center px-3 pointer-events-none">
-              <div
-                data-kai-incoming-call="true"
-                className="pointer-events-auto w-full max-w-[340px] rounded-3xl bg-[#111622]/92 backdrop-blur-xl text-white border border-white/20 shadow-[0_18px_48px_rgba(0,0,0,0.55)] p-4"
-              >
-                <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-white/12">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300">
-                      {kaiIncomingCall === 'ringing' ? 'Incoming Call' : 'On Call · Cerria OS'}
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-medium text-white/55">
-                    Beachfront Harbor
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="w-11 h-11 shrink-0 rounded-2xl bg-gradient-to-br from-sky-400 to-teal-500 border border-white/25 flex items-center justify-center text-white font-extrabold text-base shadow-sm">
-                    K
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-bold text-sm text-white leading-tight">Kai</div>
-                    <div className="text-[11px] text-white/68 leading-snug">
-                      Fisherman · Kai Fish Market
-                    </div>
-                  </div>
-                </div>
-
-                {kaiIncomingCall === 'ringing' ? (
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      data-kai-call-accept="true"
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        soundEngine.stopPhoneRing();
-                        setKaiIncomingCall('answered');
-                      }}
-                      className="flex-1 py-2.5 px-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs tracking-wide shadow-sm cursor-pointer transition-colors active:scale-95"
-                    >
-                      Accept
-                    </button>
-                    <button
-                      type="button"
-                      data-kai-call-later="true"
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        soundEngine.stopPhoneRing();
-                        setKaiIncomingCall('idle');
-                      }}
-                      className="flex-1 py-2.5 px-3 rounded-2xl bg-white/10 hover:bg-white/18 text-white/85 font-semibold text-xs tracking-wide border border-white/12 cursor-pointer transition-colors active:scale-95"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <p className="text-[12.5px] leading-relaxed text-white/90 bg-white/[0.06] border border-white/10 rounded-2xl px-3.5 py-2.5">
-                      {kaiPhoneState.met
-                        ? '“Whoa, looks like you’ve been out fishing — nice catch! Whenever you’re ready, you can sell your fish to me over at Beachfront Harbor!”'
-                        : '“Hey! I heard from Hana we have a new neighbor in Cerria! I’m Kai — I run the fish market over at Beachfront Harbor. Drop by anytime whenever you want to hang out or sell your catch!”'}
-                    </p>
-                    {!kaiPhoneState.met && (
-                      <div className="text-[10.5px] font-medium text-emerald-300/90 px-1">
-                        New daily mission unlocked: Meet Kai at Beachfront Harbor
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      data-kai-call-end="true"
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        setKaiIncomingCall('idle');
-                      }}
-                      className="w-full py-2.5 px-3 rounded-2xl bg-rose-500/85 hover:bg-rose-500 text-white font-bold text-xs tracking-wide shadow-sm cursor-pointer transition-colors active:scale-95"
-                    >
-                      End Call
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
+            <KaiSmartphoneCallOverlay
+              callState={kaiIncomingCall}
+              hasMetKai={Boolean(kaiPhoneState.met)}
+              clockLabel={(() => {
+                const wrapped = ((timeOfDayHours % 24) + 24) % 24;
+                const hh = Math.floor(wrapped);
+                const mm = Math.floor((wrapped - hh) * 60);
+                return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+              })()}
+              onAccept={() => setKaiIncomingCall('answered')}
+              onDecline={() => setKaiIncomingCall('idle')}
+              onEndCall={() => setKaiIncomingCall('idle')}
+            />
           )}
 
           {/* =================================================================
               3F. BOTTOM-LEFT: FROSTED SOCIAL CHAT BAR (Adaptive Desktop / Tablet / Phone)
              ================================================================= */}
-          {playMode !== 'editor' && hanaTourPhase !== 'smartphone' && (
+          {playMode !== 'editor' &&
+            hanaTourPhase !== 'smartphone' &&
+            (hanaTourPhase !== 'bottom_dock' ||
+              HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'chat_bar' ||
+              HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'action_buttons') && (
             <div
               data-cerria-chat-bar="true"
               style={{
@@ -15359,6 +15319,8 @@ export default function App() {
              ================================================================= */}
           {playMode !== 'editor' &&
             hanaTourPhase !== 'smartphone' &&
+            (hanaTourPhase !== 'bottom_dock' ||
+              HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'avatar_dock') &&
             hud.worldMode !== 'warzone' &&
             (!isAnyNpcChatBarMode || isCitizenDialogueOpen || activeSpecialModal === 'npc_merchant') &&
             fishingPhase === 'idle' &&
@@ -15506,6 +15468,10 @@ export default function App() {
                   isPairedModeActive={isPairedModeActive}
                   isNpcChatSessionActive={
                     isCitizenDialogueOpen || activeSpecialModal === 'npc_merchant'
+                  }
+                  isTourHighlighted={
+                    hanaTourPhase === 'bottom_dock' &&
+                    HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'avatar_dock'
                   }
                   pendingTogethernessChip={pendingDockChip}
                   showPendingChipLabel={Boolean(
@@ -15783,6 +15749,8 @@ export default function App() {
              ================================================================= */}
           {playMode !== 'editor' &&
             hanaTourPhase !== 'smartphone' &&
+            (hanaTourPhase !== 'bottom_dock' ||
+              HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'clock_weather') &&
             !isCompactHudLayout &&
             !peacefulUiState.bottomRightWeaponAndHpHudVisible && (
               <div
