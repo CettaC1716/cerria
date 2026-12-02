@@ -2849,6 +2849,16 @@ test('Cerria Female Master BaseDoll has pure Cerria naming and zero exposed shou
   applyEquippedTorsoToBuddyRig(rig, knitGltf);
   applyEquippedApparelSlotToBuddyRig(rig, 'legs', shortsGltf);
 
+  // Pure cerria_* garments must be treated as native (zero legacy clearance/weight-blur spikes!)
+  let knitMeshFound = false;
+  bodyGroup.traverse((node) => {
+    if ((node as THREE.Mesh).isMesh && /^torso_cerria_campaign_knit_mesh$/i.test(node.name)) {
+      knitMeshFound = true;
+      assert.equal(node.userData.wardrobeClearanceM, 0, 'Native cerria_* garment must skip legacy clearance inflation');
+    }
+  });
+  assert.ok(knitMeshFound, 'Expected equipped torso_cerria_campaign_knit_Mesh on rig');
+
   let maxExposedShift = 0;
   bodyGroup.traverse((node) => {
     if (!(node as THREE.Mesh).isMesh) return;

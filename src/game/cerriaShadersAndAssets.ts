@@ -18414,7 +18414,7 @@ function cloneAndBindModularSkinnedMeshes(
       (b) => targetProfile.boneBindPosByName.get(b.name) ?? null,
     );
 
-    const isNativeBlitzGarment = /(?:^|_)blitz_/i.test(meshName);
+    const isNativeBlitzGarment = /(?:^|_)(?:cerria|blitz)_/i.test(meshName);
     const resolvedMat = resolveModularBodySkinFallbackMaterial(
       meshName,
       srcSm.material,

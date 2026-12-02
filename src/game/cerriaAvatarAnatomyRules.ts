@@ -151,7 +151,7 @@ export function classifyAvatarMeshRole(meshName: string): AvatarMeshRole {
   if (rawBaseLower.startsWith('cerria_basedoll_') || rawBaseLower.startsWith('blitz_basedoll_')) {
     return isOutline ? 'torso_skin_outline' : 'torso_skin';
   }
-  if (rawBaseLower.startsWith('blitz_')) {
+  if (rawBaseLower.startsWith('cerria_') || rawBaseLower.startsWith('blitz_')) {
     if (rawBaseLower.includes('hair')) {
       return isOutline ? 'hair_outline' : 'hair';
     }
@@ -1640,7 +1640,7 @@ export function computeStandardizedAvatarRigMetrics(
       if (
         stripped.startsWith('feet_') ||
         stripped.startsWith('legs_') ||
-        (stripped.startsWith('blitz_') &&
+        ((stripped.startsWith('cerria_') || stripped.startsWith('blitz_')) &&
           (stripped.includes('_shoes') ||
             stripped.includes('heels') ||
             stripped.includes('sneakers') ||
