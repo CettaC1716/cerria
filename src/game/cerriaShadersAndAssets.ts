@@ -6070,12 +6070,199 @@ export function getCachedLoadedCitizenGlbs(): {
   };
 }
 
+export const WARZONE_TACTICAL_WEAPON_GLB_URLS = {
+  pistol: '/assets/handgun-tactical.glb',
+  rifle: '/assets/ar99-assault-v2.glb',
+  laser: '/assets/lg88-photon-lance.glb',
+  gatling: '/assets/titan6-gatling.glb',
+} as const;
+
+export type WarzoneTacticalWeaponGlbKind = keyof typeof WARZONE_TACTICAL_WEAPON_GLB_URLS;
+
+const loadedWarzoneTacticalWeaponGltfs: Partial<Record<WarzoneTacticalWeaponGlbKind, GLTF>> = {};
+const cachedWarzoneTacticalWeaponTemplates = new WeakMap<GLTF, THREE.Group>();
+let inFlightWarzoneTacticalWeaponsPromise: Promise<void> | null = null;
+
+/**
+ * Lazily loads the 4 drawcall-optimized (3 drawcalls each, Draco+WebP 1:1 PBR)
+ * Warzone tactical weapon GLBs (`handgun-tactical`, `ar99-assault-v2`,
+ * `lg88-photon-lance`, `titan6-gatling`) on Warzone entry.
+ */
+export function preloadWarzoneTacticalWeaponsGltfs(): Promise<void> {
+  if (
+    loadedWarzoneTacticalWeaponGltfs.pistol &&
+    loadedWarzoneTacticalWeaponGltfs.rifle &&
+    loadedWarzoneTacticalWeaponGltfs.laser &&
+    loadedWarzoneTacticalWeaponGltfs.gatling
+  ) {
+    return Promise.resolve();
+  }
+  if (inFlightWarzoneTacticalWeaponsPromise) {
+    return inFlightWarzoneTacticalWeaponsPromise;
+  }
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') {
+    return Promise.resolve();
+  }
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath('/draco/');
+  const loader = new GLTFLoader();
+  loader.setDRACOLoader(dracoLoader);
+  loader.setMeshoptDecoder(MeshoptDecoder);
+
+  const entries = Object.entries(WARZONE_TACTICAL_WEAPON_GLB_URLS) as Array<
+    [WarzoneTacticalWeaponGlbKind, string]
+  >;
+  inFlightWarzoneTacticalWeaponsPromise = Promise.all(
+    entries.map(
+      ([kind, url]) =>
+        new Promise<void>((resolve) => {
+          if (loadedWarzoneTacticalWeaponGltfs[kind]) {
+            resolve();
+            return;
+          }
+          loader.load(
+            url,
+            (gltf) => {
+              loadedWarzoneTacticalWeaponGltfs[kind] = gltf;
+              resolve();
+            },
+            undefined,
+            () => resolve(),
+          );
+        }),
+    ),
+  )
+    .then(() => {
+      dracoLoader.dispose();
+    })
+    .catch(() => {
+      dracoLoader.dispose();
+      inFlightWarzoneTacticalWeaponsPromise = null;
+    });
+  return inFlightWarzoneTacticalWeaponsPromise;
+}
+
+/** Test/offline registration helper for injecting parsed Warzone tactical weapon GLBs. */
+export function registerWarzoneTacticalWeaponGltf(
+  kind: WarzoneTacticalWeaponGlbKind,
+  gltf: GLTF | null,
+): void {
+  if (gltf) {
+    loadedWarzoneTacticalWeaponGltfs[kind] = gltf;
+  } else {
+    delete loadedWarzoneTacticalWeaponGltfs[kind];
+  }
+}
+
+function getSanitizedWarzoneTacticalWeaponTemplate(gltf: GLTF): THREE.Group {
+  const cached = cachedWarzoneTacticalWeaponTemplates.get(gltf);
+  if (cached) return cached;
+  const template = gltf.scene.clone(true);
+  template.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      const mesh = child as THREE.Mesh;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = true;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const upgraded = mats.map((m) => {
+        const std = (m as THREE.MeshStandardMaterial).clone();
+        if (std.map) {
+          std.map.colorSpace = THREE.SRGBColorSpace;
+          std.map.needsUpdate = true;
+        }
+        if (std.emissiveMap) {
+          std.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+          std.emissiveMap.needsUpdate = true;
+          std.emissiveIntensity = Math.max(std.emissiveIntensity ?? 1, 1.85);
+        }
+        std.needsUpdate = true;
+        return std;
+      });
+      mesh.material = Array.isArray(mesh.material) ? upgraded : upgraded[0];
+    }
+  });
+  cachedWarzoneTacticalWeaponTemplates.set(gltf, template);
+  return template;
+}
+
+const WARZONE_TACTICAL_WEAPON_IN_GROUP_SCALE: Record<WarzoneTacticalWeaponGlbKind, number> = {
+  // Proportional in-hand scales relative to Cerria's stylized character palm & AR-99 reference (~1.11 units):
+  // - Handgun (0.279m): 0.279 * 1.68 * 0.88 = 0.41 units (compact & crisp in palm)
+  // - AR-99 v2 (0.783m): 0.783 * 1.54 * 0.92 = 1.11 units
+  // - LG-88   (0.884m): 0.884 * 1.64 * 0.84 = 1.22 units
+  // - TITAN-6 (1.027m): 1.027 * 1.57 * 0.84 = 1.35 units
+  pistol: 1.68,
+  rifle: 1.54,
+  laser: 1.64,
+  gatling: 1.57,
+};
+
+export function populateWarzoneTacticalWeaponFromGlb(
+  kind: WarzoneTacticalWeaponGlbKind,
+  targetGroup: THREE.Group | null | undefined,
+  gltf: GLTF | null | undefined = loadedWarzoneTacticalWeaponGltfs[kind],
+): boolean {
+  if (!targetGroup || !gltf?.scene) return false;
+  if (targetGroup.userData.hasTacticalWeaponGlb === kind) return true;
+
+  const template = getSanitizedWarzoneTacticalWeaponTemplate(gltf);
+  const weaponRoot = template.clone(true);
+  weaponRoot.name = `WarzoneWeaponGlb_${kind}`;
+  weaponRoot.scale.setScalar(WARZONE_TACTICAL_WEAPON_IN_GROUP_SCALE[kind]);
+  weaponRoot.position.set(0, 0, 0);
+  weaponRoot.rotation.set(0, 0, 0);
+
+  while (targetGroup.children.length > 0) {
+    targetGroup.remove(targetGroup.children[0]);
+  }
+  targetGroup.add(weaponRoot);
+  targetGroup.userData.hasTacticalWeaponGlb = kind;
+  if (kind === 'rifle') {
+    targetGroup.userData.hasAr99AssaultGlb = true;
+  }
+  const muzzleAnchor = weaponRoot.getObjectByName('MuzzleAnchor');
+  if (muzzleAnchor) {
+    targetGroup.userData.muzzleAnchor = muzzleAnchor;
+  }
+  const rotaryBarrels = weaponRoot.getObjectByName('RotaryBarrels');
+  if (rotaryBarrels) {
+    targetGroup.userData.rotaryBarrels = rotaryBarrels;
+  }
+  return true;
+}
+
+export function syncWarzoneTacticalWeaponsIntoRig(rig: BuddyCharacterRig): void {
+  if (loadedWarzoneTacticalWeaponGltfs.pistol && rig.pistolGroup.userData.hasTacticalWeaponGlb !== 'pistol') {
+    populateWarzoneTacticalWeaponFromGlb('pistol', rig.pistolGroup, loadedWarzoneTacticalWeaponGltfs.pistol);
+  }
+  if (loadedWarzoneTacticalWeaponGltfs.rifle && rig.rifleGroup.userData.hasTacticalWeaponGlb !== 'rifle') {
+    populateWarzoneTacticalWeaponFromGlb('rifle', rig.rifleGroup, loadedWarzoneTacticalWeaponGltfs.rifle);
+  }
+  if (
+    loadedWarzoneTacticalWeaponGltfs.laser &&
+    rig.laserGroup &&
+    rig.laserGroup.userData.hasTacticalWeaponGlb !== 'laser'
+  ) {
+    populateWarzoneTacticalWeaponFromGlb('laser', rig.laserGroup, loadedWarzoneTacticalWeaponGltfs.laser);
+  }
+  if (
+    loadedWarzoneTacticalWeaponGltfs.gatling &&
+    rig.gatlingGroup &&
+    rig.gatlingGroup.userData.hasTacticalWeaponGlb !== 'gatling'
+  ) {
+    populateWarzoneTacticalWeaponFromGlb('gatling', rig.gatlingGroup, loadedWarzoneTacticalWeaponGltfs.gatling);
+  }
+}
+
 /**
  * Lazily loads the dedicated Warzone Pistol Handgun + Rifle 8-Way locomotion GLB
- * (`/assets/warzone-weapon-locomotion-anim.glb`) ONLY when Warzone mode is active/entered.
+ * (`/assets/warzone-weapon-locomotion-anim.glb`) AND the 4 drawcall-optimized
+ * Warzone tactical weapon GLBs ONLY when Warzone mode is active/entered.
  * Deduplicates in-flight fetches and caches in memory.
  */
 export function preloadWarzoneWeaponLocomotionGltf(): Promise<GLTF | null> {
+  void preloadWarzoneTacticalWeaponsGltfs();
   if (loadedWarzoneWeaponLocomotionGltf) {
     return Promise.resolve(loadedWarzoneWeaponLocomotionGltf);
   }
@@ -21950,6 +22137,9 @@ export function updateCharacterWeaponStance(
   if (rig.fishingRodGroup) {
     rig.fishingRodGroup.visible = weaponId === 'fishing_rod';
   }
+  if (rig.isWarzoneMode && weaponId !== 'fishing_rod') {
+    syncWarzoneTacticalWeaponsIntoRig(rig);
+  }
 
   const glbCtrl = rig.customGlbController;
   const hasHandBones = Boolean(glbCtrl?.hasHandBonePositions);
@@ -22065,16 +22255,26 @@ export function updateCharacterWeaponStance(
     rig.bazookaFrontFlash.visible = false;
     rig.bazookaBackblastGroup.visible = false;
   } else if (weaponId === 'pistol') {
-    // 1. TWO-HANDED PISTOL AIMING STANCE (Reference Image 1):
-    // Pistol grip center inside `pistolGroup` (scaled 0.88) is at `[0, -0.105, -0.123]`.
-    // Offset `weaponRigGroup` from `rightHandLocalPos` (Right Palm Center) by `(0, +0.105, +0.123)`
-    // so the tactical olive grip sits 100% inside the character's right & left palms!
-    const kickZ = r * 0.15;
-    const kickPitch = r * 0.30;
+    // 1. TWO-HANDED PISTOL AIMING STANCE:
+    // Custom GLB (`handgun-tactical.glb`) has origin (0,0,0) directly at the Right-Palm grip center;
+    // legacy procedural pistol has grip center at `[0, -0.105, -0.123]`.
+    const kickZ = r * 0.12;
+    const kickPitch = r * 0.26;
+    const hasGlbPistol = rig.pistolGroup.userData.hasTacticalWeaponGlb === 'pistol';
     rig.weaponRigGroup.position.set(
-      hasHandBones && glbCtrl ? glbCtrl.rightHandLocalPos.x + 0.01 : hasCustomGlb ? -0.10 : -0.04,
-      hasHandBones && glbCtrl ? glbCtrl.rightHandLocalPos.y + 0.10 : (hasCustomGlb ? 1.38 : 1.34) + walkBob,
-      (hasHandBones && glbCtrl ? glbCtrl.rightHandLocalPos.z + 0.12 : hasCustomGlb ? 0.48 : 0.68) - kickZ,
+      hasHandBones && glbCtrl
+        ? glbCtrl.rightHandLocalPos.x + (hasGlbPistol ? 0.0 : 0.01)
+        : hasCustomGlb
+          ? -0.10
+          : -0.04,
+      hasHandBones && glbCtrl
+        ? glbCtrl.rightHandLocalPos.y + (hasGlbPistol ? 0.0 : 0.10)
+        : (hasCustomGlb ? 1.38 : 1.34) + walkBob,
+      (hasHandBones && glbCtrl
+        ? glbCtrl.rightHandLocalPos.z + (hasGlbPistol ? 0.0 : 0.12)
+        : hasCustomGlb
+          ? 0.48
+          : 0.68) - kickZ,
     );
     rig.weaponRigGroup.rotation.set(-kickPitch, 0, 0);
 
@@ -22087,17 +22287,32 @@ export function updateCharacterWeaponStance(
     rig.bazookaFrontFlash.visible = false;
     rig.bazookaBackblastGroup.visible = false;
   } else if (weaponId === 'laser') {
-    // 2A. LG-88 CONTINUOUS RAYCAST LASER RIFLE STANCE:
-    // Rear thumbhole grip center in `laserGroup` (scaled 0.84) is at `[0, -0.075, -0.20]`.
-    // Anchor rear grip directly in Right Palm (`rightHandLocalPos`) while Left Palm grips the front battery (`+0.42m` ahead).
-    const kickZ = r * 0.06;
+    // 2A. LG-88 PHOTON LANCE LASER RIFLE STANCE:
+    // Custom GLB (`lg88-photon-lance.glb`) has origin (0,0,0) at the Right-Palm thumbhole grip center
+    // and aligns naturally along `rightHandGripAxisLocal` toward Left Palm!
+    const kickZ = r * 0.05;
     const kickPitch = r * 0.04;
-    rig.weaponRigGroup.position.set(
-      hasHandBones && glbCtrl ? glbCtrl.rightHandLocalPos.x : -0.12,
-      hasHandBones && glbCtrl ? glbCtrl.rightHandLocalPos.y + 0.063 : (hasCustomGlb ? 1.34 : 1.26) + walkBob,
-      (hasHandBones && glbCtrl ? glbCtrl.rightHandLocalPos.z + 0.168 : hasCustomGlb ? 0.38 : 0.50) - kickZ,
-    );
-    rig.weaponRigGroup.rotation.set(-kickPitch, 0, 0);
+    const hasGlbLaser = rig.laserGroup?.userData.hasTacticalWeaponGlb === 'laser';
+    if (hasHandBones && glbCtrl && hasGlbLaser) {
+      const ax = glbCtrl.rightHandGripAxisLocal.x;
+      const ay = glbCtrl.rightHandGripAxisLocal.y;
+      const az = Math.max(0.25, glbCtrl.rightHandGripAxisLocal.z);
+      const barrelYaw = Math.atan2(ax, az);
+      const barrelPitch = -Math.atan2(ay, Math.hypot(ax, az)) - kickPitch;
+      rig.weaponRigGroup.position.set(
+        glbCtrl.rightHandLocalPos.x,
+        glbCtrl.rightHandLocalPos.y,
+        glbCtrl.rightHandLocalPos.z - kickZ,
+      );
+      rig.weaponRigGroup.rotation.set(barrelPitch, barrelYaw, 0, 'YXZ');
+    } else {
+      rig.weaponRigGroup.position.set(
+        hasHandBones && glbCtrl ? glbCtrl.rightHandLocalPos.x : -0.12,
+        hasHandBones && glbCtrl ? glbCtrl.rightHandLocalPos.y + 0.063 : (hasCustomGlb ? 1.34 : 1.26) + walkBob,
+        (hasHandBones && glbCtrl ? glbCtrl.rightHandLocalPos.z + 0.168 : hasCustomGlb ? 0.38 : 0.50) - kickZ,
+      );
+      rig.weaponRigGroup.rotation.set(-kickPitch, 0, 0);
+    }
 
     charRightArm.position.set(-0.56, 1.36, 0.10);
     charRightArm.rotation.set(-1.18 - kickPitch * 0.65, 0.34, 0);
@@ -22108,20 +22323,22 @@ export function updateCharacterWeaponStance(
     rig.bazookaFrontFlash.visible = false;
     rig.bazookaBackblastGroup.visible = false;
   } else if (weaponId === 'rifle' || weaponId === 'gatling') {
-    // 2B. ASSAULT RIFLE / TITAN-6 ROTARY GATLING STANCE:
-    // Rear pistol grip in `rifleGroup` (scaled 0.92) / `gatlingGroup` (scaled 0.84) is at `[0, -0.14, -0.16]`.
-    // Anchor the rear grip in Right Palm (`rightHandLocalPos`) and orient barrel along `rightHandGripAxisLocal`
-    // toward Left Palm (`+0.45m` ahead on the front handguard) so both hands grip the weapon naturally!
-    const kickZ = r * 0.16;
-    const kickPitch = r * 0.24;
+    // 2B. AR-99 ASSAULT RIFLE / TITAN-6 ROTARY GATLING STANCE:
+    // Custom GLBs (`ar99-assault-v2.glb` & `titan6-gatling.glb`) have origin (0,0,0) directly at Right Palm grip!
+    const kickZ = r * 0.14;
+    const kickPitch = r * 0.20;
+    const hasGlbTwoHand =
+      weaponId === 'gatling'
+        ? rig.gatlingGroup?.userData.hasTacticalWeaponGlb === 'gatling'
+        : rig.rifleGroup.userData.hasTacticalWeaponGlb === 'rifle';
     if (hasHandBones && glbCtrl) {
       const ax = glbCtrl.rightHandGripAxisLocal.x;
       const ay = glbCtrl.rightHandGripAxisLocal.y;
       const az = Math.max(0.25, glbCtrl.rightHandGripAxisLocal.z);
       const barrelYaw = Math.atan2(ax, az);
       const barrelPitch = -Math.atan2(ay, Math.hypot(ax, az)) - kickPitch;
-      const rearGripZ = weaponId === 'gatling' ? 0.11 : 0.15;
-      const rearGripY = weaponId === 'gatling' ? 0.13 : 0.14;
+      const rearGripZ = hasGlbTwoHand ? 0.0 : weaponId === 'gatling' ? 0.11 : 0.15;
+      const rearGripY = hasGlbTwoHand ? 0.0 : weaponId === 'gatling' ? 0.13 : 0.14;
       rig.weaponRigGroup.position.set(
         glbCtrl.rightHandLocalPos.x + Math.sin(barrelYaw) * rearGripZ,
         glbCtrl.rightHandLocalPos.y + rearGripY,
@@ -22135,6 +22352,13 @@ export function updateCharacterWeaponStance(
         (hasCustomGlb ? 0.38 : 0.50) - kickZ,
       );
       rig.weaponRigGroup.rotation.set(-kickPitch, hasCustomGlb ? 0.14 : 0.22, 0);
+    }
+    // Smoothly spin TITAN-6 6-barrel `RotaryBarrels` cluster while firing!
+    if (weaponId === 'gatling' && r > 0.05) {
+      const rotaryBarrels = rig.gatlingGroup?.userData.rotaryBarrels as THREE.Object3D | undefined;
+      if (rotaryBarrels) {
+        rotaryBarrels.rotation.z += 0.38 * r;
+      }
     }
 
     charRightArm.position.set(-0.56, 1.36, 0.10);

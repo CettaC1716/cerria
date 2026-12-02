@@ -27995,7 +27995,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   scratchSpawnOrigin.set(muzzleX, playerTerrainY + 1.44, muzzleZ);
                   convergeSpawnDirToWarzoneCrosshair(scratchSpawnOrigin);
                   if (playerUnit.rig.gatlingGroup) {
-                    playerUnit.rig.gatlingGroup.rotation.z = Math.sin(timeSec * 65.0) * 0.09;
+                    const rotaryBarrels = playerUnit.rig.gatlingGroup.userData
+                      .rotaryBarrels as THREE.Object3D | undefined;
+                    if (rotaryBarrels) {
+                      rotaryBarrels.rotation.z += 0.65;
+                      playerUnit.rig.gatlingGroup.rotation.z = 0;
+                    } else {
+                      playerUnit.rig.gatlingGroup.rotation.z = Math.sin(timeSec * 65.0) * 0.09;
+                    }
                   }
                   spawnGatlingBrassAndSparks(
                     muzzleX,

@@ -12,6 +12,7 @@ import {
   resolveWarzoneWeaponLocomotionClip,
 } from './cerriaWarzoneWeaponLocomotion';
 import {
+  WARZONE_TACTICAL_WEAPON_GLB_URLS,
   registerMixamoLocomotionSuiteGltf,
   registerWarzoneWeaponLocomotionGltf,
   updateCharacterWeaponStance,
@@ -313,5 +314,26 @@ test('Real GLB integration: Warzone weapon locomotion activates ONLY when rig.is
     assert.equal(rig.customGlbController?.activeClipName, 'walk.001');
   } finally {
     registerWarzoneWeaponLocomotionGltf(null);
+  }
+});
+
+test('All 4 Warzone 1:1 tactical weapon GLBs exist, stay <= 3 drawcalls each, and include anchors', () => {
+  for (const [kind, url] of Object.entries(WARZONE_TACTICAL_WEAPON_GLB_URLS)) {
+    const filePath = `public${url}`;
+    assert.ok(fs.existsSync(filePath), `${filePath} must exist`);
+    const buf = fs.readFileSync(filePath);
+    assert.ok(buf.length > 50_000 && buf.length < 350_000, `${kind} GLB must stay compact (~200-250 KB)`);
+    const jsonLen = buf.readUInt32LE(12);
+    const gltfJson = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as {
+      meshes: Array<{ primitives: unknown[] }>;
+      nodes: Array<{ name?: string }>;
+    };
+    const drawcalls = gltfJson.meshes.reduce((sum, m) => sum + m.primitives.length, 0);
+    assert.ok(drawcalls <= 3, `${kind} GLB drawcalls must stay <= 3 (got ${drawcalls})`);
+    const nodeNames = new Set(gltfJson.nodes.map((n) => n.name));
+    assert.ok(nodeNames.has('MuzzleAnchor'), `${kind} GLB must include MuzzleAnchor node`);
+    if (kind === 'gatling') {
+      assert.ok(nodeNames.has('RotaryBarrels'), 'TITAN-6 Gatling GLB must include RotaryBarrels node');
+    }
   }
 });
