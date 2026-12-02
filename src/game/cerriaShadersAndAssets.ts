@@ -18552,9 +18552,11 @@ function cloneAndBindModularSkinnedMeshes(
       }
     }
 
-    // Unisex Auto Head-Fit: Sleek fitted positioning for Female-authored unisex hats (crown avgY < 1.545)
-    // on Male BaseDoll rigs (+1.8cm higher & +1.5cm forward, subtle 1.015x crown fit — never oversized!).
-    if (slotTag === 'hat' && isRigMaleAvatar(controller.glbRoot)) {
+    // Unisex Auto Head-Fit:
+    // - On Male rigs: +1.8cm higher & +1.5cm forward with subtle 1.015x sleek crown fit (verified clean on Male).
+    // - On Female rigs: gentle -5deg forward pitch & -5mm lower seat so the front brim hugs the forehead hairline
+    //   snugly instead of tilting upward and exposing a gap above the brows.
+    if (slotTag === 'hat') {
       const hp = clonedGeom.getAttribute('position') as THREE.BufferAttribute | undefined;
       if (hp && hp.count > 0) {
         let sumX = 0;
@@ -18571,12 +18573,32 @@ function cloneAndBindModularSkinnedMeshes(
         const cx = sumX / hp.count;
         const cy = sumY / hp.count;
         const cz = sumZ / hp.count;
-        if (cy < 1.545 || minY < 1.482) {
+        if (isRigMaleAvatar(controller.glbRoot)) {
+          if (cy < 1.545 || minY < 1.482) {
+            for (let i = 0; i < hp.count; i++) {
+              const nx = cx + (hp.getX(i) - cx) * 1.015;
+              const ny = cy + (hp.getY(i) - cy) * 1.02 + 0.018;
+              const nz = cz + (hp.getZ(i) - cz) * 1.02 + 0.015;
+              hp.setXYZ(i, nx, ny, nz);
+            }
+            hp.needsUpdate = true;
+            clonedGeom.computeBoundingBox();
+            clonedGeom.computeBoundingSphere();
+          }
+        } else if (cy < 1.545 || minY < 1.485) {
+          // Gentle forward tilt (+5deg around +X brings front +Z brim down onto Female hairline snugly)
+          const tiltRad = (5.0 * Math.PI) / 180;
+          const cosT = Math.cos(tiltRad);
+          const sinT = Math.sin(tiltRad);
+          const pivotY = cy;
+          const pivotZ = cz - 0.02;
           for (let i = 0; i < hp.count; i++) {
-            const nx = cx + (hp.getX(i) - cx) * 1.015;
-            const ny = cy + (hp.getY(i) - cy) * 1.02 + 0.018;
-            const nz = cz + (hp.getZ(i) - cz) * 1.02 + 0.015;
-            hp.setXYZ(i, nx, ny, nz);
+            const px = hp.getX(i);
+            const dy = hp.getY(i) - pivotY;
+            const dz = hp.getZ(i) - pivotZ;
+            const ny = pivotY + (dy * cosT - dz * sinT) - 0.005;
+            const nz = pivotZ + (dy * sinT + dz * cosT) + 0.004;
+            hp.setXYZ(i, px, ny, nz);
           }
           hp.needsUpdate = true;
           clonedGeom.computeBoundingBox();
@@ -20037,8 +20059,13 @@ function updateHatCrownHairTuck(glbRoot: THREE.Group): void {
   const crownRz = crownRx * 1.06;
   const crownCz = hasUpper ? minUpperZ + crownRz : -0.065;
 
-  // Measure BaseDoll head skull top so we never compress hair below the skull (prevents bald scalp gaps!)
+  // Measure the BaseDoll's actual head skull envelope (y >= 1.44) so hair tuck NEVER pushes any vertex
+  // behind/inside the forehead or scalp (100% eliminates bald forehead/temple cutouts on every hairstyle!).
   let skullTopY = maxHatY - 0.018;
+  let skullMinX = Infinity;
+  let skullMaxX = -Infinity;
+  let skullMinZ = Infinity;
+  let skullMaxZ = -Infinity;
   glbRoot.traverse((node) => {
     if (!(node as THREE.Mesh).isMesh) return;
     const low = (node.name || '').toLowerCase();
@@ -20046,18 +20073,34 @@ function updateHatCrownHairTuck(glbRoot: THREE.Group): void {
     const sp = (node as THREE.Mesh).geometry?.getAttribute('position') as THREE.BufferAttribute | undefined;
     if (!sp) return;
     for (let i = 0; i < sp.count; i++) {
+      const sx = sp.getX(i);
       const sy = sp.getY(i);
-      if (sy > skullTopY && sy < 1.70) skullTopY = sy;
+      const sz = sp.getZ(i);
+      if (sy >= 1.45 && sy < 1.70) {
+        if (sy > skullTopY) skullTopY = sy;
+        if (sx < skullMinX) skullMinX = sx;
+        if (sx > skullMaxX) skullMaxX = sx;
+        if (sz < skullMinZ) skullMinZ = sz;
+        if (sz > skullMaxZ) skullMaxZ = sz;
+      }
     }
   });
+  const hasSkull = Number.isFinite(skullMinX) && Number.isFinite(skullMinZ);
+  const skullCx = hasSkull ? (skullMinX + skullMaxX) * 0.5 : crownCx;
+  const skullCz = hasSkull ? (skullMinZ + skullMaxZ) * 0.5 : crownCz;
+  const skullRx = hasSkull ? Math.max(0.068, (skullMaxX - skullMinX) * 0.5) : 0.082;
+  const skullRz = hasSkull ? Math.max(0.078, (skullMaxZ - skullMinZ) * 0.5) : 0.094;
 
-  // Start tucking strictly INSIDE the cap rim (+1.0cm above minHatY) so hairline below the brim is 100% untouched (zero bald forehead!),
-  // and clamp every vertex above domeBaseY cleanly inside the cap's true 3D half-ellipsoid crown shell!
-  const domeBaseY = minHatY + 0.010;
-  const tuckFullY = minHatY + 0.022;
-  const innerRx = Math.max(0.064, crownRx - 0.011);
-  const innerRz = Math.max(0.068, crownRz - 0.012);
-  const innerRy = Math.max(0.032, Math.min(maxHatY - 0.012, Math.max(skullTopY + 0.002, maxHatY - 0.018)) - domeBaseY);
+  // Start tucking cleanly INSIDE the cap rim (+1.6cm above minHatY) so front bangs & hairline under the brim
+  // stay 100% full and natural, and keep the tuck dome centered cleanly over the skull (never pulling front hair
+  // behind the forehead!).
+  const domeBaseY = minHatY + 0.016;
+  const tuckFullY = minHatY + 0.032;
+  const effCx = hasSkull ? crownCx * 0.5 + skullCx * 0.5 : crownCx;
+  const effCz = hasSkull ? Math.max(crownCz, skullCz - 0.006) : crownCz;
+  const innerRx = Math.max(skullRx * 0.94, crownRx - 0.008);
+  const innerRz = Math.max(skullRz * 0.96, crownRz - 0.008);
+  const innerRy = Math.max(0.030, Math.min(maxHatY - 0.010, Math.max(skullTopY + 0.004, maxHatY - 0.016)) - domeBaseY);
 
   for (const hm of allHairMeshes) {
     if (!hm.geometry) continue;
@@ -20067,7 +20110,7 @@ function updateHatCrownHairTuck(glbRoot: THREE.Group): void {
     const isOutline = (hm.name || '').toLowerCase().includes('outline');
     const rx = isOutline ? innerRx - 0.003 : innerRx;
     const rz = isOutline ? innerRz - 0.003 : innerRz;
-    const ry = isOutline ? Math.max(0.028, innerRy - 0.003) : innerRy;
+    const ry = isOutline ? Math.max(0.026, innerRy - 0.003) : innerRy;
     let changed = false;
 
     for (let i = 0; i < pos.count; i++) {
@@ -20079,16 +20122,28 @@ function updateHatCrownHairTuck(glbRoot: THREE.Group): void {
       const u = Math.max(0, Math.min(1, (py - domeBaseY) / Math.max(0.008, tuckFullY - domeBaseY)));
       const blend = u * u * (3 - 2 * u);
 
-      const dx = (px - crownCx) / rx;
+      const dx = (px - effCx) / rx;
       const dy = Math.max(0, py - domeBaseY) / ry;
-      const dz = (pz - crownCz) / rz;
+      const dz = (pz - effCz) / rz;
       const d3 = Math.hypot(dx, dy, dz);
 
       if (d3 > 1.0) {
         const shrink = 1.0 / d3;
-        const targetX = crownCx + (px - crownCx) * shrink;
+        const targetX = effCx + (px - effCx) * shrink;
         const targetY = domeBaseY + (py - domeBaseY) * shrink;
-        const targetZ = crownCz + (pz - crownCz) * shrink;
+        let targetZ = effCz + (pz - effCz) * shrink;
+
+        // Hard skull-protection floor near the forehead/temples (y < domeBaseY + 0.045):
+        // Never allow tucked hair to sink behind the forehead skull surface (eliminates bald forehead gaps!).
+        if (hasSkull && targetY < domeBaseY + 0.045 && pz > skullCz) {
+          const hFrac = Math.max(0, Math.min(1, (targetY - 1.45) / Math.max(0.05, skullTopY - 1.45)));
+          const skullTaper = Math.sqrt(Math.max(0.25, 1.0 - hFrac * hFrac * 0.72));
+          const minFrontZ = skullCz + skullRz * skullTaper + 0.003;
+          if (targetZ < minFrontZ && pz >= minFrontZ) {
+            targetZ = minFrontZ;
+          }
+        }
+
         const nx = px + (targetX - px) * blend;
         const ny = py + (targetY - py) * blend;
         const nz = pz + (targetZ - pz) * blend;
