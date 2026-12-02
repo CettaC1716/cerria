@@ -5614,23 +5614,6 @@ export default function App() {
     setCameraFovMode((prev) => (prev === 'webgl35' ? 'ortho18' : 'webgl35'));
   }, []);
 
-  const handleTogglePause = useCallback(() => {
-    soundEngine.playUiClick();
-    setGameState((prev) => {
-      const next = prev === 'playing' ? 'paused' : prev === 'paused' ? 'playing' : prev;
-      document.body.dataset.state = next;
-      return next;
-    });
-  }, []);
-
-  const handleGameOver = useCallback(
-    (_outcome: 'victory' | 'defeat', _snapshot: HudSnapshot) => {
-      document.body.dataset.state = 'gameover';
-      setGameState('gameover');
-    },
-    [],
-  );
-
   useEffect(() => {
     const onToggleKiosk = () => {
       setIsKioskModalOpen((prev) => {
@@ -12401,8 +12384,6 @@ export default function App() {
         deployedFromLobby={worldTransitionCount > 0}
         onRequestWorldModeChange={handleRequestWorldModeChange}
         onHudUpdate={setHud}
-        onGameOver={handleGameOver}
-        onTogglePause={handleTogglePause}
         onPreloadSceneReady={handlePreloadSceneReady}
         playerSocialGraph={playerSocialGraph}
       />
@@ -15658,84 +15639,7 @@ export default function App() {
       )}
 
       {/* =====================================================================
-          4. PAUSE MODAL CARD (gameState === 'paused')
-         ===================================================================== */}
-      {gameState === 'paused' && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="pause-modal-title"
-          className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-md pointer-events-auto"
-        >
-          <div className="w-full max-w-md rounded-[28px] bg-gradient-to-b from-[#171d2c]/86 via-[#111622]/84 to-[#0c101a]/88 border border-white/22 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_24px_70px_rgba(0,0,0,0.58)] p-6 text-center text-white space-y-5">
-            <div className="space-y-1">
-              <div className="inline-block px-3 py-0.5 rounded-full bg-white/10 text-slate-300 text-[11px] font-medium tracking-wide">
-                Paused
-              </div>
-              <h2
-                id="pause-modal-title"
-                className="text-2xl font-semibold tracking-tight text-white"
-              >
-                Game Paused
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5 text-center">
-              <div className="p-3.5 rounded-2xl bg-white/[0.06] border border-white/10">
-                <div className="text-[11px] font-medium text-slate-400">Score</div>
-                <div className="mt-0.5 text-lg font-semibold font-mono tabular-nums text-white">
-                  {hud.score}
-                </div>
-              </div>
-              <div className="p-3.5 rounded-2xl bg-white/[0.06] border border-white/10">
-                <div className="text-[11px] font-medium text-slate-400">Red HQ</div>
-                <div className="mt-0.5 text-lg font-semibold font-mono tabular-nums text-rose-400">
-                  {hud.redBaseHp}
-                </div>
-              </div>
-              <div className="p-3.5 rounded-2xl bg-white/[0.06] border border-white/10">
-                <div className="text-[11px] font-medium text-slate-400">Enemies KO</div>
-                <div className="mt-0.5 text-lg font-semibold font-mono tabular-nums text-emerald-400">
-                  {hud.enemiesDefeated}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={handleTogglePause}
-                className="w-full py-3 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white font-semibold text-sm shadow-sm transition-colors cursor-pointer active:scale-[0.98]"
-              >
-                Resume Game
-              </button>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => handleStartGame(true)}
-                  className="py-2.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white/90 font-semibold text-xs transition-colors cursor-pointer active:scale-[0.98]"
-                >
-                  Restart Arena
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    document.body.dataset.state = 'title';
-                    setGameState('title');
-                  }}
-                  className="py-2.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white/90 font-semibold text-xs transition-colors cursor-pointer active:scale-[0.98]"
-                >
-                  Title Screen
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* =====================================================================
-          5. MMORPG AI NPC MERCHANT & 3-CURRENCY ATM + PRIVATE HOUSE INTERIOR
+          4. MMORPG AI NPC MERCHANT & 3-CURRENCY ATM + PRIVATE HOUSE INTERIOR
          ===================================================================== */}
       <NpcMerchantAndHouseModal
         activeModalMode={activeSpecialModal}

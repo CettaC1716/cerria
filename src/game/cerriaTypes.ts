@@ -28,7 +28,7 @@ import {
   CharacterGender,
 } from './cerriaShadersAndAssets';
 
-export type GameState = 'title' | 'playing' | 'paused' | 'gameover';
+export type GameState = 'title' | 'playing';
 export type PlayMode = 'sandbox' | 'editor' | 'match';
 
 export interface PlacedMapProp {
@@ -279,8 +279,6 @@ export interface CerriaArenaProps {
   cameraFovMode: 'webgl35' | 'ortho18';
   resetTrigger: number;
   onHudUpdate: (snapshot: HudSnapshot) => void;
-  onGameOver: (outcome: 'victory' | 'defeat', finalSnapshot: HudSnapshot) => void;
-  onTogglePause: () => void;
   onPreloadSceneReady?: () => void;
   /** Live source-of-truth friendship graph for WS16 mutual-friend blue radial ring. */
   playerSocialGraph?: PlayerSocialGraph;

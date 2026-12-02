@@ -781,8 +781,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
   cameraFovMode,
   resetTrigger,
   onHudUpdate,
-  onGameOver,
-  onTogglePause,
   onPreloadSceneReady,
   playerSocialGraph,
 }) => {
@@ -18603,12 +18601,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         return;
       }
 
-      if (e.code === 'Escape' || e.code === 'KeyP') {
-        e.preventDefault();
-        onTogglePause();
-        return;
-      }
-
       if (playModeRef.current === 'editor') {
         if (e.code === 'KeyR') {
           e.preventDefault();
@@ -34172,7 +34164,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           ? clamp((camera.position.y - weatherBaseY) * 0.72 + 22.0, 38.0, 66.0)
           : clamp((camera.position.y - weatherBaseY) * 1.15 + 16.0, 28.0, 48.0);
       const currentWeatherEnv = weatherSystem.update({
-        dt: state === 'paused' ? 0 : dt,
+        dt,
         timeSec,
         pivotX: weatherPivotX,
         pivotY: weatherPivotY,
@@ -36631,7 +36623,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         p.padSign.sprite.visible = false;
       }
 
-      if (renderer.shadowMap.enabled && !isFlatIndoorRoomMode && state !== 'paused') {
+      if (renderer.shadowMap.enabled && !isFlatIndoorRoomMode) {
         const isAerialOverview =
           isFullMapOverview || (npcCameraMode === 'city_view' && cityViewTarget === 'kota');
 
@@ -42299,7 +42291,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       renderer.forceContextLoss();
       renderer.dispose();
     };
-  }, [onGameOver, onHudUpdate, onTogglePause]);
+  }, [onHudUpdate]);
 
   return (
     <div
