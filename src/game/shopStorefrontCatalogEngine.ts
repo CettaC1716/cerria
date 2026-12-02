@@ -8,7 +8,10 @@ import { FASHION_APPAREL_CATALOG_ITEMS } from './cerriaFashionKioskRules';
 import { URBAN_SCOOTER_CATALOG_ITEMS } from './cerriaUrbanScooterRules';
 import { MERCHANT_CATALOG_ITEMS } from './cerriaMerchantPricing';
 import { CAFE_MENU_ITEMS, type CafeMenuItemId } from './cerriaCafeRules';
-import { CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS } from './npcGiftEngine';
+import {
+  BEACH_BAR_DRINK_ITEMS,
+  CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS,
+} from './npcGiftEngine';
 import {
   getWardrobeCatalogItemCurrency,
   getWardrobeCatalogItemPriceCercoin,
@@ -67,7 +70,13 @@ export type StoreProduct3DArchetype =
   | 'beauty_palette'
   | 'flower_bouquet'
   | 'gift_box'
-  | 'motion_pose';
+  | 'motion_pose'
+  | 'fishing_rod'
+  | 'fishing_reel'
+  | 'fishing_lure'
+  | 'fishing_cooler'
+  | 'fishing_sonar'
+  | 'tropical_drink';
 
 export type CentralPlazaGiftPreviewKind =
   | 'rose_bouquet'
@@ -158,7 +167,7 @@ export interface StoreSaleReceipt {
   timestampMs: number;
 }
 
-export type DistrictPlazaStoreId = 'WEST-PLAZA' | 'CENTRAL-PLAZA';
+export type DistrictPlazaStoreId = 'WEST-PLAZA' | 'CENTRAL-PLAZA' | 'BEACHFRONT-HARBOR';
 
 export interface LotStorefrontConfig {
   lotId: string;
@@ -256,6 +265,26 @@ export const SHOP_BUILDING_THEMES: Readonly<
     darkButtonHex: '#1E2A23',
     externalBadgeHex: '#2E8B57',
   },
+};
+
+/**
+ * Sunlit Tropical Beach & Lagoon theme dedicated to Kai's Beachfront Harbor Hub:
+ * airy seafoam-aqua canvas, sunlit sand accents, lagoon turquoise pills, deep ocean navy ink.
+ */
+export const BEACHFRONT_HARBOR_THEME: ShopStorefrontThemeTokens = {
+  formId: 'canopy_storefront_2story',
+  themeName: 'Sunlit Lagoon & Driftwood Harbor',
+  canvasBgHex: '#EAF7F8',
+  cardBgHex: '#F7FDFD',
+  stageBgHex: '#E1F3F5',
+  borderHex: '#B6DDE3',
+  primaryTextHex: '#0F3D4C',
+  mutedTextHex: '#3B6D7B',
+  accentHex: '#0E8A96',
+  accentSoftBgHex: '#DDF3F6',
+  activeNavPillHex: '#0E8A96',
+  darkButtonHex: '#0F3D4C',
+  externalBadgeHex: '#EA6A47',
 };
 
 
@@ -1105,6 +1134,294 @@ export function buildCentralPlazaDepartments(): Record<
   };
 }
 
+export type BeachfrontHarborDepartmentId =
+  | 'fish_market'
+  | 'fishing_gear'
+  | 'beachwear'
+  | 'beach_bar';
+
+export interface BeachfrontHarborDepartmentData {
+  id: BeachfrontHarborDepartmentId;
+  tabLabel: string;
+  storeTag: string;
+  storeTitle: string;
+  storeSubtitle: string;
+  heroTagsLine: string;
+  stickyNoteLines: [string, string, string];
+  brandCategory: string;
+  items: StoreCatalogItem[];
+}
+
+const BEACHWEAR_CURATED_IDS = new Set<string>([
+  'bl_bl_m_o3_top',
+  'bl_bl_m_o3_legs',
+  'bl_bl_m_o1_top',
+  'bl_bl_m_np_legs',
+  'new_player_f_top_halter',
+  'bl_bl_f_o3_legs',
+  'fit_m_bottoms_7b7b18f',
+  'fit_m_bottoms_8968f424',
+  'fit_m_bottoms_e304fa65',
+  'fit_m_bottoms_f7331549',
+  'fit_m_shoes_6c2a5a08',
+  'fit_f_hair_e0e28643',
+  'fit_f_bottoms_2ccf0814',
+  'fit_f_bottoms_96b736aa',
+  'fit_f_bottoms_315bb15b',
+  'fit_f_shoes_b7b023da',
+  'fit_m_shoes_62c0a36e',
+]);
+
+const BEACHWEAR_NAME_REGEX =
+  /\b(swim|beach|coastal|floral|flame|shorts|halter|slippers|tank|villa|samba|sunny)\b/i;
+
+function resolveFishingGearArchetype(itemId: string): StoreProduct3DArchetype {
+  if (itemId.includes('rod')) return 'fishing_rod';
+  if (itemId.includes('reel')) return 'fishing_reel';
+  if (itemId.includes('lure')) return 'fishing_lure';
+  if (itemId.includes('cooler')) return 'fishing_cooler';
+  if (itemId.includes('sonar')) return 'fishing_sonar';
+  return 'fishing_rod';
+}
+
+function cleanHarborPlayerTitle(rawName: string): string {
+  return rawName.replace(/\s+NFT\b/gi, '').trim();
+}
+
+export function buildBeachfrontHarborDepartments(): Record<
+  BeachfrontHarborDepartmentId,
+  BeachfrontHarborDepartmentData
+> {
+  const defaultOptionTier = [{ id: 'standard', label: 'Standard', priceDeltaRespite: 0 }];
+
+  // 1. Fishing Gear & Tackle (real MERCHANT_CATALOG_ITEMS for beach_house)
+  const fishingGearItems: StoreCatalogItem[] = MERCHANT_CATALOG_ITEMS.filter(
+    (m) => m.category === 'fishing_gear',
+  ).map((m, idx) => {
+    const isRespite = m.currency === 'RESPITE';
+    const isGolden = m.id.includes('golden_poseidon');
+    const cleanTitle = cleanHarborPlayerTitle(m.name);
+    const subGroup = m.isEquippableRod
+      ? 'Fishing Rods'
+      : isRespite
+        ? 'Collector Tackle'
+        : 'Reels & Bait';
+    return {
+      id: `bh_gear_${m.id}`,
+      slotIndex: idx,
+      title: cleanTitle,
+      categoryLabel: isRespite ? 'Collector Edition' : 'Harbor Tackle',
+      description: m.description,
+      basePriceRespite: isRespite ? m.basePrice : 0,
+      priceCurrency: isRespite ? 'RESPITE' : 'CERCOIN',
+      basePriceCercoin: isRespite ? undefined : m.basePrice,
+      escrowStockCount: Math.max(1, m.initialStock),
+      linkedInventoryItemId: m.id,
+      archetype3d: resolveFishingGearArchetype(m.id),
+      colorVariants: [
+        {
+          id: 'default',
+          label: isGolden ? 'Sunlit Gold' : 'Lagoon Steel',
+          primaryHex: isGolden ? '#D99B26' : '#0E8A96',
+          secondaryHex: isGolden ? '#2B2118' : '#0F3D4C',
+          accentHex: isGolden ? '#FDE68A' : '#EA6A47',
+        },
+      ],
+      optionTiers: defaultOptionTier,
+      externalUrl: '',
+      externalCtaLabel: '',
+      subGroupLabel: subGroup,
+      previewSpecs: [
+        { label: 'Type', value: m.isEquippableRod ? 'Equippable Fishing Rod' : 'Harbor Tackle' },
+        { label: 'Tier', value: isRespite ? 'Collector Edition' : 'Harbor Standard' },
+        { label: 'Delivery', value: 'My Things · Bag' },
+        { label: 'Curated By', value: 'Kai · East Beach Pier' },
+      ],
+      isFeatured: idx < 3,
+      isBestseller: idx < 4,
+    };
+  });
+
+  // 2. Coastal & Resort Beachwear (curated from real 3D Wardrobe GLBs)
+  const beachSlotDefs = [
+    { key: 'top' as const, subGroup: 'Resort Tops', archetype: 'knit_cardigan' as StoreProduct3DArchetype },
+    { key: 'bottoms' as const, subGroup: 'Swim & Shorts', archetype: 'pleated_dress' as StoreProduct3DArchetype },
+    { key: 'shoes' as const, subGroup: 'Beach Footwear', archetype: 'leather_satchel' as StoreProduct3DArchetype },
+    { key: 'hair' as const, subGroup: 'Coastal Hair', archetype: 'fedora_hat' as StoreProduct3DArchetype },
+  ] as const;
+
+  const beachwearItems: StoreCatalogItem[] = [];
+  const seenBeachIds = new Set<string>();
+  let bwIdx = 0;
+
+  for (const def of beachSlotDefs) {
+    const seenForSlot = new Set<string>();
+    const combined: WardrobeCatalogItem[] = [];
+    const rawSlotItems = partitionWardrobeCategoryItems(
+      def.key,
+      [],
+      'all',
+      'featured',
+    ).allVisible;
+    for (const w of rawSlotItems) {
+      if (seenForSlot.has(w.id)) continue;
+      seenForSlot.add(w.id);
+      if (!w.glbPath) continue;
+      const isCuratedBeach =
+        BEACHWEAR_CURATED_IDS.has(w.id) || BEACHWEAR_NAME_REGEX.test(`${w.name} ${w.collection}`);
+      if (!isCuratedBeach) continue;
+      combined.push(w);
+    }
+
+    // Prioritize Kai's signature floral shirt & swim shorts first
+    combined.sort((a, b) => {
+      const aPri = BEACHWEAR_CURATED_IDS.has(a.id) ? 0 : 1;
+      const bPri = BEACHWEAR_CURATED_IDS.has(b.id) ? 0 : 1;
+      return aPri - bPri;
+    });
+
+    for (const w of combined) {
+      if (seenBeachIds.has(w.id)) continue;
+      seenBeachIds.add(w.id);
+      const isFreeWear = w.priceCerbuck === 0 && !w.isStarterDefault;
+      const itemCurrency = getWardrobeCatalogItemCurrency(w);
+      const cercoinPrice = isFreeWear ? 0 : getWardrobeCatalogItemPriceCercoin(w);
+      const respitePrice = isFreeWear ? 0 : getWardrobeCatalogItemPriceRespite(w);
+      const fitLabel =
+        w.gender === 'female' ? 'Women' : w.gender === 'male' ? 'Men' : 'Unisex';
+      const displayName =
+        w.id === 'bl_bl_m_o3_top'
+          ? 'Kai Tropical Floral Shirt'
+          : w.id === 'bl_bl_m_o3_legs'
+            ? 'Sunset Flame Beach Shorts'
+            : w.id === 'bl_bl_f_o3_legs'
+              ? 'Sunny Resort Shorts'
+              : w.id === 'new_player_f_top_halter'
+                ? 'Summer Halter Top'
+                : w.name;
+      beachwearItems.push({
+        id: `bh_bw_${w.id}`,
+        slotIndex: bwIdx++,
+        title: displayName,
+        categoryLabel: `${def.subGroup} · ${fitLabel}`,
+        description: `${displayName} — handpicked by Kai for sunny days along East Beach & the boardwalk. Preview in 3D before adding to your Wardrobe.`,
+        basePriceRespite: itemCurrency === 'RESPITE' ? respitePrice : 0,
+        priceCurrency: itemCurrency,
+        basePriceCercoin: itemCurrency === 'CERCOIN' ? cercoinPrice : undefined,
+        escrowStockCount: 99,
+        linkedInventoryItemId: w.id,
+        archetype3d: def.archetype,
+        colorVariants: [
+          {
+            id: 'default',
+            label: w.collection,
+            primaryHex: w.swatchGradient[0] || '#0E8A96',
+            secondaryHex: w.swatchGradient[1] || '#F0D8AE',
+            accentHex: w.accentHex || '#EA6A47',
+          },
+        ],
+        optionTiers: defaultOptionTier,
+        externalUrl: '',
+        externalCtaLabel: '',
+        previewGlbPath: w.glbPath ?? undefined,
+        subGroupLabel: def.subGroup,
+        itemGender: w.gender,
+        previewSpecs: [
+          { label: 'Style', value: def.subGroup },
+          { label: 'Fit', value: fitLabel },
+          { label: 'Collection', value: 'East Beach Resort Edit' },
+          { label: 'Delivery', value: isFreeWear ? 'Free Resort Wear' : 'Wardrobe' },
+        ],
+        isFeatured: bwIdx <= 4,
+        isBestseller: bwIdx <= 4,
+      });
+    }
+  }
+
+  // 3. Beach Bar & Tropical Drinks (matches chalkboard behind Kai)
+  const beachBarItems: StoreCatalogItem[] = BEACH_BAR_DRINK_ITEMS.map((drink, idx) => ({
+    id: `bh_bar_${drink.id}`,
+    slotIndex: idx,
+    title: drink.name,
+    categoryLabel: drink.tag,
+    description: drink.description,
+    basePriceRespite: 0,
+    priceCurrency: 'CERCOIN',
+    basePriceCercoin: drink.priceCercoin,
+    escrowStockCount: 99,
+    linkedInventoryItemId: drink.id,
+    archetype3d: 'tropical_drink',
+    colorVariants: [
+      {
+        id: 'default',
+        label: drink.tag,
+        primaryHex: drink.primaryHex,
+        secondaryHex: drink.secondaryHex,
+        accentHex: drink.accentHex,
+      },
+    ],
+    optionTiers: defaultOptionTier,
+    externalUrl: '',
+    externalCtaLabel: '',
+    subGroupLabel: idx < 3 ? 'Signature Blends' : 'Summer Coolers',
+    previewSpecs: [
+      { label: 'Category', value: 'Tropical Beach Drink' },
+      { label: 'Serve Style', value: drink.tag },
+      { label: 'NPC Gifting', value: 'Eligible Gift' },
+      { label: 'Delivery', value: 'Personal Gift Bag' },
+    ],
+    isFeatured: idx < 3,
+    isBestseller: idx < 4,
+  }));
+
+  return {
+    fish_market: {
+      id: 'fish_market',
+      tabLabel: 'Fish Market',
+      storeTag: 'BEACHFRONT HARBOR · CATCHES',
+      storeTitle: 'Harbor Fish Market',
+      storeSubtitle: 'SELL CATCHES · TROPHY BOARD · DAILY PRICES',
+      heroTagsLine: 'SELL CATCHES · TROPHY BOARD · DAILY PRICES',
+      stickyNoteLines: ['Curated by Kai', 'Fresh Daily Catch', 'East Beach Pier'],
+      brandCategory: 'HARBOR FISH MARKET',
+      items: [],
+    },
+    fishing_gear: {
+      id: 'fishing_gear',
+      tabLabel: 'Fishing Gear',
+      storeTag: 'HARBOR TACKLE SHOP',
+      storeTitle: 'Fishing Gear',
+      storeSubtitle: 'RODS · REELS · LUMINOUS LURES · SONAR',
+      heroTagsLine: 'RODS · REELS · LUMINOUS LURES · SONAR',
+      stickyNoteLines: ['Curated by Kai', 'Rods & Tackle', 'Harbor Pier'],
+      brandCategory: 'FISHING GEAR',
+      items: fishingGearItems,
+    },
+    beachwear: {
+      id: 'beachwear',
+      tabLabel: 'Beachwear',
+      storeTag: 'COASTAL RESORT WARDROBE',
+      storeTitle: 'Beachwear',
+      storeSubtitle: 'FLORAL SHIRTS · SWIM SHORTS · RESORT WEAR',
+      heroTagsLine: 'FLORAL SHIRTS · SWIM SHORTS · RESORT WEAR',
+      stickyNoteLines: ['Curated by Kai', 'Sunlit Beachwear', 'East Beach'],
+      brandCategory: 'BEACHWEAR',
+      items: beachwearItems,
+    },
+    beach_bar: {
+      id: 'beach_bar',
+      tabLabel: 'Beach Bar',
+      storeTag: 'ICE COLD & NATURAL',
+      storeTitle: 'Kai’s Beach Bar',
+      storeSubtitle: 'FRESH COCONUT · MANGO SMOOTHIE · TROPICAL JUICE',
+      heroTagsLine: 'FRESH COCONUT · MANGO SMOOTHIE · TROPICAL JUICE',
+      stickyNoteLines: ['Curated by Kai', 'Ice Cold & Natural', 'Beach Bar'],
+      brandCategory: 'BEACH BAR',
+      items: beachBarItems,
+    },
+  };
+}
+
 export function createDistrictPlazaStorefrontConfig(
   plazaId: DistrictPlazaStoreId,
 ): LotStorefrontConfig {
@@ -1128,6 +1445,36 @@ export function createDistrictPlazaStorefrontConfig(
       defaultExternalUrl: 'https://near.org',
       defaultExternalLabel: 'West Plaza Lookbook',
       items: depts.outfits.items,
+      totalSettledOwnerRespite: 0,
+      totalCityFeeRespite: 0,
+      totalUnitsSold: 0,
+      recentSales: [],
+    };
+  }
+
+  if (plazaId === 'BEACHFRONT-HARBOR') {
+    const harborDepts = buildBeachfrontHarborDepartments();
+    return {
+      lotId: 'BEACHFRONT-HARBOR',
+      buildingFormId: 'canopy_storefront_2story',
+      managerNpcName: 'Kai',
+      managerRoleTitle: 'Beachfront Harbor · Fish Market & Beach Bar',
+      brandName: 'Beachfront Harbor Hub',
+      brandCategory: 'FISH MARKET · FISHING GEAR · BEACHWEAR · BEACH BAR',
+      heroHeadlineLines: ['Beachfront', 'Harbor', 'Hub'],
+      heroTagsLine: 'FISH MARKET · FISHING GEAR · BEACHWEAR · BEACH BAR',
+      stickyNoteLines: ['Curated by Kai', 'Sunlit Coast ☀', 'Harbor Bar & Pier'],
+      seasonTag: 'BEACHFRONT HARBOR',
+      seasonHeadline: "Kai's Coastal Edit",
+      seasonSubtitle: 'FISH MARKET · FISHING GEAR · BEACHWEAR · BEACH BAR',
+      footerTagline: 'Managed by Kai · Beachfront Harbor Market',
+      defaultExternalUrl: '',
+      defaultExternalLabel: '',
+      items: [
+        ...harborDepts.fishing_gear.items.slice(0, 2),
+        ...harborDepts.beachwear.items.slice(0, 1),
+        ...harborDepts.beach_bar.items.slice(0, 1),
+      ],
       totalSettledOwnerRespite: 0,
       totalCityFeeRespite: 0,
       totalUnitsSold: 0,
@@ -1170,7 +1517,12 @@ export function isLegacyMockupStorefrontConfig(
   cfg: Partial<LotStorefrontConfig> | null | undefined,
 ): boolean {
   if (!cfg || cfg.userCustomized) return false;
-  if (cfg.lotId === 'WEST-PLAZA' || cfg.lotId === 'CENTRAL-PLAZA') return false;
+  if (
+    cfg.lotId === 'WEST-PLAZA' ||
+    cfg.lotId === 'CENTRAL-PLAZA' ||
+    cfg.lotId === 'BEACHFRONT-HARBOR'
+  )
+    return false;
   const brand = (cfg.brandName ?? '').trim();
   const h0 = cfg.heroHeadlineLines?.[0] ?? '';
   return (
@@ -1192,7 +1544,11 @@ export function canEditStorefrontConfig(params: {
   isOwner: boolean;
   previewAsVisitor?: boolean;
 }): boolean {
-  if (params.lotId === 'WEST-PLAZA' || params.lotId === 'CENTRAL-PLAZA') {
+  if (
+    params.lotId === 'WEST-PLAZA' ||
+    params.lotId === 'CENTRAL-PLAZA' ||
+    params.lotId === 'BEACHFRONT-HARBOR'
+  ) {
     return false;
   }
   return Boolean(params.isOwner) && !Boolean(params.previewAsVisitor);
@@ -1202,7 +1558,11 @@ export function createDefaultLotStorefrontConfig(
   lotId: string,
   buildingFormId: ShopBuildingFormId,
 ): LotStorefrontConfig {
-  if (lotId === 'WEST-PLAZA' || lotId === 'CENTRAL-PLAZA') {
+  if (
+    lotId === 'WEST-PLAZA' ||
+    lotId === 'CENTRAL-PLAZA' ||
+    lotId === 'BEACHFRONT-HARBOR'
+  ) {
     return createDistrictPlazaStorefrontConfig(lotId);
   }
   const lotSpec = CITY_RENTAL_LOTS.find((l) => l.slotId === lotId);
@@ -1262,7 +1622,11 @@ export function resolveLotStorefrontConfig(
   buildingFormId: ShopBuildingFormId,
 ): LotStorefrontConfig {
   const existing = map[lotId];
-  if (lotId === 'WEST-PLAZA' || lotId === 'CENTRAL-PLAZA') {
+  if (
+    lotId === 'WEST-PLAZA' ||
+    lotId === 'CENTRAL-PLAZA' ||
+    lotId === 'BEACHFRONT-HARBOR'
+  ) {
     const fresh = createDistrictPlazaStorefrontConfig(lotId);
     if (existing) {
       return {

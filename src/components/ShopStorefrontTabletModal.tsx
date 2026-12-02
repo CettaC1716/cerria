@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Anchor,
   Armchair,
   ArrowLeft,
   ArrowUpRight,
@@ -12,6 +13,8 @@ import {
   Disc3,
   Eye,
   EyeOff,
+  Fish,
+  GlassWater,
   Hammer,
   Home,
   ImagePlus,
@@ -26,9 +29,14 @@ import {
   SlidersHorizontal,
   Sparkles,
   Store,
+  Sun,
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  HarborFishMarketPanel,
+  type HarborFishMarketPanelProps,
+} from './HarborFishMarketPanel';
 import { GiftItemArtwork, resolveGiftVisualKindFromStoreItem } from './GiftItemArtwork';
 import {
   clearWalletPinUnlockSession,
@@ -48,12 +56,15 @@ import {
   type ShopBuildingFormSpec,
 } from '../game/cerriaCityRentalLotsRules';
 import {
+  BEACHFRONT_HARBOR_THEME,
+  buildBeachfrontHarborDepartments,
   buildCentralPlazaDepartments,
   buildWestPlazaDepartments,
   canEditStorefrontConfig,
   computeAtomicSaleSettlement,
   createDefaultLotStorefrontConfig,
   SHOP_BUILDING_THEMES,
+  type BeachfrontHarborDepartmentId,
   type CentralPlazaDepartmentId,
   type LotStorefrontConfig,
   type StoreCatalogItem,
@@ -176,6 +187,10 @@ export interface ShopStorefrontTabletModalProps {
   }>;
   /** Optional initial store to open directly in West Plaza (omit or null to open mixed Home). */
   initialWestPlazaDepartment?: WestPlazaDepartmentId | null;
+  /** Optional initial department to open directly in Kai's Beachfront Harbor Hub. */
+  initialHarborDepartment?: BeachfrontHarborDepartmentId | null;
+  /** Live Fish Bucket & Harbor Board props for Kai's Beachfront Harbor Fish Market tab. */
+  harborFishMarketProps?: HarborFishMarketPanelProps;
   /** Opens Smartphone Wallet Swap tab with Hana's 2-step NEAR -> RESPITE guide. */
   onOpenSwapRespiteGuide?: () => void;
 }
@@ -607,7 +622,11 @@ const ProductArchetypeArtwork: React.FC<{
 const ArchitecturalBuildingDiorama: React.FC<{
   formSpec: ShopBuildingFormSpec;
   customGlbPath?: string;
-  customDioramaMode?: 'lot_glb' | 'west_plaza_arcade' | 'central_plaza_trio';
+  customDioramaMode?:
+    | 'lot_glb'
+    | 'west_plaza_arcade'
+    | 'central_plaza_trio'
+    | 'beachfront_harbor_bar';
   brandName: string;
   brandCategory: string;
   footerTagline?: string;
@@ -825,11 +844,14 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   onRemoveBuilding,
   districtStudioActions,
   initialWestPlazaDepartment,
+  initialHarborDepartment,
+  harborFishMarketProps,
   onOpenSwapRespiteGuide,
 }) => {
   const isWestPlazaHub = lotId === 'WEST-PLAZA';
   const isCentralPlazaHub = lotId === 'CENTRAL-PLAZA';
-  const isDistrictHub = isWestPlazaHub || isCentralPlazaHub;
+  const isBeachfrontHarborHub = lotId === 'BEACHFRONT-HARBOR';
+  const isDistrictHub = isWestPlazaHub || isCentralPlazaHub || isBeachfrontHarborHub;
   const [showHanaCatalogGuide, setShowHanaCatalogGuide] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -870,12 +892,19 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     void wardrobeCatalogRevision;
     return buildCentralPlazaDepartments();
   }, [wardrobeCatalogRevision]);
+  const beachfrontHarborDepts = useMemo(() => {
+    void wardrobeCatalogRevision;
+    return buildBeachfrontHarborDepartments();
+  }, [wardrobeCatalogRevision]);
 
   const [activeWestPlazaDept, setActiveWestPlazaDept] = useState<WestPlazaDepartmentId>(
     initialWestPlazaDepartment ?? 'outfits',
   );
   const [activeCentralPlazaDept, setActiveCentralPlazaDept] =
     useState<CentralPlazaDepartmentId>('glow');
+  const [activeHarborDept, setActiveHarborDept] = useState<BeachfrontHarborDepartmentId>(
+    initialHarborDepartment ?? 'fishing_gear',
+  );
   const [activeSubGroupFilter, setActiveSubGroupFilter] = useState<string>('All');
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -899,7 +928,10 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   }, [filterOpen]);
 
   const [activeTab, setActiveTab] = useState<TabletTabId>(() =>
-    isWestPlazaHub && initialWestPlazaDepartment ? 'shop' : 'home',
+    (isWestPlazaHub && initialWestPlazaDepartment) ||
+    (isBeachfrontHarborHub && initialHarborDepartment)
+      ? 'shop'
+      : 'home',
   );
   const [atelierDropNowMs, setAtelierDropNowMs] = useState<number>(() => Date.now());
   useEffect(() => {
@@ -1061,7 +1093,9 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       ? activeWestPlazaDept === 'outfits'
       : isCentralPlazaHub
         ? activeCentralPlazaDept === 'glow'
-        : true);
+        : isBeachfrontHarborHub
+          ? activeHarborDept === 'beachwear'
+          : true);
 
   useEffect(() => {
     if (!isTryOnSupportedDepartment && isAvatarTryOnOpen) {
@@ -1070,15 +1104,18 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   }, [isTryOnSupportedDepartment, isAvatarTryOnOpen]);
 
   const showAvatarTryOnStage = isAvatarTryOnOpen && isTryOnSupportedDepartment;
+  const isHarborFishMarketView =
+    isBeachfrontHarborHub && activeTab === 'shop' && activeHarborDept === 'fish_market';
 
   const dioramaViewPreset: ShopBuildingDioramaViewPreset =
     activeTab === 'home'
       ? 'home'
-      : activeTab === 'shop' && !showAvatarTryOnStage
+      : activeTab === 'shop' && !showAvatarTryOnStage && !isHarborFishMarketView
         ? 'shop_corner'
         : 'hidden';
   const isDioramaInteractiveTab =
-    activeTab === 'home' || (activeTab === 'shop' && !showAvatarTryOnStage);
+    activeTab === 'home' ||
+    (activeTab === 'shop' && !showAvatarTryOnStage && !isHarborFishMarketView);
   useEffect(() => {
     if (isWestPlazaHub && initialWestPlazaDepartment) {
       setActiveWestPlazaDept(initialWestPlazaDepartment);
@@ -1088,10 +1125,24 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       setActiveTab('shop');
     }
   }, [isWestPlazaHub, initialWestPlazaDepartment, westPlazaDepts]);
+  useEffect(() => {
+    if (isBeachfrontHarborHub && initialHarborDepartment) {
+      setActiveHarborDept(initialHarborDepartment);
+      const firstItem = beachfrontHarborDepts[initialHarborDepartment]?.items[0];
+      if (firstItem) setSelectedItemId(firstItem.id);
+      setActiveSubGroupFilter('All');
+      setActiveTab('shop');
+    }
+  }, [isBeachfrontHarborHub, initialHarborDepartment, beachfrontHarborDepts]);
 
   const activeWestDept = westPlazaDepts[activeWestPlazaDept];
   const activeCentralDept = centralPlazaDepts[activeCentralPlazaDept];
-  const activeDistrictDept = isWestPlazaHub ? activeWestDept : activeCentralDept;
+  const activeHarborDeptData = beachfrontHarborDepts[activeHarborDept];
+  const activeDistrictDept = isWestPlazaHub
+    ? activeWestDept
+    : isBeachfrontHarborHub
+      ? activeHarborDeptData
+      : activeCentralDept;
 
   const ownedMerchantSet = useMemo(() => new Set(ownedMerchantItemIds), [ownedMerchantItemIds]);
   const ownedApparelSet = useMemo(() => new Set(ownedApparelIds), [ownedApparelIds]);
@@ -1141,15 +1192,35 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     return map;
   }, [centralPlazaDepts]);
 
+  const harborDeptByItemId = useMemo(() => {
+    const map: Record<string, BeachfrontHarborDepartmentId> = {};
+    (Object.keys(beachfrontHarborDepts) as BeachfrontHarborDepartmentId[]).forEach((deptId) => {
+      beachfrontHarborDepts[deptId].items.forEach((it) => {
+        map[it.id] = deptId;
+      });
+    });
+    return map;
+  }, [beachfrontHarborDepts]);
+
   const rawDeptItems = useMemo(() => {
     const base = isWestPlazaHub
       ? activeWestDept.items
       : isCentralPlazaHub
         ? activeCentralDept.items
-        : config.items;
+        : isBeachfrontHarborHub
+          ? activeHarborDeptData.items
+          : config.items;
     // Free wear belongs in the player's wardrobe, not in merchant catalogs.
     return base.filter((it) => storeItemUnitPrice(it) > 0);
-  }, [isWestPlazaHub, isCentralPlazaHub, activeWestDept.items, activeCentralDept.items, config.items]);
+  }, [
+    isWestPlazaHub,
+    isCentralPlazaHub,
+    isBeachfrontHarborHub,
+    activeWestDept.items,
+    activeCentralDept.items,
+    activeHarborDeptData.items,
+    config.items,
+  ]);
 
   const availableSubGroups = useMemo(() => {
     if (!isDistrictHub) return [];
@@ -1257,11 +1328,24 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
               ...Object.values(centralPlazaDepts).flatMap((dept) => dept.items),
               ...atelierDropShowcaseItems.map((entry) => entry.catalogItem),
             ]
-          : config.items,
-    [isWestPlazaHub, isCentralPlazaHub, westPlazaDepts, atelierDropShowcaseItems, centralPlazaDepts, config.items],
+          : isBeachfrontHarborHub
+            ? Object.values(beachfrontHarborDepts).flatMap((dept) => dept.items)
+            : config.items,
+    [
+      isWestPlazaHub,
+      isCentralPlazaHub,
+      isBeachfrontHarborHub,
+      westPlazaDepts,
+      atelierDropShowcaseItems,
+      centralPlazaDepts,
+      beachfrontHarborDepts,
+      config.items,
+    ],
   );
 
-  const theme = SHOP_BUILDING_THEMES[buildingFormId] ?? SHOP_BUILDING_THEMES.brick_rooftop_deck;
+  const theme = isBeachfrontHarborHub
+    ? BEACHFRONT_HARBOR_THEME
+    : SHOP_BUILDING_THEMES[buildingFormId] ?? SHOP_BUILDING_THEMES.brick_rooftop_deck;
   const formSpec = SHOP_BUILDING_FORMS[buildingFormId];
 
   // Allow owner to toggle between Owner Studio and Visitor View-Only preview;
@@ -1941,6 +2025,11 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       if (targetDept) {
         setActiveCentralPlazaDept(targetDept);
       }
+    } else if (isBeachfrontHarborHub) {
+      const targetDept = harborDeptByItemId[itemId];
+      if (targetDept) {
+        setActiveHarborDept(targetDept);
+      }
     }
     setActiveSubGroupFilter('All');
     setSelectedItemId(itemId);
@@ -2285,8 +2374,24 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
         centralPlazaDepts.bites_sips.items[6] ?? centralPlazaDepts.bites_sips.items[1],
       ].filter((it): it is StoreCatalogItem => Boolean(it));
     }
+    if (isBeachfrontHarborHub) {
+      return [
+        beachfrontHarborDepts.fishing_gear.items[0],
+        beachfrontHarborDepts.beach_bar.items[0],
+        beachfrontHarborDepts.beachwear.items[0],
+        beachfrontHarborDepts.fishing_gear.items[4] ?? beachfrontHarborDepts.fishing_gear.items[1],
+      ].filter((it): it is StoreCatalogItem => Boolean(it));
+    }
     return displayItems.slice(0, 4);
-  }, [isWestPlazaHub, isCentralPlazaHub, westPlazaDepts, centralPlazaDepts, displayItems]);
+  }, [
+    isWestPlazaHub,
+    isCentralPlazaHub,
+    isBeachfrontHarborHub,
+    westPlazaDepts,
+    centralPlazaDepts,
+    beachfrontHarborDepts,
+    displayItems,
+  ]);
 
   const featuredItems = useMemo(() => {
     if (isWestPlazaHub) {
@@ -2305,16 +2410,38 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
         centralPlazaDepts.bites_sips.items[10] ?? centralPlazaDepts.bites_sips.items[4],
       ].filter((it): it is StoreCatalogItem => Boolean(it));
     }
+    if (isBeachfrontHarborHub) {
+      return [
+        beachfrontHarborDepts.beach_bar.items[1] ?? beachfrontHarborDepts.beach_bar.items[0],
+        beachfrontHarborDepts.beachwear.items[1] ?? beachfrontHarborDepts.beachwear.items[0],
+        beachfrontHarborDepts.fishing_gear.items[2] ?? beachfrontHarborDepts.fishing_gear.items[0],
+        beachfrontHarborDepts.beach_bar.items[2] ?? beachfrontHarborDepts.beach_bar.items[0],
+      ].filter((it): it is StoreCatalogItem => Boolean(it));
+    }
     return displayItems.length > 4 ? displayItems.slice(2, 6) : displayItems.slice(0, 4);
-  }, [isWestPlazaHub, isCentralPlazaHub, westPlazaDepts, centralPlazaDepts, displayItems]);
+  }, [
+    isWestPlazaHub,
+    isCentralPlazaHub,
+    isBeachfrontHarborHub,
+    westPlazaDepts,
+    centralPlazaDepts,
+    beachfrontHarborDepts,
+    displayItems,
+  ]);
 
   const activeShopBuildingFormSpec = formSpec;
 
-  const activeDioramaMode: 'lot_glb' | 'west_plaza_arcade' | 'central_plaza_trio' = isWestPlazaHub
+  const activeDioramaMode:
+    | 'lot_glb'
+    | 'west_plaza_arcade'
+    | 'central_plaza_trio'
+    | 'beachfront_harbor_bar' = isWestPlazaHub
     ? 'west_plaza_arcade'
     : isCentralPlazaHub
       ? 'central_plaza_trio'
-      : 'lot_glb';
+      : isBeachfrontHarborHub
+        ? 'beachfront_harbor_bar'
+        : 'lot_glb';
   const activeDioramaGlbPath = config.customDioramaGlbPath;
 
   const activeExternalUrl =
@@ -2339,9 +2466,14 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       {/* Large Landscape Editorial Tablet Frame (matches Teleport Kiosk scale) */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-[1340px] h-[min(860px,92vh)] rounded-[32px] border-[3px] border-[#2B1D16]/20 shadow-[0_32px_90px_rgba(18,12,8,0.52)] flex flex-col justify-between overflow-hidden transition-colors duration-300"
+        className={`relative w-full max-w-[1340px] h-[min(860px,92vh)] rounded-[32px] border-[3px] shadow-[0_32px_90px_rgba(18,12,8,0.52)] flex flex-col justify-between overflow-hidden transition-colors duration-300 ${
+          isBeachfrontHarborHub ? 'border-[#0E7483]/30' : 'border-[#2B1D16]/20'
+        }`}
         style={{
           backgroundColor: theme.canvasBgHex,
+          backgroundImage: isBeachfrontHarborHub
+            ? 'linear-gradient(155deg, #E6F6F8 0%, #F3FBFB 45%, #FBF3E4 100%)'
+            : undefined,
           color: theme.primaryTextHex,
         }}
       >
@@ -2362,14 +2494,18 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                 ? 'West Plaza Commercial Hub'
                 : isCentralPlazaHub
                   ? 'Central Plaza Lifestyle Hub'
-                  : config.brandName
+                  : isBeachfrontHarborHub
+                    ? 'Beachfront Harbor Hub'
+                    : config.brandName
             }
             brandCategory={
               isWestPlazaHub
                 ? 'OUTFITS · VEHICLES · APARTMENTS · FURNITURE'
                 : isCentralPlazaHub
                   ? 'GLOW · CERRIA BITES & SIPS · RED STUDIO'
-                  : config.brandCategory
+                  : isBeachfrontHarborHub
+                    ? 'FISH MARKET · FISHING GEAR · BEACHWEAR · BEACH BAR'
+                    : config.brandCategory
             }
             footerTagline={isDistrictHub ? undefined : config.footerTagline}
             bannerTheme={isDistrictHub ? undefined : config.bannerTheme}
@@ -2543,7 +2679,57 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       </button>
                     );
                   })
-                : (
+                : isBeachfrontHarborHub
+                  ? (
+                      [
+                        { id: 'fish_market' as const, label: 'Fish Market', icon: Fish },
+                        { id: 'fishing_gear' as const, label: 'Fishing Gear', icon: Anchor },
+                        { id: 'beachwear' as const, label: 'Beachwear', icon: Sun },
+                        { id: 'beach_bar' as const, label: 'Beach Bar', icon: GlassWater },
+                      ] as const
+                    ).map((dept) => {
+                      const isActive = activeTab === 'shop' && activeHarborDept === dept.id;
+                      const Icon = dept.icon;
+                      const fishCount = harborFishMarketProps?.caughtFishBucket.length ?? 0;
+                      return (
+                        <button
+                          key={dept.id}
+                          type="button"
+                          data-harbor-dept={dept.id}
+                          onClick={() => {
+                            soundEngine.playUiTabSwitch(1);
+                            setActiveHarborDept(dept.id);
+                            setActiveSubGroupFilter('All');
+                            const firstItem = beachfrontHarborDepts[dept.id].items[0];
+                            if (firstItem) setSelectedItemId(firstItem.id);
+                            setQuantity(1);
+                            setActiveTab('shop');
+                          }}
+                          className={`px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition-[transform,opacity,background-color,color] duration-150 active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0 ${
+                            isActive ? 'text-white shadow-sm' : 'hover:opacity-80'
+                          }`}
+                          style={{
+                            backgroundColor: isActive ? theme.activeNavPillHex : 'transparent',
+                            color: isActive ? '#FFFFFF' : theme.primaryTextHex,
+                          }}
+                        >
+                          <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{dept.label}</span>
+                          {dept.id === 'fish_market' && fishCount > 0 && (
+                            <span
+                              className="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold"
+                              style={{
+                                backgroundColor: isActive ? 'rgba(255,255,255,0.22)' : '#EA6A47',
+                                color: '#FFFFFF',
+                              }}
+                            >
+                              {fishCount}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })
+                  : (
                     [
                       { id: 'home' as const, label: 'Home', icon: Home },
                       { id: 'catalog' as const, label: 'Catalog', icon: Package },
@@ -2689,7 +2875,11 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
               : 'Guest Account';
             const friendlyStoreLabel =
               config.brandName?.trim() ||
-              (isWestPlazaHub ? 'West Plaza Boutique' : 'Cerria Store');
+              (isWestPlazaHub
+                ? 'West Plaza Boutique'
+                : isBeachfrontHarborHub
+                  ? 'Beachfront Harbor Hub'
+                  : 'Cerria Store');
             const walletHasPin = hasWalletPinConfigured(walletForPin);
             const activePinSession = walletHasPin
               ? readActiveWalletPinUnlockSession(walletForPin)
@@ -3250,6 +3440,14 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                           Hub <span style={{ color: theme.activeNavPillHex }}>♥</span>
                         </span>
                       </>
+                    ) : isBeachfrontHarborHub ? (
+                      <>
+                        <span className="block">Beachfront</span>
+                        <span className="block">Harbor</span>
+                        <span className="block">
+                          Hub <span style={{ color: '#EA6A47' }}>☀</span>
+                        </span>
+                      </>
                     ) : (
                       <>
                         <span className="block">{config.heroHeadlineLines[0]}</span>
@@ -3267,12 +3465,27 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       ? 'OUTFITS · VEHICLES · APARTMENTS · FURNITURE'
                       : isCentralPlazaHub
                         ? 'GLOW · CERRIA BITES & SIPS · RED STUDIO'
-                        : config.heroTagsLine}
+                        : isBeachfrontHarborHub
+                          ? 'FISH MARKET · FISHING GEAR · BEACHWEAR · BEACH BAR'
+                          : config.heroTagsLine}
                   </p>
 
                   {/* Vertical Menu Stack */}
                   <div className="mt-4 space-y-2 max-w-[230px] pointer-events-auto">
-                    {(isDistrictHub
+                    {(isBeachfrontHarborHub
+                      ? ([
+                          { id: 'home' as const, label: 'HOME', badge: null },
+                          {
+                            id: 'harbor_fish' as const,
+                            label: 'FISH MARKET',
+                            badge:
+                              (harborFishMarketProps?.caughtFishBucket.length ?? 0) > 0
+                                ? `${harborFishMarketProps?.caughtFishBucket.length} FISH`
+                                : 'OPEN',
+                          },
+                          { id: 'bag' as const, label: `MY BAG (${totalBagCount})`, badge: null },
+                        ] as const)
+                      : isDistrictHub
                       ? ([
                           { id: 'home' as const, label: 'HOME', badge: null },
                           {
@@ -3291,14 +3504,22 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                             : []),
                         ] as const)
                     ).map((navItem) => {
-                      const active = activeTab === navItem.id;
+                      const active =
+                        navItem.id === 'harbor_fish'
+                          ? isHarborFishMarketView
+                          : activeTab === navItem.id;
                       return (
                         <button
                           key={navItem.id}
                           type="button"
                           onClick={() => {
                             soundEngine.playUiClick();
-                            setActiveTab(navItem.id);
+                            if (navItem.id === 'harbor_fish') {
+                              setActiveHarborDept('fish_market');
+                              setActiveTab('shop');
+                            } else {
+                              setActiveTab(navItem.id);
+                            }
                           }}
                           className="w-full px-4 py-2.5 rounded-xl border text-left text-xs font-bold tracking-wider flex items-center justify-between transition-all cursor-pointer"
                           style={{
@@ -3474,14 +3695,24 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                         color: theme.accentHex,
                       }}
                     >
-                      {isWestPlazaHub ? 'WEST PLAZA HUB' : 'CENTRAL PLAZA HUB'}
+                      {isWestPlazaHub
+                        ? 'WEST PLAZA HUB'
+                        : isBeachfrontHarborHub
+                          ? 'BEACHFRONT HARBOR HUB'
+                          : 'CENTRAL PLAZA HUB'}
                     </span>
                     <h2
                       className="text-2xl sm:text-[26px] font-bold leading-tight"
                       style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
                     >
-                      {isWestPlazaHub ? "Hana's Commercial Edit" : "Nadia's Plaza Edit"}{' '}
-                      <span style={{ color: theme.activeNavPillHex }}>♥</span>
+                      {isWestPlazaHub
+                        ? "Hana's Commercial Edit"
+                        : isBeachfrontHarborHub
+                          ? "Kai's Coastal Edit"
+                          : "Nadia's Plaza Edit"}{' '}
+                      <span style={{ color: isBeachfrontHarborHub ? '#EA6A47' : theme.activeNavPillHex }}>
+                        {isBeachfrontHarborHub ? '☀' : '♥'}
+                      </span>
                     </h2>
                     <p
                       className="text-[10.5px] font-bold tracking-[0.16em] uppercase"
@@ -3489,7 +3720,9 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     >
                       {isWestPlazaHub
                         ? 'FEATURED COLLECTION · CURATED FOR YOU'
-                        : 'GLOW · LIFESTYLE · SPECIAL DROP'}
+                        : isBeachfrontHarborHub
+                          ? 'FISH MARKET · TACKLE · BEACHWEAR · BEACH BAR'
+                          : 'GLOW · LIFESTYLE · SPECIAL DROP'}
                     </p>
                     <div className="pt-1">
                       <button
@@ -3844,7 +4077,42 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
           {/* --------------------------------------------------------------- */}
           {/* VIEW 2: SHOP / ORDER PRODUCT (2-COLUMN FOCUS + "YOU ARE HERE")  */}
           {/* --------------------------------------------------------------- */}
-          {activeTab === 'shop' && (
+          {activeTab === 'shop' && isHarborFishMarketView && harborFishMarketProps && (
+            <div className="h-full min-h-0 flex flex-col gap-3 pointer-events-auto">
+              <div className="flex items-center justify-between gap-3 shrink-0">
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      setActiveTab('home');
+                    }}
+                    className="text-[11px] font-bold tracking-[0.16em] uppercase hover:underline cursor-pointer flex items-center gap-1.5"
+                    style={{ color: theme.mutedTextHex }}
+                  >
+                    <span>← BACK TO HARBOR HOME</span>
+                  </button>
+                  <h1
+                    className="mt-1 text-2xl sm:text-3xl leading-tight italic font-normal"
+                    style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
+                  >
+                    Harbor Fish Market
+                  </h1>
+                </div>
+                <p
+                  className="hidden sm:block text-[11px] font-bold tracking-[0.16em] uppercase"
+                  style={{ color: theme.mutedTextHex }}
+                >
+                  SELL CATCHES · TROPHY BOARD · EAST BEACH PIER
+                </p>
+              </div>
+              <div className="flex-1 min-h-0">
+                <HarborFishMarketPanel {...harborFishMarketProps} />
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'shop' && !isHarborFishMarketView && (
             <div className="h-full min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch pointer-events-none">
               {/* Left Anchor Column: Order Product Heading + "you are here" anchor for persistent 3D diorama */}
               <div className="lg:col-span-4 h-full min-h-0 overflow-hidden flex flex-col justify-between py-2 pointer-events-none">
@@ -3865,7 +4133,11 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     className="mt-2 text-4xl sm:text-[44px] leading-tight italic font-normal"
                     style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
                   >
-                    {isDistrictHub ? 'Order Product' : config.brandName}
+                    {isBeachfrontHarborHub
+                      ? activeHarborDeptData.storeTitle
+                      : isDistrictHub
+                        ? 'Order Product'
+                        : config.brandName}
                   </h1>
 
                   <p
@@ -3875,7 +4147,9 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     {isDistrictHub
                       ? isWestPlazaHub
                         ? activeWestDept.storeSubtitle
-                        : activeCentralDept.storeSubtitle
+                        : isBeachfrontHarborHub
+                          ? activeHarborDeptData.storeSubtitle
+                          : activeCentralDept.storeSubtitle
                       : 'PLAYER STOREFRONT · IN DEVELOPMENT'}
                   </p>
                 </div>
@@ -6203,7 +6477,11 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                     : activeTab === 'shop'
                       ? activeCentralDept.storeTitle
                       : 'Central Plaza Lifestyle Hub'
-                  : config.brandName}
+                  : isBeachfrontHarborHub
+                    ? activeTab === 'shop'
+                      ? activeHarborDeptData.storeTitle
+                      : 'Beachfront Harbor Hub'
+                    : config.brandName}
             </p>
           </div>
 
@@ -6216,7 +6494,9 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
             }}
           >
             {config.footerTagline}{' '}
-            <span style={{ color: theme.accentHex }}>♥</span>
+            <span style={{ color: isBeachfrontHarborHub ? '#EA6A47' : theme.accentHex }}>
+              {isBeachfrontHarborHub ? '☀' : '♥'}
+            </span>
           </p>
 
           {/* Right Spacer to keep tagline optically balanced */}

@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  BEACHFRONT_HARBOR_THEME,
+  buildBeachfrontHarborDepartments,
   canEditStorefrontConfig,
   createDefaultLotStorefrontConfig,
   isLegacyMockupStorefrontConfig,
   resolveLotStorefrontConfig,
 } from './shopStorefrontCatalogEngine';
+import { getGiftCatalogItem, isGiftPickerEligibleItem } from './npcGiftEngine';
 import { resolveBillboardBannerPalette } from './shopStorefrontBillboard';
 
 test('createDefaultLotStorefrontConfig returns clean In-Development storefront defaults without mockup products', () => {
@@ -95,4 +98,29 @@ test('resolveBillboardBannerPalette resolves explicit theme and building fallbac
   assert.equal(resolveBillboardBannerPalette(undefined, 'glass_corner_3story').id, 'dark');
   assert.equal(resolveBillboardBannerPalette(undefined, 'canopy_storefront_2story').id, 'cream');
   assert.equal(resolveBillboardBannerPalette('rose', 'glass_corner_3story').id, 'rose');
+});
+
+test('Beachfront Harbor Hub provides coastal theme, non-crypto fishing gear, beachwear, and giftable Beach Bar drinks', () => {
+  const harborCfg = createDefaultLotStorefrontConfig('BEACHFRONT-HARBOR', 'canopy_storefront_2story');
+  assert.equal(harborCfg.lotId, 'BEACHFRONT-HARBOR');
+  assert.equal(harborCfg.managerNpcName, 'Kai');
+  assert.equal(
+    canEditStorefrontConfig({ lotId: 'BEACHFRONT-HARBOR', isOwner: true, previewAsVisitor: false }),
+    false,
+  );
+  assert.equal(BEACHFRONT_HARBOR_THEME.accentHex, '#0E8A96');
+
+  const depts = buildBeachfrontHarborDepartments();
+  assert.equal(depts.fishing_gear.items.length, 6);
+  for (const gear of depts.fishing_gear.items) {
+    assert.ok(!/\bNFT\b/i.test(gear.title), `Expected non-crypto fishing gear title, got: ${gear.title}`);
+  }
+  assert.ok(depts.beachwear.items.length >= 4);
+  assert.equal(depts.beach_bar.items.length, 6);
+  for (const drink of depts.beach_bar.items) {
+    assert.ok(drink.linkedInventoryItemId);
+    const gift = getGiftCatalogItem(drink.linkedInventoryItemId);
+    assert.ok(gift, `Beach Bar drink ${drink.title} must be registered in gift catalog`);
+    assert.equal(isGiftPickerEligibleItem(gift), true);
+  }
 });

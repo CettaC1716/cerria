@@ -279,6 +279,9 @@ interface NpcMerchantAndHouseModalProps {
   ) => void;
   onOpenExternalCatalog?: (tab?: 'house' | 'furniture' | 'market') => void;
   onOpenWestPlazaCatalog?: () => void;
+  onOpenHarborCatalog?: (
+    dept?: 'fish_market' | 'fishing_gear' | 'beachwear' | 'beach_bar',
+  ) => void;
   onOpenSmartphoneWalletExchange?: () => void;
   accountKey?: string;
   npcClosenessStore?: NpcClosenessStore;
@@ -530,6 +533,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
   onTeleportToDestination,
   onOpenExternalCatalog,
   onOpenWestPlazaCatalog,
+  onOpenHarborCatalog,
   onOpenSmartphoneWalletExchange,
   accountKey,
   npcClosenessStore,
@@ -1541,6 +1545,10 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
       } else if (resolved.kind === 'buy_catalog_item') {
         if (merchantLocation === 'lobby_cafe' && onOpenWestPlazaCatalog) {
           onOpenWestPlazaCatalog();
+          return resolved;
+        }
+        if (merchantLocation === 'beach_house' && onOpenHarborCatalog) {
+          onOpenHarborCatalog('fishing_gear');
           return resolved;
         }
         setActiveTab('transaksi');
@@ -2683,7 +2691,7 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
           <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)] shrink-0" />
         </div>
 
-        {/* Compact Dark Glass Navigation Tabs */}
+        {/* Compact Dark Glass Navigation Tabs — unified Chat Session for all District Hubs */}
         <div className="shrink-0 flex items-center gap-1.5 flex-wrap px-3.5 py-2 border-b border-white/10 [&_button:disabled]:opacity-40 [&_button:disabled]:cursor-not-allowed">
           <button
             type="button"
@@ -2700,65 +2708,6 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
           >
             <span>Chat Session</span>
           </button>
-
-          {merchantLocation === 'lobby_cafe' || merchantLocation === 'central_plaza' ? null : (
-            <button
-              type="button"
-              data-merchant-exchange-tab="true"
-              onClick={() => {
-                soundEngine.playUiClick();
-                if (activeTab === 'transaksi' && exchangeQuickMode !== null) {
-                  setExchangeQuickMode(null);
-                } else {
-                  setActiveTab('transaksi');
-                }
-              }}
-              className={`px-3 py-1 rounded-full text-[10.5px] font-semibold cursor-pointer transition-all ${
-                activeTab === 'transaksi'
-                  ? 'bg-emerald-500 text-white shadow-sm'
-                  : 'bg-white/10 hover:bg-white/18 text-white/75 hover:text-white border border-white/10'
-              }`}
-            >
-              <span>
-                {exchangeQuickMode ? EXCHANGE_QUICK_MODE_LABELS[exchangeQuickMode] : 'Exchange'}
-              </span>
-            </button>
-          )}
-
-          {merchantLocation === 'beach_house' && (
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playUiClick();
-                setActiveTab('katalog');
-              }}
-              className={`px-3 py-1 rounded-full text-[10.5px] font-semibold cursor-pointer transition-all ${
-                activeTab === 'katalog'
-                  ? 'bg-sky-500 text-white shadow-sm'
-                  : 'bg-white/10 hover:bg-white/18 text-white/75 hover:text-white border border-white/10'
-              }`}
-            >
-              <span>Catalog</span>
-            </button>
-          )}
-
-          {merchantLocation === 'beach_house' && (
-            <button
-              type="button"
-              data-fish-market-tab="true"
-              onClick={() => {
-                soundEngine.playUiClick();
-                setActiveTab('fish_market');
-              }}
-              className={`px-3 py-1 rounded-full text-[10.5px] font-semibold cursor-pointer transition-all ${
-                activeTab === 'fish_market'
-                  ? 'bg-teal-500 text-white shadow-sm'
-                  : 'bg-white/10 hover:bg-white/18 text-white/75 hover:text-white border border-white/10'
-              }`}
-            >
-              <span>Fish ({caughtFishBucket.length})</span>
-            </button>
-          )}
         </div>
 
         {/* Tab Content Viewport (No bottom footer) */}
@@ -3265,7 +3214,11 @@ export const NpcMerchantAndHouseModal: React.FC<NpcMerchantAndHouseModalProps> =
                           onClick={() => {
                             soundEngine.playUiClick();
                             endTrade();
-                            setActiveTab('fish_market');
+                            if (onOpenHarborCatalog) {
+                              onOpenHarborCatalog('fish_market');
+                            } else {
+                              setActiveTab('fish_market');
+                            }
                           }}
                           className="flex-1 py-2 rounded-full bg-sky-500 hover:bg-sky-600 text-white shadow-xs font-semibold text-xs cursor-pointer transition-colors"
                         >

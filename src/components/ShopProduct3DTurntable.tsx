@@ -111,8 +111,12 @@ export type ShopBuildingDioramaViewPreset = 'home' | 'shop_corner' | 'hidden';
 export interface ShopBuilding3DDioramaProps {
   formSpec: ShopBuildingFormSpec;
   customGlbPath?: string;
-  /** Selects either a single lot GLB, West Plaza Commercial Arcade, or Central Plaza 3-store trio. */
-  customDioramaMode?: 'lot_glb' | 'west_plaza_arcade' | 'central_plaza_trio';
+  /** Selects either a single lot GLB, West Plaza Commercial Arcade, Central Plaza 3-store trio, or Kai's Beachfront Harbor Bar. */
+  customDioramaMode?:
+    | 'lot_glb'
+    | 'west_plaza_arcade'
+    | 'central_plaza_trio'
+    | 'beachfront_harbor_bar';
   brandName: string;
   brandCategory: string;
   footerTagline?: string;
@@ -864,6 +868,337 @@ function populateArchetypeMesh(
     const built = buildSpecialGiftShowcase3D('macaron_box');
     for (const d of built.disposables) disposables.push(d);
     root.add(fitObjectIntoTurntableStage(built.group, 1.56));
+    return;
+  }
+
+  if (archetype === 'fishing_rod') {
+    // Sleek angled coastal fishing rod with cork grip, spinning reel, eyelets & glowing bobber
+    const rodGroup = new THREE.Group();
+    rodGroup.rotation.z = -0.34;
+
+    const corkMat = new THREE.MeshStandardMaterial({
+      color: '#C79A63',
+      roughness: 0.82,
+      metalness: 0.04,
+    });
+    disposables.push(corkMat);
+
+    const handle = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.055, 0.06, 0.42, 16)), corkMat);
+    handle.position.set(0, -0.58, 0);
+    rodGroup.add(handle);
+
+    const shaft = new THREE.Mesh(
+      regGeo(new THREE.CylinderGeometry(0.014, 0.036, 1.48, 14)),
+      mats.primaryMat,
+    );
+    shaft.position.set(0, 0.24, 0);
+    rodGroup.add(shaft);
+
+    const reelBody = new THREE.Mesh(
+      regGeo(new THREE.CylinderGeometry(0.095, 0.095, 0.11, 18)),
+      mats.accentMat,
+    );
+    reelBody.rotation.z = Math.PI / 2;
+    reelBody.position.set(0.11, -0.34, 0.04);
+    rodGroup.add(reelBody);
+
+    const reelSpool = new THREE.Mesh(
+      regGeo(new THREE.CylinderGeometry(0.068, 0.068, 0.14, 16)),
+      mats.secondaryMat,
+    );
+    reelSpool.position.set(0.16, -0.34, 0.08);
+    rodGroup.add(reelSpool);
+
+    for (const yOff of [-0.02, 0.28, 0.56, 0.82]) {
+      const ring = new THREE.Mesh(
+        regGeo(new THREE.TorusGeometry(0.032, 0.008, 8, 16)),
+        mats.accentMat,
+      );
+      ring.position.set(0.035, yOff, 0);
+      ring.rotation.y = Math.PI / 2;
+      rodGroup.add(ring);
+    }
+
+    const line = new THREE.Mesh(
+      regGeo(new THREE.CylinderGeometry(0.004, 0.004, 0.62, 8)),
+      mats.brassMat,
+    );
+    line.position.set(0.24, 0.62, 0);
+    line.rotation.z = 0.34;
+    rodGroup.add(line);
+
+    const bobber = new THREE.Mesh(
+      regGeo(new THREE.SphereGeometry(0.065, 16, 14)),
+      mats.accentMat,
+    );
+    bobber.position.set(0.35, 0.33, 0);
+    rodGroup.add(bobber);
+
+    root.add(rodGroup);
+    return;
+  }
+
+  if (archetype === 'fishing_reel') {
+    const reelGroup = new THREE.Group();
+    const housing = new THREE.Mesh(
+      regGeo(new THREE.CylinderGeometry(0.34, 0.36, 0.28, 24)),
+      mats.secondaryMat,
+    );
+    housing.rotation.x = Math.PI / 2;
+    reelGroup.add(housing);
+
+    const spool = new THREE.Mesh(
+      regGeo(new THREE.CylinderGeometry(0.26, 0.26, 0.36, 24)),
+      mats.primaryMat,
+    );
+    spool.position.set(0, 0.08, 0.28);
+    spool.rotation.x = Math.PI / 2;
+    reelGroup.add(spool);
+
+    const rimFront = new THREE.Mesh(
+      regGeo(new THREE.TorusGeometry(0.26, 0.03, 12, 24)),
+      mats.accentMat,
+    );
+    rimFront.position.set(0, 0.08, 0.44);
+    reelGroup.add(rimFront);
+
+    const crankArm = new THREE.Mesh(
+      regGeo(new THREE.BoxGeometry(0.42, 0.065, 0.05)),
+      mats.accentMat,
+    );
+    crankArm.position.set(0.32, 0.04, -0.02);
+    crankArm.rotation.z = 0.35;
+    reelGroup.add(crankArm);
+
+    const knob = new THREE.Mesh(
+      regGeo(new THREE.CylinderGeometry(0.055, 0.055, 0.16, 14)),
+      mats.darkMetalMat,
+    );
+    knob.rotation.x = Math.PI / 2;
+    knob.position.set(0.5, 0.12, 0.06);
+    reelGroup.add(knob);
+
+    const foot = new THREE.Mesh(
+      regGeo(new THREE.BoxGeometry(0.14, 0.36, 0.1)),
+      mats.darkMetalMat,
+    );
+    foot.position.set(0, 0.42, -0.02);
+    reelGroup.add(foot);
+
+    root.add(reelGroup);
+    return;
+  }
+
+  if (archetype === 'fishing_lure') {
+    const lureGroup = new THREE.Group();
+    const body = new THREE.Mesh(
+      regGeo(new THREE.CapsuleGeometry(0.16, 0.56, 12, 20)),
+      mats.primaryMat,
+    );
+    body.rotation.z = Math.PI / 2;
+    body.scale.set(0.85, 1.0, 0.62);
+    lureGroup.add(body);
+
+    const glowStripe = new THREE.Mesh(
+      regGeo(new THREE.CapsuleGeometry(0.11, 0.46, 10, 16)),
+      mats.accentMat,
+    );
+    glowStripe.rotation.z = Math.PI / 2;
+    glowStripe.position.set(0, -0.06, 0.05);
+    glowStripe.scale.set(0.7, 1, 0.55);
+    lureGroup.add(glowStripe);
+
+    const tailFin = new THREE.Mesh(
+      regGeo(new THREE.ConeGeometry(0.16, 0.24, 4)),
+      mats.accentMat,
+    );
+    tailFin.rotation.z = -Math.PI / 2;
+    tailFin.position.set(-0.48, 0, 0);
+    lureGroup.add(tailFin);
+
+    const eyeL = new THREE.Mesh(regGeo(new THREE.SphereGeometry(0.042, 12, 10)), mats.brassMat);
+    eyeL.position.set(0.28, 0.05, 0.1);
+    lureGroup.add(eyeL);
+    const eyeR = eyeL.clone();
+    eyeR.position.z = -0.1;
+    lureGroup.add(eyeR);
+
+    const hook = new THREE.Mesh(
+      regGeo(new THREE.TorusGeometry(0.09, 0.018, 8, 16, Math.PI * 1.35)),
+      mats.darkMetalMat,
+    );
+    hook.position.set(-0.08, -0.22, 0);
+    hook.rotation.z = Math.PI * 0.7;
+    lureGroup.add(hook);
+
+    root.add(lureGroup);
+    return;
+  }
+
+  if (archetype === 'fishing_cooler') {
+    const coolerGroup = new THREE.Group();
+    const body = new THREE.Mesh(
+      regGeo(new THREE.BoxGeometry(0.92, 0.58, 0.56)),
+      mats.primaryMat,
+    );
+    body.position.y = -0.06;
+    coolerGroup.add(body);
+
+    const lid = new THREE.Mesh(
+      regGeo(new THREE.BoxGeometry(0.96, 0.12, 0.6)),
+      mats.secondaryMat,
+    );
+    lid.position.y = 0.27;
+    coolerGroup.add(lid);
+
+    for (const sx of [-0.26, 0.26]) {
+      const latch = new THREE.Mesh(
+        regGeo(new THREE.BoxGeometry(0.08, 0.14, 0.05)),
+        mats.accentMat,
+      );
+      latch.position.set(sx, 0.2, 0.3);
+      coolerGroup.add(latch);
+    }
+
+    const stripe = new THREE.Mesh(
+      regGeo(new THREE.BoxGeometry(0.94, 0.07, 0.58)),
+      mats.accentMat,
+    );
+    stripe.position.y = -0.02;
+    coolerGroup.add(stripe);
+
+    root.add(coolerGroup);
+    return;
+  }
+
+  if (archetype === 'fishing_sonar') {
+    const sonarGroup = new THREE.Group();
+    const caseMesh = new THREE.Mesh(
+      regGeo(new THREE.BoxGeometry(0.56, 0.76, 0.14)),
+      mats.secondaryMat,
+    );
+    sonarGroup.add(caseMesh);
+
+    const screenMat = new THREE.MeshStandardMaterial({
+      color: '#0D4F5C',
+      emissive: new THREE.Color('#14B8A6'),
+      emissiveIntensity: 0.45,
+      roughness: 0.18,
+    });
+    disposables.push(screenMat);
+    const screen = new THREE.Mesh(regGeo(new THREE.PlaneGeometry(0.44, 0.44)), screenMat);
+    screen.position.set(0, 0.1, 0.074);
+    sonarGroup.add(screen);
+
+    for (const rad of [0.08, 0.15]) {
+      const ring = new THREE.Mesh(
+        regGeo(new THREE.RingGeometry(rad - 0.01, rad, 24)),
+        mats.accentMat,
+      );
+      ring.position.set(0, 0.1, 0.078);
+      sonarGroup.add(ring);
+    }
+
+    const antenna = new THREE.Mesh(
+      regGeo(new THREE.CylinderGeometry(0.018, 0.024, 0.32, 10)),
+      mats.accentMat,
+    );
+    antenna.position.set(0.18, 0.52, 0);
+    sonarGroup.add(antenna);
+
+    root.add(sonarGroup);
+    return;
+  }
+
+  if (archetype === 'tropical_drink') {
+    // Festive Beach Bar tropical drink: frosted glass / coconut cup + colorful straw + umbrella + fruit slice
+    const drinkGroup = new THREE.Group();
+    const isCoconut =
+      mats.primaryMat.color.getHexString().toLowerCase() === '7a5230';
+
+    if (isCoconut) {
+      const shell = new THREE.Mesh(
+        regGeo(new THREE.SphereGeometry(0.36, 22, 18)),
+        mats.primaryMat,
+      );
+      shell.position.y = -0.14;
+      drinkGroup.add(shell);
+
+      const creamRim = new THREE.Mesh(
+        regGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 20)),
+        mats.secondaryMat,
+      );
+      creamRim.position.y = 0.16;
+      drinkGroup.add(creamRim);
+    } else {
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: '#FFFFFF',
+        transparent: true,
+        opacity: 0.38,
+        roughness: 0.1,
+        metalness: 0.05,
+      });
+      disposables.push(glassMat);
+
+      const glass = new THREE.Mesh(
+        regGeo(new THREE.CylinderGeometry(0.29, 0.2, 0.72, 22)),
+        glassMat,
+      );
+      glass.position.y = -0.06;
+      drinkGroup.add(glass);
+
+      const liquid = new THREE.Mesh(
+        regGeo(new THREE.CylinderGeometry(0.26, 0.18, 0.58, 22)),
+        mats.primaryMat,
+      );
+      liquid.position.y = -0.09;
+      drinkGroup.add(liquid);
+
+      const foam = new THREE.Mesh(
+        regGeo(new THREE.CylinderGeometry(0.255, 0.255, 0.06, 20)),
+        mats.secondaryMat,
+      );
+      foam.position.y = 0.21;
+      drinkGroup.add(foam);
+    }
+
+    // Striped cocktail straw
+    const straw = new THREE.Mesh(
+      regGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.62, 10)),
+      mats.accentMat,
+    );
+    straw.position.set(0.09, 0.38, 0);
+    straw.rotation.z = -0.22;
+    drinkGroup.add(straw);
+
+    // Tropical paper cocktail umbrella
+    const stick = new THREE.Mesh(
+      regGeo(new THREE.CylinderGeometry(0.01, 0.01, 0.44, 8)),
+      mats.secondaryMat,
+    );
+    stick.position.set(-0.12, 0.34, 0.04);
+    stick.rotation.z = 0.28;
+    drinkGroup.add(stick);
+
+    const canopy = new THREE.Mesh(
+      regGeo(new THREE.ConeGeometry(0.22, 0.11, 10)),
+      mats.accentMat,
+    );
+    canopy.position.set(-0.18, 0.52, 0.04);
+    canopy.rotation.z = 0.28;
+    drinkGroup.add(canopy);
+
+    // Citrus garnish wheel on rim
+    const citrus = new THREE.Mesh(
+      regGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.025, 16)),
+      mats.secondaryMat,
+    );
+    citrus.position.set(0.24, 0.24, 0.06);
+    citrus.rotation.x = Math.PI / 2;
+    citrus.rotation.z = -0.35;
+    drinkGroup.add(citrus);
+
+    root.add(drinkGroup);
     return;
   }
 
@@ -2020,6 +2355,300 @@ function createEditorialBillboardTexture(
 }
 
 let cachedWestPlazaArcadeTemplate: THREE.Group | null = null;
+let cachedBeachfrontHarborBarTemplate: THREE.Group | null = null;
+
+function createHarborSignTexture(title: string, subtitle: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#0F3D4C';
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = '#6BD4DE';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, 496, 112);
+    ctx.fillStyle = '#F2FCFC';
+    ctx.font = 'bold 44px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 256, 52);
+    ctx.fillStyle = '#FDE68A';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText(subtitle, 256, 94);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createHarborJuiceChalkboardTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 384;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#13303B';
+    ctx.fillRect(0, 0, 256, 384);
+    ctx.strokeStyle = '#B8844C';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, 246, 374);
+    ctx.fillStyle = '#FDE047';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('FRESH COCONUT', 128, 48);
+    ctx.fillStyle = '#6BD4DE';
+    ctx.font = 'bold 17px sans-serif';
+    ctx.fillText('TROPICAL JUICE', 128, 78);
+    const items = [
+      'Coconut       12',
+      'Mango         15',
+      'Tropical      15',
+      'Watermelon    12',
+      'Citrus        12',
+      'Island Detox  18',
+    ];
+    ctx.fillStyle = '#F2FCFC';
+    ctx.font = '600 18px monospace';
+    ctx.textAlign = 'left';
+    items.forEach((line, i) => {
+      ctx.fillText(line, 26, 126 + i * 36);
+    });
+    ctx.fillStyle = '#86EFAC';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ICE COLD & NATURAL', 128, 352);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Miniature 3D Diorama of Kai's Beachfront Harbor Bar & Lagoon Pier
+ * (sunlit turquoise lagoon water plinth, golden sand & driftwood pier,
+ * cream weatherboard beach bar kiosk with slanted timber roof, tropical juice chalkboard,
+ * palm tree, coral surfboard, marine cooler, and fishing rod).
+ */
+function getCachedBeachfrontHarborBarTemplate(): THREE.Group {
+  if (cachedBeachfrontHarborBarTemplate) return cachedBeachfrontHarborBarTemplate;
+
+  const root = new THREE.Group();
+  const makeMat = (color: string, roughness = 0.68, metalness = 0.05) =>
+    new THREE.MeshStandardMaterial({ color, roughness, metalness });
+
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: '#22B5C4',
+    roughness: 0.22,
+    metalness: 0.14,
+  });
+  const deepWaterMat = makeMat('#127A88', 0.35, 0.1);
+  const seafoamMat = makeMat('#E6FAFC', 0.5, 0.02);
+  const sandMat = makeMat('#F2DCAC', 0.88, 0.01);
+  const timberMat = makeMat('#B9844E', 0.72, 0.04);
+  const timberDarkMat = makeMat('#7F542B', 0.78, 0.04);
+  const wallCreamMat = makeMat('#FFFBF2', 0.65, 0.02);
+  const coralMat = makeMat('#EA6A47', 0.45, 0.06);
+  const palmLeafMat = makeMat('#229972', 0.62, 0.04);
+  const coolerMat = makeMat('#22B8CF', 0.42, 0.08);
+  const whiteMat = makeMat('#FFFFFF', 0.48, 0.02);
+
+  // 1. Lagoon Water Plinth + Seafoam Trim
+  const waterBase = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.18, 2.25), deepWaterMat);
+  waterBase.position.set(0, 0.09, 0);
+  root.add(waterBase);
+
+  const waterTop = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.05, 2.2), waterMat);
+  waterTop.position.set(0, 0.19, 0);
+  root.add(waterTop);
+
+  // Golden Sand Bar + Driftwood Pier Deck
+  const sandBank = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.1, 1.72), sandMat);
+  sandBank.position.set(0, 0.24, -0.05);
+  root.add(sandBank);
+
+  const foamStrip = new THREE.Mesh(new THREE.BoxGeometry(2.82, 0.035, 0.09), seafoamMat);
+  foamStrip.position.set(0, 0.225, 0.82);
+  root.add(foamStrip);
+
+  const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.08, 1.24), timberMat);
+  pierDeck.position.set(0, 0.33, -0.08);
+  root.add(pierDeck);
+
+  // Pier wooden pilings at the front edge
+  for (const px of [-1.02, -0.34, 0.34, 1.02]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.34, 10), timberDarkMat);
+    post.position.set(px, 0.28, 0.56);
+    root.add(post);
+  }
+
+  // 2. Kai's Timber & Cream Weatherboard Beach Bar Kiosk
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(1.66, 1.08, 0.1), wallCreamMat);
+  backWall.position.set(0, 0.91, -0.58);
+  root.add(backWall);
+
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.08, 0.92), wallCreamMat);
+  leftWall.position.set(-0.82, 0.91, -0.14);
+  root.add(leftWall);
+
+  // 4 Corner Driftwood Posts
+  for (const [cx, cz] of [
+    [-0.82, -0.58],
+    [0.82, -0.58],
+    [-0.82, 0.3],
+    [0.82, 0.3],
+  ] as const) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.18, 0.09), timberDarkMat);
+    col.position.set(cx, 0.96, cz);
+    root.add(col);
+  }
+
+  // Slanted Timber Roof + Overhang
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.11, 1.32), timberMat);
+  roof.position.set(0, 1.56, -0.12);
+  roof.rotation.x = 0.12;
+  root.add(roof);
+
+  const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.05, 0.07), timberDarkMat);
+  roofTrim.position.set(0, 1.49, 0.52);
+  root.add(roofTrim);
+
+  // Header Signboard ("KAI HARBOR BAR")
+  const signTex = createHarborSignTexture('KAI HARBOR BAR', 'FISH · GEAR · BEACH BAR');
+  const signMat = new THREE.MeshStandardMaterial({
+    map: signTex,
+    emissive: new THREE.Color('#FFFFFF'),
+    emissiveMap: signTex,
+    emissiveIntensity: 0.28,
+    roughness: 0.4,
+  });
+  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.28, 0.06), signMat);
+  signBoard.position.set(0, 1.72, 0.24);
+  root.add(signBoard);
+
+  // Tropical Juice Chalkboard inside left wall
+  const chalkTex = createHarborJuiceChalkboardTexture();
+  const chalkMat = new THREE.MeshStandardMaterial({
+    map: chalkTex,
+    emissive: new THREE.Color('#FFFFFF'),
+    emissiveMap: chalkTex,
+    emissiveIntensity: 0.2,
+    roughness: 0.5,
+  });
+  const chalkboard = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 0.04), chalkMat);
+  chalkboard.position.set(-0.52, 0.94, -0.51);
+  root.add(chalkboard);
+
+  // Bar Counter + Countertop + Tropical Drinks + Stools
+  const counterBody = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.46, 0.34), timberMat);
+  counterBody.position.set(0, 0.6, 0.22);
+  root.add(counterBody);
+
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.07, 0.44), makeMat('#DFB57E', 0.55));
+  counterTop.position.set(0, 0.85, 0.24);
+  root.add(counterTop);
+
+  // Mini Coconut + Tropical Smoothies on bar
+  const cocoCup = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), timberDarkMat);
+  cocoCup.position.set(-0.22, 0.94, 0.26);
+  root.add(cocoCup);
+  const cocoStraw = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.14, 8), coralMat);
+  cocoStraw.position.set(-0.2, 1.01, 0.26);
+  cocoStraw.rotation.z = -0.25;
+  root.add(cocoStraw);
+
+  const mangoGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.14, 12), makeMat('#F59E0B', 0.3));
+  mangoGlass.position.set(0.06, 0.95, 0.26);
+  root.add(mangoGlass);
+
+  const berryGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.035, 0.13, 12), makeMat('#FB7185', 0.3));
+  berryGlass.position.set(0.24, 0.95, 0.26);
+  root.add(berryGlass);
+
+  // 2 Barstools in front
+  for (const sx of [-0.36, 0.36]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.28, 10), timberDarkMat);
+    leg.position.set(sx, 0.49, 0.58);
+    root.add(leg);
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.045, 14), coralMat);
+    seat.position.set(sx, 0.64, 0.58);
+    root.add(seat);
+  }
+
+  // 3. Coastal Palm Tree (Left Side)
+  const palmGrp = new THREE.Group();
+  palmGrp.position.set(-1.18, 0.32, 0.04);
+  for (let i = 0; i < 6; i += 1) {
+    const seg = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045 - i * 0.003, 0.052 - i * 0.003, 0.22, 8),
+      timberDarkMat,
+    );
+    seg.position.set(-0.04 * i, 0.11 + i * 0.19, 0.02 * i);
+    seg.rotation.z = 0.12 + i * 0.04;
+    palmGrp.add(seg);
+  }
+  const crownPos = new THREE.Vector3(-0.22, 1.24, 0.1);
+  for (let a = 0; a < 6; a += 1) {
+    const angle = (a / 6) * Math.PI * 2;
+    const frond = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.035, 0.16), palmLeafMat);
+    frond.position.set(
+      crownPos.x + Math.cos(angle) * 0.26,
+      crownPos.y - 0.04,
+      crownPos.z + Math.sin(angle) * 0.26,
+    );
+    frond.rotation.y = -angle;
+    frond.rotation.z = -0.32;
+    palmGrp.add(frond);
+  }
+  root.add(palmGrp);
+
+  // 4. Coral Surfboard + Marine Blue Ice Cooler + Fishing Rod (Right Side)
+  const surfboard = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.66, 8, 14), coralMat);
+  surfboard.scale.set(1.0, 1.0, 0.28);
+  surfboard.position.set(1.05, 0.78, -0.2);
+  surfboard.rotation.z = -0.18;
+  surfboard.rotation.y = 0.35;
+  root.add(surfboard);
+
+  const surfStripe = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.72, 0.08), whiteMat);
+  surfStripe.position.set(1.05, 0.78, -0.19);
+  surfStripe.rotation.z = -0.18;
+  surfStripe.rotation.y = 0.35;
+  root.add(surfStripe);
+
+  const cooler = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.22), coolerMat);
+  cooler.position.set(1.16, 0.45, 0.26);
+  cooler.rotation.y = -0.35;
+  root.add(cooler);
+
+  const coolerLid = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.24), whiteMat);
+  coolerLid.position.set(1.16, 0.58, 0.26);
+  coolerLid.rotation.y = -0.35;
+  root.add(coolerLid);
+
+  const rodStick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, 1.12, 8), makeMat('#0F3D4C', 0.4, 0.25));
+  rodStick.position.set(1.24, 0.84, 0.04);
+  rodStick.rotation.z = -0.26;
+  root.add(rodStick);
+
+  // Normalize to the same 3.25m wide editorial footprint as West/Central Plaza
+  const normalizedWrapper = new THREE.Group();
+  normalizedWrapper.add(root);
+  normalizedWrapper.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+  const maxSpan = Math.max(size.x, size.z, 1);
+  const scale = 3.15 / maxSpan;
+  root.scale.setScalar(scale);
+  root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+  normalizedWrapper.updateMatrixWorld(true);
+
+  cachedBeachfrontHarborBarTemplate = normalizedWrapper;
+  return normalizedWrapper;
+}
 
 function createSimpleMitredStripGeo(
   pts: [number, number][],
@@ -2229,7 +2858,9 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
     const scene = new THREE.Scene();
     const isWestPlazaArcade = customDioramaMode === 'west_plaza_arcade';
     const isCentralPlazaTrio = customDioramaMode === 'central_plaza_trio';
-    const isWideDistrictDiorama = isWestPlazaArcade || isCentralPlazaTrio;
+    const isBeachfrontHarborBar = customDioramaMode === 'beachfront_harbor_bar';
+    const isWideDistrictDiorama =
+      isWestPlazaArcade || isCentralPlazaTrio || isBeachfrontHarborBar;
     const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 40);
     if (fullBleed) {
       camera.position.set(0, 1.48, 6.45);
@@ -2359,7 +2990,13 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
         };
       }
 
-      const centerOffsetY = isCentralPlazaTrio ? 0.62 : isWestPlazaArcade ? 0.5 : 1.04;
+      const centerOffsetY = isCentralPlazaTrio
+        ? 0.62
+        : isBeachfrontHarborBar
+          ? 0.56
+          : isWestPlazaArcade
+            ? 0.5
+            : 1.04;
       const rightEdge = projectNdcToPlaneZ0(1, 0);
       const leftEdge = projectNdcToPlaneZ0(-1, 0);
       const topEdge = projectNdcToPlaneZ0(0, 1);
@@ -2419,7 +3056,13 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
       }
 
       // Default: 'home' hero center-left stage (unclipped, borderless behind side menus & cards)
-      const scale = isCentralPlazaTrio ? 1.04 : isWestPlazaArcade ? 1.12 : 0.88;
+      const scale = isCentralPlazaTrio
+        ? 1.04
+        : isBeachfrontHarborBar
+          ? 1.06
+          : isWestPlazaArcade
+            ? 1.12
+            : 0.88;
       const worldPt = projectNdcToPlaneZ0(-0.14, -0.04);
       return {
         x: worldPt.x,
@@ -2546,6 +3189,12 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
 
     if (isWestPlazaArcade) {
       const template = getCachedWestPlazaArcadeTemplate();
+      const instance = template.clone(true);
+      billboardMatsRef.current = [];
+      dioramaRoot.add(instance);
+      applyTransformAndRender();
+    } else if (isBeachfrontHarborBar) {
+      const template = getCachedBeachfrontHarborBarTemplate();
       const instance = template.clone(true);
       billboardMatsRef.current = [];
       dioramaRoot.add(instance);
@@ -2786,7 +3435,8 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
               compact
                 ? 'h-[210px] max-w-[330px]'
                 : customDioramaMode === 'west_plaza_arcade' ||
-                    customDioramaMode === 'central_plaza_trio'
+                    customDioramaMode === 'central_plaza_trio' ||
+                    customDioramaMode === 'beachfront_harbor_bar'
                   ? 'h-[340px] max-w-[440px]'
                   : 'h-[325px] max-w-[420px]'
             }`

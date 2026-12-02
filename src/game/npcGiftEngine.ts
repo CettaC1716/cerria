@@ -240,6 +240,104 @@ export const CENTRAL_PLAZA_SPECIAL_GIFT_ITEMS: readonly CentralPlazaSpecialGiftS
   },
 ] as const;
 
+export interface BeachBarDrinkSpec {
+  readonly id: string;
+  readonly name: string;
+  readonly category: 'gift_consumable';
+  readonly subCategory: 'beach_drink';
+  readonly priceCercoin: number;
+  readonly tag: string;
+  readonly description: string;
+  readonly primaryHex: string;
+  readonly secondaryHex: string;
+  readonly accentHex: string;
+}
+
+/**
+ * Kai's Beachfront Harbor Juice & Coconut Bar Menu
+ * Matches the chalkboard menu behind Kai at East Beach Pier.
+ */
+export const BEACH_BAR_DRINK_ITEMS: readonly BeachBarDrinkSpec[] = [
+  {
+    id: 'beach_bar_fresh_coconut',
+    name: 'Fresh Coconut',
+    category: 'gift_consumable',
+    subCategory: 'beach_drink',
+    priceCercoin: 12,
+    tag: 'Ice Cold · Natural',
+    description:
+      'Chilled whole island coconut cracked fresh at Kai’s timber bar. Delivered to your Personal Gift Bag.',
+    primaryHex: '#7A5230',
+    secondaryHex: '#FAF4E8',
+    accentHex: '#EA6A47',
+  },
+  {
+    id: 'beach_bar_mango_smoothie',
+    name: 'Mango Smoothie',
+    category: 'gift_consumable',
+    subCategory: 'beach_drink',
+    priceCercoin: 15,
+    tag: 'Tropical Blend',
+    description:
+      'Velvety golden mango blended over crushed coastal ice — a sunset favorite at East Beach.',
+    primaryHex: '#F59E0B',
+    secondaryHex: '#FEF3C7',
+    accentHex: '#10B981',
+  },
+  {
+    id: 'beach_bar_tropical_juice',
+    name: 'Tropical Juice',
+    category: 'gift_consumable',
+    subCategory: 'beach_drink',
+    priceCercoin: 15,
+    tag: 'Signature Mix',
+    description:
+      'Kai’s signature pineapple, passionfruit, and orange harbor blend — refreshing after a day on the pier.',
+    primaryHex: '#FB7185',
+    secondaryHex: '#FDBA74',
+    accentHex: '#0E8A96',
+  },
+  {
+    id: 'beach_bar_watermelon_ice',
+    name: 'Watermelon Ice',
+    category: 'gift_consumable',
+    subCategory: 'beach_drink',
+    priceCercoin: 12,
+    tag: 'Summer Cooler',
+    description:
+      'Crisp chilled watermelon cooler with mint leaves for sunny boardwalk walks.',
+    primaryHex: '#F43F5E',
+    secondaryHex: '#FFE4E6',
+    accentHex: '#16A34A',
+  },
+  {
+    id: 'beach_bar_citrus_breeze',
+    name: 'Citrus Breeze',
+    category: 'gift_consumable',
+    subCategory: 'beach_drink',
+    priceCercoin: 12,
+    tag: 'Zesty Cooler',
+    description:
+      'Sparkling lime, yuzu, and ocean-breeze mint served ice-cold in a frosted harbor glass.',
+    primaryHex: '#84CC16',
+    secondaryHex: '#ECFCCB',
+    accentHex: '#FACC15',
+  },
+  {
+    id: 'beach_bar_island_detox',
+    name: 'Island Detox',
+    category: 'gift_consumable',
+    subCategory: 'beach_drink',
+    priceCercoin: 18,
+    tag: 'Coastal Special',
+    description:
+      'Cold-pressed kiwi, cucumber, green apple, and coconut water — a popular coastal gift for neighbors.',
+    primaryHex: '#14B8A6',
+    secondaryHex: '#CCFBF1',
+    accentHex: '#84CC16',
+  },
+] as const;
+
 const WEARABLE_APPAREL_SLOTS = new Set<string>(['top', 'bottoms', 'set', 'hair', 'shoes']);
 const FURNITURE_MERCHANT_CATEGORIES = new Set<string>([
   'non_nft_furniture',
@@ -290,6 +388,17 @@ function buildGiftCatalog(): {
       name: gift.name,
       category: gift.category,
       subCategory: gift.subCategory,
+    });
+  }
+
+  // 2c. Beachfront Harbor Tropical Drinks (Kai's Beach Bar)
+  for (const drink of BEACH_BAR_DRINK_ITEMS) {
+    if (map.has(drink.id)) continue;
+    map.set(drink.id, {
+      itemId: drink.id,
+      name: drink.name,
+      category: drink.category,
+      subCategory: drink.subCategory,
     });
   }
 

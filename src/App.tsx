@@ -352,6 +352,7 @@ import {
   loadPersistedStorefrontCatalogMap,
   resolveLotStorefrontConfig,
   savePersistedStorefrontCatalogMap,
+  type BeachfrontHarborDepartmentId,
   type DistrictPlazaStoreId,
   type LotStorefrontConfig,
   type StorefrontCatalogMap,
@@ -1947,11 +1948,20 @@ export default function App() {
     useState<DistrictPlazaStoreId | null>(null);
   const [westPlazaInitialDept, setWestPlazaInitialDept] =
     useState<WestPlazaDepartmentId | null>(null);
+  const [harborInitialDept, setHarborInitialDept] =
+    useState<BeachfrontHarborDepartmentId | null>(null);
   const openWestPlazaCatalog = useCallback((dept: WestPlazaDepartmentId | null = null) => {
     setIsRealEstateCatalogModalOpen(false);
     setWestPlazaInitialDept(dept);
     setDistrictStorefrontMap(loadPersistedStorefrontCatalogMap());
     setActiveDistrictPlazaCatalog('WEST-PLAZA');
+  }, []);
+  const openHarborCatalog = useCallback((dept: BeachfrontHarborDepartmentId | null = null) => {
+    setIsRealEstateCatalogModalOpen(false);
+    setActiveSpecialModal('none');
+    setHarborInitialDept(dept);
+    setDistrictStorefrontMap(loadPersistedStorefrontCatalogMap());
+    setActiveDistrictPlazaCatalog('BEACHFRONT-HARBOR');
   }, []);
   const [districtStorefrontMap, setDistrictStorefrontMap] = useState<StorefrontCatalogMap>(() =>
     loadPersistedStorefrontCatalogMap(),
@@ -15600,11 +15610,7 @@ export default function App() {
                       entity.id === 'npc_beach' ||
                       entity.merchantLocation === 'beach_house'
                     ) {
-                      window.dispatchEvent(
-                        new CustomEvent('open-npc-merchant-ui', {
-                          detail: { location: 'beach_house' },
-                        }),
-                      );
+                      openHarborCatalog(null);
                       return;
                     }
                     setWestPlazaInitialDept(null);
@@ -15932,6 +15938,10 @@ export default function App() {
           setWestPlazaInitialDept(null);
           setDistrictStorefrontMap(loadPersistedStorefrontCatalogMap());
           setActiveDistrictPlazaCatalog('WEST-PLAZA');
+        }}
+        onOpenHarborCatalog={(dept) => {
+          soundEngine.playUiClick();
+          openHarborCatalog(dept ?? null);
         }}
         onOpenSmartphoneWalletExchange={() => {
           soundEngine.playUiClick();
@@ -18307,9 +18317,14 @@ export default function App() {
       />
       {activeDistrictPlazaCatalog && hud.worldMode !== 'warzone' && (() => {
         const plazaId = activeDistrictPlazaCatalog;
-        const formId: ShopBuildingFormId = 'brick_rooftop_deck';
+        const formId: ShopBuildingFormId =
+          plazaId === 'BEACHFRONT-HARBOR' ? 'canopy_storefront_2story' : 'brick_rooftop_deck';
         const ownerAccount =
-          plazaId === 'WEST-PLAZA' ? 'hana.westplaza.cerria' : 'nadia.centralplaza.cerria';
+          plazaId === 'WEST-PLAZA'
+            ? 'hana.westplaza.cerria'
+            : plazaId === 'BEACHFRONT-HARBOR'
+              ? 'kai.harbor.cerria'
+              : 'nadia.centralplaza.cerria';
         const config = resolveLotStorefrontConfig(
           districtStorefrontMap,
           plazaId,
@@ -18346,6 +18361,41 @@ export default function App() {
             termDays={365}
             initialWestPlazaDepartment={
               plazaId === 'WEST-PLAZA' ? westPlazaInitialDept : undefined
+            }
+            initialHarborDepartment={
+              plazaId === 'BEACHFRONT-HARBOR' ? harborInitialDept : undefined
+            }
+            harborFishMarketProps={
+              plazaId === 'BEACHFRONT-HARBOR'
+                ? {
+                    walletConnected: Boolean(hud.nearWalletId),
+                    playerAccountId: hud.nearWalletId || playerUid || '',
+                    cerbuckBalance: hud.gold,
+                    respiteBalance,
+                    caughtFishBucket,
+                    fishMarketListings,
+                    onConnectWallet: () => {
+                      setActiveDistrictPlazaCatalog(null);
+                      setIsNearWalletSelectorOpen(true);
+                    },
+                    onSellCaughtFish: handleSellRawFishForCerbuck,
+                    onReleaseCaughtFish: (fish: CaughtFishItem) => {
+                      setCaughtFishBucket((prev) => prev.filter((f) => f.id !== fish.id));
+                      if (lastCaughtFishToast?.id === fish.id) setLastCaughtFishToast(null);
+                    },
+                    onReleaseAllCommonFish: () => {
+                      setCaughtFishBucket((prev) =>
+                        prev.filter((f) => f.isMintedNft || f.rarity !== 'Common'),
+                      );
+                      if (lastCaughtFishToast?.rarity === 'Common') {
+                        setLastCaughtFishToast(null);
+                      }
+                    },
+                    onMintFishAsNft: handleMintCaughtFishNft,
+                    onListFishNftOnMarket: handleListFishNftOnMarket,
+                    onBuyFishNftFromMarket: handleBuyFishNftFromMarket,
+                  }
+                : undefined
             }
             districtStudioActions={districtStudioActions}
             onClose={() => setActiveDistrictPlazaCatalog(null)}
@@ -18390,7 +18440,11 @@ export default function App() {
                 }
               }
               handleRecordMerchantPurchaseCloseness(
-                plazaId === 'WEST-PLAZA' ? 'hana' : 'nadia',
+                plazaId === 'WEST-PLAZA'
+                  ? 'hana'
+                  : plazaId === 'BEACHFRONT-HARBOR'
+                    ? 'kai'
+                    : 'nadia',
                 purchase.grossRespite,
                 'RESPITE',
               );
@@ -18535,7 +18589,11 @@ export default function App() {
             }}
             onCercoinPurchase={(purchase) => {
               handleRecordMerchantPurchaseCloseness(
-                plazaId === 'WEST-PLAZA' ? 'hana' : 'nadia',
+                plazaId === 'WEST-PLAZA'
+                  ? 'hana'
+                  : plazaId === 'BEACHFRONT-HARBOR'
+                    ? 'kai'
+                    : 'nadia',
                 purchase.grossCercoin,
                 'CERCOIN',
               );
@@ -18583,6 +18641,15 @@ export default function App() {
                     cerbuckBalance: hudRef.current.gold,
                     cercoinBalance: nextCercoin,
                     respiteBalance,
+                    ownedTokenIds:
+                      purchasedInventoryItemIds.length > 0
+                        ? Array.from(
+                            new Set([
+                              ...ownedMerchantItemIdsRef.current,
+                              ...purchasedInventoryItemIds,
+                            ]),
+                          )
+                        : undefined,
                   });
                 }
               }
