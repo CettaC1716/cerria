@@ -406,6 +406,7 @@ import {
   setDefaultCharacterGender,
   getDefaultCharacterGender,
   populateAr99AssaultFromGlb,
+  preloadWarzoneWeaponLocomotionGltf,
   updateCharacterWeaponStance,
   type CafeWorkAnimAction,
   type SitAnimVariant,
@@ -807,6 +808,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
 
   useEffect(() => {
     worldModeRef.current = worldMode;
+    if (worldMode === 'warzone') {
+      void preloadWarzoneWeaponLocomotionGltf();
+    }
   }, [worldMode]);
 
   useEffect(() => {
@@ -14410,6 +14414,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       soundEngine.playBuildBoxCraft(true);
       spawnBurstParticles(playerUnit.x, 1.6, playerUnit.z, 24);
       playerUnit.saluteTimer = 0;
+      playerUnit.rig.isWarzoneMode = true;
+      void preloadWarzoneWeaponLocomotionGltf();
       updateCharacterWeaponStance(playerUnit.rig, playerUnit.weaponId, 0, false, false, 0, 0);
       playerUnit.saluteSign.updateText(
         targetTeam === 'red' ? 'RED TEAM (5/5 LIVES)' : 'BLUE TEAM (5/5 LIVES)',
@@ -28191,6 +28197,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 } else {
                   b.headMesh.material = (b.headMesh.userData.defaultMat as THREE.Material) || matSkin;
                 }
+                b.rig.isWarzoneMode = worldModeRef.current === 'warzone';
                 updateCharacterWeaponStance(
                   b.rig,
                   b.weaponId,
@@ -29308,6 +29315,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   b.rig.activeSocialClipName = undefined;
                 }
                 const suppressStance = isPlayerInPairedPose || isPlayerPillionPassenger;
+                b.rig.isWarzoneMode = worldModeRef.current === 'warzone';
                 updateCharacterWeaponStance(
                   b.rig,
                   suppressStance ? 'unarmed' : b.weaponId,
@@ -32878,6 +32886,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               outdoorWorldCamYaw = 0;
               outdoorWorldCamPitchOffset = 0;
               worldModeRef.current = nextWorldMode;
+              playerUnit.rig.isWarzoneMode = nextWorldMode === 'warzone';
+              if (nextWorldMode === 'warzone') {
+                void preloadWarzoneWeaponLocomotionGltf();
+              }
               // Follow Me (`activeWalkTogether`) companion rides City Transit WITH the player!
               if (activeWalkTogether && nextWorldMode !== 'warzone') {
                 const walkCompanion = cityAmbientNpcs.find(
@@ -33911,6 +33923,16 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 finalLookX,
                 finalLookZ,
               );
+              av.rig.isWarzoneMode = worldModeRef.current === 'warzone';
+              const peerVelSpeed = Math.hypot(peer.vx, peer.vz);
+              const peerStrafeDir =
+                peerWalk.isMoving && peerVelSpeed > 0.1
+                  ? (peer.vx * Math.sin(av.renderYaw) + peer.vz * Math.cos(av.renderYaw)) / peerVelSpeed
+                  : 0;
+              const peerForwardDir =
+                peerWalk.isMoving && peerVelSpeed > 0.1
+                  ? (peer.vx * Math.cos(av.renderYaw) - peer.vz * Math.sin(av.renderYaw)) / peerVelSpeed
+                  : 1;
               updateCharacterWeaponStance(
                 av.rig,
                 suppressPeerStance ? 'unarmed' : peerWeaponId,
@@ -33926,10 +33948,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 suppressPeerStance ? 0 : av.remoteKickTimer,
                 suppressPeerStance ? 0 : av.renderJumpOffset,
                 suppressPeerStance ? 0 : peerWalk.legSwingAmplitude,
-                0,
+                suppressPeerStance ? 0 : peerStrafeDir,
                 true,
                 'front',
-                1,
+                suppressPeerStance ? 1 : peerForwardDir,
                 av.renderYaw,
                 suppressPeerStance ? 0 : peerSpeed,
                 isRemotePillionPassenger

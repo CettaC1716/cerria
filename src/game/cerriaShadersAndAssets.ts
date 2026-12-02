@@ -31,6 +31,11 @@ import {
 } from './cerriaRules';
 import type { CafeMenuItemId } from './cerriaCafeRules';
 import {
+  WARZONE_LOOP_ONCE_CLIPS,
+  WARZONE_WEAPON_LOCOMOTION_GLB_URL,
+  resolveWarzoneWeaponLocomotionClip,
+} from './cerriaWarzoneWeaponLocomotion';
+import {
   applyBuddyRigFaceCustomization,
   ensurePerRigUniqueSkinMaterials,
   type BuddyFaceCustomizationProfile,
@@ -6038,6 +6043,8 @@ let loadedSleepingGltf: GLTF | null = null;
 let loadedBenchLoungeGltf: GLTF | null = null;
 const loadedCustomLocomotionGltf: GLTF | null = null;
 let loadedMixamoLocomotionGltf: GLTF | null = null;
+let loadedWarzoneWeaponLocomotionGltf: GLTF | null = null;
+let inFlightWarzoneWeaponLocomotionPromise: Promise<GLTF | null> | null = null;
 let loadedChairCasualGltf: GLTF | null = null;
 let loadedSunLoungerGltf: GLTF | null = null;
 let loadedFishingCarryGltf: GLTF | null = null;
@@ -6061,6 +6068,79 @@ export function getCachedLoadedCitizenGlbs(): {
     kenjiCustomGlb: cachedLoadedBlitzAssets?.kenjiCustomGlb ?? loadedKenjiCustomGlb,
     nadiaCustomGlb: cachedLoadedBlitzAssets?.nadiaCustomGlb ?? loadedNadiaCustomGlb,
   };
+}
+
+/**
+ * Lazily loads the dedicated Warzone Pistol Handgun + Rifle 8-Way locomotion GLB
+ * (`/assets/warzone-weapon-locomotion-anim.glb`) ONLY when Warzone mode is active/entered.
+ * Deduplicates in-flight fetches and caches in memory.
+ */
+export function preloadWarzoneWeaponLocomotionGltf(): Promise<GLTF | null> {
+  if (loadedWarzoneWeaponLocomotionGltf) {
+    return Promise.resolve(loadedWarzoneWeaponLocomotionGltf);
+  }
+  if (inFlightWarzoneWeaponLocomotionPromise) {
+    return inFlightWarzoneWeaponLocomotionPromise;
+  }
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') {
+    return Promise.resolve(null);
+  }
+  const loader = new GLTFLoader();
+  inFlightWarzoneWeaponLocomotionPromise = new Promise<GLTF | null>((resolve) => {
+    loader.load(
+      WARZONE_WEAPON_LOCOMOTION_GLB_URL,
+      (gltf) => {
+        loadedWarzoneWeaponLocomotionGltf = gltf;
+        resolve(gltf);
+      },
+      undefined,
+      () => {
+        inFlightWarzoneWeaponLocomotionPromise = null;
+        resolve(null);
+      },
+    );
+  });
+  return inFlightWarzoneWeaponLocomotionPromise;
+}
+
+/** Registers a pre-parsed Warzone weapon locomotion GLB (also used by unit tests). */
+export function registerWarzoneWeaponLocomotionGltf(gltf: GLTF | null): void {
+  loadedWarzoneWeaponLocomotionGltf = gltf;
+  if (!gltf) {
+    inFlightWarzoneWeaponLocomotionPromise = null;
+  }
+}
+
+function syncWarzoneWeaponClipsIntoController(ctrl: CharCerriaGlbRigController): void {
+  if (ctrl.warzoneWeaponClipsSynced) return;
+  const wzGltf = loadedWarzoneWeaponLocomotionGltf;
+  if (!wzGltf) {
+    void preloadWarzoneWeaponLocomotionGltf();
+    return;
+  }
+  const wzSuite = getSanitizedCharCerriaTemplate(wzGltf);
+  if (wzSuite.clips.size === 0) {
+    ctrl.warzoneWeaponClipsSynced = true;
+    return;
+  }
+  if (ctrl.clips instanceof LazyMixamoPelvisClipMap) {
+    ctrl.clips.registerPendingClips(wzSuite.clips);
+  } else if (ctrl.validNodeNames) {
+    const validNodes = ctrl.validNodeNames;
+    for (const [clipName, srcClip] of wzSuite.clips.entries()) {
+      if (ctrl.clips.has(clipName)) continue;
+      const cloned = srcClip.clone();
+      cloned.tracks = cloned.tracks.filter((track) => {
+        const dotIdx = track.name.indexOf('.');
+        const targetNodeName = dotIdx > 0 ? track.name.slice(0, dotIdx) : track.name;
+        return Boolean(targetNodeName && validNodes.has(targetNodeName));
+      });
+      if (cloned.tracks.length > 0) {
+        ctrl.clips.set(clipName, cloned);
+      }
+    }
+  }
+  ctrl.warzoneWeaponClipsSynced = true;
 }
 
 const BLITZ_3D_TOTAL_ASSET_TASKS = 62;
@@ -10174,6 +10254,8 @@ export interface CharCerriaGlbRigController {
   prevJumpOffset: number;
   landRecoveryTimer: number;
   airJumpClipName?: string;
+  airJumpWasMoving?: boolean;
+  warzoneWeaponClipsSynced?: boolean;
   wasMoving: boolean;
   runToStopTimer: number;
   kickAnimTimer: number;
@@ -10197,6 +10279,8 @@ export interface BuddyCharacterRig {
   sitClipOverrideName?: string;
   /** Optional explicit locomotion gait ('walk' | 'run') driven by player controls (WASD+Shift & Click-to-Walk distance). */
   forceLocomotionGait?: 'walk' | 'run' | null;
+  /** Strictly true ONLY in Warzone Arena mode — gates Pistol Handgun & Rifle 8-Way combat locomotion packs. */
+  isWarzoneMode?: boolean;
   /** Temporary social Pose / Action / Dance / Paired animation clip played while stationary without altering the equipped 4-state Anim Set. */
   activeSocialClipName?: string;
   headMesh: THREE.Mesh;
@@ -13438,7 +13522,7 @@ const PELVIS_ROOT_TO_MIXAMO_BONE_MAP: readonly [string, string][] = [
 const PELVIS_TO_MIXAMO_SHORT_MAP = new Map<string, string>(PELVIS_ROOT_TO_MIXAMO_BONE_MAP);
 
 const NON_UPRIGHT_MIXAMO_CLIP_RE =
-  /^(?:sitting|driving|scooter_bike_idle|sleeping|bench_lounge|sun_lounger|chair_casual|fishing_carry_sit|cafe_coffee|cafe_tray|cafe_serve|dying|death_)/i;
+  /^(?:sitting|driving|scooter_bike_idle|sleeping|bench_lounge|sun_lounger|chair_casual|fishing_carry_sit|cafe_coffee|cafe_tray|cafe_serve|dying|death_|wz_rifle_death_)/i;
 
 /** Returns whether a Mixamo clip represents a seated, reclined, or non-upright pose that must skip upright posture clamping during PelvisRoot retargeting. */
 export function isNonUprightMixamoClipName(clipName: string): boolean {
@@ -13776,6 +13860,14 @@ class LazyMixamoPelvisClipMap extends Map<string, THREE.AnimationClip> {
   override set(key: string, value: THREE.AnimationClip): this {
     this.pendingSrcClips.delete(key);
     return super.set(key, value);
+  }
+
+  registerPendingClips(extraClips: Map<string, THREE.AnimationClip>): void {
+    for (const [clipName, srcClip] of extraClips.entries()) {
+      if (!super.has(clipName) && !this.pendingSrcClips.has(clipName)) {
+        this.pendingSrcClips.set(clipName, srcClip);
+      }
+    }
   }
 
   override get(key: string): THREE.AnimationClip | undefined {
@@ -15510,6 +15602,7 @@ function getSanitizedCharCerriaTemplate(gltf: GLTF): SanitizedCharCerriaTemplate
 
 function configureCharCerriaClipAction(act: THREE.AnimationAction, clipName: string) {
   if (
+    WARZONE_LOOP_ONCE_CLIPS.has(clipName) ||
     clipName === 'unarmed_jump.001' ||
     clipName === 'unarmed_jump_idle.001' ||
     clipName === 'unarmed_turn_left.001' ||
@@ -20551,6 +20644,7 @@ function stepCharCerriaGlbRigController(
   // so releasing the stick mid-air cannot switch takes mid-flight. Runs before
   // the prevJumpOffset update below, while it still holds last frame's value.
   if (jumpOffset > 0.05 && ctrl.prevJumpOffset <= 0.05) {
+    ctrl.airJumpWasMoving = isMoving;
     ctrl.airJumpClipName =
       !isMoving && ctrl.clips.has('unarmed_jump_idle.001') ? 'unarmed_jump_idle.001' : 'unarmed_jump.001';
   }
@@ -20601,6 +20695,10 @@ function stepCharCerriaGlbRigController(
   }
 
   // 2. Select target base animation clip
+  const isWarzoneMode = Boolean(rig.isWarzoneMode);
+  if (isWarzoneMode) {
+    syncWarzoneWeaponClipsIntoController(ctrl);
+  }
   const hasRunRifleClip = ctrl.clips.has('run_rifle.001');
   const hasStrafeClip = ctrl.clips.has('strafe.001');
   const hasStrafeRightClip = ctrl.clips.has('strafe_right.001');
@@ -20631,7 +20729,42 @@ function stepCharCerriaGlbRigController(
 
   let targetClip = 'idle.001';
   let timeScale = 1.0;
-  if (!isAlive) {
+  const warzoneWeaponClip =
+    isWarzoneMode &&
+    !Boolean(rig.isSeatedRiderRef) &&
+    !(isDriving && !isMoving && jumpOffset <= 0.05 && !carryingCrate) &&
+    !(scooterRidePose && scooterRidePose.blend > 0.001) &&
+    !(isSleeping && !isMoving && jumpOffset <= 0.05 && !carryingCrate) &&
+    !(isSitting && !isMoving && jumpOffset <= 0.05 && !carryingCrate) &&
+    !(ctrl.kickAnimTimer > 0 && hasRifleTurnAndKickClip) &&
+    !(punchTimer > 0)
+      ? resolveWarzoneWeaponLocomotionClip({
+          isWarzoneMode: true,
+          weaponId,
+          hasClip: (clipName) => ctrl.clips.has(clipName),
+          isAlive,
+          deathVariant,
+          carryingCrate,
+          isMoving,
+          moveSpeed,
+          forceLocomotionGait: rig.forceLocomotionGait,
+          forwardDir,
+          strafeDir,
+          deltaYaw,
+          jumpOffset,
+          isAscending,
+          landRecoveryTimer: ctrl.landRecoveryTimer,
+          turnInPlaceTimer: ctrl.turnInPlaceTimer,
+          firingAnimTimer: ctrl.firingAnimTimer,
+          combatAimTimer: ctrl.combatAimTimer,
+          isAirborneMovingTakeoff: ctrl.airJumpWasMoving,
+        })
+      : null;
+
+  if (warzoneWeaponClip) {
+    targetClip = warzoneWeaponClip.clipName;
+    timeScale = warzoneWeaponClip.timeScale;
+  } else if (!isAlive) {
     if (deathVariant === 'back_headshot' && hasDeathBackHeadshotClip) {
       targetClip = 'death_from_back_headshot.001';
       timeScale = 1.0;
@@ -20686,17 +20819,17 @@ function stepCharCerriaGlbRigController(
     targetClip = punchHand === 'right' ? 'box_01.001' : 'box_03.001';
     timeScale = 1.45;
   } else if (jumpOffset > 0.05) {
-    if (!carryingCrate && (weaponId === 'unarmed' || weaponId === 'fishing_rod') && ctrl.clips.has('unarmed_jump.001')) {
+    if (!carryingCrate && (!isWarzoneMode || weaponId === 'unarmed' || weaponId === 'fishing_rod') && ctrl.clips.has('unarmed_jump.001')) {
       targetClip =
         ctrl.airJumpClipName && ctrl.clips.has(ctrl.airJumpClipName) ? ctrl.airJumpClipName : 'unarmed_jump.001';
       timeScale = 1.05;
-    } else if (!carryingCrate && weaponId === 'pistol' && ctrl.clips.has('pistol_jump.001')) {
+    } else if (isWarzoneMode && !carryingCrate && weaponId === 'pistol' && ctrl.clips.has('pistol_jump.001')) {
       targetClip = 'pistol_jump.001';
       timeScale = 1.05;
-    } else if (isMoving && forwardDir < -0.25 && !carryingCrate && hasBackwardJumpClip) {
+    } else if (isWarzoneMode && isMoving && forwardDir < -0.25 && !carryingCrate && hasBackwardJumpClip) {
       targetClip = 'backward_jump.001';
       timeScale = 1.1;
-    } else if (isMoving && Math.abs(strafeDir) > 0.38 && !carryingCrate && weaponId !== 'unarmed' && weaponId !== 'fishing_rod' && hasLeftStrafingJumpClip) {
+    } else if (isWarzoneMode && isMoving && Math.abs(strafeDir) > 0.38 && !carryingCrate && weaponId !== 'unarmed' && weaponId !== 'fishing_rod' && hasLeftStrafingJumpClip) {
       targetClip = 'left_strafing_jump.001';
       timeScale = 1.05;
     } else if (isAscending && hasJumpUpClip) {
@@ -20713,7 +20846,7 @@ function stepCharCerriaGlbRigController(
     targetClip = 'jumping_down.001';
     timeScale = 1.15;
   } else if (isMoving) {
-    if (!carryingCrate && weaponId === 'pistol' && ctrl.clips.has('pistol_run.001')) {
+    if (isWarzoneMode && !carryingCrate && weaponId === 'pistol' && ctrl.clips.has('pistol_run.001')) {
       // PISTOL / HANDGUN LOCOMOTION PACK (Female & Male Characters)
       const isPistolWalk = moveSpeed > 0 && moveSpeed < 6.35;
       const isArcing =
@@ -20759,7 +20892,7 @@ function stepCharCerriaGlbRigController(
             : 'pistol_run.001';
         timeScale = 1.0;
       }
-    } else if (!carryingCrate && weaponId !== 'unarmed' && weaponId !== 'fishing_rod') {
+    } else if (isWarzoneMode && !carryingCrate && weaponId !== 'unarmed' && weaponId !== 'fishing_rod') {
       // RIFLE / HEAVY WEAPON 8-WAY LOCOMOTION PACK
       const isSprintSpeed = moveSpeed >= 6.4;
       const isWalkSpeed = moveSpeed > 0 && moveSpeed < 3.8;
@@ -20898,7 +21031,7 @@ function stepCharCerriaGlbRigController(
             ? 'fishing_carry_run.001'
             : 'fishing_carry_walk.001';
       timeScale = forwardDir < -0.35 ? -1.0 : 1.0;
-    } else if (!carryingCrate && (weaponId === 'unarmed' || weaponId === 'fishing_rod')) {
+    } else if (!carryingCrate && (!isWarzoneMode || weaponId === 'unarmed' || weaponId === 'fishing_rod')) {
       // FEMALE / UNARMED BASIC LOCOMOTION PACK (NON-COMBAT)
       const unarmedWalkSpeedCap = rig.runClipOverrideName ? 3.8 : 6.35;
       const isUnarmedWalk =
@@ -20993,13 +21126,14 @@ function stepCharCerriaGlbRigController(
       targetClip = 'idle.001';
       timeScale = 1.0;
     }
-  } else if (ctrl.runToStopTimer > 0 && !carryingCrate && weaponId !== 'unarmed' && hasRunToStopClip) {
+  } else if (isWarzoneMode && ctrl.runToStopTimer > 0 && !carryingCrate && weaponId !== 'unarmed' && hasRunToStopClip) {
     targetClip = 'rifle_run_to_stop.001';
     timeScale = 1.25;
   } else if (
     ctrl.turnInPlaceTimer > 0 &&
     !carryingCrate &&
-    (weaponId === 'unarmed' ||
+    (!isWarzoneMode ||
+      weaponId === 'unarmed' ||
       (weaponId === 'fishing_rod' && !ctrl.clips.has('fishing_carry_idle.001')) ||
       weaponId === 'pistol') &&
     (ctrl.clips.has('unarmed_turn_left.001') || ctrl.clips.has('unarmed_turn_right.001'))
@@ -21011,7 +21145,7 @@ function stepCharCerriaGlbRigController(
           ? 'unarmed_turn_right.001'
           : 'unarmed_turn_left.001';
     timeScale = 1.2;
-  } else if (ctrl.turnInPlaceTimer > 0 && !carryingCrate && weaponId !== 'unarmed' && weaponId !== 'pistol' && (hasRifleTurnClip || hasRifleCrouchTurnClip)) {
+  } else if (isWarzoneMode && ctrl.turnInPlaceTimer > 0 && !carryingCrate && weaponId !== 'unarmed' && weaponId !== 'pistol' && (hasRifleTurnClip || hasRifleCrouchTurnClip)) {
     if (deltaYaw > 0 && ctrl.clips.has('rifle_turn_left.001')) {
       targetClip = 'rifle_turn_left.001';
       timeScale = 1.2;
@@ -21022,10 +21156,10 @@ function stepCharCerriaGlbRigController(
       targetClip = 'rifle_crouch_turn.001';
       timeScale = 1.2;
     }
-  } else if (!carryingCrate && weaponId === 'pistol' && (ctrl.clips.has('pistol_idle.001') || hasPistolKneelingClip)) {
+  } else if (isWarzoneMode && !carryingCrate && weaponId === 'pistol' && (ctrl.clips.has('pistol_idle.001') || hasPistolKneelingClip)) {
     targetClip = ctrl.clips.has('pistol_idle.001') ? 'pistol_idle.001' : 'pistol_kneeling_idle.001';
     timeScale = 1.0;
-  } else if (!carryingCrate && weaponId !== 'unarmed') {
+  } else if (isWarzoneMode && !carryingCrate && weaponId !== 'unarmed') {
     if (ctrl.firingAnimTimer > 0) {
       if ((weaponId === 'rifle' || weaponId === 'laser') && hasFiringRifleAltClip) {
         targetClip = 'firing_rifle_alt.001';
