@@ -18552,8 +18552,8 @@ function cloneAndBindModularSkinnedMeshes(
       }
     }
 
-    // Unisex Auto Head-Fit: Female-authored unisex hats (crown avgY < 1.555) sit ~1.8cm higher & ~2.0cm forward
-    // with a slightly broader crown on Male BaseDoll rigs so 1 unisex GLB fits both Male & Female seamlessly.
+    // Unisex Auto Head-Fit: Sleek fitted positioning for Female-authored unisex hats (crown avgY < 1.545)
+    // on Male BaseDoll rigs (+1.8cm higher & +1.5cm forward, subtle 1.015x crown fit — never oversized!).
     if (slotTag === 'hat' && isRigMaleAvatar(controller.glbRoot)) {
       const hp = clonedGeom.getAttribute('position') as THREE.BufferAttribute | undefined;
       if (hp && hp.count > 0) {
@@ -18571,11 +18571,11 @@ function cloneAndBindModularSkinnedMeshes(
         const cx = sumX / hp.count;
         const cy = sumY / hp.count;
         const cz = sumZ / hp.count;
-        if (cy < 1.555 || minY < 1.495) {
+        if (cy < 1.545 || minY < 1.482) {
           for (let i = 0; i < hp.count; i++) {
-            const nx = cx + (hp.getX(i) - cx) * 1.055;
-            const ny = cy + (hp.getY(i) - cy) * 1.04 + 0.018;
-            const nz = cz + (hp.getZ(i) - cz) * 1.065 + 0.020;
+            const nx = cx + (hp.getX(i) - cx) * 1.015;
+            const ny = cy + (hp.getY(i) - cy) * 1.02 + 0.018;
+            const nz = cz + (hp.getZ(i) - cz) * 1.02 + 0.015;
             hp.setXYZ(i, nx, ny, nz);
           }
           hp.needsUpdate = true;
@@ -19996,7 +19996,7 @@ function updateHatCrownHairTuck(glbRoot: THREE.Group): void {
     return;
   }
 
-  // Measure the equipped hat's actual crown dome bounds (excluding protruding front visor/brim)
+  // Measure the equipped hat's actual 3D crown half-ellipsoid bounds (excluding protruding front visor/brim)
   let minHatY = Infinity;
   let maxHatY = -Infinity;
   const hatPts: Array<[number, number, number]> = [];
@@ -20015,36 +20015,49 @@ function updateHatCrownHairTuck(glbRoot: THREE.Group): void {
   if (!Number.isFinite(minHatY) || !Number.isFinite(maxHatY) || hatPts.length === 0) return;
 
   const crownHeight = Math.max(0.04, maxHatY - minHatY);
-  const upperBandY = minHatY + crownHeight * 0.45;
-  let sumX = 0;
-  let sumZ = 0;
-  let upperCount = 0;
+  // Use the top 55% of the hat to locate the true skull-crown center (completely unaffected by the front visor!)
+  const upperBandY = minHatY + crownHeight * 0.48;
+  let minUpperX = Infinity;
+  let maxUpperX = -Infinity;
+  let minUpperZ = Infinity;
+  let maxUpperZ = -Infinity;
   for (const [px, py, pz] of hatPts) {
     if (py >= upperBandY) {
-      sumX += px;
-      sumZ += pz;
-      upperCount++;
+      if (px < minUpperX) minUpperX = px;
+      if (px > maxUpperX) maxUpperX = px;
+      if (pz < minUpperZ) minUpperZ = pz;
+      if (pz > maxUpperZ) maxUpperZ = pz;
     }
   }
-  const crownCx = upperCount > 0 ? sumX / upperCount : 0;
-  const crownCz = upperCount > 0 ? sumZ / upperCount : -0.05;
+  // Compute brim-free crown center & radii from lateral width (X) and the brim-free back wall (minUpperZ):
+  // A baseball cap's protruding front visor can contaminate maxUpperZ, whereas X width & back Z are 100% brim-free!
+  const hasUpper = Number.isFinite(minUpperX) && Number.isFinite(minUpperZ);
+  const crownCx = hasUpper ? (minUpperX + maxUpperX) * 0.5 : 0;
+  const crownRx = hasUpper ? Math.max(0.074, (maxUpperX - minUpperX) * 0.5) : 0.088;
+  const crownRz = crownRx * 1.06;
+  const crownCz = hasUpper ? minUpperZ + crownRz : -0.065;
 
-  // Measure tight crown lateral radius (X half-width) & back-to-front crown radius (excluding visor protrusion)
-  let maxCrownAbsX = 0;
-  let maxCrownBackZ = 0;
-  for (const [px, py, pz] of hatPts) {
-    if (py >= upperBandY) {
-      const dx = Math.abs(px - crownCx);
-      if (dx > maxCrownAbsX) maxCrownAbsX = dx;
-      const dz = crownCz - pz;
-      if (dz > maxCrownBackZ) maxCrownBackZ = dz;
+  // Measure BaseDoll head skull top so we never compress hair below the skull (prevents bald scalp gaps!)
+  let skullTopY = maxHatY - 0.018;
+  glbRoot.traverse((node) => {
+    if (!(node as THREE.Mesh).isMesh) return;
+    const low = (node.name || '').toLowerCase();
+    if (!low.includes('basedoll') || low.includes('outline')) return;
+    const sp = (node as THREE.Mesh).geometry?.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (!sp) return;
+    for (let i = 0; i < sp.count; i++) {
+      const sy = sp.getY(i);
+      if (sy > skullTopY && sy < 1.70) skullTopY = sy;
     }
-  }
-  const innerRx = Math.max(0.055, (maxCrownAbsX > 0.04 ? maxCrownAbsX : 0.095) - 0.017);
-  const innerRz = Math.max(0.060, (maxCrownBackZ > 0.04 ? maxCrownBackZ : 0.105) - 0.019);
-  const tuckStartY = minHatY + 0.006;
-  const tuckFullY = minHatY + 0.036;
-  const crownCeilingY = minHatY + crownHeight * 0.36;
+  });
+
+  // Start tucking strictly INSIDE the cap rim (+1.0cm above minHatY) so hairline below the brim is 100% untouched (zero bald forehead!),
+  // and clamp every vertex above domeBaseY cleanly inside the cap's true 3D half-ellipsoid crown shell!
+  const domeBaseY = minHatY + 0.010;
+  const tuckFullY = minHatY + 0.022;
+  const innerRx = Math.max(0.064, crownRx - 0.011);
+  const innerRz = Math.max(0.068, crownRz - 0.012);
+  const innerRy = Math.max(0.032, Math.min(maxHatY - 0.012, Math.max(skullTopY + 0.002, maxHatY - 0.018)) - domeBaseY);
 
   for (const hm of allHairMeshes) {
     if (!hm.geometry) continue;
@@ -20052,53 +20065,41 @@ function updateHatCrownHairTuck(glbRoot: THREE.Group): void {
     const pos = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
     if (!pos || pos.count === 0) continue;
     const isOutline = (hm.name || '').toLowerCase().includes('outline');
-    const rxLimit = isOutline ? innerRx - 0.003 : innerRx;
-    const rzLimit = isOutline ? innerRz - 0.003 : innerRz;
+    const rx = isOutline ? innerRx - 0.003 : innerRx;
+    const rz = isOutline ? innerRz - 0.003 : innerRz;
+    const ry = isOutline ? Math.max(0.028, innerRy - 0.003) : innerRy;
     let changed = false;
 
     for (let i = 0; i < pos.count; i++) {
       const px = pos.getX(i);
       const py = pos.getY(i);
       const pz = pos.getZ(i);
-      if (py <= tuckStartY) continue;
+      if (py <= domeBaseY) continue;
 
-      // Smoothstep transition across the hat rim so hair emerging below the cap flows naturally with zero kinks
-      const u = Math.max(0, Math.min(1, (py - tuckStartY) / Math.max(0.01, tuckFullY - tuckStartY)));
+      const u = Math.max(0, Math.min(1, (py - domeBaseY) / Math.max(0.008, tuckFullY - domeBaseY)));
       const blend = u * u * (3 - 2 * u);
 
-      // Compress upper crown height smoothly below the cap dome ceiling
-      const targetY =
-        py > crownCeilingY
-          ? crownCeilingY + (py - crownCeilingY) * 0.14
-          : py;
-      const ny = py + (targetY - py) * blend;
+      const dx = (px - crownCx) / rx;
+      const dy = Math.max(0, py - domeBaseY) / ry;
+      const dz = (pz - crownCz) / rz;
+      const d3 = Math.hypot(dx, dy, dz);
 
-      // Tuck radially inward inside the cap's inner elliptical crown envelope (tighter near the top of the dome)
-      const domeRatio = Math.max(0, Math.min(1, (ny - tuckStartY) / Math.max(0.03, maxHatY - tuckStartY)));
-      const domeTaper = Math.sqrt(Math.max(0.18, 1.0 - domeRatio * domeRatio * 0.65));
-      const allowedRx = rxLimit * domeTaper;
-      const allowedRz = rzLimit * domeTaper;
-
-      const dx = px - crownCx;
-      const dz = pz - crownCz;
-      const ellipDist = Math.hypot(dx / allowedRx, dz / allowedRz);
-      let nx = px;
-      let nz = pz;
-      if (ellipDist > 1.0) {
-        const shrink = 1.0 / ellipDist;
-        const targetX = crownCx + dx * shrink;
-        const targetZ = crownCz + dz * shrink;
-        nx = px + (targetX - px) * blend;
-        nz = pz + (targetZ - pz) * blend;
-      }
-
-      if (
-        Math.abs(nx - px) > 1e-6 ||
-        Math.abs(ny - py) > 1e-6 ||
-        Math.abs(nz - pz) > 1e-6
-      ) {
-        pos.setXYZ(i, nx, ny, nz);
-        changed = true;
+      if (d3 > 1.0) {
+        const shrink = 1.0 / d3;
+        const targetX = crownCx + (px - crownCx) * shrink;
+        const targetY = domeBaseY + (py - domeBaseY) * shrink;
+        const targetZ = crownCz + (pz - crownCz) * shrink;
+        const nx = px + (targetX - px) * blend;
+        const ny = py + (targetY - py) * blend;
+        const nz = pz + (targetZ - pz) * blend;
+        if (
+          Math.abs(nx - px) > 1e-6 ||
+          Math.abs(ny - py) > 1e-6 ||
+          Math.abs(nz - pz) > 1e-6
+        ) {
+          pos.setXYZ(i, nx, ny, nz);
+          changed = true;
+        }
       }
     }
 
