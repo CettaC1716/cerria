@@ -41350,993 +41350,6 @@ function getFullTramCrossSectionLoop(): [number, number][] {
 }
 
 /**
- * Generates the high-DPI Side Elevation CanvasTexture (`3. LEFT SIDE ELEVATION` / `4. RIGHT SIDE ELEVATION`)
- * mapped across `x in [-3.60..+3.60]` and `y in [0.18..3.54]`.
- */
-function createTramSideElevationTexture(isFrontCar: boolean): THREE.CanvasTexture {
-  const W = 2048;
-  const H = 768;
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
-
-  // Helper to convert car local (x, y) to canvas (px, py)
-  // u = (x + 3.60) / 7.20 -> px = u * W
-  // v = (y - 0.18) / 3.36 -> py = (1 - v) * H
-  const toPx = (x: number) => ((x + 3.60) / 7.20) * W;
-  const toPy = (y: number) => (1.0 - (y - 0.18) / 3.36) * H;
-
-  // 1. Base Pearl-White LRV Body Shell (#f1f4f8) with subtle vertical shading gradient
-  const bodyGrad = ctx.createLinearGradient(0, 0, 0, H);
-  bodyGrad.addColorStop(0.0, '#f8fafc');
-  bodyGrad.addColorStop(0.16, '#eef2f6');
-  bodyGrad.addColorStop(0.75, '#f1f5f9');
-  bodyGrad.addColorStop(0.92, '#dce3ec');
-  bodyGrad.addColorStop(1.0, '#bac4d2');
-  ctx.fillStyle = bodyGrad;
-  ctx.fillRect(0, 0, W, H);
-
-  // 2. Upper Cantrail Dark Accent Line & Roof Crown Shadow Seam (matches blueprint horizontal roof line)
-  const yRoofLine = toPy(3.26);
-  ctx.fillStyle = '#20252e';
-  ctx.fillRect(0, yRoofLine - 3, W, 6);
-  ctx.fillStyle = '#cfd7e3';
-  ctx.fillRect(0, 0, W, yRoofLine - 3);
-
-  // 3. Continuous Charcoal-Black Window Beltline (`y = 1.24m .. 3.00m`)
-  const yBeltTop = toPy(3.00);
-  const yBeltBot = toPy(1.24);
-  ctx.fillStyle = '#181c23';
-  if (isFrontCar) {
-    // Sweeps smoothly down toward the front nose tip (+X on right side of texture)
-    ctx.beginPath();
-    ctx.moveTo(0, yBeltTop);
-    ctx.lineTo(toPx(1.85), yBeltTop);
-    ctx.quadraticCurveTo(toPx(2.95), yBeltTop + 18, toPx(3.52), toPy(1.48));
-    ctx.lineTo(toPx(3.58), toPy(0.86));
-    ctx.quadraticCurveTo(toPx(2.65), yBeltBot + 42, toPx(1.55), yBeltBot);
-    ctx.lineTo(0, yBeltBot);
-    ctx.closePath();
-    ctx.fill();
-  } else {
-    // Sweeps smoothly toward the rear tail (-X on left side of texture)
-    ctx.beginPath();
-    ctx.moveTo(W, yBeltTop);
-    ctx.lineTo(toPx(-1.85), yBeltTop);
-    ctx.quadraticCurveTo(toPx(-2.95), yBeltTop + 18, toPx(-3.52), toPy(1.52));
-    ctx.lineTo(toPx(-3.58), toPy(0.92));
-    ctx.quadraticCurveTo(toPx(-2.65), yBeltBot + 36, toPx(-1.55), yBeltBot);
-    ctx.lineTo(W, yBeltBot);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // Crisp metallic trim lines bordering top & bottom of the black window beltline
-  ctx.strokeStyle = '#0d1015';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(0, yBeltTop);
-  ctx.lineTo(W, yBeltTop);
-  ctx.moveTo(0, yBeltBot);
-  ctx.lineTo(W, yBeltBot);
-  ctx.stroke();
-
-  // 4. Lower White Body Panel Horizontal Crease Seam & Maintenance Hatches ("LOW-FLOOR BOGIE SKIRT")
-  const ySkirtCrease = toPy(0.84);
-  ctx.strokeStyle = '#9aa5b4';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(0, ySkirtCrease);
-  ctx.lineTo(W, ySkirtCrease);
-  ctx.stroke();
-
-  // Bottom dark charcoal anti-splash rub rail (`y = 0.18m..0.28m`)
-  ctx.fillStyle = '#1c2028';
-  ctx.fillRect(0, toPy(0.28), W, H - toPy(0.28));
-
-  // Trapezoidal Dark Recessed Bogie Wheel-Bay Cutout & Detachable Bogie Skirt Panel
-  const bogieCenters = isFrontCar ? [-2.25, 2.25] : [-2.25, 2.25];
-  for (const bx of bogieCenters) {
-    // Only draw the main bogie cutout under the passenger section & cab bogie
-    const bLeft = toPx(bx - 0.92);
-    const bRight = toPx(bx + 0.92);
-    const bTop = toPy(0.76);
-    const bCutTop = toPy(0.46);
-
-    // Outlined detachable bogie skirt panel matching blueprint
-    ctx.fillStyle = '#e5ebf2';
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.roundRect(bLeft, bTop, bRight - bLeft, toPy(0.26) - bTop, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    // Dark recessed wheel-arch cutout at the bottom of the bogie skirt
-    ctx.fillStyle = '#0f1218';
-    ctx.beginPath();
-    ctx.moveTo(bLeft + 22, H);
-    ctx.lineTo(bLeft + 46, bCutTop);
-    ctx.lineTo(bRight - 46, bCutTop);
-    ctx.lineTo(bRight - 22, H);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // Maintenance access hatch rectangles on the lower white skirt between bogies
-  ctx.strokeStyle = '#64748b';
-  ctx.lineWidth = 2.5;
-  const hatchXs = isFrontCar ? [-0.95, -0.15] : [0.15, 0.95];
-  for (const hx of hatchXs) {
-    const rx = toPx(hx - 0.32);
-    const ry = toPy(0.74);
-    const rw = toPx(hx + 0.32) - rx;
-    const rh = toPy(0.38) - ry;
-    ctx.strokeRect(rx, ry, rw, rh);
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(rx + 10, ry + 10, 6, 6);
-  }
-
-  // 5. Helper to punch a Flush Panoramic Side Window cutout (filled by translucent clear-white glass shell)
-  const drawPanoramicWindow = (xLeft: number, xRight: number, hasLedSign: boolean) => {
-    const px = toPx(xLeft);
-    const pw = toPx(xRight) - px;
-    const py = toPy(2.86);
-    const ph = toPy(1.38) - py;
-
-    // Outer dark rubber gasket frame
-    ctx.fillStyle = '#0c0f14';
-    ctx.beginPath();
-    ctx.roundRect(px, py, pw, ph, 14);
-    ctx.fill();
-
-    // Opaque dark tinted glass pane with subtle glossy reflection
-    ctx.save();
-    const glassGrad = ctx.createLinearGradient(px, py + 6, px, py + ph - 6);
-    glassGrad.addColorStop(0.0, '#0f172a');
-    glassGrad.addColorStop(0.55, '#172338');
-    glassGrad.addColorStop(1.0, '#0b1220');
-    ctx.fillStyle = glassGrad;
-    ctx.beginPath();
-    ctx.roundRect(px + 6, py + 6, pw - 12, ph - 12, 10);
-    ctx.fill();
-    ctx.clip();
-    ctx.fillStyle = 'rgba(226, 238, 255, 0.08)';
-    ctx.beginPath();
-    ctx.moveTo(px + pw * 0.14, py);
-    ctx.lineTo(px + pw * 0.34, py);
-    ctx.lineTo(px + pw * 0.10, py + ph);
-    ctx.lineTo(px - pw * 0.08, py + ph);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // Glowing Amber LED Destination Sign header stays opaque inside the top of the middle window
-    if (hasLedSign) {
-      const sx = px + 18;
-      const sy = py + 12;
-      const sw = pw - 36;
-      const sh = 46;
-      ctx.fillStyle = '#090b10';
-      ctx.fillRect(sx, sy, sw, sh);
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(sx, sy, sw, sh);
-
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.shadowColor = '#f59e0b';
-      ctx.shadowBlur = 10;
-      ctx.fillStyle = '#fde047';
-      ctx.font = 'bold 18px monospace';
-      ctx.fillText('LINE 1 · CITY CENTER', sx + sw * 0.5, sy + 16);
-      ctx.fillStyle = '#fbbf24';
-      ctx.font = 'bold 13px monospace';
-      ctx.fillText('CENTRAL PLAZA', sx + sw * 0.5, sy + 34);
-      ctx.restore();
-    }
-  };
-
-  // 6. Helper to draw a Full-Height Double-Leaf Sliding Passenger Door with alpha-cutout clear-white glass panes
-  const drawDoublePassengerDoor = (xCenter: number) => {
-    const doorHalfW = 0.68;
-    const px = toPx(xCenter - doorHalfW);
-    const pw = toPx(xCenter + doorHalfW) - px;
-    const py = toPy(2.94);
-    const ph = toPy(0.26) - py;
-
-    // Outer dark charcoal portal housing extending down through the white lower body panel
-    ctx.fillStyle = '#141820';
-    ctx.strokeStyle = '#090b0f';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.roundRect(px, py, pw, ph, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    // Left and right sliding door leaves
-    const leafW = (pw - 18) * 0.5;
-    for (let leaf = 0; leaf < 2; leaf++) {
-      const lx = px + 6 + leaf * (leafW + 6);
-      const ly = py + 8;
-      const lh = ph - 26;
-
-      ctx.fillStyle = '#222732';
-      ctx.beginPath();
-      ctx.roundRect(lx, ly, leafW, lh, 6);
-      ctx.fill();
-
-      // Opaque dark tinted glass pane inside each door leaf
-      const gx = lx + 12;
-      const gw = leafW - 24;
-      const gy = ly + 14;
-      const gh = lh - 68;
-      ctx.save();
-      const doorGlassGrad = ctx.createLinearGradient(gx, gy, gx, gy + gh);
-      doorGlassGrad.addColorStop(0.0, '#0f172a');
-      doorGlassGrad.addColorStop(0.55, '#172338');
-      doorGlassGrad.addColorStop(1.0, '#0b1220');
-      ctx.fillStyle = doorGlassGrad;
-      ctx.beginPath();
-      ctx.roundRect(gx, gy, gw, gh, 10);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Central rubber door-leaf division bar
-    ctx.fillStyle = '#090b0e';
-    ctx.fillRect(px + pw * 0.5 - 3, py + 6, 6, ph - 20);
-
-    // Bright yellow low-floor safety boarding threshold strip at bottom of door
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(px + 8, py + ph - 14, pw - 16, 10);
-
-    // Green/yellow illuminated passenger door-open button on adjacent white body pillar
-    const btnX = isFrontCar ? px - 24 : px + pw + 12;
-    const btnY = toPy(1.12);
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath();
-    ctx.roundRect(btnX, btnY, 14, 18, 4);
-    ctx.fill();
-    ctx.fillStyle = '#4ade80';
-    ctx.fillRect(btnX + 3, btnY + 4, 8, 10);
-  };
-
-  if (isFrontCar) {
-    // Car 1 (Front Car): Double passenger door forward (+0.98m) + 3 large panoramic windows (-0.28m, -1.52m, -2.76m)
-    drawDoublePassengerDoor(0.98);
-    drawPanoramicWindow(-0.82, -0.02, false);
-    drawPanoramicWindow(-2.06, -0.96, true); // Middle window with Amber LED Destination Sign!
-    drawPanoramicWindow(-3.36, -2.20, false);
-
-    // Driver Cab Side Panoramic Cheek Window (`x = +1.76m..+3.18m`) opaque dark tinted glass
-    ctx.save();
-    const cabGlassGrad = ctx.createLinearGradient(0, toPy(2.82), 0, toPy(1.40));
-    cabGlassGrad.addColorStop(0.0, '#0f172a');
-    cabGlassGrad.addColorStop(0.55, '#172338');
-    cabGlassGrad.addColorStop(1.0, '#0b1220');
-    ctx.fillStyle = cabGlassGrad;
-    ctx.beginPath();
-    ctx.moveTo(toPx(1.80), toPy(2.82));
-    ctx.lineTo(toPx(2.55), toPy(2.76));
-    ctx.quadraticCurveTo(toPx(3.07), toPy(2.38), toPx(3.26), toPy(1.59));
-    ctx.lineTo(toPx(2.36), toPy(1.40));
-    ctx.lineTo(toPx(1.80), toPy(1.42));
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    ctx.strokeStyle = '#0d1015';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(toPx(1.76), toPy(2.86));
-    ctx.lineTo(toPx(2.58), toPy(2.80));
-    ctx.quadraticCurveTo(toPx(3.12), toPy(2.40), toPx(3.32), toPy(1.56));
-    ctx.lineTo(toPx(2.35), toPy(1.36));
-    ctx.lineTo(toPx(1.76), toPy(1.38));
-    ctx.closePath();
-    ctx.stroke();
-
-    // Glowing amber side marker lamp near lower front bumper
-    ctx.save();
-    ctx.shadowColor = '#f59e0b';
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = '#fbbf24';
-    ctx.beginPath();
-    ctx.roundRect(toPx(2.96), toPy(0.72), 26, 10, 4);
-    ctx.fill();
-    ctx.restore();
-  } else {
-    // Car 2 (Rear Car): 3 large panoramic windows (+2.20..+3.36, +0.96..+2.06, +0.02..+0.82) + Double passenger door aft (-0.98m)
-    drawPanoramicWindow(2.20, 3.36, false);
-    drawPanoramicWindow(0.96, 2.06, true); // Middle window with Amber LED Destination Sign!
-    drawPanoramicWindow(0.02, 0.82, false);
-    drawDoublePassengerDoor(-0.98);
-
-    // Rear Cab Side Quarter Window (`x = -3.28m..-1.76m`) opaque dark tinted glass
-    ctx.save();
-    const rearCabGlassGrad = ctx.createLinearGradient(0, toPy(2.82), 0, toPy(1.42));
-    rearCabGlassGrad.addColorStop(0.0, '#0f172a');
-    rearCabGlassGrad.addColorStop(0.55, '#172338');
-    rearCabGlassGrad.addColorStop(1.0, '#0b1220');
-    ctx.fillStyle = rearCabGlassGrad;
-    ctx.beginPath();
-    ctx.moveTo(toPx(-1.80), toPy(2.82));
-    ctx.lineTo(toPx(-2.55), toPy(2.76));
-    ctx.quadraticCurveTo(toPx(-3.07), toPy(2.40), toPx(-3.24), toPy(1.61));
-    ctx.lineTo(toPx(-2.36), toPy(1.42));
-    ctx.lineTo(toPx(-1.80), toPy(1.42));
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    ctx.strokeStyle = '#0d1015';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(toPx(-1.76), toPy(2.86));
-    ctx.lineTo(toPx(-2.58), toPy(2.80));
-    ctx.quadraticCurveTo(toPx(-3.12), toPy(2.42), toPx(-3.30), toPy(1.58));
-    ctx.lineTo(toPx(-2.35), toPy(1.38));
-    ctx.lineTo(toPx(-1.76), toPy(1.38));
-    ctx.closePath();
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * Generates a translucent Clear-White ('Putih Bening') Glazing & Emissive Overlay CanvasTexture
- * matching the Halte shelter windbreak glass, mounted over the alpha-cutout tram window openings.
- */
-function createTramSideWindowGlowTexture(isFrontCar: boolean): THREE.CanvasTexture {
-  const W = 2048;
-  const H = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, W, H);
-
-  const toPx = (x: number) => ((x + 3.60) / 7.20) * W;
-  const toPy = (y: number) => (1.0 - (y - 0.18) / 3.36) * H;
-
-  const drawWindowGlow = (xLeft: number, xRight: number, hasLedSign: boolean) => {
-    const px = toPx(xLeft) + 5;
-    const pw = toPx(xRight) - toPx(xLeft) - 10;
-    const py = toPy(2.86) + 5;
-    const ph = toPy(1.38) - toPy(2.86) - 10;
-
-    // Translucent clear-white ('putih bening') glass pane matching Halte windbreak glass
-    const g = ctx.createLinearGradient(px, py, px, py + ph);
-    g.addColorStop(0.0, 'rgba(232, 244, 250, 0.56)');
-    g.addColorStop(0.45, 'rgba(244, 250, 255, 0.44)');
-    g.addColorStop(1.0, 'rgba(205, 224, 234, 0.50)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.roundRect(px, py, pw, ph, 10);
-    ctx.fill();
-
-    // Subtle crisp white diagonal glass reflection sheen
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-    ctx.beginPath();
-    ctx.moveTo(px + 16, py + 6);
-    ctx.lineTo(px + pw * 0.46, py + 6);
-    ctx.lineTo(px + pw * 0.24, py + ph - 6);
-    ctx.lineTo(px + 8, py + ph - 6);
-    ctx.closePath();
-    ctx.fill();
-
-    // Crisp pure-white overhead cabin LED ceiling light strip
-    const barY = hasLedSign ? py + 58 : py + 12;
-    ctx.save();
-    ctx.shadowColor = '#ffffff';
-    ctx.shadowBlur = 14;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-    ctx.beginPath();
-    ctx.roundRect(px + 18, barY, pw - 36, 8, 4);
-    ctx.fill();
-    ctx.restore();
-
-    // Clean inner glass rim highlight
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.roundRect(px + 2, py + 2, pw - 4, ph - 4, 9);
-    ctx.stroke();
-
-    if (hasLedSign) {
-      const sx = px + 13;
-      const sy = py + 7;
-      const sw = pw - 26;
-      const sh = 46;
-      ctx.fillStyle = 'rgba(9, 11, 16, 0.94)';
-      ctx.fillRect(sx, sy, sw, sh);
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.shadowColor = '#f59e0b';
-      ctx.shadowBlur = 14;
-      ctx.fillStyle = '#fef08a';
-      ctx.font = 'bold 18px monospace';
-      ctx.fillText('LINE 1 · CITY CENTER', sx + sw * 0.5, sy + 16);
-      ctx.fillStyle = '#fbbf24';
-      ctx.font = 'bold 13px monospace';
-      ctx.fillText('CENTRAL PLAZA', sx + sw * 0.5, sy + 34);
-      ctx.restore();
-    }
-  };
-
-  const drawDoorGlow = (xCenter: number) => {
-    const doorHalfW = 0.68;
-    const px = toPx(xCenter - doorHalfW);
-    const pw = toPx(xCenter + doorHalfW) - px;
-    const py = toPy(2.94);
-    const ph = toPy(0.26) - py;
-    const leafW = (pw - 18) * 0.5;
-
-    for (let leaf = 0; leaf < 2; leaf++) {
-      const lx = px + 6 + leaf * (leafW + 6);
-      const ly = py + 8;
-      const lh = ph - 26;
-      const gx = lx + 11;
-      const gw = leafW - 22;
-      const gy = ly + 13;
-      const gh = lh - 66;
-
-      const dg = ctx.createLinearGradient(gx, gy, gx, gy + gh);
-      dg.addColorStop(0.0, 'rgba(232, 244, 250, 0.56)');
-      dg.addColorStop(0.5, 'rgba(244, 250, 255, 0.44)');
-      dg.addColorStop(1.0, 'rgba(205, 224, 234, 0.50)');
-      ctx.fillStyle = dg;
-      ctx.beginPath();
-      ctx.roundRect(gx, gy, gw, gh, 10);
-      ctx.fill();
-
-      // Diagonal clear-glass reflection streak on each door leaf
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-      ctx.beginPath();
-      ctx.moveTo(gx + 8, gy + 8);
-      ctx.lineTo(gx + gw * 0.62, gy + 8);
-      ctx.lineTo(gx + gw * 0.28, gy + gh - 8);
-      ctx.lineTo(gx + 4, gy + gh - 8);
-      ctx.closePath();
-      ctx.fill();
-
-      // Pure-white ceiling strip glow at top of door window
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.fillRect(gx + 8, gy + 10, gw - 16, 7);
-    }
-  };
-
-  if (isFrontCar) {
-    drawDoorGlow(0.98);
-    drawWindowGlow(-0.82, -0.02, false);
-    drawWindowGlow(-2.06, -0.96, true);
-    drawWindowGlow(-3.36, -2.20, false);
-
-    // Driver Cab Side Cheek Window — clear-white translucent glazing
-    const cheekGrad = ctx.createLinearGradient(0, toPy(2.83), 0, toPy(1.39));
-    cheekGrad.addColorStop(0.0, 'rgba(232, 244, 250, 0.56)');
-    cheekGrad.addColorStop(0.5, 'rgba(245, 251, 255, 0.44)');
-    cheekGrad.addColorStop(1.0, 'rgba(205, 224, 234, 0.50)');
-    ctx.fillStyle = cheekGrad;
-    ctx.beginPath();
-    ctx.moveTo(toPx(1.78), toPy(2.83));
-    ctx.lineTo(toPx(2.56), toPy(2.77));
-    ctx.quadraticCurveTo(toPx(3.09), toPy(2.38), toPx(3.28), toPy(1.58));
-    ctx.lineTo(toPx(2.35), toPy(1.39));
-    ctx.lineTo(toPx(1.78), toPy(1.41));
-    ctx.closePath();
-    ctx.fill();
-
-    // Front bumper amber side marker glow
-    ctx.save();
-    ctx.shadowColor = '#f59e0b';
-    ctx.shadowBlur = 18;
-    ctx.fillStyle = '#fde047';
-    ctx.beginPath();
-    ctx.roundRect(toPx(2.96), toPy(0.72), 26, 10, 4);
-    ctx.fill();
-    ctx.restore();
-  } else {
-    drawWindowGlow(2.20, 3.36, false);
-    drawWindowGlow(0.96, 2.06, true);
-    drawWindowGlow(0.02, 0.82, false);
-    drawDoorGlow(-0.98);
-
-    // Rear Cab Side Quarter Window — clear-white translucent glazing
-    const qGrad = ctx.createLinearGradient(0, toPy(2.83), 0, toPy(1.41));
-    qGrad.addColorStop(0.0, 'rgba(232, 244, 250, 0.56)');
-    qGrad.addColorStop(0.5, 'rgba(245, 251, 255, 0.44)');
-    qGrad.addColorStop(1.0, 'rgba(205, 224, 234, 0.50)');
-    ctx.fillStyle = qGrad;
-    ctx.beginPath();
-    ctx.moveTo(toPx(-1.78), toPy(2.83));
-    ctx.lineTo(toPx(-2.56), toPy(2.77));
-    ctx.quadraticCurveTo(toPx(-3.09), toPy(2.40), toPx(-3.26), toPy(1.60));
-    ctx.lineTo(toPx(-2.35), toPy(1.41));
-    ctx.lineTo(toPx(-1.78), toPy(1.41));
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * Generates the high-DPI Front Elevation CanvasTexture (`1. FRONT ELEVATION (100% LOW-FLOOR LRV)`)
- * mapped across `z in [-1.43..+1.43]` and `y in [0.18..3.54]`.
- */
-function createTramFrontElevationTexture(): THREE.CanvasTexture {
-  const S = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = S;
-  canvas.height = S;
-  const ctx = canvas.getContext('2d')!;
-
-  const toPx = (z: number) => ((z + 1.43) / 2.86) * S;
-  const toPy = (y: number) => (1.0 - (y - 0.18) / 3.36) * S;
-
-  // 1. Pearl-White Aerodynamic Shell Base (#f1f5f9)
-  ctx.fillStyle = '#f1f5f9';
-  ctx.fillRect(0, 0, S, S);
-
-  // 2. Dark Charcoal Central U-Shaped Windshield & Nose Mask ("PANORAMIC FLUSH GLAZING")
-  ctx.fillStyle = '#181c23';
-  ctx.beginPath();
-  ctx.moveTo(toPx(-1.06), toPy(3.18));
-  ctx.quadraticCurveTo(toPx(0), toPy(3.28), toPx(1.06), toPy(3.18));
-  ctx.quadraticCurveTo(toPx(1.12), toPy(2.05), toPx(0.72), toPy(1.06));
-  ctx.quadraticCurveTo(toPx(0), toPy(0.84), toPx(-0.72), toPy(1.06));
-  ctx.quadraticCurveTo(toPx(-1.12), toPy(2.05), toPx(-1.06), toPy(3.18));
-  ctx.closePath();
-  ctx.fill();
-
-  // 3. Panoramic Flush Windshield opaque dark tinted glass
-  ctx.save();
-  const frontGlassGrad = ctx.createLinearGradient(0, toPy(3.16), 0, toPy(1.12));
-  frontGlassGrad.addColorStop(0.0, '#0f172a');
-  frontGlassGrad.addColorStop(0.55, '#172338');
-  frontGlassGrad.addColorStop(1.0, '#0b1220');
-  ctx.fillStyle = frontGlassGrad;
-  ctx.beginPath();
-  ctx.moveTo(toPx(-0.96), toPy(3.08));
-  ctx.quadraticCurveTo(toPx(0), toPy(3.16), toPx(0.96), toPy(3.08));
-  ctx.quadraticCurveTo(toPx(0.98), toPy(2.12), toPx(0.64), toPy(1.28));
-  ctx.quadraticCurveTo(toPx(0), toPy(1.12), toPx(-0.64), toPy(1.28));
-  ctx.quadraticCurveTo(toPx(-0.98), toPy(2.12), toPx(-0.96), toPy(3.08));
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  // 4. Glowing Amber "LED DESTINATION SIGN" at top of windshield ("LINE 1 - CITY CENTER / CENTRAL PLAZA")
-  const signX = toPx(-0.78);
-  const signW = toPx(0.78) - signX;
-  const signY = toPy(3.02);
-  const signH = 88;
-  ctx.fillStyle = '#0b0e14';
-  ctx.beginPath();
-  ctx.roundRect(signX, signY, signW, signH, 12);
-  ctx.fill();
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.shadowColor = '#f59e0b';
-  ctx.shadowBlur = 14;
-  ctx.fillStyle = '#fde047';
-  ctx.font = 'bold 31px monospace';
-  ctx.fillText('LINE 1 - CITY CENTER', S * 0.5, signY + 30);
-  ctx.fillStyle = '#fbbf24';
-  ctx.font = 'bold 23px monospace';
-  ctx.fillText('CENTRAL PLAZA', S * 0.5, signY + 64);
-  ctx.restore();
-
-  // 5. Angled Pantograph Windshield Wiper across the lower-right glass (`1. FRONT ELEVATION`)
-  ctx.strokeStyle = '#0b0e14';
-  ctx.lineWidth = 10;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(toPx(-0.08), toPy(1.22));
-  ctx.lineTo(toPx(0.52), toPy(1.88));
-  ctx.stroke();
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(toPx(0.36), toPy(1.52));
-  ctx.lineTo(toPx(0.58), toPy(2.26));
-  ctx.stroke();
-
-  // 6. Diagonal Cheek Panel Seams & Blazing Swept Cat-Eye LED Headlights (with DRL Light-Tube & Twin Projector Lenses!)
-  for (const side of [-1, 1] as const) {
-    // Diagonal seam line from lower glass corner to outer bumper
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(toPx(side * 0.64), toPy(1.26));
-    ctx.lineTo(toPx(side * 1.24), toPy(0.68));
-    ctx.stroke();
-
-    // Soft outer headlight radial bloom on the front nose paint around the cat-eye housing
-    const hlCenterX = toPx(side * 0.82);
-    const hlCenterY = toPy(1.15);
-    const outerBloom = ctx.createRadialGradient(hlCenterX, hlCenterY, 12, hlCenterX, hlCenterY, 96);
-    outerBloom.addColorStop(0.0, 'rgba(224, 242, 254, 0.85)');
-    outerBloom.addColorStop(0.45, 'rgba(125, 211, 252, 0.42)');
-    outerBloom.addColorStop(1.0, 'rgba(56, 189, 248, 0.0)');
-    ctx.fillStyle = outerBloom;
-    ctx.beginPath();
-    ctx.arc(hlCenterX, hlCenterY, 96, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Swept Cat-Eye Headlight bezel with glowing cyan-white LED DRL perimeter tube
-    ctx.fillStyle = '#0f172a';
-    ctx.beginPath();
-    ctx.moveTo(toPx(side * 0.62), toPy(1.20));
-    ctx.lineTo(toPx(side * 0.96), toPy(1.38));
-    ctx.lineTo(toPx(side * 1.04), toPy(1.06));
-    ctx.lineTo(toPx(side * 0.70), toPy(0.96));
-    ctx.closePath();
-    ctx.fill();
-    ctx.save();
-    ctx.shadowColor = '#38bdf8';
-    ctx.shadowBlur = 18;
-    ctx.strokeStyle = '#e0f2fe';
-    ctx.lineWidth = 6;
-    ctx.stroke();
-    ctx.restore();
-
-    // Twin high-intensity glowing white-cyan projector bulbs inside each headlight
-    for (const bIdx of [0, 1]) {
-      const bz = side * (0.74 + bIdx * 0.16);
-      const by = 1.08 + bIdx * 0.12;
-      const bxPx = toPx(bz);
-      const byPy = toPy(by);
-
-      const bulbGlow = ctx.createRadialGradient(bxPx, byPy, 2, bxPx, byPy, 34);
-      bulbGlow.addColorStop(0.0, '#ffffff');
-      bulbGlow.addColorStop(0.4, '#e0f2fe');
-      bulbGlow.addColorStop(0.75, 'rgba(56, 189, 248, 0.65)');
-      bulbGlow.addColorStop(1.0, 'rgba(56, 189, 248, 0.0)');
-      ctx.fillStyle = bulbGlow;
-      ctx.beginPath();
-      ctx.arc(bxPx, byPy, 34, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(bxPx, byPy, 13, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  // 7. Central U-Shaped "FLUSH EMERGENCY TOW HATCH" on the lower white bumper apron
-  ctx.strokeStyle = '#475569';
-  ctx.lineWidth = 4;
-  ctx.fillStyle = '#e2e8f0';
-  ctx.beginPath();
-  ctx.moveTo(toPx(-0.56), toPy(0.92));
-  ctx.quadraticCurveTo(toPx(0), toPy(0.76), toPx(0.56), toPy(0.92));
-  ctx.lineTo(toPx(0.46), toPy(0.46));
-  ctx.quadraticCurveTo(toPx(0), toPy(0.38), toPx(-0.46), toPy(0.46));
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Lower dark grey chin spoiler
-  ctx.fillStyle = '#1e222a';
-  ctx.fillRect(0, toPy(0.34), S, S - toPy(0.34));
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * Generates a self-illuminated Emissive Glow Overlay CanvasTexture for Car 1's Front Elevation
- * (warm glowing front windshield, glowing Amber LED destination sign, and high-output white-cyan
- * swept cat-eye LED headlights).
- */
-function createTramFrontGlowTexture(): THREE.CanvasTexture {
-  const S = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = S;
-  canvas.height = S;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, S, S);
-
-  const toPx = (z: number) => ((z + 1.43) / 2.86) * S;
-  const toPy = (y: number) => (1.0 - (y - 0.18) / 3.36) * S;
-
-  // 1. Translucent Clear-White ('Putih Bening') Panoramic Front Windshield Glazing
-  const glassGrad = ctx.createLinearGradient(0, toPy(3.04), 0, toPy(1.25));
-  glassGrad.addColorStop(0.0, 'rgba(232, 244, 250, 0.56)');
-  glassGrad.addColorStop(0.45, 'rgba(246, 252, 255, 0.44)');
-  glassGrad.addColorStop(1.0, 'rgba(205, 224, 234, 0.50)');
-  ctx.fillStyle = glassGrad;
-  ctx.beginPath();
-  ctx.moveTo(toPx(-0.96), toPy(3.08));
-  ctx.quadraticCurveTo(toPx(0), toPy(3.16), toPx(0.96), toPy(3.08));
-  ctx.quadraticCurveTo(toPx(0.98), toPy(2.12), toPx(0.64), toPy(1.28));
-  ctx.quadraticCurveTo(toPx(0), toPy(1.12), toPx(-0.64), toPy(1.28));
-  ctx.quadraticCurveTo(toPx(-0.98), toPy(2.12), toPx(-0.96), toPy(3.08));
-  ctx.closePath();
-  ctx.fill();
-
-  // Soft diagonal white reflection band across front windshield
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
-  ctx.beginPath();
-  ctx.moveTo(toPx(-0.76), toPy(2.82));
-  ctx.lineTo(toPx(-0.18), toPy(2.82));
-  ctx.lineTo(toPx(-0.50), toPy(1.36));
-  ctx.lineTo(toPx(-0.78), toPy(1.52));
-  ctx.closePath();
-  ctx.fill();
-
-  // 2. Glowing Amber LED Destination Sign
-  const signX = toPx(-0.78);
-  const signW = toPx(0.78) - signX;
-  const signY = toPy(3.02);
-  const signH = 88;
-  ctx.fillStyle = 'rgba(11, 14, 20, 0.92)';
-  ctx.beginPath();
-  ctx.roundRect(signX, signY, signW, signH, 12);
-  ctx.fill();
-
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.shadowColor = '#f59e0b';
-  ctx.shadowBlur = 16;
-  ctx.fillStyle = '#fef08a';
-  ctx.font = 'bold 31px monospace';
-  ctx.fillText('LINE 1 - CITY CENTER', S * 0.5, signY + 30);
-  ctx.fillStyle = '#fbbf24';
-  ctx.font = 'bold 23px monospace';
-  ctx.fillText('CENTRAL PLAZA', S * 0.5, signY + 64);
-  ctx.restore();
-
-  // 3. Blazing Swept Cat-Eye LED Headlights & Radial Light Halos
-  for (const side of [-1, 1] as const) {
-    const hlCenterX = toPx(side * 0.82);
-    const hlCenterY = toPy(1.15);
-
-    const halo = ctx.createRadialGradient(hlCenterX, hlCenterY, 8, hlCenterX, hlCenterY, 128);
-    halo.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
-    halo.addColorStop(0.32, 'rgba(224, 242, 254, 0.92)');
-    halo.addColorStop(0.65, 'rgba(56, 189, 248, 0.48)');
-    halo.addColorStop(1.0, 'rgba(56, 189, 248, 0.0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(hlCenterX, hlCenterY, 128, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Swept Cat-Eye DRL outline & glowing core
-    ctx.save();
-    ctx.shadowColor = '#ffffff';
-    ctx.shadowBlur = 24;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(toPx(side * 0.62), toPy(1.20));
-    ctx.lineTo(toPx(side * 0.96), toPy(1.38));
-    ctx.lineTo(toPx(side * 1.04), toPy(1.06));
-    ctx.lineTo(toPx(side * 0.70), toPy(0.96));
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * Generates the high-DPI Rear Elevation CanvasTexture (`4. REAR ELEVATION (TAMPAK BELAKANG)`)
- * mapped across `z in [-1.43..+1.43]` and `y in [0.18..3.54]`.
- */
-function createTramRearElevationTexture(): THREE.CanvasTexture {
-  const S = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = S;
-  canvas.height = S;
-  const ctx = canvas.getContext('2d')!;
-
-  const toPx = (z: number) => ((z + 1.43) / 2.86) * S;
-  const toPy = (y: number) => (1.0 - (y - 0.18) / 3.36) * S;
-
-  // 1. Pearl-White Rear Shell Base (#f1f5f9)
-  ctx.fillStyle = '#f1f5f9';
-  ctx.fillRect(0, 0, S, S);
-
-  // 2. Dark Charcoal Rear Window Mask & Upper Crown Fascia ("CAR WINDSHIELD")
-  ctx.fillStyle = '#181c23';
-  ctx.beginPath();
-  ctx.moveTo(toPx(-0.92), toPy(3.24));
-  ctx.quadraticCurveTo(toPx(0), toPy(3.32), toPx(0.92), toPy(3.24));
-  ctx.lineTo(toPx(0.84), toPy(1.18));
-  ctx.quadraticCurveTo(toPx(0), toPy(1.06), toPx(-0.84), toPy(1.18));
-  ctx.closePath();
-  ctx.fill();
-
-  // 3. Rear Car Windshield opaque dark tinted glass
-  ctx.save();
-  const rearGlassGrad = ctx.createLinearGradient(0, toPy(2.96), 0, toPy(1.36));
-  rearGlassGrad.addColorStop(0.0, '#0f172a');
-  rearGlassGrad.addColorStop(0.55, '#172338');
-  rearGlassGrad.addColorStop(1.0, '#0b1220');
-  ctx.fillStyle = rearGlassGrad;
-  ctx.beginPath();
-  ctx.roundRect(toPx(-0.76), toPy(2.96), toPx(0.76) - toPx(-0.76), toPy(1.36) - toPy(2.96), 22);
-  ctx.fill();
-  ctx.restore();
-
-  // 4. Rear Glowing Amber "LED WINDSHIELD" Destination Sign ("LINE 1 - CITY CENTER / CENTRAL PLAZA")
-  const signX = toPx(-0.68);
-  const signW = toPx(0.68) - signX;
-  const signY = toPy(2.90);
-  const signH = 82;
-  ctx.fillStyle = '#0b0e14';
-  ctx.beginPath();
-  ctx.roundRect(signX, signY, signW, signH, 10);
-  ctx.fill();
-
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.shadowColor = '#f59e0b';
-  ctx.shadowBlur = 12;
-  ctx.fillStyle = '#fde047';
-  ctx.font = 'bold 28px monospace';
-  ctx.fillText('LINE 1 - CITY CENTER', S * 0.5, signY + 28);
-  ctx.fillStyle = '#fbbf24';
-  ctx.font = 'bold 21px monospace';
-  ctx.fillText('CENTRAL PLAZA', S * 0.5, signY + 58);
-  ctx.restore();
-
-  // 5. Boomerang-Shaped Red LED Taillights ("STREET LIGHTS") wrapping the lower corners of the rear mask
-  for (const side of [-1, 1] as const) {
-    ctx.save();
-    ctx.shadowColor = '#ef4444';
-    ctx.shadowBlur = 20;
-    ctx.fillStyle = '#ef4444';
-    ctx.strokeStyle = '#450a0a';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(toPx(side * 0.86), toPy(1.56));
-    ctx.quadraticCurveTo(toPx(side * 1.02), toPy(1.32), toPx(side * 0.88), toPy(1.08));
-    ctx.lineTo(toPx(side * 0.62), toPy(1.14));
-    ctx.quadraticCurveTo(toPx(side * 0.76), toPy(1.32), toPx(side * 0.72), toPy(1.52));
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    // Inner glowing white/amber reverse & turn indicator core inside the taillight
-    ctx.fillStyle = '#fee2e2';
-    ctx.beginPath();
-    ctx.arc(toPx(side * 0.82), toPy(1.26), 14, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Lower circular red bumper reflector dot (`4. REAR ELEVATION`)
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.arc(toPx(side * 0.68), toPy(0.68), 11, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // 6. Rear Bumper Panel Seam & Lower Dark Chin Apron
-  ctx.strokeStyle = '#64748b';
-  ctx.lineWidth = 3.5;
-  ctx.strokeRect(toPx(-0.72), toPy(0.92), toPx(0.72) - toPx(-0.72), toPy(0.44) - toPy(0.92));
-  ctx.fillStyle = '#1e222a';
-  ctx.fillRect(0, toPy(0.34), S, S - toPy(0.34));
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * Generates a self-illuminated Emissive Glow Overlay CanvasTexture for Car 2's Rear Elevation
- * (warm glowing rear cabin window, glowing Amber LED destination sign, and glowing red LED taillights).
- */
-function createTramRearGlowTexture(): THREE.CanvasTexture {
-  const S = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = S;
-  canvas.height = S;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, S, S);
-
-  const toPx = (z: number) => ((z + 1.43) / 2.86) * S;
-  const toPy = (y: number) => (1.0 - (y - 0.18) / 3.36) * S;
-
-  // 1. Translucent Clear-White ('Putih Bening') Rear Windshield Glazing
-  const glassGrad = ctx.createLinearGradient(0, toPy(2.96), 0, toPy(1.36));
-  glassGrad.addColorStop(0.0, 'rgba(232, 244, 250, 0.56)');
-  glassGrad.addColorStop(0.5, 'rgba(246, 252, 255, 0.44)');
-  glassGrad.addColorStop(1.0, 'rgba(205, 224, 234, 0.50)');
-  ctx.fillStyle = glassGrad;
-  ctx.beginPath();
-  ctx.roundRect(toPx(-0.76), toPy(2.96), toPx(0.76) - toPx(-0.76), toPy(1.36) - toPy(2.96), 22);
-  ctx.fill();
-
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
-  ctx.beginPath();
-  ctx.moveTo(toPx(-0.62), toPy(2.74));
-  ctx.lineTo(toPx(-0.14), toPy(2.74));
-  ctx.lineTo(toPx(-0.42), toPy(1.44));
-  ctx.lineTo(toPx(-0.66), toPy(1.44));
-  ctx.closePath();
-  ctx.fill();
-
-  // 2. Rear LED Destination Sign
-  const signX = toPx(-0.68);
-  const signW = toPx(0.68) - signX;
-  const signY = toPy(2.90);
-  const signH = 82;
-  ctx.fillStyle = 'rgba(11, 14, 20, 0.92)';
-  ctx.beginPath();
-  ctx.roundRect(signX, signY, signW, signH, 10);
-  ctx.fill();
-
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.shadowColor = '#f59e0b';
-  ctx.shadowBlur = 14;
-  ctx.fillStyle = '#fef08a';
-  ctx.font = 'bold 28px monospace';
-  ctx.fillText('LINE 1 - CITY CENTER', S * 0.5, signY + 28);
-  ctx.fillStyle = '#fbbf24';
-  ctx.font = 'bold 21px monospace';
-  ctx.fillText('CENTRAL PLAZA', S * 0.5, signY + 58);
-  ctx.restore();
-
-  // 3. Boomerang Red LED Taillights Glow
-  for (const side of [-1, 1] as const) {
-    ctx.save();
-    ctx.shadowColor = '#ef4444';
-    ctx.shadowBlur = 28;
-    ctx.fillStyle = '#ff4d4d';
-    ctx.beginPath();
-    ctx.moveTo(toPx(side * 0.86), toPy(1.56));
-    ctx.quadraticCurveTo(toPx(side * 1.02), toPy(1.32), toPx(side * 0.88), toPy(1.08));
-    ctx.lineTo(toPx(side * 0.62), toPy(1.14));
-    ctx.quadraticCurveTo(toPx(side * 0.76), toPy(1.32), toPx(side * 0.72), toPy(1.52));
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
  * Generates a soft radial Corona Halo CanvasTexture for the 3D front headlight lens flares.
  */
 function createTramHeadlightCoronaTexture(): THREE.CanvasTexture {
@@ -42447,164 +41460,45 @@ function createTramWindowSideGroundPoolTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/**
- * Builds the smooth compound-curved 3D lofted LRV car body shell (`sideRoofGeo` and `endCapGeo`):
- * - `sideRoofGeo` carries planar Side Elevation UVs (`u = (x + 3.60) / 7.20, v = (y - 0.18) / 3.36`)
- * - `endCapGeo` carries planar Front/Rear Elevation UVs (`u = (z + 1.43) / 2.86, v = (y - 0.18) / 3.36`)
- */
-function buildLoftedTramCarShellGeometries(isFrontCar: boolean): {
-  sideRoofGeo: THREE.BufferGeometry;
-  endCapGeo: THREE.BufferGeometry;
-} {
-  const halfLen = CITY_TRAM_SPEC.carLength * 0.5; // 4.50m (1.25x)
-  const halfWid = CITY_TRAM_SPEC.carWidth * 0.5;  // 1.79m (1.25x)
-  const scaleL = CITY_TRAM_SPEC.carLength / 7.20;
-  const scaleH = CITY_TRAM_SPEC.carHeight / 3.54;
-  const baseBotY = 0.195 * scaleH;
-  const baseTopY = CITY_TRAM_SPEC.carHeight;      // 4.42m (1.25x)
+export const CITY_TRAM_LRV_GLB_URL = '/assets/city-tram-lrv.glb';
 
-  const loop = getFullTramCrossSectionLoop();
-  const numProf = loop.length; // 24 points around cross-section
+let cachedCityTramLrvGltf: GLTF | null = null;
+let inFlightCityTramLrvPromise: Promise<GLTF | null> | null = null;
 
-  // Longitudinal stations from x = -halfLen to x = +halfLen (32 slices)
-  const numSlices = 32;
-  const xs: number[] = [];
-  for (let i = 0; i <= numSlices; i++) {
-    const t = i / numSlices;
-    xs.push(-halfLen + t * (halfLen * 2));
+function loadCityTramLrvGltf(): Promise<GLTF | null> {
+  if (cachedCityTramLrvGltf) {
+    return Promise.resolve(cachedCityTramLrvGltf);
   }
-
-  const noseStartFront = 1.40 * scaleL;
-  const noseStartRear = -1.45 * scaleL;
-
-  // Evaluate cross-section ring at station x
-  const evalRingPoint = (x: number, profIdx: number): [number, number, number] => {
-    const [zn, yn] = loop[profIdx];
-    let uNose = 0;
-    if (isFrontCar && x > noseStartFront) {
-      uNose = Math.min(1, (x - noseStartFront) / (halfLen - noseStartFront));
-    } else if (!isFrontCar && x < noseStartRear) {
-      uNose = Math.min(1, (noseStartRear - x) / (halfLen + noseStartRear));
-    }
-
-    // Smooth aerodynamic roof drop & planform width taper along nose/tail
-    const topY = isFrontCar
-      ? baseTopY - 2.28 * scaleH * Math.pow(uNose, 2.25)
-      : baseTopY - 2.12 * scaleH * Math.pow(uNose, 2.45);
-    const botY = baseBotY + 0.08 * scaleH * uNose * uNose;
-    const widthScale = isFrontCar
-      ? 1.0 - 0.36 * Math.pow(uNose, 1.90)
-      : 1.0 - 0.30 * Math.pow(uNose, 2.05);
-
-    const z = zn * halfWid * widthScale;
-    const y = botY + yn * (topY - botY);
-
-    // Slight forward/aft curvature bulge near the middle of the nose/tail
-    const bulgeX =
-      uNose > 0.01
-        ? (isFrontCar ? 1 : -1) * (1.0 - Math.abs(zn) * 0.45) * Math.sin(uNose * Math.PI) * 0.12 * scaleL
-        : 0;
-
-    return [x + bulgeX, y, z];
-  };
-
-  const sidePos: number[] = [];
-  const sideUv: number[] = [];
-  const endPos: number[] = [];
-  const endUv: number[] = [];
-
-  const pushSideTri = (pA: [number, number, number], pB: [number, number, number], pC: [number, number, number]) => {
-    sidePos.push(pA[0], pA[1], pA[2], pB[0], pB[1], pB[2], pC[0], pC[1], pC[2]);
-    for (const p of [pA, pB, pC]) {
-      const u = Math.max(0.002, Math.min(0.998, (p[0] + halfLen) / (halfLen * 2)));
-      const v = Math.max(0.002, Math.min(0.998, (p[1] - baseBotY) / (baseTopY - baseBotY)));
-      sideUv.push(u, v);
-    }
-  };
-
-  const pushEndTri = (pA: [number, number, number], pB: [number, number, number], pC: [number, number, number]) => {
-    endPos.push(pA[0], pA[1], pA[2], pB[0], pB[1], pB[2], pC[0], pC[1], pC[2]);
-    for (const p of [pA, pB, pC]) {
-      const u = Math.max(0.002, Math.min(0.998, (p[2] + halfWid) / (halfWid * 2)));
-      const v = Math.max(0.002, Math.min(0.998, (p[1] - baseBotY) / (baseTopY - baseBotY)));
-      endUv.push(u, v);
-    }
-  };
-
-  for (let s = 0; s < numSlices; s++) {
-    const x0 = xs[s];
-    const x1 = xs[s + 1];
-    const xMid = 0.5 * (x0 + x1);
-    const isOuterCabZone = isFrontCar ? xMid > 1.72 * scaleL : xMid < -1.76 * scaleL;
-
-    for (let p = 0; p < numProf; p++) {
-      const pNext = (p + 1) % numProf;
-      const v00 = evalRingPoint(x0, p);
-      const v10 = evalRingPoint(x1, p);
-      const v11 = evalRingPoint(x1, pNext);
-      const v01 = evalRingPoint(x0, pNext);
-
-      // Compute face normal to determine whether this quad belongs to the Front/Rear Elevation Mask or Side/Roof Shell
-      const ux = v10[0] - v00[0];
-      const uy = v10[1] - v00[1];
-      const uz = v10[2] - v00[2];
-      const vx = v01[0] - v00[0];
-      const vy = v01[1] - v00[1];
-      const vz = v01[2] - v00[2];
-      const nx = uy * vz - uz * vy;
-      const nz = ux * vy - uy * vx;
-
-      const isFrontOrRearFacing =
-        isOuterCabZone && Math.abs(nx) > Math.abs(nz) * 0.48 && Math.abs(loop[p][0]) < 0.84;
-
-      if (isFrontOrRearFacing) {
-        pushEndTri(v00, v10, v11);
-        pushEndTri(v00, v11, v01);
-      } else {
-        pushSideTri(v00, v10, v11);
-        pushSideTri(v00, v11, v01);
-      }
-    }
+  if (inFlightCityTramLrvPromise) {
+    return inFlightCityTramLrvPromise;
   }
-
-  // Cap the outer nose tip (s = numSlices for Car 1, s = 0 for Car 2) onto endCapGeo,
-  // and cap the inner articulation bulkhead onto sideRoofGeo!
-  const capRing = (sliceIdx: number, isOuterNoseCap: boolean, flipWinding: boolean) => {
-    const x = xs[sliceIdx];
-    const centerPt: [number, number, number] = [x, (isOuterNoseCap ? 0.72 : 1.75) * scaleH, 0];
-    for (let p = 0; p < numProf; p++) {
-      const pNext = (p + 1) % numProf;
-      const vA = evalRingPoint(x, p);
-      const vB = evalRingPoint(x, pNext);
-      if (isOuterNoseCap) {
-        if (flipWinding) pushEndTri(centerPt, vB, vA);
-        else pushEndTri(centerPt, vA, vB);
-      } else {
-        if (flipWinding) pushSideTri(centerPt, vB, vA);
-        else pushSideTri(centerPt, vA, vB);
-      }
-    }
-  };
-
-  if (isFrontCar) {
-    capRing(numSlices, true, false);
-    capRing(0, false, true);
-  } else {
-    capRing(0, true, true);
-    capRing(numSlices, false, false);
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') {
+    return Promise.resolve(null);
   }
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath('/draco/');
+  const loader = new GLTFLoader();
+  loader.setDRACOLoader(dracoLoader);
+  loader.setMeshoptDecoder(MeshoptDecoder);
 
-  const sideRoofGeo = new THREE.BufferGeometry();
-  sideRoofGeo.setAttribute('position', new THREE.Float32BufferAttribute(sidePos, 3));
-  sideRoofGeo.setAttribute('uv', new THREE.Float32BufferAttribute(sideUv, 2));
-  sideRoofGeo.computeVertexNormals();
-
-  const endCapGeo = new THREE.BufferGeometry();
-  endCapGeo.setAttribute('position', new THREE.Float32BufferAttribute(endPos, 3));
-  endCapGeo.setAttribute('uv', new THREE.Float32BufferAttribute(endUv, 2));
-  endCapGeo.computeVertexNormals();
-
-  return { sideRoofGeo, endCapGeo };
+  inFlightCityTramLrvPromise = new Promise<GLTF | null>((resolve) => {
+    loader.load(
+      CITY_TRAM_LRV_GLB_URL,
+      (gltf) => {
+        cachedCityTramLrvGltf = gltf;
+        dracoLoader.dispose();
+        resolve(gltf);
+      },
+      undefined,
+      (err) => {
+        console.warn('[CityTramLRV] Failed to load city-tram-lrv.glb:', err);
+        dracoLoader.dispose();
+        inFlightCityTramLrvPromise = null;
+        resolve(null);
+      },
+    );
+  });
+  return inFlightCityTramLrvPromise;
 }
 
 /**
@@ -42614,7 +41508,7 @@ function buildContouredBellowsRibGeometry(
   thicknessX: number,
   widthScale: number,
   heightScale: number,
-  botY = 0.20,
+  botY = 0.24,
 ): THREE.BufferGeometry {
   const halfWid = CITY_TRAM_SPEC.carWidth * 0.5 * widthScale;
   const topY = CITY_TRAM_SPEC.carHeight * heightScale;
@@ -42642,8 +41536,8 @@ function buildContouredBellowsRibGeometry(
   }
 
   // Front & back faces of the bellows rib
-  const c0: [number, number, number] = [x0, 1.75, 0];
-  const c1: [number, number, number] = [x1, 1.75, 0];
+  const c0: [number, number, number] = [x0, 2.5, 0];
+  const c1: [number, number, number] = [x1, 2.5, 0];
   for (let p = 0; p < numProf; p++) {
     const pNext = (p + 1) % numProf;
     const a0 = evalPt(x0, p);
@@ -42676,23 +41570,6 @@ export function createProceduralCityTramConsist(
   railsGroup.name = 'CityTramNoRails';
   rootGroup.add(railsGroup);
 
-  const COL_SHELL_WHITE = '#f1f5f9';
-  const COL_BELT_BLACK = '#181c24';
-  const COL_BOGIE_DARK = '#14171f';
-  const COL_STEEL_WHEEL = '#cbd5e1';
-  const COL_SAFETY_YELLOW = '#facc15';
-  const COL_HVAC_GREY = '#d5dde8';
-
-  const car1SideTex = createTramSideElevationTexture(true);
-  const car2SideTex = createTramSideElevationTexture(false);
-  const frontCabTex = createTramFrontElevationTexture();
-  const rearCabTex = createTramRearElevationTexture();
-
-  // Emissive Window & Headlight Glow Overlay Textures + Volumetric Beam & Ground Pool Textures
-  const car1SideGlowTex = createTramSideWindowGlowTexture(true);
-  const car2SideGlowTex = createTramSideWindowGlowTexture(false);
-  const frontCabGlowTex = createTramFrontGlowTexture();
-  const rearCabGlowTex = createTramRearGlowTexture();
   const headlightCoronaTex = createTramHeadlightCoronaTexture();
   const headlightGroundPoolTex = createTramHeadlightGroundPoolTexture();
   const windowSideGroundPoolTex = createTramWindowSideGroundPoolTexture();
@@ -42709,14 +41586,10 @@ export function createProceduralCityTramConsist(
     scale: [number, number, number] = [1, 1, 1],
     outlineWidth = 0.020,
     roughness = 0.58,
-    mapTex?: THREE.Texture,
-    alphaTest = 0.0,
   ): THREE.Mesh => {
     const mat = new THREE.MeshStandardMaterial({
-      color: mapTex ? '#ffffff' : colorHex,
-      map: mapTex ?? null,
+      color: colorHex,
       roughness,
-      ...(alphaTest > 0 ? { alphaTest } : {}),
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(pos[0], pos[1], pos[2]);
@@ -42724,7 +41597,7 @@ export function createProceduralCityTramConsist(
     mesh.scale.set(scale[0], scale[1], scale[2]);
     mesh.castShadow = !isSoftwareGl;
     mesh.receiveShadow = !isSoftwareGl;
-    upgradeMeshToBlitzWorldMaterial(mesh, windUniforms, mapTex ? '#ffffff' : colorHex);
+    upgradeMeshToBlitzWorldMaterial(mesh, windUniforms, colorHex);
     if (outlineWidth > 0) {
       const stroke = createBlitzStrokeMesh(geo, outlineWidth);
       if (stroke) mesh.add(stroke);
@@ -42733,224 +41606,18 @@ export function createProceduralCityTramConsist(
     return mesh;
   };
 
-  interface TramBogieRig {
-    bogiePivot: THREE.Group;
-    wheelAxles: THREE.Group[];
-  }
-
   const scaleL = CITY_TRAM_SPEC.carLength / 7.20;
-  const scaleW = CITY_TRAM_SPEC.carWidth / 2.86;
-  const scaleH = CITY_TRAM_SPEC.carHeight / 3.54;
+  const halfCarLen = CITY_TRAM_SPEC.carLength * 0.5;
+  const halfWid = CITY_TRAM_SPEC.carWidth * 0.5;
 
-  const buildLowFloorBogie = (parent: THREE.Object3D, localX: number): TramBogieRig => {
-    const bogiePivot = new THREE.Group();
-    bogiePivot.position.set(localX * scaleL, 0.34 * scaleH, 0);
-    bogiePivot.scale.set(scaleL, scaleH, scaleW);
-    parent.add(bogiePivot);
-
-    // Bogie H-frame bolster & yellow magnetic brake shoe visible in the Low-Floor Bogie Skirt cutout (8mm Y clearance from side frame)
-    addTramPart(bogiePivot, new RoundedBoxGeometry(1.75, 0.24, 1.84, 2, 0.028), COL_BOGIE_DARK, [0, 0.04, 0], [0, 0, 0], [1, 1, 1], 0.016, 0.85);
-    for (const zSide of [-0.88, 0.88]) {
-      addTramPart(bogiePivot, new RoundedBoxGeometry(0.68, 0.14, 0.16, 1, 0.018), COL_SAFETY_YELLOW, [0, -0.148, zSide], [0, 0, 0], [1, 1, 1], 0.012, 0.7);
-      addTramPart(bogiePivot, new RoundedBoxGeometry(1.56, 0.18, 0.18, 2, 0.024), '#262c38', [0, 0.02, zSide * 1.06], [0, 0, 0], [1, 1, 1], 0.014, 0.8);
-    }
-
-    const wheelCylGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.15, 16);
-    wheelCylGeo.rotateX(Math.PI / 2);
-    const hubCylGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.18, 12);
-    hubCylGeo.rotateX(Math.PI / 2);
-    const axleBarGeo = new THREE.CylinderGeometry(0.07, 0.07, 1.82, 8);
-    axleBarGeo.rotateX(Math.PI / 2);
-    const spokeBarGeo = new RoundedBoxGeometry(0.46, 0.08, 0.19, 1, 0.014);
-
-    const wheelAxles: THREE.Group[] = [];
-    for (const axX of [-0.54, 0.54]) {
-      const axleGrp = new THREE.Group();
-      axleGrp.position.set(axX, -0.02, 0);
-      bogiePivot.add(axleGrp);
-
-      addTramPart(axleGrp, axleBarGeo, COL_BOGIE_DARK, [0, 0, 0], [0, 0, 0], [1, 1, 1], 0, 0.8);
-      for (const zSide of [-0.88, 0.88]) {
-        addTramPart(axleGrp, wheelCylGeo, COL_STEEL_WHEEL, [0, 0, zSide], [0, 0, 0], [1, 1, 1], 0.014, 0.42);
-        addTramPart(axleGrp, hubCylGeo, COL_BOGIE_DARK, [0, 0, zSide], [0, 0, 0], [1, 1, 1], 0, 0.75);
-        addTramPart(axleGrp, spokeBarGeo, '#64748b', [0, 0, zSide], [0, 0, 0], [1, 1, 1], 0, 0.6);
-      }
-      bakeStaticGroupMeshes(axleGrp, { minShadowCasterSpan: 0.45 });
-      wheelAxles.push(axleGrp);
-    }
-
-    bakeStaticGroupMeshes(bogiePivot, {
-      excludeObjects: new Set<THREE.Object3D>(wheelAxles),
-      minShadowCasterSpan: 0.45,
-    });
-    return { bogiePivot, wheelAxles };
-  };
-
-  // Window side ground-pool materials of both cars, collected so update()
-  // can gate the spill by the shared night factor.
+  // Window side ground-pool materials of both cars, collected so update() gates the spill by nightFactor01.
   const tramSidePoolMats: THREE.MeshBasicMaterial[] = [];
+  // Emissive PBR materials on the loaded LRV GLB cars (LED signs, headlights, taillights) boosted smoothly at night!
+  const tramLrvEmissiveMats: THREE.MeshStandardMaterial[] = [];
+  const clonedGlbRoots: THREE.Object3D[] = [];
+  let isDisposed = false;
 
-  const buildCarRooftopAndArticulationDrum = (
-    bodyStaticGroup: THREE.Group,
-    carRootGroup: THREE.Group,
-    isFrontCar: boolean,
-  ) => {
-    // 1. Sculpted Lofted Compound-Curved 3D Car Body Shell + Front/Rear Cab Mask
-    //    (alphaTest = 0.5 punches true window openings; outlineWidth = 0 avoids dark stroke walls blocking glass)
-    const { sideRoofGeo, endCapGeo } = buildLoftedTramCarShellGeometries(isFrontCar);
-    addTramPart(
-      bodyStaticGroup,
-      sideRoofGeo,
-      '#ffffff',
-      [0, 0, 0],
-      [0, 0, 0],
-      [1, 1, 1],
-      0,
-      0.48,
-      isFrontCar ? car1SideTex : car2SideTex,
-      0.0,
-    );
-    addTramPart(
-      bodyStaticGroup,
-      endCapGeo,
-      '#ffffff',
-      [0, 0, 0],
-      [0, 0, 0],
-      [1, 1, 1],
-      0,
-      0.42,
-      isFrontCar ? frontCabTex : rearCabTex,
-      0.0,
-    );
-
-    // 1A. 3D Illuminated White-Cabin Metro Interior visible cleanly through the clear-white ('putih bening') windows
-    const dirSign = isFrontCar ? 1 : -1;
-    // Low-floor light slate interior floor deck
-    addTramPart(
-      bodyStaticGroup,
-      new THREE.BoxGeometry(6.10 * scaleL, 0.10 * scaleH, 2.38 * scaleW),
-      '#cbd5e1',
-      [-dirSign * 0.22 * scaleL, 0.56 * scaleH, 0],
-      [0, 0, 0],
-      [1, 1, 1],
-      0,
-      0.78,
-    );
-    // Longitudinal left & right passenger metro benches (positioned in the panoramic window bay, clear of sliding doors)
-    const benchX = -dirSign * 1.65 * scaleL;
-    for (const zSide of [-1, 1] as const) {
-      addTramPart(
-        bodyStaticGroup,
-        new THREE.BoxGeometry(3.25 * scaleL, 0.14 * scaleH, 0.44 * scaleW),
-        '#64748b',
-        [benchX, 1.02 * scaleH, zSide * 0.94 * scaleW],
-        [0, 0, 0],
-        [1, 1, 1],
-        0,
-        0.65,
-      );
-      addTramPart(
-        bodyStaticGroup,
-        new THREE.BoxGeometry(3.15 * scaleL, 0.52 * scaleH, 0.10 * scaleW),
-        '#93c5fd',
-        [benchX, 1.32 * scaleH, zSide * 1.12 * scaleW],
-        [0, 0, 0],
-        [1, 1, 1],
-        0,
-        0.72,
-      );
-    }
-    // Vertical yellow metro grab stanchion poles inside cabin
-    for (const poleX of [-dirSign * 2.55, -dirSign * 1.45, -dirSign * 0.35, dirSign * 0.98]) {
-      for (const zSide of [-1, 1] as const) {
-        addTramPart(
-          bodyStaticGroup,
-          new THREE.CylinderGeometry(0.032 * scaleW, 0.032 * scaleW, 2.48 * scaleH, 8),
-          COL_SAFETY_YELLOW,
-          [poleX * scaleL, 1.84 * scaleH, zSide * 0.62 * scaleW],
-          [0, 0, 0],
-          [1, 1, 1],
-          0,
-          0.45,
-        );
-      }
-    }
-    // Driver console & driver seat inside the outer cab nose/tail
-    addTramPart(
-      bodyStaticGroup,
-      new THREE.BoxGeometry(0.68 * scaleL, 0.84 * scaleH, 1.32 * scaleW),
-      '#1e293b',
-      [dirSign * 2.58 * scaleL, 1.04 * scaleH, 0],
-      [0, 0, 0],
-      [1, 1, 1],
-      0,
-      0.62,
-    );
-    addTramPart(
-      bodyStaticGroup,
-      new THREE.BoxGeometry(0.46 * scaleL, 0.96 * scaleH, 0.54 * scaleW),
-      '#334155',
-      [dirSign * 1.98 * scaleL, 1.24 * scaleH, 0],
-      [0, 0, 0],
-      [1, 1, 1],
-      0,
-      0.72,
-    );
-
-    // Self-lit clean white interior ceiling light panel (keeps cabin bright white through the clear windows at night)
-    const ceilingLightGeo = new THREE.PlaneGeometry(5.65 * scaleL, 1.65 * scaleW);
-    ceilingLightGeo.rotateX(Math.PI / 2);
-    disposableExtraGeos.push(ceilingLightGeo);
-    const ceilingLightMat = new THREE.MeshBasicMaterial({
-      color: '#f8fcff',
-      side: THREE.FrontSide,
-      toneMapped: false,
-    });
-    disposableExtraMats.push(ceilingLightMat);
-    const ceilingLightMesh = new THREE.Mesh(ceilingLightGeo, ceilingLightMat);
-    ceilingLightMesh.position.set(-dirSign * 0.25 * scaleL, 3.16 * scaleH, 0);
-    carRootGroup.add(ceilingLightMesh);
-
-    // 1B. Translucent Clear-White ('Putih Bening') Glazing + LED Sign / Headlight Glow Shell Layer
-    //     (Mounted directly on carRootGroup outside bodyStaticGroup so bakeStaticGroupMeshes preserves transparency!)
-    const sideGlowGeo = sideRoofGeo.clone();
-    const endGlowGeo = endCapGeo.clone();
-    disposableExtraGeos.push(sideGlowGeo, endGlowGeo);
-
-    const sideGlowMat = new THREE.MeshBasicMaterial({
-      map: isFrontCar ? car1SideGlowTex : car2SideGlowTex,
-      transparent: true,
-      opacity: 0.92,
-      side: THREE.FrontSide,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-      toneMapped: false,
-    });
-    const endGlowMat = new THREE.MeshBasicMaterial({
-      map: isFrontCar ? frontCabGlowTex : rearCabGlowTex,
-      transparent: true,
-      opacity: 0.94,
-      side: THREE.FrontSide,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-      toneMapped: false,
-    });
-    disposableExtraMats.push(sideGlowMat, endGlowMat);
-
-    const sideGlowMesh = new THREE.Mesh(sideGlowGeo, sideGlowMat);
-    sideGlowMesh.renderOrder = 2;
-    carRootGroup.add(sideGlowMesh);
-
-    const endGlowMesh = new THREE.Mesh(endGlowGeo, endGlowMat);
-    endGlowMesh.renderOrder = 2;
-    carRootGroup.add(endGlowMesh);
-
-    // 1C. Left & Right Clean Cool-White Cabin Window Ground Light Spill Pools alongside the tram car
-    const halfWid = CITY_TRAM_SPEC.carWidth * 0.5;
+  const addSideGroundPools = (carRootGroup: THREE.Group, isFrontCar: boolean) => {
     const sidePoolGeo = new THREE.PlaneGeometry(CITY_TRAM_SPEC.carLength * 0.76, 2.65);
     sidePoolGeo.rotateX(-Math.PI / 2);
     disposableExtraGeos.push(sidePoolGeo);
@@ -42958,7 +41625,7 @@ export function createProceduralCityTramConsist(
       map: windowSideGroundPoolTex,
       color: '#f0f9ff',
       transparent: true,
-      opacity: 0.40,
+      opacity: 0.0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       polygonOffset: true,
@@ -42975,70 +41642,30 @@ export function createProceduralCityTramConsist(
       sidePoolMesh.renderOrder = 1;
       carRootGroup.add(sidePoolMesh);
     }
-
-    // 2. Cylindrical Dark-Rubber Articulation Drum at the Coupled Inner End (prevents any visual gap during turns!)
-    const drumX = (isFrontCar ? -3.56 : 3.56) * scaleL;
-    const drumGeo = new THREE.CylinderGeometry(1.18 * scaleW, 1.18 * scaleW, 3.12 * scaleH, 18);
-    addTramPart(
-      bodyStaticGroup,
-      drumGeo,
-      '#1a1e26',
-      [drumX, 1.80 * scaleH, 0],
-      [0, 0, 0],
-      [0.45, 1.0, 1.0],
-      0.016,
-      0.88,
-    );
-
-    // 3. Rooftop HVAC Fairing ("ROOFTOP HVAC FAIRING" — beveled aerodynamic roof pod)
-    const hvacX = (isFrontCar ? -1.45 : 1.35) * scaleL;
-    addTramPart(
-      bodyStaticGroup,
-      new RoundedBoxGeometry(2.35 * scaleL, 0.18 * scaleH, 1.72 * scaleW, 2, 0.036),
-      COL_HVAC_GREY,
-      [hvacX, 3.58 * scaleH, 0],
-      [0, 0, 0],
-      [1, 1, 1],
-      0.018,
-      0.55,
-    );
-    addTramPart(
-      bodyStaticGroup,
-      new RoundedBoxGeometry(1.95 * scaleL, 0.08 * scaleH, 1.78 * scaleW, 1, 0.016),
-      COL_BELT_BLACK,
-      [hvacX, 3.60 * scaleH, 0],
-      [0, 0, 0],
-      [1, 1, 1],
-      0,
-      0.80,
-    );
   };
 
   // -------------------------------------------------------------------------
-  // 1. CAR 1 (GERBONG DEPAN — FRONT ELEVATION CAB + CAMERA PODS + PANTOGRAPH + HEADLIGHT BEAMS)
+  // 1. CAR 1 (GERBONG DEPAN — 1:1 BLENDER LRV GLB, NO PANTOGRAPH + NIGHT-GATED HEADLIGHTS)
   // -------------------------------------------------------------------------
   const car1Group = new THREE.Group();
   car1Group.name = 'CityTramCar1_Front';
   rootGroup.add(car1Group);
+  addSideGroundPools(car1Group, true);
 
-  const car1StaticBody = new THREE.Group();
-  car1Group.add(car1StaticBody);
-  buildCarRooftopAndArticulationDrum(car1StaticBody, car1Group, true);
-
-  // 1D. 3D Front Headlight Corona Flares & Road Light Pool on Car 1 (no beam cones; spill is night-gated)
+  // Night-gated 3D Front Headlight Corona Flares & Forward Road Light Pool aligned to the sculpted teardrop LEDs
   const car1LightingGroup = new THREE.Group();
   car1LightingGroup.name = 'CityTramCar1_FrontHeadlights';
+  car1LightingGroup.visible = false;
   car1Group.add(car1LightingGroup);
 
-  const halfCarLen = CITY_TRAM_SPEC.carLength * 0.5;
-  const coronaGeo = new THREE.PlaneGeometry(1.25, 0.92);
+  const coronaGeo = new THREE.PlaneGeometry(1.18, 0.86);
   coronaGeo.rotateY(Math.PI / 2);
   disposableExtraGeos.push(coronaGeo);
   const coronaMat = new THREE.MeshBasicMaterial({
     map: headlightCoronaTex,
     color: '#e0f2fe',
     transparent: true,
-    opacity: 0.96,
+    opacity: 0.0,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     depthWrite: false,
@@ -43046,26 +41673,18 @@ export function createProceduralCityTramConsist(
   });
   disposableExtraMats.push(coronaMat);
 
-  // (Owner direction 1 Des: NO volumetric beam cones on the tram — the
-  // night effect is the headlight corona plus the ground light pools, and
-  // the whole spill is gated by the shared night factor in update() below.)
-
-  const hlX = halfCarLen - 0.14;
-  const hlY = 1.15 * scaleH;
-  const hlZAbs = 0.80 * scaleW;
-
+  // Positioned cleanly over the swept teardrop LED headlights of `TramCar_Front`
+  const hlX = 4.94;
+  const hlY = 1.48;
+  const hlZAbs = 1.12;
   for (const zSide of [-1, 1] as const) {
-    const hlZ = zSide * hlZAbs;
-
-    // Glowing 3D Corona Halo right over each swept cat-eye headlight cluster
     const coronaMesh = new THREE.Mesh(coronaGeo, coronaMat);
-    coronaMesh.position.set(hlX + 0.16, hlY, hlZ);
-    coronaMesh.rotation.y = -zSide * 0.22;
+    coronaMesh.position.set(hlX, hlY, zSide * hlZAbs);
+    coronaMesh.rotation.y = -zSide * 0.28;
     coronaMesh.renderOrder = 4;
     car1LightingGroup.add(coronaMesh);
   }
 
-  // Forward Road Surface Headlight Pool illuminating the asphalt ahead of Car 1
   const frontPoolGeo = new THREE.PlaneGeometry(11.2, 7.2);
   frontPoolGeo.rotateX(-Math.PI / 2);
   disposableExtraGeos.push(frontPoolGeo);
@@ -43073,7 +41692,7 @@ export function createProceduralCityTramConsist(
     map: headlightGroundPoolTex,
     color: '#e0f2fe',
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.0,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     polygonOffset: true,
@@ -43087,71 +41706,14 @@ export function createProceduralCityTramConsist(
   frontPoolMesh.renderOrder = 1;
   car1LightingGroup.add(frontPoolMesh);
 
-  // 3D Integrated Rearview Electronic Camera Pods ("INTEGRATED REARVIEW ELECTRONIC CAMERA PODS")
-  for (const zSide of [-1, 1] as const) {
-    // Sleek sculpted camera winglet arm mounted on upper front A-pillar (`1. FRONT ELEVATION`)
-    addTramPart(
-      car1StaticBody,
-      new RoundedBoxGeometry(0.36 * scaleL, 0.16 * scaleH, 0.32 * scaleW, 2, 0.026),
-      COL_SHELL_WHITE,
-      [2.32 * scaleL, 2.68 * scaleH, zSide * 1.42 * scaleW],
-      [0, -zSide * 0.22, -0.12],
-      [1, 1, 1],
-      0.014,
-      0.48,
-    );
-    // Vertical downward-curving camera sensor pod tip
-    addTramPart(
-      car1StaticBody,
-      new RoundedBoxGeometry(0.18 * scaleL, 0.26 * scaleH, 0.14 * scaleW, 2, 0.022),
-      COL_BELT_BLACK,
-      [2.24 * scaleL, 2.54 * scaleH, zSide * 1.52 * scaleW],
-      [0, 0, zSide * 0.15],
-      [1, 1, 1],
-      0.012,
-      0.40,
-    );
-  }
-
-  // 3D Low-Profile Single-Arm Pantograph ("LOW-PROFILE PANTOGRAPH") on Car 1's roof
-  const pantoGroup = new THREE.Group();
-  pantoGroup.position.set(0.85 * scaleL, 3.52 * scaleH, 0);
-  pantoGroup.scale.set(scaleL, 0.72, scaleW);
-  car1StaticBody.add(pantoGroup);
-  // Roof insulator plinth & base frame
-  addTramPart(pantoGroup, new RoundedBoxGeometry(1.18, 0.10, 1.16, 1, 0.018), '#222733', [0, 0.05, 0], [0, 0, 0], [1, 1, 1], 0.014, 0.72);
-  for (const ix of [-0.48, 0.48]) {
-    for (const iz of [-0.48, 0.48]) {
-      addTramPart(pantoGroup, new THREE.CylinderGeometry(0.07, 0.08, 0.14, 8), '#94a3b8', [ix, 0.078, iz], [0, 0, 0], [1, 1, 1], 0, 0.5);
-    }
-  }
-  // Lower single-arm main boom angled backward (-X)
-  addTramPart(pantoGroup, new RoundedBoxGeometry(1.12, 0.08, 0.14, 1, 0.014), '#334155', [-0.18, 0.34, 0], [0, 0, -0.46], [1, 1, 1], 0.014, 0.6);
-  // Upper single-arm linkage angled forward (+X) to the collector head
-  addTramPart(pantoGroup, new RoundedBoxGeometry(1.18, 0.07, 0.11, 1, 0.014), '#475569', [-0.10, 0.74, 0], [0, 0, 0.42], [1, 1, 1], 0.012, 0.6);
-  // Overhead twin carbon-strip contact pan bow at y = +0.96m (world y = 4.48m)
-  addTramPart(pantoGroup, new RoundedBoxGeometry(0.32, 0.06, 1.76, 1, 0.012), '#181c24', [0.38, 0.96, 0], [0, 0, 0], [1, 1, 1], 0.014, 0.7);
-  for (const zHorn of [-0.88, 0.88]) {
-    addTramPart(pantoGroup, new RoundedBoxGeometry(0.34, 0.05, 0.22, 1, 0.010), COL_SAFETY_YELLOW, [0.38, 0.93, zHorn], [zHorn * 0.28, 0, 0], [1, 1, 1], 0, 0.6);
-  }
-
-  bakeStaticGroupMeshes(car1StaticBody, { minShadowCasterSpan: 0.45 });
-
-  const car1FrontBogie = buildLowFloorBogie(car1Group, 2.25);
-  const car1RearBogie = buildLowFloorBogie(car1Group, -2.25);
-
   // -------------------------------------------------------------------------
-  // 2. CAR 2 (GERBONG BELAKANG — REAR ELEVATION CAB + ROOFTOP CONDUITS + TAILLIGHT GLOW)
+  // 2. CAR 2 (GERBONG BELAKANG — 1:1 BLENDER LRV GLB, NO PANTOGRAPH + NIGHT-GATED TAILLIGHT POOL)
   // -------------------------------------------------------------------------
   const car2Group = new THREE.Group();
   car2Group.name = 'CityTramCar2_Rear';
   rootGroup.add(car2Group);
+  addSideGroundPools(car2Group, false);
 
-  const car2StaticBody = new THREE.Group();
-  car2Group.add(car2StaticBody);
-  buildCarRooftopAndArticulationDrum(car2StaticBody, car2Group, false);
-
-  // Subtle Red Taillight Ground Reflection Pool behind Car 2
   const rearPoolGeo = new THREE.PlaneGeometry(3.4, 4.4);
   rearPoolGeo.rotateX(-Math.PI / 2);
   disposableExtraGeos.push(rearPoolGeo);
@@ -43159,7 +41721,7 @@ export function createProceduralCityTramConsist(
     map: headlightCoronaTex,
     color: '#ef4444',
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.0,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     polygonOffset: true,
@@ -43173,22 +41735,48 @@ export function createProceduralCityTramConsist(
   rearPoolMesh.renderOrder = 1;
   car2Group.add(rearPoolMesh);
 
-  // Additional low-profile roof equipment pod on Car 2 matching side elevation blueprint
-  addTramPart(
-    car2StaticBody,
-    new RoundedBoxGeometry(0.95 * scaleL, 0.12 * scaleH, 1.18 * scaleW, 2, 0.024),
-    COL_HVAC_GREY,
-    [-0.55 * scaleL, 3.55 * scaleH, 0],
-    [0, 0, 0],
-    [1, 1, 1],
-    0.014,
-    0.60,
-  );
+  // Mount the 1:1 Blender Modern LRV GLB (`TramCar_Front` & `TramCar_Rear`, 3 drawcalls/car = 6 total, NO pantograph!)
+  void loadCityTramLrvGltf().then((gltf) => {
+    if (!gltf || isDisposed) return;
 
-  bakeStaticGroupMeshes(car2StaticBody, { minShadowCasterSpan: 0.45 });
+    const attachLrvCar = (nodeName: 'TramCar_Front' | 'TramCar_Rear', targetGroup: THREE.Group) => {
+      const srcNode = gltf.scene.getObjectByName(nodeName);
+      if (!srcNode) return;
+      const clone = srcNode.clone(true);
+      clone.position.set(0, 0, 0);
+      clone.rotation.set(0, 0, 0);
+      clone.scale.set(1, 1, 1);
 
-  const car2FrontBogie = buildLowFloorBogie(car2Group, 2.25);
-  const car2RearBogie = buildLowFloorBogie(car2Group, -2.25);
+      clone.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const mesh = child as THREE.Mesh;
+          mesh.castShadow = !isSoftwareGl;
+          mesh.receiveShadow = !isSoftwareGl;
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          const clonedMats = mats.map((m) => {
+            const cMat = m.clone();
+            if ((cMat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+              const std = cMat as THREE.MeshStandardMaterial;
+              std.envMapIntensity = 1.05;
+              if (std.emissiveMap) {
+                std.emissiveIntensity = 1.35;
+                tramLrvEmissiveMats.push(std);
+              }
+            }
+            disposableExtraMats.push(cMat);
+            return cMat;
+          });
+          mesh.material = Array.isArray(mesh.material) ? clonedMats : clonedMats[0];
+        }
+      });
+
+      targetGroup.add(clone);
+      clonedGlbRoots.push(clone);
+    };
+
+    attachLrvCar('TramCar_Front', car1Group);
+    attachLrvCar('TramCar_Rear', car2Group);
+  });
 
   // -------------------------------------------------------------------------
   // 3. ARTICULATION JOINT ("ARTICULATION JOINT" — 11 CONTOURED ACCORDION BELLOWS RIBS)
@@ -43205,9 +41793,10 @@ export function createProceduralCityTramConsist(
     const isCenterSeam = i === 5;
     const isOuterPleat = i % 2 === 0;
     const thicknessX = ((isCenterSeam ? 0.145 : 0.135) + (i - 5) * 0.0012) * scaleL;
-    const widthScale = isCenterSeam ? 0.992 : isOuterPleat ? 0.985 : 0.945;
-    const heightScale = isCenterSeam ? 0.996 : isOuterPleat ? 0.980 + i * 0.0012 : 0.960 + i * 0.0012;
-    const geo = buildContouredBellowsRibGeometry(thicknessX, widthScale, heightScale, 0.190 + i * 0.005);
+    const widthScale = isCenterSeam ? 0.968 : isOuterPleat ? 0.960 : 0.922;
+    // Match exact LRV roofline (5.02m / 5.25m = 0.956) so bellows sits flush below roof HVAC!
+    const heightScale = isCenterSeam ? 0.946 : isOuterPleat ? 0.938 + i * 0.0008 : 0.918 + i * 0.0008;
+    const geo = buildContouredBellowsRibGeometry(thicknessX, widthScale, heightScale, 0.24 + i * 0.004);
     pleatGeos.push(geo);
     const col = isCenterSeam ? '#475569' : isOuterPleat ? '#262b35' : '#14171f';
 
@@ -43218,7 +41807,7 @@ export function createProceduralCityTramConsist(
       [0, 0, 0],
       [0, 0, 0],
       [1, 1, 1],
-      isOuterPleat || isCenterSeam ? 0.016 : 0.008,
+      isOuterPleat || isCenterSeam ? 0.014 : 0.006,
       0.86,
     );
     bakeStaticGroupMeshes(pleatGrp, { minShadowCasterSpan: 0.45 });
@@ -43227,17 +41816,15 @@ export function createProceduralCityTramConsist(
   }
 
   let currentState = evaluateCityTramConsistState(0);
-  let wheelSpinRad = 0;
 
   const update = (
     leadDistanceMeters: number,
-    dt: number,
+    _dt: number,
     planetPivotX: number,
     planetPivotZ: number,
     kCurve: number,
   ): CityTramConsistState => {
     currentState = evaluateCityTramConsistState(leadDistanceMeters);
-    wheelSpinRad = (wheelSpinRad - (CITY_TRAM_SPEC.cruiseSpeed * dt) / 0.32) % (Math.PI * 2);
 
     // 1. Position & orient Car 1 (Front Car / Gerbong Depan)
     const c1 = currentState.car1;
@@ -43252,10 +41839,6 @@ export function createProceduralCityTramConsist(
       c1.yaw,
       kCurve,
     );
-    car1FrontBogie.bogiePivot.rotation.y = c1.frontBogieYaw;
-    car1RearBogie.bogiePivot.rotation.y = c1.rearBogieYaw;
-    for (const ax of car1FrontBogie.wheelAxles) ax.rotation.z = wheelSpinRad;
-    for (const ax of car1RearBogie.wheelAxles) ax.rotation.z = wheelSpinRad;
 
     // 2. Position & orient Car 2 (Rear Car / Gerbong Belakang)
     const c2 = currentState.car2;
@@ -43270,10 +41853,6 @@ export function createProceduralCityTramConsist(
       c2.yaw,
       kCurve,
     );
-    car2FrontBogie.bogiePivot.rotation.y = c2.frontBogieYaw;
-    car2RearBogie.bogiePivot.rotation.y = c2.rearBogieYaw;
-    for (const ax of car2FrontBogie.wheelAxles) ax.rotation.z = wheelSpinRad;
-    for (const ax of car2RearBogie.wheelAxles) ax.rotation.z = wheelSpinRad;
 
     // 3. Position & flex all 11 Contoured Accordion Bellows Pleats directly along the smooth curve
     //    between Car 2's front coupler and Car 1's rear coupler (zero lateral shear / "tidak patah"!)
@@ -43300,10 +41879,7 @@ export function createProceduralCityTramConsist(
       );
     }
 
-    // 4. Headlight spill is a NIGHT effect (owner direction 1 Des: the tram
-    // must not beam light across the road in daytime). Scale the corona,
-    // the forward road pool and the window side pools by the shared weather
-    // night factor; the lit-window glow shells stay (interior light).
+    // 4. Night-gated headlight corona, road spill pools, and smooth LED/headlight/taillight emissive boost
     const nightFactor01 = Math.max(
       0,
       Math.min(
@@ -43313,9 +41889,13 @@ export function createProceduralCityTramConsist(
       ),
     );
     car1LightingGroup.visible = nightFactor01 > 0.02;
-    coronaMat.opacity = 0.96 * nightFactor01;
+    coronaMat.opacity = 0.92 * nightFactor01;
     frontPoolMat.opacity = 0.72 * nightFactor01;
-    for (const m of tramSidePoolMats) m.opacity = 0.4 * nightFactor01;
+    rearPoolMesh.visible = nightFactor01 > 0.02;
+    rearPoolMat.opacity = 0.36 * nightFactor01;
+    for (const m of tramSidePoolMats) m.opacity = 0.40 * nightFactor01;
+    const ledIntensity = 1.25 + 1.55 * nightFactor01;
+    for (const m of tramLrvEmissiveMats) m.emissiveIntensity = ledIntensity;
 
     return currentState;
   };
@@ -43331,15 +41911,13 @@ export function createProceduralCityTramConsist(
     getState: () => currentState,
     update,
     dispose: () => {
+      isDisposed = true;
       scene.remove(rootGroup);
-      car1SideTex.dispose();
-      car2SideTex.dispose();
-      frontCabTex.dispose();
-      rearCabTex.dispose();
-      car1SideGlowTex.dispose();
-      car2SideGlowTex.dispose();
-      frontCabGlowTex.dispose();
-      rearCabGlowTex.dispose();
+      for (const r of clonedGlbRoots) {
+        r.parent?.remove(r);
+      }
+      clonedGlbRoots.length = 0;
+      tramLrvEmissiveMats.length = 0;
       headlightCoronaTex.dispose();
       headlightGroundPoolTex.dispose();
       windowSideGroundPoolTex.dispose();

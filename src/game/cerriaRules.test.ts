@@ -7796,4 +7796,36 @@ test('Vehicle synthesis audio curves & SoundEngine lifecycle for electric scoote
   }
 });
 
+test('public/assets/city-tram-lrv.glb is drawcall-safe (<= 6 primitives), pantograph-free, and exposes TramCar_Front & TramCar_Rear', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const glbPath = path.resolve(process.cwd(), 'public/assets/city-tram-lrv.glb');
+  assert.ok(fs.existsSync(glbPath), 'city-tram-lrv.glb must exist in public/assets');
+
+  const buf = fs.readFileSync(glbPath);
+  assert.ok(buf.length > 20_000 && buf.length < 300_000, `city-tram-lrv.glb should stay compact (<300 KB), got ${(buf.length / 1024).toFixed(1)} KB`);
+  assert.equal(buf.toString('ascii', 0, 4), 'glTF', 'Must be valid binary GLB');
+
+  const jsonLen = buf.readUInt32LE(12);
+  const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8')) as {
+    nodes?: Array<{ name?: string }>;
+    meshes?: Array<{ name?: string; primitives?: unknown[] }>;
+    images?: Array<{ mimeType?: string }>;
+  };
+
+  const nodeNames = (gltf.nodes ?? []).map((n) => n.name ?? '');
+  assert.ok(nodeNames.includes('TramCar_Front'), 'Must contain TramCar_Front root node');
+  assert.ok(nodeNames.includes('TramCar_Rear'), 'Must contain TramCar_Rear root node');
+  assert.equal(
+    nodeNames.some((n) => /panto/i.test(n)),
+    false,
+    'Pantograph must be omitted per user specification',
+  );
+
+  const totalPrimitives = (gltf.meshes ?? []).reduce((sum, m) => sum + (m.primitives?.length ?? 0), 0);
+  assert.ok(totalPrimitives >= 2 && totalPrimitives <= 6, `Expected <= 6 drawcalls total for 2-car LRV tram, got ${totalPrimitives}`);
+  assert.ok((gltf.images ?? []).length >= 2, 'Should pack PBR BaseColor + ORM/Emissive atlas textures');
+});
+
+
 
