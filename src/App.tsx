@@ -546,6 +546,7 @@ import {
   disconnectNearWallet,
   executeMarketContractCallOnChain,
   purchaseCatalogItemOnChain,
+  verifyCatalogPurchaseOnBackend,
   executeNearTestnetAndRespiteSwap,
   fetchCerriaMarketEstate,
   fetchCerriaMarketFishListings,
@@ -18408,6 +18409,13 @@ export default function App() {
               const buyerAccount = hud.nearWalletId || '';
               let confirmedTxHash = '';
               let confirmedExplorerUrl = '';
+              let serverVerifiedLiveRespite: number | undefined;
+              const districtMerchantId: 'lobby_cafe' | 'central_plaza' | 'beach_house' =
+                plazaId === 'WEST-PLAZA'
+                  ? 'lobby_cafe'
+                  : plazaId === 'BEACHFRONT-HARBOR'
+                    ? 'beach_house'
+                    : 'central_plaza';
               if (purchase.grossRespite > 0) {
                 if (!buyerAccount) {
                   return {
@@ -18418,14 +18426,15 @@ export default function App() {
                 for (const line of purchase.items) {
                   const lineRespite = line.unitPriceRespite * line.quantity;
                   if (lineRespite <= 0) continue;
+                  const resolvedSkuId = line.item.linkedInventoryItemId || line.item.id;
                   const txRes = await purchaseCatalogItemOnChain({
-                    skuId: line.item.linkedInventoryItemId || line.item.id,
+                    skuId: resolvedSkuId,
                     quantity: line.quantity,
                     amountRespite: lineRespite,
                     signerAccountId: buyerAccount,
                     confirmedInCatalog: true,
                   });
-                  if (!txRes.ok) {
+                  if (!txRes.ok || !txRes.txHash) {
                     return {
                       ok: false,
                       error:
@@ -18433,10 +18442,28 @@ export default function App() {
                         'Something went wrong while confirming your order. Your RESPITE was not charged.',
                     };
                   }
-                  if (txRes.txHash) {
-                    confirmedTxHash = txRes.txHash;
-                    confirmedExplorerUrl = txRes.explorerUrl;
+                  const verifyRes = await verifyCatalogPurchaseOnBackend({
+                    txHash: txRes.txHash,
+                    buyerAccountId: buyerAccount,
+                    skuId: resolvedSkuId,
+                    itemTitle: line.item.title,
+                    quantity: line.quantity,
+                    expectedRespite: lineRespite,
+                    merchantId: districtMerchantId,
+                  });
+                  if (!verifyRes.ok) {
+                    return {
+                      ok: false,
+                      error:
+                        verifyRes.error ||
+                        'Payment could not be verified. Please contact support with your receipt.',
+                    };
                   }
+                  if (typeof verifyRes.liveRespiteBalance === 'number') {
+                    serverVerifiedLiveRespite = verifyRes.liveRespiteBalance;
+                  }
+                  confirmedTxHash = txRes.txHash;
+                  confirmedExplorerUrl = txRes.explorerUrl;
                 }
               }
               handleRecordMerchantPurchaseCloseness(
@@ -18486,25 +18513,15 @@ export default function App() {
                 totalUnitsSold: config.totalUnitsSold + unitsBought,
               });
 
-              const nextRespite = Math.max(0, respiteBalance - purchase.grossRespite);
+              const nextRespite =
+                typeof serverVerifiedLiveRespite === 'number'
+                  ? serverVerifiedLiveRespite
+                  : Math.max(0, respiteBalance - purchase.grossRespite);
               setRespiteBalance(nextRespite);
               const respiteBuyerAccount = hud.nearWalletId || '';
               if (respiteBuyerAccount) {
-                if (purchase.grossRespite > 0) {
-                  const itemSummary = purchase.items
-                    .map((l) => `${l.quantity > 1 ? `${l.quantity}× ` : ''}${l.item.title}`)
-                    .join(', ');
-                  void logMarketTransactionToSupabase({
-                    actorNearAccount: respiteBuyerAccount,
-                    actionType: 'BUY_ITEM',
-                    itemId: purchase.items[0]?.item.id || 'catalog_item',
-                    currency: 'RESPITE',
-                    amount: purchase.grossRespite,
-                    unitPrice: 1,
-                    reasoningSummary: `Purchased ${itemSummary} (${purchase.grossRespite} RESPITE)`,
-                    nearTxHash: confirmedTxHash || undefined,
-                  });
-                }
+                // Note: for grossRespite > 0, `verifyCatalogPurchaseOnBackend` has already
+                // recorded the authoritative `VERIFIED_BUY_ITEM` receipt & updated `owned_token_ids` server-side.
                 void syncPlayerBalancesToSupabase({
                   nearAccountId: respiteBuyerAccount,
                   cerbuckBalance: hudRef.current.gold,

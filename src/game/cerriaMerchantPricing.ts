@@ -552,6 +552,7 @@ export function formatWalletHistoryActionLabel(actionType?: string | null): stri
   }
   if (clean === 'SEND_RESPITE') return 'SENT RESPITE';
   if (clean === 'RECEIVE_RESPITE') return 'RECEIVED RESPITE';
+  if (clean === 'VERIFIED_BUY_ITEM') return 'PURCHASE';
   return clean.replace(/_/g, ' ');
 }
 

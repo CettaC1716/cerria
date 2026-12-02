@@ -2,6 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {
+  evaluateNearCatalogPurchaseRpcResult,
+  evaluatePurchaseTxReplay,
+  isValidNearTxHashFormat,
+  RESPITE_UNITS_PER_WHOLE,
+  type NearRpcTxResult,
+} from '../src/lib/catalogPurchaseVerification';
 
 /**
  * Vercel Serverless Function: `/api/near-relayer`
@@ -1116,6 +1123,253 @@ export async function handleNearRelayerRequest(
         },
       };
     }
+  }
+
+  if (action === 'verify_catalog_purchase') {
+    const txHash = String(body.txHash || '').trim();
+    const buyerAccountId = String(body.buyerAccountId || '')
+      .trim()
+      .toLowerCase();
+    const skuId = String(body.skuId || '').trim();
+    const itemTitle = String(body.itemTitle || skuId || 'Catalog Item').trim().slice(0, 120);
+    const quantity = Math.max(1, Math.min(99, Math.floor(Number(body.quantity) || 1)));
+    const expectedRespite = Math.max(1, Math.round(Number(body.expectedRespite) || 0));
+    const merchantId = String(body.merchantId || 'lobby_cafe').trim().slice(0, 48);
+
+    if (!isValidNearTxHashFormat(txHash)) {
+      return {
+        status: 400,
+        payload: { ok: false, code: 'invalid_tx_hash', error: 'Invalid transaction receipt hash.' },
+      };
+    }
+    if (
+      buyerAccountId.length < 3 ||
+      buyerAccountId.length > 64 ||
+      !/^[a-z0-9._-]+$/.test(buyerAccountId)
+    ) {
+      return {
+        status: 400,
+        payload: { ok: false, code: 'invalid_buyer', error: 'Valid buyer account is required.' },
+      };
+    }
+    if (!skuId || skuId.length > 120) {
+      return {
+        status: 400,
+        payload: { ok: false, code: 'invalid_sku', error: 'Valid item SKU is required.' },
+      };
+    }
+
+    const cfg = relayerSupabaseConfig();
+
+    // 1. Replay Attack Guard — check if this txHash was already redeemed in Supabase
+    if (cfg) {
+      try {
+        const replayResp = await fetch(
+          `${cfg.url}/rest/v1/cerria_market_transactions?select=id,actor_near_account,item_id,amount,near_tx_hash&near_tx_hash=eq.${encodeURIComponent(
+            txHash,
+          )}&limit=5`,
+          {
+            headers: {
+              apikey: cfg.key,
+              Authorization: `Bearer ${cfg.key}`,
+            },
+          },
+        );
+        if (replayResp.ok) {
+          const existingRows = (await replayResp.json().catch(() => [])) as Array<{
+            actor_near_account?: string | null;
+            item_id?: string | null;
+            near_tx_hash?: string | null;
+          }>;
+          const replayCheck = evaluatePurchaseTxReplay(existingRows, buyerAccountId, skuId);
+          if (replayCheck.status === 'replay_blocked') {
+            return {
+              status: 409,
+              payload: {
+                ok: false,
+                code: 'replay_blocked',
+                error: replayCheck.reason,
+              },
+            };
+          }
+          if (replayCheck.status === 'idempotent_same_order') {
+            return {
+              status: 200,
+              payload: {
+                ok: true,
+                verified: true,
+                alreadyVerified: true,
+                txHash,
+                skuId,
+              },
+            };
+          }
+        }
+      } catch {
+        // continue to live RPC verification; DB write below will still enforce persistence
+      }
+    }
+
+    // 2. Fetch live transaction directly from NEAR JSON-RPC (with short retry for fresh broadcast propagation)
+    const respiteContractId =
+      process.env.VITE_NEAR_RESPITE_CONTRACT_ID || 'respite.cerria-social.testnet';
+    const treasuryAccountId =
+      process.env.VITE_NEAR_TREASURY_ACCOUNT_ID ||
+      process.env.VITE_CERRIA_TREASURY_ACCOUNT_ID ||
+      'treasury.cerria-social.testnet';
+    const assetsContractId =
+      process.env.VITE_NEAR_ASSETS_CONTRACT_ID || 'assets.cerria-social.testnet';
+
+    let rpcTxResult: NearRpcTxResult | null = null;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        const res = (await nearRpcCall(rpcUrl, 'tx', [
+          txHash,
+          buyerAccountId,
+        ])) as NearRpcTxResult;
+        if (res && res.transaction && res.status) {
+          rpcTxResult = res;
+          break;
+        }
+      } catch {
+        // retry shortly if RPC node hasn't finalized/indexed yet
+      }
+      if (attempt < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 650));
+      }
+    }
+
+    const verification = evaluateNearCatalogPurchaseRpcResult({
+      txResult: rpcTxResult,
+      buyerAccountId,
+      skuId,
+      quantity,
+      expectedRespite,
+      respiteContractId,
+      treasuryAccountId,
+      assetsContractId,
+    });
+
+    if (!verification.ok) {
+      return {
+        status: verification.code === 'tx_not_found' ? 404 : 400,
+        payload: {
+          ok: false,
+          verified: false,
+          code: verification.code,
+          error: verification.error,
+        },
+      };
+    }
+
+    // 3. Query live post-purchase RESPITE balance from chain for authoritative profile sync
+    let liveRespiteBalance: number | undefined;
+    try {
+      const balArgsB64 = Buffer.from(
+        JSON.stringify({ account_id: buyerAccountId }),
+        'utf8',
+      ).toString('base64');
+      const balView = await nearRpcCall(rpcUrl, 'query', {
+        request_type: 'call_function',
+        finality: 'final',
+        account_id: respiteContractId,
+        method_name: 'ft_balance_of',
+        args_base64: balArgsB64,
+      });
+      if (Array.isArray(balView?.result)) {
+        const rawStr = JSON.parse(Buffer.from(balView.result).toString('utf8'));
+        const rawUnits = BigInt(String(rawStr || '0').trim());
+        liveRespiteBalance = Math.max(0, Number(rawUnits / RESPITE_UNITS_PER_WHOLE));
+      }
+    } catch {
+      liveRespiteBalance = undefined;
+    }
+
+    // 4. Persist authoritative verified receipt & fulfill owned_token_ids server-side in Supabase
+    if (cfg) {
+      try {
+        await fetch(`${cfg.url}/rest/v1/cerria_market_transactions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: cfg.key,
+            Authorization: `Bearer ${cfg.key}`,
+            Prefer: 'return=minimal',
+          },
+          body: JSON.stringify({
+            merchant_id: merchantId,
+            actor_near_account: buyerAccountId,
+            action_type: 'VERIFIED_BUY_ITEM',
+            item_id: skuId,
+            currency: 'RESPITE',
+            amount: verification.paidWholeRespite,
+            unit_price: 1,
+            reasoning_summary: `Verified purchase: ${quantity > 1 ? `${quantity}× ` : ''}${itemTitle} (${verification.paidWholeRespite} RESPITE)`,
+            near_tx_hash: txHash,
+          }),
+        });
+
+        const profResp = await fetch(
+          `${cfg.url}/rest/v1/cerria_profiles?select=owned_token_ids,respite_balance&near_account_id=eq.${encodeURIComponent(
+            buyerAccountId,
+          )}&limit=1`,
+          {
+            headers: {
+              apikey: cfg.key,
+              Authorization: `Bearer ${cfg.key}`,
+            },
+          },
+        );
+        let prevOwned: string[] = [];
+        if (profResp.ok) {
+          const rows = (await profResp.json().catch(() => [])) as Array<{
+            owned_token_ids?: string[] | null;
+          }>;
+          if (Array.isArray(rows) && rows[0] && Array.isArray(rows[0].owned_token_ids)) {
+            prevOwned = rows[0].owned_token_ids.map((x) => String(x));
+          }
+        }
+        const mergedOwned = Array.from(new Set([...prevOwned, skuId]));
+        const patchPayload: Record<string, unknown> = {
+          owned_token_ids: mergedOwned,
+          updated_at: new Date().toISOString(),
+        };
+        if (typeof liveRespiteBalance === 'number') {
+          patchPayload.respite_balance = liveRespiteBalance;
+        }
+        await fetch(
+          `${cfg.url}/rest/v1/cerria_profiles?near_account_id=eq.${encodeURIComponent(
+            buyerAccountId,
+          )}`,
+          {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: cfg.key,
+              Authorization: `Bearer ${cfg.key}`,
+              Prefer: 'return=minimal',
+            },
+            body: JSON.stringify(patchPayload),
+          },
+        );
+      } catch {
+        // Verification succeeded on-chain even if Supabase is transiently unavailable
+      }
+    }
+
+    return {
+      status: 200,
+      payload: {
+        ok: true,
+        verified: true,
+        txHash,
+        skuId,
+        methodName: verification.methodName,
+        receiverId: verification.receiverId,
+        paidWholeRespite: verification.paidWholeRespite,
+        liveRespiteBalance,
+      },
+    };
   }
 
   return {

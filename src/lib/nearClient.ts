@@ -2458,6 +2458,84 @@ export async function purchaseCatalogItemOnChain(params: {
   };
 }
 
+/**
+ * Industry-standard server-side verification of an on-chain RESPITE catalog purchase.
+ * Calls `/api/near-relayer` (`action: 'verify_catalog_purchase'`), which:
+ *  1. Checks replay protection against `cerria_market_transactions`
+ *  2. Queries NEAR JSON-RPC directly for `txHash` (signer, RESPITE contract, Treasury/Assets receiver,
+ *     canonical minimum price, receipt success, and NEP-141 `ft_resolve_transfer` refund check)
+ *  3. Writes the authoritative verified receipt & updates `cerria_profiles.owned_token_ids` server-side
+ */
+export async function verifyCatalogPurchaseOnBackend(params: {
+  txHash: string;
+  buyerAccountId: string;
+  skuId: string;
+  itemTitle: string;
+  quantity: number;
+  expectedRespite: number;
+  merchantId: 'lobby_cafe' | 'central_plaza' | 'beach_house' | 'storefront';
+}): Promise<{
+  ok: boolean;
+  verified?: boolean;
+  alreadyVerified?: boolean;
+  paidWholeRespite?: number;
+  liveRespiteBalance?: number;
+  code?: string;
+  error?: string;
+}> {
+  try {
+    const resp = await fetch('/api/near-relayer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'verify_catalog_purchase',
+        txHash: params.txHash,
+        buyerAccountId: params.buyerAccountId,
+        skuId: params.skuId,
+        itemTitle: params.itemTitle,
+        quantity: params.quantity,
+        expectedRespite: params.expectedRespite,
+        merchantId: params.merchantId,
+      }),
+    });
+    const data = (await resp.json().catch(() => null)) as {
+      ok?: boolean;
+      verified?: boolean;
+      alreadyVerified?: boolean;
+      paidWholeRespite?: number;
+      liveRespiteBalance?: number;
+      code?: string;
+      error?: string;
+    } | null;
+    if (!resp.ok || !data?.ok) {
+      return {
+        ok: false,
+        verified: false,
+        code: data?.code,
+        error:
+          data?.error ||
+          'We could not verify your payment receipt with Cerria City Bank. Please try again.',
+      };
+    }
+    return {
+      ok: true,
+      verified: Boolean(data.verified),
+      alreadyVerified: Boolean(data.alreadyVerified),
+      paidWholeRespite: data.paidWholeRespite,
+      liveRespiteBalance: data.liveRespiteBalance,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      verified: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : 'Network error while verifying your payment receipt.',
+    };
+  }
+}
+
 export interface HanaSmartContractTreasuryStatus {
   grantAmountNear: number;
   liquidTreasuryNear: number;
