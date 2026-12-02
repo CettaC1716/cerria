@@ -1977,6 +1977,10 @@ export function upgradeMeshToBlitzWorldMaterial(
   if (mapTex) {
     mapTex.colorSpace = THREE.SRGBColorSpace;
   }
+  const emissiveMapTex = srcMat && srcMat.emissiveMap ? srcMat.emissiveMap : null;
+  if (emissiveMapTex) {
+    emissiveMapTex.colorSpace = THREE.SRGBColorSpace;
+  }
 
   const baseColor = tintHex
     ? new THREE.Color(tintHex)
@@ -1999,7 +2003,7 @@ export function upgradeMeshToBlitzWorldMaterial(
   const polygonOffsetFactor = hasPolygonOffset ? srcMat.polygonOffsetFactor : 0;
   const polygonOffsetUnits = hasPolygonOffset ? srcMat.polygonOffsetUnits : 0;
   const showcaseNightUniform = getSharedShowcaseNightUniform(windUniforms);
-  const cacheKey = `${baseColor.getHexString()}_${mapTex ? mapTex.uuid : 'nomap'}_${bounceStrength.toFixed(3)}_${hasVertexColor ? 1 : 0}${alphaTest > 0 ? `_at${alphaTest.toFixed(2)}` : ''}${hasPolygonOffset ? `_po${polygonOffsetFactor}_${polygonOffsetUnits}` : ''}`;
+  const cacheKey = `${baseColor.getHexString()}_${mapTex ? mapTex.uuid : 'nomap'}_${emissiveMapTex ? emissiveMapTex.uuid : 'noem'}_${bounceStrength.toFixed(3)}_${hasVertexColor ? 1 : 0}${alphaTest > 0 ? `_at${alphaTest.toFixed(2)}` : ''}${hasPolygonOffset ? `_po${polygonOffsetFactor}_${polygonOffsetUnits}` : ''}`;
   let mat = uniformCache.get(cacheKey);
 
   if (!mat) {
@@ -2009,6 +2013,9 @@ export function upgradeMeshToBlitzWorldMaterial(
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
         uMap: { value: mapTex },
         uHasMap: { value: mapTex ? 1.0 : 0.0 },
+        uEmissiveMap: { value: emissiveMapTex },
+        uHasEmissiveMap: { value: emissiveMapTex ? 1.0 : 0.0 },
+        uEmissiveIntensity: { value: srcMat && typeof srcMat.emissiveIntensity === 'number' ? srcMat.emissiveIntensity : 1.0 },
         uAlphaTest: { value: alphaTest },
         uBaseColor: { value: baseColor },
         uShadowColor: { value: new THREE.Color('#5a4f48') },
@@ -2064,6 +2071,9 @@ export function upgradeMeshToBlitzWorldMaterial(
 
         uniform sampler2D uMap;
         uniform float uHasMap;
+        uniform sampler2D uEmissiveMap;
+        uniform float uHasEmissiveMap;
+        uniform float uEmissiveIntensity;
         uniform float uAlphaTest;
         uniform vec3 uBaseColor;
         uniform vec3 uShadowColor;
@@ -2120,7 +2130,11 @@ export function upgradeMeshToBlitzWorldMaterial(
           vec3 litColor = colorWithBounce * uLightColor * (0.94 + 0.14 * directSun);
           // Scale shadedColor by uLightColor so cast/form shadows stay strictly darker than litColor at dawn/day/dusk/night
           vec3 shadedColor = colorWithBounce * uLightColor * shadowMul;
-          vec3 finalRgb = mix(litColor, shadedColor, shadowBlend) + uEmissive;
+          vec3 emissiveTerm = uEmissive;
+          if (uHasEmissiveMap > 0.5) {
+            emissiveTerm += texture2D(uEmissiveMap, vUv).rgb * uEmissiveIntensity;
+          }
+          vec3 finalRgb = mix(litColor, shadedColor, shadowBlend) + emissiveTerm;
 
           float showcaseNight = smoothstep(0.05, 0.52, clamp(uNightFactor01, 0.0, 1.0));
           if (showcaseGlow > 0.01 && showcaseNight > 0.001) {
@@ -41606,14 +41620,13 @@ export function createProceduralCityTramConsist(
     return mesh;
   };
 
-  const scaleL = CITY_TRAM_SPEC.carLength / 7.20;
   const halfCarLen = CITY_TRAM_SPEC.carLength * 0.5;
   const halfWid = CITY_TRAM_SPEC.carWidth * 0.5;
 
   // Window side ground-pool materials of both cars, collected so update() gates the spill by nightFactor01.
   const tramSidePoolMats: THREE.MeshBasicMaterial[] = [];
-  // Emissive PBR materials on the loaded LRV GLB cars (LED signs, headlights, taillights) boosted smoothly at night!
-  const tramLrvEmissiveMats: THREE.MeshStandardMaterial[] = [];
+  // Emissive Blitz shader materials on the loaded LRV GLB cars (LED signs, headlights, taillights) boosted at night!
+  const tramLrvEmissiveShaderMats: THREE.ShaderMaterial[] = [];
   const clonedGlbRoots: THREE.Object3D[] = [];
   let isDisposed = false;
 
@@ -41736,6 +41749,7 @@ export function createProceduralCityTramConsist(
   car2Group.add(rearPoolMesh);
 
   // Mount the 1:1 Blender Modern LRV GLB (`TramCar_Front` & `TramCar_Rear`, 3 drawcalls/car = 6 total, NO pantograph!)
+  // Upgraded directly to Cerria's Blitz World shader so lighting, shadows, warmth, and fog match the city 100%!
   void loadCityTramLrvGltf().then((gltf) => {
     if (!gltf || isDisposed) return;
 
@@ -41752,21 +41766,27 @@ export function createProceduralCityTramConsist(
           const mesh = child as THREE.Mesh;
           mesh.castShadow = !isSoftwareGl;
           mesh.receiveShadow = !isSoftwareGl;
-          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-          const clonedMats = mats.map((m) => {
-            const cMat = m.clone();
-            if ((cMat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
-              const std = cMat as THREE.MeshStandardMaterial;
-              std.envMapIntensity = 1.05;
-              if (std.emissiveMap) {
-                std.emissiveIntensity = 1.35;
-                tramLrvEmissiveMats.push(std);
-              }
+
+          const srcMat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as
+            | THREE.MeshStandardMaterial
+            | undefined;
+          const matName = srcMat?.name ?? '';
+          const hasBodyMap = Boolean(srcMat?.map);
+          const tintHex = hasBodyMap
+            ? '#ffffff'
+            : /HvacPearl/i.test(matName)
+            ? '#f4f7fb'
+            : '#3b4758';
+          const bounceStr = hasBodyMap ? 0.16 : /HvacPearl/i.test(matName) ? 0.14 : 0.10;
+
+          upgradeMeshToBlitzWorldMaterial(mesh, windUniforms, tintHex, bounceStr);
+
+          const upgraded = mesh.material as THREE.ShaderMaterial | undefined;
+          if (upgraded?.isShaderMaterial && upgraded.uniforms?.uHasEmissiveMap?.value > 0.5) {
+            if (!tramLrvEmissiveShaderMats.includes(upgraded)) {
+              tramLrvEmissiveShaderMats.push(upgraded);
             }
-            disposableExtraMats.push(cMat);
-            return cMat;
-          });
-          mesh.material = Array.isArray(mesh.material) ? clonedMats : clonedMats[0];
+          }
         }
       });
 
@@ -41779,26 +41799,26 @@ export function createProceduralCityTramConsist(
   });
 
   // -------------------------------------------------------------------------
-  // 3. ARTICULATION JOINT ("ARTICULATION JOINT" — 11 CONTOURED ACCORDION BELLOWS RIBS)
+  // 3. ARTICULATION JOINT ("ARTICULATION JOINT" — 9 SLIM RECESSED ACCORDION BELLOWS RIBS)
   // -------------------------------------------------------------------------
   const jointGroup = new THREE.Group();
   jointGroup.name = 'CityTramArticulationJoint';
   rootGroup.add(jointGroup);
 
-  const NUM_BELLOWS_PLEATS = 11;
+  const NUM_BELLOWS_PLEATS = 9;
   const bellowsPleats: THREE.Group[] = [];
   const pleatGeos: THREE.BufferGeometry[] = [];
   for (let i = 0; i < NUM_BELLOWS_PLEATS; i++) {
     const pleatGrp = new THREE.Group();
-    const isCenterSeam = i === 5;
+    const isCenterSeam = i === 4;
     const isOuterPleat = i % 2 === 0;
-    const thicknessX = ((isCenterSeam ? 0.145 : 0.135) + (i - 5) * 0.0012) * scaleL;
-    const widthScale = isCenterSeam ? 0.968 : isOuterPleat ? 0.960 : 0.922;
-    // Match exact LRV roofline (5.02m / 5.25m = 0.956) so bellows sits flush below roof HVAC!
-    const heightScale = isCenterSeam ? 0.946 : isOuterPleat ? 0.938 + i * 0.0008 : 0.918 + i * 0.0008;
-    const geo = buildContouredBellowsRibGeometry(thicknessX, widthScale, heightScale, 0.24 + i * 0.004);
+    // Slim recessed ribs stay cleanly tucked INSIDE the white car roofline & walls even on sharp R=9m turns!
+    const thicknessX = isCenterSeam ? 0.095 : 0.082;
+    const widthScale = isCenterSeam ? 0.875 : isOuterPleat ? 0.865 : 0.830;
+    const heightScale = isCenterSeam ? 0.905 : isOuterPleat ? 0.898 : 0.880;
+    const geo = buildContouredBellowsRibGeometry(thicknessX, widthScale, heightScale, 0.28);
     pleatGeos.push(geo);
-    const col = isCenterSeam ? '#475569' : isOuterPleat ? '#262b35' : '#14171f';
+    const col = isCenterSeam ? '#5b6778' : isOuterPleat ? '#3e4858' : '#2b3340';
 
     addTramPart(
       pleatGrp,
@@ -41807,7 +41827,7 @@ export function createProceduralCityTramConsist(
       [0, 0, 0],
       [0, 0, 0],
       [1, 1, 1],
-      isOuterPleat || isCenterSeam ? 0.014 : 0.006,
+      0,
       0.86,
     );
     bakeStaticGroupMeshes(pleatGrp, { minShadowCasterSpan: 0.45 });
@@ -41854,17 +41874,16 @@ export function createProceduralCityTramConsist(
       kCurve,
     );
 
-    // 3. Position & flex all 11 Contoured Accordion Bellows Pleats directly along the smooth curve
-    //    between Car 2's front coupler and Car 1's rear coupler (zero lateral shear / "tidak patah"!)
+    // 3. Position & flex all 9 Slim Accordion Bellows Pleats strictly tangent to the road curve (`sample.yaw`)
+    //    between Car 2's front bulkhead and Car 1's rear bulkhead (zero clipping or roof poke-through!)
     const halfCar = CITY_TRAM_SPEC.carLength * 0.5;
     const halfJoint = CITY_TRAM_SPEC.jointLength * 0.5;
     const jointCenterDist = leadDistanceMeters - halfCar - halfJoint;
 
     for (let i = 0; i < NUM_BELLOWS_PLEATS; i++) {
-      const t = i / (NUM_BELLOWS_PLEATS - 1); // 0.0 at Car 2 front bulkhead -> 1.0 at Car 1 rear bulkhead
+      const t = 0.08 + (i / (NUM_BELLOWS_PLEATS - 1)) * 0.84; // Inset 8% from each bulkhead so pleats never clip car roofs
       const pleatDist = jointCenterDist - halfJoint + t * CITY_TRAM_SPEC.jointLength;
       const sample = sampleCityTramTrackAtDistance(pleatDist);
-      const pleatYaw = c2.yaw + currentState.joint.articulationAngle * t;
       const pElev = getTerrainElevation(sample.x, sample.z);
 
       applyPlanetCurvatureToObject(
@@ -41874,7 +41893,7 @@ export function createProceduralCityTramConsist(
         sample.z,
         planetPivotX,
         planetPivotZ,
-        pleatYaw,
+        sample.yaw,
         kCurve,
       );
     }
@@ -41894,8 +41913,12 @@ export function createProceduralCityTramConsist(
     rearPoolMesh.visible = nightFactor01 > 0.02;
     rearPoolMat.opacity = 0.36 * nightFactor01;
     for (const m of tramSidePoolMats) m.opacity = 0.40 * nightFactor01;
-    const ledIntensity = 1.25 + 1.55 * nightFactor01;
-    for (const m of tramLrvEmissiveMats) m.emissiveIntensity = ledIntensity;
+    const ledIntensity = 0.95 + 1.45 * nightFactor01;
+    for (const m of tramLrvEmissiveShaderMats) {
+      if (m.uniforms?.uEmissiveIntensity) {
+        m.uniforms.uEmissiveIntensity.value = ledIntensity;
+      }
+    }
 
     return currentState;
   };
@@ -41917,7 +41940,7 @@ export function createProceduralCityTramConsist(
         r.parent?.remove(r);
       }
       clonedGlbRoots.length = 0;
-      tramLrvEmissiveMats.length = 0;
+      tramLrvEmissiveShaderMats.length = 0;
       headlightCoronaTex.dispose();
       headlightGroundPoolTex.dispose();
       windowSideGroundPoolTex.dispose();

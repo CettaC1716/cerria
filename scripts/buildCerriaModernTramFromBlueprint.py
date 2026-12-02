@@ -379,7 +379,7 @@ def build_tram_pbr_atlas(blueprint_path):
       - Bottom-Right U=[0.82..1.00], V=[0.00..0.50] : Clean Pearl-Silver Metallic Roof + Subtle Panel Seams
     """
     full_rgb = load_image_rgb(blueprint_path)
-    pearl_col = np.array([0.855, 0.875, 0.895], dtype=np.float32)
+    pearl_col = np.array([0.90, 0.92, 0.94], dtype=np.float32)
 
     # Extract all clean blueprint elevations (pantograph strictly excluded above y=444!)
     front_raw, _ = extract_clean_elevation(full_rgb, (148, 88, 355, 336), is_side=False)
@@ -930,9 +930,10 @@ def build_lrv_car_hardware(parent, name, is_front_car):
                     segs=18,
                 )
 
-    # 5. COUPLED-END ARTICULATION BULKHEAD COLLAR (seals neatly into bellows during sharp turns)
+    # 5. COUPLED-END ARTICULATION BULKHEAD COLLAR (compact elliptical seal: only 0.28m axial protrusion
+    #    so it NEVER pokes through the opposite car's roof or side walls on tight R=9m corners!)
     drum_x = -5.18 if is_front_car else 5.18
-    add_cyl_to_list(parts, "ArticulationDrum", 1.72, 4.45, (drum_x, 0.0, 2.52), (0, 0, 0), m_dark, segs=22)
+    add_box_to_list(parts, "ArticulationCollar", (0.36, 3.28, 4.28), (drum_x, 0.0, 2.52), (0, 0, 0), m_dark, bevel=0.14)
 
     # Join all hardware trim into ONE single mesh object (only 2 drawcalls: pearl + dark hardware!)
     bpy.ops.object.select_all(action="DESELECT")
