@@ -6,6 +6,19 @@ import type { WardrobeCatalogItem } from './cerriaWardrobeStudioRules';
  */
 export const BLENDER_MODULAR_WARDROBE_ITEMS: readonly WardrobeCatalogItem[] = [
   {
+    id: "pbr_test_top_mil_campaign",
+    slot: "top",
+    gender: "unisex",
+    name: "Mil Campaign Knit (PBR)",
+    subtitle: "PBR Normal Map · Free Test",
+    collection: "PBR Lab · Free",
+    priceCerbuck: 0,
+    isStarterDefault: false,
+    glbPath: "/assets/outfit/cerria_torso_mil_campaign_pbr_1_f2870c81.glb",
+    swatchGradient: ["#3a3734", "#181615"],
+    accentHex: "#e2c275",
+  },
+  {
     id: "new_player_f_hair_clipit",
     slot: "hair",
     gender: "female",

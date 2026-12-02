@@ -17447,11 +17447,17 @@ function getSharedModularApparelDracoLoader(): DRACOLoader {
 /**
  * Normalizes materials on a modular apparel `GLTF` so skin segments (`_skin`, `_skin_1`, `hands_skin*`),
  * hair cards, ink outlines, and clothing layers use consistent stylized shaders.
+ * When `options.preservePbr` is true (e.g. `*_pbr*.glb` wardrobe garments), clothing meshes preserve
+ * their authentic PBR `MeshStandardMaterial` (baseColor map, normalMap, roughness/metalness) under real-time lights.
  */
-export function prepareModularApparelGltfMaterials(gltf: GLTF): GLTF {
+export function prepareModularApparelGltfMaterials(
+  gltf: GLTF,
+  options?: { preservePbr?: boolean },
+): GLTF {
   if (gltf.scene.userData?.modularApparelPrepared) {
     return gltf;
   }
+  const preservePbr = Boolean(options?.preservePbr);
   const convertedMats = new Map<string, THREE.Material>();
   gltf.scene.traverse((node) => {
     if ((node as THREE.Mesh).isMesh) {
@@ -17459,25 +17465,71 @@ export function prepareModularApparelGltfMaterials(gltf: GLTF): GLTF {
       const convertOne = (m: THREE.Material): THREE.Material => {
         const hint = classifyModularApparelMaterialHint(mesh.name || '', m.name || '');
         const outlineCategory = classifyAvatarOutlineCategory(mesh.name || '', m.name || '');
-        const key = `${m.uuid}:${hint.isOutline ? `out:${outlineCategory}` : hint.isHair ? 2 : hint.isBodySkin ? 1 : 0}`;
+        const keepAsPbr =
+          preservePbr &&
+          !hint.isOutline &&
+          !hint.isBodySkin &&
+          !hint.isHair &&
+          Boolean((m as THREE.MeshStandardMaterial).isMeshStandardMaterial);
+        const key = `${m.uuid}:${keepAsPbr ? 'pbr' : hint.isOutline ? `out:${outlineCategory}` : hint.isHair ? 2 : hint.isBodySkin ? 1 : 0}`;
         let conv = convertedMats.get(key);
         if (!conv) {
-          const matForConvert =
-            m.name === hint.normalizedMaterialName
-              ? m
-              : Object.assign(m.clone(), { name: hint.normalizedMaterialName });
-          conv = convertToStylizedPlayerCharacterMaterial(
-            matForConvert,
-            hint.isHair,
-            hint.isBodySkin,
-            outlineCategory,
-          );
-          conv.userData = {
-            ...(conv.userData ?? {}),
-            isBodySkinMaterial: hint.isBodySkin,
-            isHairMaterial: hint.isHair,
-            isOutlineMaterial: hint.isOutline,
-          };
+          if (keepAsPbr) {
+            const pbrMat = (m as THREE.MeshStandardMaterial).clone();
+            pbrMat.name = hint.normalizedMaterialName;
+            pbrMat.side = THREE.DoubleSide;
+            pbrMat.toneMapped = true;
+            if (pbrMat.map) {
+              pbrMat.map.colorSpace = THREE.SRGBColorSpace;
+              pbrMat.map.anisotropy = 8;
+              pbrMat.map.minFilter = THREE.LinearMipmapLinearFilter;
+              pbrMat.map.magFilter = THREE.LinearFilter;
+              pbrMat.map.userData = { ...(pbrMat.map.userData ?? {}), keepStylizedPbrTex: true };
+              pbrMat.map.needsUpdate = true;
+            }
+            if (pbrMat.normalMap) {
+              pbrMat.normalMap.colorSpace = THREE.NoColorSpace;
+              pbrMat.normalMap.anisotropy = 8;
+              pbrMat.normalMap.minFilter = THREE.LinearMipmapLinearFilter;
+              pbrMat.normalMap.magFilter = THREE.LinearFilter;
+              pbrMat.normalMap.userData = { ...(pbrMat.normalMap.userData ?? {}), keepStylizedPbrTex: true };
+              pbrMat.normalMap.needsUpdate = true;
+            }
+            if (pbrMat.roughnessMap) {
+              pbrMat.roughnessMap.anisotropy = 4;
+              pbrMat.roughnessMap.userData = { ...(pbrMat.roughnessMap.userData ?? {}), keepStylizedPbrTex: true };
+            }
+            if (pbrMat.metalnessMap) {
+              pbrMat.metalnessMap.anisotropy = 4;
+              pbrMat.metalnessMap.userData = { ...(pbrMat.metalnessMap.userData ?? {}), keepStylizedPbrTex: true };
+            }
+            pbrMat.userData = {
+              ...(pbrMat.userData ?? {}),
+              isPbrGarmentMaterial: true,
+              isBodySkinMaterial: false,
+              isHairMaterial: false,
+              isOutlineMaterial: false,
+            };
+            pbrMat.needsUpdate = true;
+            conv = pbrMat;
+          } else {
+            const matForConvert =
+              m.name === hint.normalizedMaterialName
+                ? m
+                : Object.assign(m.clone(), { name: hint.normalizedMaterialName });
+            conv = convertToStylizedPlayerCharacterMaterial(
+              matForConvert,
+              hint.isHair,
+              hint.isBodySkin,
+              outlineCategory,
+            );
+            conv.userData = {
+              ...(conv.userData ?? {}),
+              isBodySkinMaterial: hint.isBodySkin,
+              isHairMaterial: hint.isHair,
+              isOutlineMaterial: hint.isOutline,
+            };
+          }
           convertedMats.set(key, conv);
         }
         return conv;
@@ -17490,6 +17542,7 @@ export function prepareModularApparelGltfMaterials(gltf: GLTF): GLTF {
     }
   });
   gltf.scene.userData.modularApparelPrepared = true;
+  gltf.scene.userData.modularApparelPreservedPbr = preservePbr;
   return gltf;
 }
 
@@ -17510,12 +17563,17 @@ export function parseModularAssetSlotFragment(
  * Loads and caches a modular apparel `.glb` (including slot-extracted NPC avatar GLBs like
  * `/assets/avatars/cerria-female-01.glb#slot=torso`), converting its clothing and outline materials
  * to match the stylized player avatar shader pipeline while sharing a single cached GLB per file.
+ * Files tagged with `_pbr` in their filename (or `#pbr=1`) keep authentic PBR `MeshStandardMaterial` maps.
  */
 export function loadModularApparelGltf(assetUrl: string): Promise<GLTF | null> {
-  const basePath = assetUrl.trim().split('#')[0].trim();
+  const [rawBasePath, rawFrag = ''] = assetUrl.trim().split('#');
+  const basePath = rawBasePath.trim();
   if (!basePath) return Promise.resolve(null);
+  const preservePbr =
+    /_pbr(?:_|\.glb|$)/i.test(basePath) || /(?:^|&)pbr=(?:1|true)(?:&|$)/i.test(rawFrag);
   const normalizedUrl = encodeURI(basePath);
-  const existing = modularApparelGltfPromiseCache.get(normalizedUrl);
+  const cacheKey = preservePbr ? `${normalizedUrl}#pbr=1` : normalizedUrl;
+  const existing = modularApparelGltfPromiseCache.get(cacheKey);
   if (existing) {
     return existing;
   }
@@ -17527,16 +17585,16 @@ export function loadModularApparelGltf(assetUrl: string): Promise<GLTF | null> {
     loader.load(
       normalizedUrl,
       (gltf) => {
-        resolve(prepareModularApparelGltfMaterials(gltf));
+        resolve(prepareModularApparelGltfMaterials(gltf, { preservePbr }));
       },
       undefined,
       () => {
-        modularApparelGltfPromiseCache.delete(normalizedUrl);
+        modularApparelGltfPromiseCache.delete(cacheKey);
         resolve(null);
       },
     );
   });
-  modularApparelGltfPromiseCache.set(normalizedUrl, promise);
+  modularApparelGltfPromiseCache.set(cacheKey, promise);
   return promise;
 }
 
@@ -18496,7 +18554,11 @@ function cloneAndBindModularSkinnedMeshes(
     controller.meshes.push({ mesh: clonedMesh, defaultMat: clonedMesh.material });
 
     // Synthesize matching thin anime runtime outline shell for native Blitz garments that have no pre-baked _Outline mesh
-    if (!controller.glbRoot.userData?.disableNpcOutline && !isOutlineMesh && !existingOutlineStems.has(stem)) {
+    // (Skip synthetic ink outlines on authentic PBR garments so real PBR normal maps & silhouettes render cleanly!)
+    const isPbrGarment = (Array.isArray(clonedMesh.material) ? clonedMesh.material : [clonedMesh.material]).some(
+      (m) => Boolean(m?.userData?.isPbrGarmentMaterial),
+    );
+    if (!isPbrGarment && !controller.glbRoot.userData?.disableNpcOutline && !isOutlineMesh && !existingOutlineStems.has(stem)) {
       const isHairMeshHint = slotTag === 'hair' || meshName.toLowerCase().includes('hair');
       const matsArr = Array.isArray(clonedMesh.material)
         ? clonedMesh.material

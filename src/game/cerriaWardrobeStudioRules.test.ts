@@ -55,15 +55,17 @@ import {
 
 test('partitionWardrobeCategoryItems cleanly separates Owned defaults & Blender items per gender and excludes legacy hollow outfits', () => {
   const femaleTop = partitionWardrobeCategoryItems('top', [], 'all', 'featured', 'female');
-  assert.equal(femaleTop.owned.length, 6, 'Starter tee + 5 clean Blender female tops are owned');
+  assert.equal(femaleTop.owned.length, 7, 'Starter tee + 5 clean Blender female tops + 1 unisex PBR test top are owned');
   assert.equal(femaleTop.owned[0].isStarterDefault, true);
+  assert.ok(femaleTop.owned.some((i) => i.id === 'pbr_test_top_mil_campaign'));
   assert.ok(femaleTop.owned.some((i) => i.id === 'new_player_f_top_ringer'));
   assert.ok(femaleTop.owned.some((i) => i.id === 'new_player_f_top_halter'));
   assert.equal(femaleTop.shop.length, 0);
   assert.ok(femaleTop.owned.every((i) => i.gender === 'unisex' || i.gender === 'female'));
 
   const maleTop = partitionWardrobeCategoryItems('top', [], 'all', 'featured', 'male');
-  assert.equal(maleTop.owned.length, 6, 'Starter tee + 5 clean Blender male tops are owned');
+  assert.equal(maleTop.owned.length, 7, 'Starter tee + 5 clean Blender male tops + 1 unisex PBR test top are owned');
+  assert.ok(maleTop.owned.some((i) => i.id === 'pbr_test_top_mil_campaign'));
   assert.ok(maleTop.owned.some((i) => i.id === 'bl_bl_m_o2_top'));
   assert.ok(maleTop.owned.every((i) => i.gender === 'unisex' || i.gender === 'male'));
 
