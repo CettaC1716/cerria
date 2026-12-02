@@ -2,13 +2,240 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  evaluateNearCatalogPurchaseRpcResult,
-  evaluatePurchaseTxReplay,
-  isValidNearTxHashFormat,
-  RESPITE_UNITS_PER_WHOLE,
-  type NearRpcTxResult,
-} from '../src/lib/catalogPurchaseVerification';
+
+const RESPITE_UNITS_PER_WHOLE = 100_000_000n; // 8 decimals on respite.cerria-social.testnet
+
+const CANONICAL_MIN_RESPITE_PRICE_BY_SKU: Readonly<Record<string, number>> = {
+  private_house_deed: 100,
+  spring_courtyard_villa_deed: 180,
+  spring_courtyard_villa: 180,
+  electric_scooter_bike: 85,
+  shop_glass_corner_3story: 250,
+  shop_brick_rooftop_deck: 200,
+  shop_canopy_storefront_2story: 160,
+  nft_golden_poseidon_rod: 15,
+  nft_sonar_fishfinder_pro: 12,
+  atelier_noir_set: 65,
+  atelier_solaris_set: 70,
+};
+
+interface NearRpcTxResult {
+  status?: { SuccessValue?: string; SuccessReceiptId?: string; Failure?: unknown };
+  transaction?: {
+    hash?: string;
+    signer_id?: string;
+    receiver_id?: string;
+    actions?: Array<{
+      FunctionCall?: { method_name?: string; args?: string; gas?: number; deposit?: string };
+    }>;
+  };
+  receipts_outcome?: Array<{
+    id?: string;
+    outcome?: { status?: { SuccessValue?: string; Failure?: unknown } };
+  }>;
+}
+
+function isValidNearTxHashFormat(txHash: string): boolean {
+  const clean = txHash.trim();
+  return clean.length >= 32 && clean.length <= 64 && /^[1-9A-HJ-NP-Za-km-z]+$/.test(clean);
+}
+
+function evaluatePurchaseTxReplay(
+  existingRows: ReadonlyArray<{
+    actor_near_account?: string | null;
+    item_id?: string | null;
+    near_tx_hash?: string | null;
+  }>,
+  buyerAccountId: string,
+  skuId: string,
+):
+  | { status: 'fresh' }
+  | { status: 'idempotent_same_order'; existingItemId: string }
+  | { status: 'replay_blocked'; reason: string } {
+  if (!existingRows || existingRows.length === 0) return { status: 'fresh' };
+  const cleanBuyer = buyerAccountId.trim().toLowerCase();
+  const cleanSku = skuId.trim().toLowerCase();
+  const matching = existingRows.find(
+    (r) =>
+      String(r.actor_near_account || '').trim().toLowerCase() === cleanBuyer &&
+      String(r.item_id || '').trim().toLowerCase() === cleanSku,
+  );
+  if (matching) {
+    return { status: 'idempotent_same_order', existingItemId: String(matching.item_id || skuId) };
+  }
+  return {
+    status: 'replay_blocked',
+    reason: 'This transaction receipt has already been redeemed for another purchase.',
+  };
+}
+
+function evaluateNearCatalogPurchaseRpcResult(input: {
+  txResult: NearRpcTxResult | null | undefined;
+  buyerAccountId: string;
+  skuId: string;
+  quantity: number;
+  expectedRespite: number;
+  respiteContractId: string;
+  treasuryAccountId: string;
+  assetsContractId: string;
+}):
+  | {
+      ok: true;
+      methodName: 'ft_transfer' | 'ft_transfer_call';
+      receiverId: string;
+      paidBaseUnits: string;
+      paidWholeRespite: number;
+    }
+  | {
+      ok: false;
+      code:
+        | 'tx_not_found'
+        | 'tx_failed'
+        | 'receipt_failed'
+        | 'signer_mismatch'
+        | 'invalid_token_contract'
+        | 'missing_transfer_action'
+        | 'invalid_transfer_args'
+        | 'unauthorized_receiver'
+        | 'underpaid_or_refunded';
+      error: string;
+    } {
+  const {
+    txResult,
+    buyerAccountId,
+    skuId,
+    quantity,
+    expectedRespite,
+    respiteContractId,
+    treasuryAccountId,
+    assetsContractId,
+  } = input;
+
+  if (!txResult || !txResult.transaction) {
+    return {
+      ok: false,
+      code: 'tx_not_found',
+      error: 'Transaction was not found on the NEAR network yet.',
+    };
+  }
+  if (
+    !txResult.status ||
+    'Failure' in txResult.status ||
+    typeof txResult.status.SuccessValue !== 'string'
+  ) {
+    return { ok: false, code: 'tx_failed', error: 'On-chain payment transaction did not succeed.' };
+  }
+  const receipts = Array.isArray(txResult.receipts_outcome) ? txResult.receipts_outcome : [];
+  for (const r of receipts) {
+    if (r?.outcome?.status && 'Failure' in r.outcome.status && r.outcome.status.Failure != null) {
+      return {
+        ok: false,
+        code: 'receipt_failed',
+        error: 'An on-chain receipt failed during settlement. Your balance was not charged.',
+      };
+    }
+  }
+  const actualSigner = String(txResult.transaction.signer_id || '').trim().toLowerCase();
+  if (!actualSigner || actualSigner !== buyerAccountId.trim().toLowerCase()) {
+    return {
+      ok: false,
+      code: 'signer_mismatch',
+      error: 'Transaction signer does not match the logged-in buyer account.',
+    };
+  }
+  const actualContract = String(txResult.transaction.receiver_id || '').trim().toLowerCase();
+  if (!actualContract || actualContract !== respiteContractId.trim().toLowerCase()) {
+    return {
+      ok: false,
+      code: 'invalid_token_contract',
+      error: 'Transaction did not call the official RESPITE token contract.',
+    };
+  }
+  const actions = Array.isArray(txResult.transaction.actions) ? txResult.transaction.actions : [];
+  const fnCall = actions.find(
+    (a) =>
+      a?.FunctionCall?.method_name === 'ft_transfer' ||
+      a?.FunctionCall?.method_name === 'ft_transfer_call',
+  )?.FunctionCall;
+  if (!fnCall || !fnCall.method_name || typeof fnCall.args !== 'string') {
+    return {
+      ok: false,
+      code: 'missing_transfer_action',
+      error: 'Transaction does not contain a valid RESPITE transfer action.',
+    };
+  }
+  const methodName = fnCall.method_name as 'ft_transfer' | 'ft_transfer_call';
+  let parsedArgs: { receiver_id?: string; amount?: string } = {};
+  try {
+    parsedArgs = JSON.parse(Buffer.from(fnCall.args, 'base64').toString('utf8'));
+  } catch {
+    return {
+      ok: false,
+      code: 'invalid_transfer_args',
+      error: 'Could not decode on-chain transfer arguments.',
+    };
+  }
+  const transferReceiver = String(parsedArgs.receiver_id || '').trim().toLowerCase();
+  const allowedReceivers = new Set<string>([
+    treasuryAccountId.trim().toLowerCase(),
+    assetsContractId.trim().toLowerCase(),
+  ]);
+  if (!transferReceiver || !allowedReceivers.has(transferReceiver)) {
+    return {
+      ok: false,
+      code: 'unauthorized_receiver',
+      error: 'Payment receiver is not an authorized Cerria City Treasury account.',
+    };
+  }
+  let transferredBaseUnits: bigint;
+  try {
+    transferredBaseUnits = BigInt(String(parsedArgs.amount || '0').trim());
+  } catch {
+    return {
+      ok: false,
+      code: 'invalid_transfer_args',
+      error: 'Invalid transfer amount in transaction.',
+    };
+  }
+  const safeQty = Math.max(1, Math.floor(Number(quantity) || 1));
+  const canonicalUnit = CANONICAL_MIN_RESPITE_PRICE_BY_SKU[skuId.trim().toLowerCase()] ?? 0;
+  const requiredWholeRespite = Math.max(
+    canonicalUnit * safeQty,
+    Math.max(1, Math.round(Number(expectedRespite) || 0)),
+  );
+  const requiredBaseUnits = BigInt(requiredWholeRespite) * RESPITE_UNITS_PER_WHOLE;
+
+  let effectivePaidBaseUnits = transferredBaseUnits;
+  if (methodName === 'ft_transfer_call') {
+    try {
+      const decodedSuccess = Buffer.from(txResult.status.SuccessValue, 'base64')
+        .toString('utf8')
+        .trim();
+      const keptUnits = BigInt(String(JSON.parse(decodedSuccess) || '0').trim());
+      if (keptUnits < effectivePaidBaseUnits) effectivePaidBaseUnits = keptUnits;
+    } catch {
+      return {
+        ok: false,
+        code: 'underpaid_or_refunded',
+        error: 'Could not verify final settled amount from ft_transfer_call.',
+      };
+    }
+  }
+  if (effectivePaidBaseUnits < requiredBaseUnits) {
+    return {
+      ok: false,
+      code: 'underpaid_or_refunded',
+      error: `Verified payment amount is below the required ${requiredWholeRespite} RESPITE.`,
+    };
+  }
+  return {
+    ok: true,
+    methodName,
+    receiverId: transferReceiver,
+    paidBaseUnits: effectivePaidBaseUnits.toString(),
+    paidWholeRespite: Number(effectivePaidBaseUnits / RESPITE_UNITS_PER_WHOLE),
+  };
+}
 
 /**
  * Vercel Serverless Function: `/api/near-relayer`
