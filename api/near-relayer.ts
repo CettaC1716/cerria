@@ -477,9 +477,12 @@ async function logSpawn(ipHash: string, subAccountId: string): Promise<void> {
   }
 }
 
+const activeWelcomeGiftClaims = new Set<string>();
+
 export async function handleNearRelayerRequest(
   body: Record<string, unknown>,
   clientIpHash = '',
+  authHeader?: string,
 ): Promise<{
   status: number;
   payload: Record<string, unknown>;
@@ -864,6 +867,73 @@ export async function handleNearRelayerRequest(
     const GIFT_CERCOIN = 350;
 
     const cfg = relayerSupabaseConfig();
+    if (!cfg) {
+      return {
+        status: 503,
+        payload: { ok: false, error: 'Welcome Pass relayer is temporarily unavailable (ledger not configured).' },
+      };
+    }
+
+    const token =
+      authHeader && authHeader.startsWith('Bearer ')
+        ? authHeader.slice('Bearer '.length).trim()
+        : '';
+    if (!token) {
+      return {
+        status: 401,
+        payload: { ok: false, error: 'Authentication required to claim Welcome Pass.' },
+      };
+    }
+
+    const userResp = await fetch(`${cfg.url}/auth/v1/user`, {
+      headers: {
+        apikey: cfg.key,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!userResp.ok) {
+      return {
+        status: 401,
+        payload: { ok: false, error: 'Invalid or expired session token.' },
+      };
+    }
+    const authedUser = (await userResp.json().catch(() => null)) as { id?: string; email?: string } | null;
+    const authedEmail = String(authedUser?.email || '').trim().toLowerCase();
+    if (!authedUser?.id || !authedEmail) {
+      return {
+        status: 403,
+        payload: { ok: false, error: 'Authenticated account must have a verified email.' },
+      };
+    }
+
+    const contactResp = await fetch(
+      `${cfg.url}/rest/v1/cerria_profile_contacts?near_account_id=eq.${encodeURIComponent(
+        recipientAccount,
+      )}&email=eq.${encodeURIComponent(authedEmail)}&select=near_account_id&limit=1`,
+      {
+        headers: {
+          apikey: cfg.key,
+          Authorization: `Bearer ${cfg.key}`,
+        },
+      },
+    );
+    const contactRows = contactResp.ok ? ((await contactResp.json().catch(() => [])) as unknown[]) : [];
+    if (!Array.isArray(contactRows) || contactRows.length === 0) {
+      return {
+        status: 403,
+        payload: { ok: false, error: 'Authenticated user does not own this NEAR account.' },
+      };
+    }
+
+    if (activeWelcomeGiftClaims.has(recipientAccount)) {
+      return {
+        status: 429,
+        payload: { ok: false, error: 'Welcome Pass claim already in progress for this account.' },
+      };
+    }
+    activeWelcomeGiftClaims.add(recipientAccount);
+
+    try {
     let existingProfile: {
       owned_token_ids: string[];
       cerbuck_balance: number;
@@ -1196,6 +1266,9 @@ export async function handleNearRelayerRequest(
           error: friendlyMsg,
         },
       };
+    }
+    } finally {
+      activeWelcomeGiftClaims.delete(recipientAccount);
     }
   }
 
@@ -1632,7 +1705,7 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
   if (req.method === 'OPTIONS') {
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     res.status(204).end();
     return;
   }
@@ -1655,7 +1728,9 @@ export default async function handler(req: any, res: any): Promise<void> {
     const clientIpHash = clientIp
       ? crypto.createHash('sha256').update(clientIp).digest('hex')
       : '';
-    const result = await handleNearRelayerRequest(body, clientIpHash);
+    const authHeader =
+      typeof req.headers?.authorization === 'string' ? req.headers.authorization : undefined;
+    const result = await handleNearRelayerRequest(body, clientIpHash, authHeader);
     res.status(result.status).json(result.payload);
   } catch (err) {
     res.status(500).json({

@@ -209,6 +209,21 @@ export default async function handler(
   const cfg = getSupabaseServerConfig();
 
   if (req.method === 'GET') {
+    const reqAny = req as { query?: Record<string, unknown>; url?: string };
+    const isCheckAdmin =
+      String(reqAny.query?.checkAdmin || '') === '1' ||
+      String(reqAny.url || '').includes('checkAdmin=1');
+    if (isCheckAdmin) {
+      if (!cfg) {
+        res.status(200).json({ ok: true, isAdmin: false });
+        return;
+      }
+      const authHeader = String(req.headers.authorization || '');
+      const adminKeyHeader = String(req.headers['x-admin-key'] || '');
+      const auth = await authorizeAdminRequest({ authHeader, adminKeyHeader, cfg });
+      res.status(200).json({ ok: true, isAdmin: auth.ok });
+      return;
+    }
     if (!cfg) {
       res.status(200).json({ ok: true, config: formatClientConfig(DEFAULT_ROW) });
       return;

@@ -236,6 +236,24 @@ export async function handleWardrobePurchaseRequest(
     };
   }
 
+  const authedEmail = (authedUser.email || '').trim().toLowerCase();
+  if (!authedEmail) {
+    return {
+      status: 403,
+      payload: { ok: false, reason: 'forbidden', error: 'Authenticated account must have a verified email.' },
+    };
+  }
+
+  const contactRows = await sbAdminFetch(
+    `cerria_profile_contacts?near_account_id=eq.${encodeURIComponent(accountId)}&email=eq.${encodeURIComponent(authedEmail)}&select=near_account_id&limit=1`,
+  );
+  if (!Array.isArray(contactRows) || contactRows.length === 0) {
+    return {
+      status: 403,
+      payload: { ok: false, reason: 'forbidden', error: 'Authenticated user does not own this player account.' },
+    };
+  }
+
   // 1. Read authoritative profile balance & owned wardrobe transactions from Supabase
   const profileRows = await sbAdminFetch(
     `cerria_profiles?near_account_id=eq.${encodeURIComponent(accountId)}&select=near_account_id,cercoin_balance&limit=1`,

@@ -609,6 +609,7 @@ import {
   type WorldMultiplayerRidePillionEvent,
   type WorldMultiplayerFriendSignalEvent,
   type CerriaLetter,
+  supabase,
 } from './lib/supabaseClient';
 import {
   CITY_FEED_UPDATED_EVENT,
@@ -1056,14 +1057,52 @@ export default function App() {
   const [liveOpsConfig, setLiveOpsConfig] = useState<CerriaLiveOpsConfig>(DEFAULT_LIVE_OPS_CONFIG);
   const [isRetryingMaintenance, setIsRetryingMaintenance] = useState(false);
   const [dismissedAnnouncementText, setDismissedAnnouncementText] = useState('');
-  const [isLiveOpsAdminOpen, setIsLiveOpsAdminOpen] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
+  const [isLiveOpsAdminOpen, setIsLiveOpsAdminOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let wantsAdmin = false;
     try {
-      return new URLSearchParams(window.location.search).get('admin') === '1';
+      wantsAdmin = new URLSearchParams(window.location.search).get('admin') === '1';
     } catch {
-      return false;
+      wantsAdmin = false;
     }
-  });
+    const sb = supabase;
+    if (!wantsAdmin || !sb) return;
+
+    let cancelled = false;
+    const verifyAdminAccess = async (accessToken?: string) => {
+      if (!accessToken) {
+        if (!cancelled) setIsLiveOpsAdminOpen(false);
+        return;
+      }
+      try {
+        const resp = await fetch('/api/live-ops?checkAdmin=1', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (!resp.ok) return;
+        const data = (await resp.json().catch(() => null)) as { isAdmin?: boolean } | null;
+        if (!cancelled) {
+          setIsLiveOpsAdminOpen(Boolean(data?.isAdmin));
+        }
+      } catch {
+        if (!cancelled) setIsLiveOpsAdminOpen(false);
+      }
+    };
+
+    void sb.auth.getSession().then(({ data }) => {
+      void verifyAdminAccess(data.session?.access_token);
+    });
+
+    const { data: authSub } = sb.auth.onAuthStateChange((_event, session) => {
+      void verifyAdminAccess(session?.access_token);
+    });
+
+    return () => {
+      cancelled = true;
+      authSub.subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -19837,12 +19876,14 @@ export default function App() {
           }}
         />
       )}
-      <LiveOpsAdminModal
-        isOpen={isLiveOpsAdminOpen}
-        config={liveOpsConfig}
-        onConfigSaved={(next) => setLiveOpsConfig(next)}
-        onClose={() => setIsLiveOpsAdminOpen(false)}
-      />
+      {isLiveOpsAdminOpen && (
+        <LiveOpsAdminModal
+          isOpen={isLiveOpsAdminOpen}
+          config={liveOpsConfig}
+          onConfigSaved={(next) => setLiveOpsConfig(next)}
+          onClose={() => setIsLiveOpsAdminOpen(false)}
+        />
+      )}
     </main>
   );
 }
