@@ -18916,7 +18916,12 @@ function syncRigControllerDefaultMaterials(
 ): void {
   if (!controller) return;
   for (const entry of controller.meshes) {
-    entry.defaultMat = entry.mesh.material;
+    const curMat = entry.mesh.material;
+    const isTransient = Array.isArray(curMat)
+      ? curMat.some((m) => Boolean(m?.userData?.isTransientOverlayMat))
+      : Boolean(curMat?.userData?.isTransientOverlayMat);
+    if (isTransient) continue;
+    entry.defaultMat = curMat;
   }
 }
 

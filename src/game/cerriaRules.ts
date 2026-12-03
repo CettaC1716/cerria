@@ -15351,8 +15351,8 @@ const WARZONE_RAIDER_TEMPLATES: ReadonlyArray<{
     weaponName: 'Blitz Pistol',
     ammo: 180,
     maxHp: 105,
-    baseX: 4.0,
-    baseZ: -4.0,
+    baseX: 14.0,
+    baseZ: -16.0,
   },
 ];
 

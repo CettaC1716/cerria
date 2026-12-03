@@ -3600,8 +3600,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       side: THREE.BackSide,
       fog: true,
     });
-    const flashWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+    const flashWhiteMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+    flashWhiteMat.userData.isTransientOverlayMat = true;
     const frozenIceMat = makeToonMat(0x80e5ff);
+    frozenIceMat.userData.isTransientOverlayMat = true;
 
     const matRedCrate = makeToonMat('#ff3b30');
     const matSuperCrate = makeToonMat('#00d2ff');
@@ -14260,7 +14262,23 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         clearTeleportKioskSelection();
       }
       // 6. Disable & Hide Hand Weapons in Lobby and Safezone Mode (except Fishing Rod)
+      //    and immediately clear any transient Warzone hit-flash / freeze tint so avatar skin never stays yellow!
       if (!rules.weaponsEnabled && playerUnit) {
+        playerUnit.hitFlashTimer = 0;
+        playerUnit.isFrozen = false;
+        playerUnit.frozenTimer = 0;
+        playerUnit.invincibilityTimer = 0;
+        playerUnit.bodyGroup.visible = true;
+        playerUnit.headMesh.material =
+          (playerUnit.headMesh.userData.defaultMat as THREE.Material) || matSkin;
+        if (playerUnit.rig.customGlbController) {
+          for (const entry of playerUnit.rig.customGlbController.meshes) {
+            if (entry.mesh.userData?.isRuntimeOutlineMesh) continue;
+            if (entry.mesh.material !== entry.defaultMat) {
+              entry.mesh.material = entry.defaultMat;
+            }
+          }
+        }
         playerUnit.isFiringLaser = false;
         playerUnit.carryingCrate = 'none';
         playerUnit.overheadCrateGroup.visible = false;
@@ -19757,7 +19775,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         // Click-to-Swap Dropped Weapon remains enabled strictly inside Warzone combat.
         if (worldModeRef.current === 'warzone' && !mountedTank && playerUnit && playerUnit.alive) {
           raycaster.setFromCamera(mouseNdc, camera);
-          raycaster.ray.intersectPlane(groundPlane, aimWorldPoint);
+          if (worldModeRef.current === 'warzone' && playerUnit) {
+            const chestAimY = getTerrainElevation(playerUnit.x, playerUnit.z) + 1.15;
+            const warzoneAimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -chestAimY);
+            if (!raycaster.ray.intersectPlane(warzoneAimPlane, aimWorldPoint)) {
+              raycaster.ray.intersectPlane(groundPlane, aimWorldPoint);
+            }
+          } else {
+            raycaster.ray.intersectPlane(groundPlane, aimWorldPoint);
+          }
           let clickedWeaponIdx = -1;
           let bestClickScore = 1.65;
           for (let pi = 0; pi < worldPickups.length; pi++) {
@@ -19845,13 +19871,17 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             };
           }
         } else if (npcCameraMode === 'none') {
-          isOrbitingOutdoorCamera = true;
-          outdoorOrbitDragStart = {
-            x: e.clientX,
-            y: e.clientY,
-            yaw: outdoorWorldCamYaw,
-            pitch: outdoorWorldCamPitchOffset,
-          };
+          // Inside Warzone, Left-Click is strictly dedicated to steady Aim & Shoot (never spinning
+          // the camera while tracking an enemy). Right-Click drag still freely orbits the camera!
+          if (worldModeRef.current !== 'warzone') {
+            isOrbitingOutdoorCamera = true;
+            outdoorOrbitDragStart = {
+              x: e.clientX,
+              y: e.clientY,
+              yaw: outdoorWorldCamYaw,
+              pitch: outdoorWorldCamPitchOffset,
+            };
+          }
           if (e.target === renderer.domElement && worldModeRef.current !== 'warzone') {
             clickToWalkPointerDown = {
               pointerId: e.pointerId,
@@ -27956,12 +27986,30 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 scratchSpawnDir.set(fwdX, 0, fwdZ);
                 const convergeSpawnDirToWarzoneCrosshair = (origin: THREE.Vector3) => {
                   if (worldModeRef.current !== 'warzone') return;
-                  const cdx = getPlanetShortestDelta(aimWorldPoint.x, origin.x);
-                  const cdy = aimWorldPoint.y - origin.y;
-                  const cdz = getPlanetShortestDelta(aimWorldPoint.z, origin.z);
+                  // Keep aim target at enemy chest height (+1.15m) with gentle magnetic snap
+                  // so bullets fly level straight into targets instead of diving into the floor.
+                  let targetX = aimWorldPoint.x;
+                  let targetY = origin.y;
+                  let targetZ = aimWorldPoint.z;
+                  let bestSnapDist = 2.85;
+                  for (const other of buddyUnits) {
+                    if (!other.alive || other.team === playerUnit.team) continue;
+                    const distFromPlayer = getPlanetShortestDistance(playerUnit.x, playerUnit.z, other.x, other.z);
+                    if (distFromPlayer > 34.0) continue;
+                    const distFromAim = getPlanetShortestDistance(aimWorldPoint.x, aimWorldPoint.z, other.x, other.z);
+                    if (distFromAim < bestSnapDist) {
+                      bestSnapDist = distFromAim;
+                      targetX = other.x;
+                      targetY = getTerrainElevation(other.x, other.z) + 1.15;
+                      targetZ = other.z;
+                    }
+                  }
+                  const cdx = getPlanetShortestDelta(targetX, origin.x);
+                  const cdy = targetY - origin.y;
+                  const cdz = getPlanetShortestDelta(targetZ, origin.z);
                   const cLen = Math.hypot(cdx, cdy, cdz);
                   if (cLen > 0.75) {
-                    scratchSpawnDir.set(cdx / cLen, clamp(cdy / cLen, -0.58, 0.58), cdz / cLen).normalize();
+                    scratchSpawnDir.set(cdx / cLen, clamp(cdy / cLen, -0.35, 0.35), cdz / cLen).normalize();
                   }
                 };
                 const playerTerrainY =
@@ -28341,13 +28389,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             if (shouldRunSmartAi) {
               const spec = BUDDY_CLASSES[b.classId];
               const aiRoadBoost = evaluateRoadSurfaceSpeedBoost(b.x, b.z);
-              const aiSpeed = computeBuddyFootMoveSpeed({
-                isPlayer: false,
-                classSpeedMultiplier: spec.speedMultiplier,
-                carryingCrate: b.carryingCrate !== 'none',
-                isBoosting: false,
-                onRoadOrZebra: aiRoadBoost.onRoadOrZebra,
-              });
+              const aiSpeed =
+                computeBuddyFootMoveSpeed({
+                  isPlayer: false,
+                  classSpeedMultiplier: spec.speedMultiplier,
+                  carryingCrate: b.carryingCrate !== 'none',
+                  isBoosting: false,
+                  onRoadOrZebra: aiRoadBoost.onRoadOrZebra,
+                }) * (b.isWarzoneRaider ? 0.78 : 1.0);
               const ownerIdx = clamp(b.ownerCommanderId, 0, COMMANDERS_PER_TEAM - 1);
               const ownerBase = b.team === 'blue' ? blueBase : redBase;
               const ownerPad = ownerBase.commanderPads[ownerIdx] ?? ownerBase.commanderPads[0];
@@ -28926,14 +28975,21 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               ) {
                 let targetX: number | null = null;
                 let targetZ: number | null = null;
+                const isCalmRaider = Boolean(b.isWarzoneRaider);
                 const maxWeaponFireRange =
                   b.weaponId === 'unarmed'
                     ? 2.35
-                    : b.weaponId === 'bazooka' || b.weaponId === 'laser'
-                      ? 28.0
-                      : b.weaponId === 'rifle' || b.weaponId === 'gatling'
-                        ? 25.0
-                        : 21.0;
+                    : isCalmRaider
+                      ? b.weaponId === 'bazooka' || b.weaponId === 'laser'
+                        ? 20.0
+                        : b.weaponId === 'rifle' || b.weaponId === 'gatling'
+                          ? 18.0
+                          : 15.0
+                      : b.weaponId === 'bazooka' || b.weaponId === 'laser'
+                        ? 28.0
+                        : b.weaponId === 'rifle' || b.weaponId === 'gatling'
+                          ? 25.0
+                          : 21.0;
                 let minEnemyDist = maxWeaponFireRange;
 
                 for (const other of buddyUnits) {
@@ -28963,16 +29019,27 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   } else if (b.weaponId === 'laser') {
                     // AI Buddy Continuous Raycast Laser Beam burst!
                     if ((b.laserBurstTimer ?? 0) <= 0) {
-                      b.laserBurstTimer = 0.52 + Math.random() * 0.24;
-                      b.shootCooldown = 0.92 + Math.random() * 0.25;
+                      b.laserBurstTimer = isCalmRaider
+                        ? 0.36 + Math.random() * 0.16
+                        : 0.52 + Math.random() * 0.24;
+                      b.shootCooldown = isCalmRaider
+                        ? 1.9 + Math.random() * 0.5
+                        : 0.92 + Math.random() * 0.25;
                       b.tacticalLoadout = consumeActiveWeaponAmmoOnShot(b.tacticalLoadout);
                       syncUnitFieldsFromLoadout(b);
                     }
                     b.isFiringLaser = true;
                     b.weaponRecoil = 0.28 + 0.1 * Math.sin(timeSec * 44.0 + b.id);
                   } else {
-                    b.shootCooldown =
-                      b.weaponId === 'gatling'
+                    b.shootCooldown = isCalmRaider
+                      ? b.weaponId === 'gatling'
+                        ? 0.45 + Math.random() * 0.18
+                        : b.weaponId === 'rifle'
+                          ? 1.05 + Math.random() * 0.4
+                          : b.weaponId === 'bazooka'
+                            ? 2.5 + Math.random() * 0.65
+                            : 1.15 + Math.random() * 0.4
+                      : b.weaponId === 'gatling'
                         ? 0.16 + Math.random() * 0.06
                         : b.weaponId === 'rifle'
                           ? 0.36 + Math.random() * 0.12
@@ -28981,6 +29048,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                             : 0.48 + Math.random() * 0.16;
                     b.weaponRecoil = 0.36;
                     scratchSpawnDir.set(sdx, 0, sdz).normalize();
+                    if (isCalmRaider) {
+                      // Human-like horizontal spread (~±8 deg) so Warzone Raiders are fun & dodgeable
+                      const spreadAngle = (Math.random() - 0.5) * 0.28;
+                      const cosS = Math.cos(spreadAngle);
+                      const sinS = Math.sin(spreadAngle);
+                      const rx = scratchSpawnDir.x * cosS - scratchSpawnDir.z * sinS;
+                      const rz = scratchSpawnDir.x * sinS + scratchSpawnDir.z * cosS;
+                      scratchSpawnDir.set(rx, 0, rz).normalize();
+                    }
                     const bGroundY = getTerrainElevation(b.x, b.z);
                     scratchSpawnOrigin.set(
                       wrapPlanetCoord(b.x + scratchSpawnDir.x * 1.15),
@@ -28998,8 +29074,22 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                       b.weaponName,
                       scratchSpawnOrigin,
                       scratchSpawnDir,
-                      b.weaponId === 'gatling' ? 58 : b.weaponId === 'rifle' ? 48 : 42,
-                      b.weaponId === 'bazooka' ? 14 : 7,
+                      isCalmRaider
+                        ? b.weaponId === 'rifle' || b.weaponId === 'gatling'
+                          ? 36
+                          : 32
+                        : b.weaponId === 'gatling'
+                          ? 58
+                          : b.weaponId === 'rifle'
+                            ? 48
+                            : 42,
+                      isCalmRaider
+                        ? b.weaponId === 'bazooka'
+                          ? 9
+                          : 4
+                        : b.weaponId === 'bazooka'
+                          ? 14
+                          : 7,
                     );
                     b.tacticalLoadout = consumeActiveWeaponAmmoOnShot(b.tacticalLoadout);
                     syncUnitFieldsFromLoadout(b);
@@ -33163,7 +33253,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           lastRenderedFov = seatedFov;
           hasLastRenderedCamPose = true;
           raycaster.setFromCamera(mouseNdc, camera);
-          raycaster.ray.intersectPlane(groundPlane, aimWorldPoint);
+          if (worldModeRef.current === 'warzone' && playerUnit) {
+            const chestAimY = getTerrainElevation(playerUnit.x, playerUnit.z) + 1.15;
+            const warzoneAimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -chestAimY);
+            if (!raycaster.ray.intersectPlane(warzoneAimPlane, aimWorldPoint)) {
+              raycaster.ray.intersectPlane(groundPlane, aimWorldPoint);
+            }
+          } else {
+            raycaster.ray.intersectPlane(groundPlane, aimWorldPoint);
+          }
         } else {
           const mirrorPose = computeTeamMirrorCameraPose({
             playerTeam: playerUnit?.team ?? 'blue',
@@ -33260,7 +33358,15 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           lastRenderedFov = applyFov;
           hasLastRenderedCamPose = true;
           raycaster.setFromCamera(mouseNdc, camera);
-          raycaster.ray.intersectPlane(groundPlane, aimWorldPoint);
+          if (worldModeRef.current === 'warzone' && playerUnit) {
+            const chestAimY = getTerrainElevation(playerUnit.x, playerUnit.z) + 1.15;
+            const warzoneAimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -chestAimY);
+            if (!raycaster.ray.intersectPlane(warzoneAimPlane, aimWorldPoint)) {
+              raycaster.ray.intersectPlane(groundPlane, aimWorldPoint);
+            }
+          } else {
+            raycaster.ray.intersectPlane(groundPlane, aimWorldPoint);
+          }
         }
       }
 
