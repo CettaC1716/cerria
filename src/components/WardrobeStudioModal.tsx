@@ -2214,39 +2214,59 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
         <Redo2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
       </button>
 
-      {characterGender === 'female' && (
-        <>
-          <span className="w-px h-4 bg-white/15 mx-0.5 sm:mx-1 shrink-0" aria-hidden="true" />
-          <button
-            type="button"
-            data-wardrobe-bra-toggle="true"
-            aria-pressed={Boolean(draft.hideBaseBra)}
-            onClick={() => {
-              soundEngine.playUiClick();
-              const nextNoBra = !Boolean(draft.hideBaseBra);
-              setHistory((prev) =>
-                pushWardrobeDraft(prev, {
-                  ...prev.present,
-                  hideBaseBra: nextNoBra,
-                }),
-              );
-              showNotice(nextNoBra ? 'No Bra active' : 'Bra restored');
-            }}
-            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-              draft.hideBaseBra
-                ? 'bg-white text-slate-950'
-                : 'text-white/85 hover:text-white hover:bg-white/12'
-            }`}
-            title={draft.hideBaseBra ? 'No Bra (Click to Show Bra)' : 'Bra On (Click for No Bra)'}
-            aria-label={draft.hideBaseBra ? 'No Bra' : 'Toggle No Bra'}
-          >
-            <BraToggleIcon
-              slashed={Boolean(draft.hideBaseBra)}
-              className="w-3.5 h-3.5 sm:w-4 sm:h-4"
-            />
-          </button>
-        </>
-      )}
+      {characterGender === 'female' && (() => {
+        const isBaseUnderwearHidden =
+          Boolean(draft.hideBaseBra) &&
+          Boolean(draft.hideBaseUnderwear) &&
+          !draft.underwearId &&
+          !draft.corewearId;
+        return (
+          <>
+            <span className="w-px h-4 bg-white/15 mx-0.5 sm:mx-1 shrink-0" aria-hidden="true" />
+            <button
+              type="button"
+              data-wardrobe-bra-toggle="true"
+              aria-pressed={isBaseUnderwearHidden}
+              onClick={() => {
+                soundEngine.playUiClick();
+                const nextHide = !isBaseUnderwearHidden;
+                setHistory((prev) =>
+                  pushWardrobeDraft(prev, {
+                    ...prev.present,
+                    underwearId: nextHide ? null : prev.present.underwearId,
+                    corewearId: nextHide ? null : prev.present.corewearId,
+                    hideBaseBra: nextHide,
+                    hideBaseUnderwear: nextHide,
+                  }),
+                );
+                showNotice(
+                  nextHide ? 'Bra & underwear hidden' : 'Base underwear restored',
+                );
+              }}
+              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+                isBaseUnderwearHidden
+                  ? 'bg-white text-slate-950'
+                  : 'text-white/85 hover:text-white hover:bg-white/12'
+              }`}
+              title={
+                isBaseUnderwearHidden
+                  ? 'Bra & Underwear Hidden (Click to Show)'
+                  : 'Hide Bra & Underwear'
+              }
+              aria-label={
+                isBaseUnderwearHidden
+                  ? 'Show Bra & Underwear'
+                  : 'Hide Bra & Underwear'
+              }
+            >
+              <BraToggleIcon
+                slashed={isBaseUnderwearHidden}
+                className="w-3.5 h-3.5 sm:w-4 sm:h-4"
+              />
+            </button>
+          </>
+        );
+      })()}
     </div>
   );
 
