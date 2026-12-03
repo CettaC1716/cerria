@@ -5,9 +5,32 @@ import {
   parseModularAssetSlotFragment,
 } from '../game/cerriaShadersAndAssets';
 import { classifyDefaultAvatarSlotFromMeshName } from '../game/cerriaWardrobeStudioRules';
+import { lookupPrebakedWardrobeThumb } from '../game/wardrobePrebakedThumbs';
 
 const thumbnailCache = new Map<string, string>();
 const inFlightRequests = new Map<string, Promise<string | null>>();
+
+// Serialize fallback WebGL thumbnail renders (1 per frame) so unbaked `#slot=` items
+// never cause a main-thread + GPU stall when a grid mounts.
+let fallbackRenderQueueTail: Promise<void> = Promise.resolve();
+
+function scheduleSerialFallback<T>(work: () => Promise<T>): Promise<T> {
+  const run = fallbackRenderQueueTail.then(async () => {
+    await new Promise<void>((resolve) => {
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => resolve());
+      } else {
+        setTimeout(resolve, 0);
+      }
+    });
+    return work();
+  });
+  fallbackRenderQueueTail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
 
 let sharedRenderer: THREE.WebGLRenderer | null = null;
 let sharedScene: THREE.Scene | null = null;
@@ -23,6 +46,7 @@ function scheduleIdleDispose(): void {
     idleDisposeTimer = null;
     if (sharedRenderer) {
       sharedRenderer.dispose();
+      sharedRenderer.forceContextLoss();
       sharedRenderer = null;
     }
     sharedScene = null;
@@ -77,24 +101,29 @@ function getOrCreateThumbRenderer(): {
 
 export function getCachedWardrobeItemThumbnail(glbPath: string | null): string | null {
   if (!glbPath) return null;
+  const prebaked = lookupPrebakedWardrobeThumb(glbPath);
+  if (prebaked) return prebaked;
   return thumbnailCache.get(glbPath) ?? null;
 }
 
 /**
- * Renders a crisp 160x160 transparent 3D preview of a modular apparel GLB (or a `#slot=...`
- * extracted piece from a full Blitz NPC avatar GLB) once using a pooled offscreen WebGLRenderer.
+ * Returns a pre-baked static 192x192 WebP thumbnail immediately when available (zero GLB download,
+ * zero WebGL context), or falls back to a serialized 1-per-frame offscreen WebGL render for
+ * `#slot=...` dynamic extracts.
  */
 export async function renderWardrobeItemThumbnail(
   glbPath: string | null,
 ): Promise<string | null> {
   if (!glbPath) return null;
+  const prebaked = lookupPrebakedWardrobeThumb(glbPath);
+  if (prebaked) return prebaked;
   const cached = thumbnailCache.get(glbPath);
   if (cached) return cached;
 
   const existing = inFlightRequests.get(glbPath);
   if (existing) return existing;
 
-  const task = (async (): Promise<string | null> => {
+  const task = scheduleSerialFallback(async (): Promise<string | null> => {
     try {
       const gltf = await loadModularApparelGltf(glbPath);
       if (!gltf?.scene) return null;
@@ -116,6 +145,7 @@ export async function renderWardrobeItemThumbnail(
             lower.includes('outline') ||
             lower.includes('_skin') ||
             lower.includes('basedoll') ||
+            lower.includes('icosphere') ||
             lower.startsWith('head_') ||
             lower.startsWith('ears_') ||
             lower.startsWith('col_') ||
@@ -187,12 +217,12 @@ export async function renderWardrobeItemThumbnail(
       ctx.renderer.clear();
       ctx.renderer.render(ctx.scene, ctx.camera);
 
-      const dataUrl = ctx.renderer.domElement.toDataURL('image/png');
+      const dataUrl = ctx.renderer.domElement.toDataURL('image/webp', 0.88);
       ctx.scene.remove(holder);
       for (const g of clonedGeos) {
         g.dispose();
       }
-      if (dataUrl && dataUrl.startsWith('data:image/png')) {
+      if (dataUrl && dataUrl.startsWith('data:image/')) {
         thumbnailCache.set(glbPath, dataUrl);
         return dataUrl;
       }
@@ -202,7 +232,7 @@ export async function renderWardrobeItemThumbnail(
     } finally {
       inFlightRequests.delete(glbPath);
     }
-  })();
+  });
 
   inFlightRequests.set(glbPath, task);
   return task;

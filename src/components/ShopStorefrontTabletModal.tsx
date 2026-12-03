@@ -100,7 +100,10 @@ import {
   type StorefrontTriedOnPieceSummary,
 } from './ShopProduct3DTurntable';
 import { getOrRenderScooterPortraitUrl } from './UrbanScooterShowroomModal';
-import { getOrRenderFurniturePortraitUrl } from './Furniture3dThumbnail';
+import {
+  getCachedFurniturePortraitUrl,
+  renderFurniturePortraitUrlAsync,
+} from './Furniture3dThumbnail';
 import {
   getCachedWardrobeItemThumbnail,
   renderWardrobeItemThumbnail,
@@ -827,13 +830,37 @@ const ArchitecturalBuildingDiorama: React.FC<{
   );
 };
 
+/**
+ * Isolated 1-second live countdown clock for the Atelier Drop header so the
+ * parent 6,700-line `ShopStorefrontTabletModal` tree never re-renders every second.
+ */
+const AtelierDropLiveClock: React.FC<{
+  startsAtMs: number;
+  endsAtMs: number;
+  initialEnded: boolean;
+}> = React.memo(({ startsAtMs, endsAtMs, initialEnded }) => {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    if (initialEnded) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [initialEnded, startsAtMs, endsAtMs]);
+
+  const countdown = evaluateAtelierDropCountdown(nowMs, startsAtMs, endsAtMs);
+  return <>{countdown.status === 'ended' ? 'Ended' : countdown.compactHms}</>;
+});
+AtelierDropLiveClock.displayName = 'AtelierDropLiveClock';
+
 const CatalogItemThumbnail: React.FC<{
   item: StoreCatalogItem;
   fallbackPrimaryHex: string;
   fallbackSecondaryHex: string;
   fallbackAccentHex: string;
   sizeClass?: string;
-}> = ({
+}> = React.memo(({
   item,
   fallbackPrimaryHex,
   fallbackSecondaryHex,
@@ -851,21 +878,29 @@ const CatalogItemThumbnail: React.FC<{
     item.archetype3d === 'motion_pose' && item.linkedInventoryItemId
       ? item.linkedInventoryItemId
       : null;
+  const furnitureId = !item.previewImageUrl && !outfitGlbPath && !motionItemId
+    ? (item.previewFurnitureId ?? null)
+    : null;
 
   const [glbThumbUrl, setGlbThumbUrl] = useState<string | null>(() => {
     if (outfitGlbPath) return getCachedWardrobeItemThumbnail(outfitGlbPath);
     if (motionItemId) return getCachedMotionSilhouetteThumbnail(motionItemId);
+    if (furnitureId) return getCachedFurniturePortraitUrl(furnitureId) || null;
     return null;
   });
 
   useEffect(() => {
-    if (!outfitGlbPath && !motionItemId) {
+    if (!outfitGlbPath && !motionItemId && !furnitureId) {
       setGlbThumbUrl(null);
       return;
     }
     const cached = outfitGlbPath
       ? getCachedWardrobeItemThumbnail(outfitGlbPath)
-      : getCachedMotionSilhouetteThumbnail(motionItemId);
+      : motionItemId
+        ? getCachedMotionSilhouetteThumbnail(motionItemId)
+        : furnitureId
+          ? getCachedFurniturePortraitUrl(furnitureId) || null
+          : null;
     if (cached) {
       setGlbThumbUrl(cached);
       return;
@@ -877,7 +912,11 @@ const CatalogItemThumbnail: React.FC<{
     const triggerRender = () => {
       const renderPromise = outfitGlbPath
         ? renderWardrobeItemThumbnail(outfitGlbPath)
-        : renderMotionSilhouetteThumbnail(motionItemId);
+        : motionItemId
+          ? renderMotionSilhouetteThumbnail(motionItemId)
+          : furnitureId
+            ? renderFurniturePortraitUrlAsync(furnitureId).then((u) => u || null)
+            : Promise.resolve(null);
       void renderPromise.then((url) => {
         if (!cancelled && url) {
           setGlbThumbUrl(url);
@@ -906,15 +945,14 @@ const CatalogItemThumbnail: React.FC<{
     return () => {
       cancelled = true;
     };
-  }, [outfitGlbPath, motionItemId]);
+  }, [outfitGlbPath, motionItemId, furnitureId]);
 
   const portraitSrc = useMemo(() => {
     if (item.previewImageUrl) return item.previewImageUrl;
     if (glbThumbUrl) return glbThumbUrl;
     if (item.previewScooterKind) return getOrRenderScooterPortraitUrl(item.previewScooterKind);
-    if (item.previewFurnitureId) return getOrRenderFurniturePortraitUrl(item.previewFurnitureId);
     return '';
-  }, [item.previewImageUrl, glbThumbUrl, item.previewScooterKind, item.previewFurnitureId]);
+  }, [item.previewImageUrl, glbThumbUrl, item.previewScooterKind]);
 
   if (portraitSrc) {
     const isBeautyThumb =
@@ -971,7 +1009,8 @@ const CatalogItemThumbnail: React.FC<{
       />
     </div>
   );
-};
+});
+CatalogItemThumbnail.displayName = 'CatalogItemThumbnail';
 
 export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps> = ({
   lotId,
@@ -1042,16 +1081,22 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
 
   const westPlazaDepts = useMemo(() => {
     void wardrobeCatalogRevision;
-    return buildWestPlazaDepartments();
-  }, [wardrobeCatalogRevision]);
+    return isWestPlazaHub
+      ? buildWestPlazaDepartments()
+      : ({} as ReturnType<typeof buildWestPlazaDepartments>);
+  }, [isWestPlazaHub, wardrobeCatalogRevision]);
   const centralPlazaDepts = useMemo(() => {
     void wardrobeCatalogRevision;
-    return buildCentralPlazaDepartments();
-  }, [wardrobeCatalogRevision]);
+    return isCentralPlazaHub
+      ? buildCentralPlazaDepartments()
+      : ({} as ReturnType<typeof buildCentralPlazaDepartments>);
+  }, [isCentralPlazaHub, wardrobeCatalogRevision]);
   const beachfrontHarborDepts = useMemo(() => {
     void wardrobeCatalogRevision;
-    return buildBeachfrontHarborDepartments();
-  }, [wardrobeCatalogRevision]);
+    return isBeachfrontHarborHub
+      ? buildBeachfrontHarborDepartments()
+      : ({} as ReturnType<typeof buildBeachfrontHarborDepartments>);
+  }, [isBeachfrontHarborHub, wardrobeCatalogRevision]);
 
   const [activeWestPlazaDept, setActiveWestPlazaDept] = useState<WestPlazaDepartmentId>(
     initialWestPlazaDepartment ?? 'outfits',
@@ -1070,7 +1115,29 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   const [genderFilter, setGenderFilter] = useState<'all' | 'male' | 'female'>('all');
   const [ownershipFilter, setOwnershipFilter] = useState<'all' | 'owned' | 'unowned'>('all');
   const [priceSort, setPriceSort] = useState<'default' | 'low_to_high' | 'high_to_low'>('default');
-  const [visibleStripCount, setVisibleStripCount] = useState<number>(48);
+  const [visibleStripCount, setVisibleStripCount] = useState<number>(24);
+  // Stagger heavy WebGL stages past the first paint so opening the catalog feels instant (< 20ms)
+  // and the building diorama + product turntable never compile shaders in the same frame!
+  const [is3dStageMounted, setIs3dStageMounted] = useState<boolean>(false);
+  const [isDioramaReady, setIsDioramaReady] = useState<boolean>(false);
+  useEffect(() => {
+    let raf1 = 0;
+    let raf2 = 0;
+    let raf3 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      setIs3dStageMounted(true);
+      raf2 = window.requestAnimationFrame(() => {
+        raf3 = window.requestAnimationFrame(() => {
+          setIsDioramaReady(true);
+        });
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      window.cancelAnimationFrame(raf3);
+    };
+  }, []);
 
   useEffect(() => {
     if (!filterOpen) return;
@@ -1102,9 +1169,11 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   useEffect(() => {
     if (!isDistrictHub) return;
     setAtelierDropNowMs(Date.now());
+    // Coarse 60-second check for window status only — the live 1-second HH:MM:SS display lives
+    // inside `<AtelierDropLiveClock />` so the full 6,700-line modal never re-renders every second!
     const id = window.setInterval(() => {
       setAtelierDropNowMs(Date.now());
-    }, 1000);
+    }, 60_000);
     return () => window.clearInterval(id);
   }, [isDistrictHub]);
 
@@ -1395,11 +1464,11 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
 
   const rawDeptItems = useMemo(() => {
     const base = isWestPlazaHub
-      ? activeWestDept.items
+      ? (activeWestDept?.items ?? [])
       : isCentralPlazaHub
-        ? activeCentralDept.items
+        ? (activeCentralDept?.items ?? [])
         : isBeachfrontHarborHub
-          ? activeHarborDeptData.items
+          ? (activeHarborDeptData?.items ?? [])
           : config.items;
     // Free wear belongs in the player's wardrobe, not in merchant catalogs.
     return base.filter((it) => storeItemUnitPrice(it) > 0);
@@ -1407,9 +1476,9 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
     isWestPlazaHub,
     isCentralPlazaHub,
     isBeachfrontHarborHub,
-    activeWestDept.items,
-    activeCentralDept.items,
-    activeHarborDeptData.items,
+    activeWestDept?.items,
+    activeCentralDept?.items,
+    activeHarborDeptData?.items,
     config.items,
   ]);
 
@@ -1496,7 +1565,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   ]);
 
   useEffect(() => {
-    setVisibleStripCount(48);
+    setVisibleStripCount(24);
   }, [
     activeWestPlazaDept,
     activeCentralPlazaDept,
@@ -2689,36 +2758,38 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
               : 'opacity-100 pointer-events-auto'
           }`}
         >
-          <ArchitecturalBuildingDiorama
-            formSpec={activeShopBuildingFormSpec}
-            customGlbPath={activeDioramaGlbPath}
-            customDioramaMode={activeDioramaMode}
-            brandName={
-              isWestPlazaHub
-                ? 'West Plaza Commercial Hub'
-                : isCentralPlazaHub
-                  ? 'Central Plaza Lifestyle Hub'
-                  : isBeachfrontHarborHub
-                    ? 'Beachfront Harbor Hub'
-                    : config.brandName
-            }
-            brandCategory={
-              isWestPlazaHub
-                ? 'OUTFITS · VEHICLES · APARTMENTS · FURNITURE'
-                : isCentralPlazaHub
-                  ? 'GLOW · CERRIA BITES & SIPS · RED STUDIO'
-                  : isBeachfrontHarborHub
-                    ? 'FISH MARKET · FISHING GEAR · BEACHWEAR · BEACH BAR'
-                    : config.brandCategory
-            }
-            footerTagline={isDistrictHub ? undefined : config.footerTagline}
-            bannerTheme={isDistrictHub ? undefined : config.bannerTheme}
-            accentHex={theme.accentHex}
-            billboardLogoUrl={billboardLogoUrl}
-            fullBleed
-            viewPreset={dioramaViewPreset}
-            cornerAnchorRef={shopDioramaAnchorRef}
-          />
+          {isDioramaReady && (
+            <ArchitecturalBuildingDiorama
+              formSpec={activeShopBuildingFormSpec}
+              customGlbPath={activeDioramaGlbPath}
+              customDioramaMode={activeDioramaMode}
+              brandName={
+                isWestPlazaHub
+                  ? 'West Plaza Commercial Hub'
+                  : isCentralPlazaHub
+                    ? 'Central Plaza Lifestyle Hub'
+                    : isBeachfrontHarborHub
+                      ? 'Beachfront Harbor Hub'
+                      : config.brandName
+              }
+              brandCategory={
+                isWestPlazaHub
+                  ? 'OUTFITS · VEHICLES · APARTMENTS · FURNITURE'
+                  : isCentralPlazaHub
+                    ? 'GLOW · CERRIA BITES & SIPS · RED STUDIO'
+                    : isBeachfrontHarborHub
+                      ? 'FISH MARKET · FISHING GEAR · BEACHWEAR · BEACH BAR'
+                      : config.brandCategory
+              }
+              footerTagline={isDistrictHub ? undefined : config.footerTagline}
+              bannerTheme={isDistrictHub ? undefined : config.bannerTheme}
+              accentHex={theme.accentHex}
+              billboardLogoUrl={billboardLogoUrl}
+              fullBleed
+              viewPreset={dioramaViewPreset}
+              cornerAnchorRef={shopDioramaAnchorRef}
+            />
+          )}
         </div>
 
         {/* ================================================================= */}
@@ -4796,30 +4867,48 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch my-auto md:h-[315px] shrink-0">
                   {/* Left: Interactive 3D Product Turntable Stage */}
                   <div className="md:col-span-5 flex flex-col relative">
-                    <ShopProduct3DTurntable
-                      archetype={activeItem.archetype3d}
-                      primaryHex={activeColor?.primaryHex ?? theme.accentHex}
-                      secondaryHex={activeColor?.secondaryHex ?? theme.darkButtonHex}
-                      accentHex={activeColor?.accentHex ?? theme.accentHex}
-                      stageBgHex={theme.stageBgHex}
-                      previewGlbPath={activeItem.previewGlbPath}
-                      previewFurnitureId={activeItem.previewFurnitureId}
-                      previewScooterKind={activeItem.previewScooterKind}
-                      previewCafeFoodId={activeItem.previewCafeFoodId}
-                      previewGiftKind={activeItem.previewGiftKind}
-                      previewMotionItemId={
-                        activeItem.archetype3d === 'motion_pose'
-                          ? (activeItem.linkedInventoryItemId ?? undefined)
-                          : undefined
-                      }
-                      previewImageUrl={effectivePreviewImageUrl}
-                      previewThumbFlipY={activeItem.previewThumbFlipY}
-                      previewImageAlt={activeItem.title}
-                      previewBeautyWardrobeItem={activeBeautyWardrobeItem}
-                      canTryOnAvatar={Boolean(activeWardrobeItem && isTryOnSupportedDepartment)}
-                      isTryingOnAvatar={isActiveItemTryingOn}
-                      onToggleTryOnAvatar={handleToggleTryOnActiveItem}
-                    />
+                    {is3dStageMounted ? (
+                      <ShopProduct3DTurntable
+                        archetype={activeItem.archetype3d}
+                        primaryHex={activeColor?.primaryHex ?? theme.accentHex}
+                        secondaryHex={activeColor?.secondaryHex ?? theme.darkButtonHex}
+                        accentHex={activeColor?.accentHex ?? theme.accentHex}
+                        stageBgHex={theme.stageBgHex}
+                        previewGlbPath={activeItem.previewGlbPath}
+                        previewFurnitureId={activeItem.previewFurnitureId}
+                        previewScooterKind={activeItem.previewScooterKind}
+                        previewCafeFoodId={activeItem.previewCafeFoodId}
+                        previewGiftKind={activeItem.previewGiftKind}
+                        previewMotionItemId={
+                          activeItem.archetype3d === 'motion_pose'
+                            ? (activeItem.linkedInventoryItemId ?? undefined)
+                            : undefined
+                        }
+                        previewImageUrl={effectivePreviewImageUrl}
+                        previewThumbFlipY={activeItem.previewThumbFlipY}
+                        previewImageAlt={activeItem.title}
+                        previewBeautyWardrobeItem={activeBeautyWardrobeItem}
+                        canTryOnAvatar={Boolean(activeWardrobeItem && isTryOnSupportedDepartment)}
+                        isTryingOnAvatar={isActiveItemTryingOn}
+                        onToggleTryOnAvatar={handleToggleTryOnActiveItem}
+                      />
+                    ) : (
+                      <div
+                        className="w-full h-full min-h-[260px] rounded-[24px] border flex items-center justify-center"
+                        style={{
+                          backgroundColor: theme.stageBgHex,
+                          borderColor: theme.borderHex,
+                        }}
+                      >
+                        <CatalogItemThumbnail
+                          item={activeItem}
+                          fallbackPrimaryHex={activeColor?.primaryHex ?? theme.accentHex}
+                          fallbackSecondaryHex={activeColor?.secondaryHex ?? theme.darkButtonHex}
+                          fallbackAccentHex={activeColor?.accentHex ?? theme.accentHex}
+                          sizeClass="w-36 h-36"
+                        />
+                      </div>
+                    )}
                     {isStoreItemOwned(activeItem) && (
                       <div
                         className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-[#16A34A] text-white text-[10px] font-extrabold tracking-wide uppercase flex items-center gap-1 shadow-sm pointer-events-none"
@@ -5355,9 +5444,11 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                         className="font-bold tracking-wide"
                         style={{ color: isDropEnded ? theme.mutedTextHex : theme.primaryTextHex }}
                       >
-                        {isDropEnded
-                          ? 'Ended'
-                          : atelierDropCountdown.compactHms}
+                        <AtelierDropLiveClock
+                          startsAtMs={atelierDropWindow.startsAtMs}
+                          endsAtMs={atelierDropWindow.endsAtMs}
+                          initialEnded={isDropEnded}
+                        />
                       </span>
                     </div>
                   </div>

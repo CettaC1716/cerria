@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Crown, Flower2, Maximize2, Rotate3d, Sparkles } from 'lucide-react';
 import { buildOriginalCerriaCatalogFurnitureMesh } from '../game/cerriaInteriorAssets';
@@ -12,10 +12,54 @@ import {
  * Studio portrait for a catalog furniture item, rendered once per catalogId
  * with our zero-WebGL Z-buffered UV-textured 2D triangle rasterizer so oak wood grain,
  * bouclé weave, ceramic speckles, leaf veins, and wireframe holograms render with full color,
- * then cached as a PNG data URL. Items without a 3D builder (house themes)
+ * then cached as a WebP/PNG data URL. Items without a 3D builder (house themes)
  * render curated architectural theme artwork + swatches.
  */
 const furniturePortraitCache = new Map<string, string>();
+const furniturePortraitInFlight = new Map<string, Promise<string>>();
+let furnitureQueueTail: Promise<void> = Promise.resolve();
+
+export function getCachedFurniturePortraitUrl(
+  catalogId: string,
+  aspectMode: 'landscape' | 'portrait' = 'landscape',
+): string {
+  if (!catalogId || catalogId.startsWith('theme_')) return '';
+  const cacheKey = aspectMode === 'portrait' ? `${catalogId}:portrait` : catalogId;
+  return furniturePortraitCache.get(cacheKey) ?? '';
+}
+
+export function renderFurniturePortraitUrlAsync(
+  catalogId: string,
+  aspectMode: 'landscape' | 'portrait' = 'landscape',
+): Promise<string> {
+  if (!catalogId || catalogId.startsWith('theme_')) return Promise.resolve('');
+  const cacheKey = aspectMode === 'portrait' ? `${catalogId}:portrait` : catalogId;
+  const cached = furniturePortraitCache.get(cacheKey);
+  if (cached) return Promise.resolve(cached);
+  const existing = furniturePortraitInFlight.get(cacheKey);
+  if (existing) return existing;
+
+  const task = furnitureQueueTail.then(async () => {
+    await new Promise<void>((resolve) => {
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => resolve());
+      } else {
+        setTimeout(resolve, 0);
+      }
+    });
+    try {
+      return getOrRenderFurniturePortraitUrl(catalogId, aspectMode);
+    } finally {
+      furniturePortraitInFlight.delete(cacheKey);
+    }
+  });
+  furnitureQueueTail = task.then(
+    () => undefined,
+    () => undefined,
+  );
+  furniturePortraitInFlight.set(cacheKey, task);
+  return task;
+}
 
 export function getOrRenderFurniturePortraitUrl(
   catalogId: string,
@@ -58,7 +102,7 @@ export function getOrRenderFurniturePortraitUrl(
     });
 
     if (drawnCount > 0) {
-      const dataUrl = offscreenCanvas.toDataURL('image/png');
+      const dataUrl = offscreenCanvas.toDataURL('image/webp', 0.88);
       if (dataUrl && dataUrl.startsWith('data:image/')) {
         furniturePortraitCache.set(cacheKey, dataUrl);
         return dataUrl;
@@ -124,14 +168,52 @@ export const Furniture3dThumbnail: React.FC<Furniture3dThumbnailProps> = ({
   onInspect,
 }) => {
   const resolvedSize = size ?? (compact ? 'compact' : 'normal');
-  const portraitUrl = useMemo(
-    () =>
-      getOrRenderFurniturePortraitUrl(
-        catalogId,
-        resolvedSize === 'portrait' ? 'portrait' : 'landscape',
-      ),
-    [catalogId, resolvedSize],
+  const aspectMode: 'landscape' | 'portrait' =
+    resolvedSize === 'portrait' ? 'portrait' : 'landscape';
+  const hostRef = useRef<HTMLDivElement | HTMLButtonElement | null>(null);
+  const [portraitUrl, setPortraitUrl] = useState<string>(() =>
+    getCachedFurniturePortraitUrl(catalogId, aspectMode),
   );
+
+  useEffect(() => {
+    const cached = getCachedFurniturePortraitUrl(catalogId, aspectMode);
+    if (cached) {
+      setPortraitUrl(cached);
+      return;
+    }
+    setPortraitUrl('');
+    if (!catalogId || catalogId.startsWith('theme_')) return;
+
+    let cancelled = false;
+    const kickRender = () => {
+      void renderFurniturePortraitUrlAsync(catalogId, aspectMode).then((url) => {
+        if (!cancelled && url) setPortraitUrl(url);
+      });
+    };
+
+    const el = hostRef.current;
+    if (el && typeof IntersectionObserver !== 'undefined') {
+      const obs = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            obs.disconnect();
+            kickRender();
+          }
+        },
+        { rootMargin: '160px' },
+      );
+      obs.observe(el);
+      return () => {
+        cancelled = true;
+        obs.disconnect();
+      };
+    }
+
+    kickRender();
+    return () => {
+      cancelled = true;
+    };
+  }, [catalogId, aspectMode]);
   const heightClass =
     resolvedSize === 'portrait'
       ? 'h-full'
@@ -254,6 +336,9 @@ export const Furniture3dThumbnail: React.FC<Furniture3dThumbnailProps> = ({
   if (isInteractive) {
     return (
       <button
+        ref={(node) => {
+          hostRef.current = node;
+        }}
         type="button"
         data-furniture-3d-thumb={catalogId}
         aria-label={`Inspect ${name} in 3D`}
@@ -272,6 +357,9 @@ export const Furniture3dThumbnail: React.FC<Furniture3dThumbnailProps> = ({
 
   return (
     <div
+      ref={(node) => {
+        hostRef.current = node;
+      }}
       data-furniture-3d-thumb={catalogId}
       className={`group relative w-full ${heightClass} ${surfaceClass} overflow-hidden flex items-center justify-center`}
     >

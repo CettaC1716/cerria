@@ -1173,6 +1173,11 @@ export default function App() {
     void import('./components/WardrobeStudioModal');
     void preloadAndDecodeSingleImage(wardrobeStudioBackdropUrl);
     void loadExternalWardrobeCatalogs();
+    // Prefetch the Shop Catalog modal chunk during idle time so opening any store has zero chunk stall.
+    const idleTimer = window.setTimeout(() => {
+      void import('./components/ShopStorefrontTabletModal');
+    }, 900);
+    return () => window.clearTimeout(idleTimer);
   }, [isPreloadComplete]);
   const [walletConnectInput, setWalletConnectInput] = useState<string>(() => {
     if (typeof window !== 'undefined') {
@@ -1969,12 +1974,15 @@ export default function App() {
   const [harborInitialDept, setHarborInitialDept] =
     useState<BeachfrontHarborDepartmentId | null>(null);
   const openWestPlazaCatalog = useCallback((dept: WestPlazaDepartmentId | null = null) => {
+    // Pause background 3D city immediately on click before React mounts the storefront modal
+    window.dispatchEvent(new CustomEvent('wardrobe-studio-pause', { detail: { paused: true } }));
     setIsRealEstateCatalogModalOpen(false);
     setWestPlazaInitialDept(dept);
     setDistrictStorefrontMap(loadPersistedStorefrontCatalogMap());
     setActiveDistrictPlazaCatalog('WEST-PLAZA');
   }, []);
   const openHarborCatalog = useCallback((dept: BeachfrontHarborDepartmentId | null = null) => {
+    window.dispatchEvent(new CustomEvent('wardrobe-studio-pause', { detail: { paused: true } }));
     setIsRealEstateCatalogModalOpen(false);
     setActiveSpecialModal('none');
     setHarborInitialDept(dept);
