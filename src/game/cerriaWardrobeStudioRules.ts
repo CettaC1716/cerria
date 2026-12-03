@@ -1964,7 +1964,7 @@ export function loadExternalWardrobeCatalogs(): Promise<number> {
     const [beautyRes, animRes, fittedRes, underwearRes] = await Promise.all([
       fetch('/assets/beauty/catalog.json').then((r) => (r.ok ? (r.json() as Promise<RawBeautyCatalogJson>) : null)).catch(() => null),
       fetch('/assets/animations/catalog.json').then((r) => (r.ok ? (r.json() as Promise<RawAnimCatalogJson>) : null)).catch(() => null),
-      fetch('/assets/outfit/fitted/catalog.json').then((r) => (r.ok ? (r.json() as Promise<RawFittedOutfitCatalogJson>) : null)).catch(() => null),
+      fetch('/assets/outfit/fitted/catalog.json?v=20261203v2').then((r) => (r.ok ? (r.json() as Promise<RawFittedOutfitCatalogJson>) : null)).catch(() => null),
       fetch('/assets/underwear/catalog.json').then((r) => (r.ok ? (r.json() as Promise<RawUnderwearCatalogJson>) : null)).catch(() => null),
     ]);
 

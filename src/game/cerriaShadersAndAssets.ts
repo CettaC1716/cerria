@@ -17566,6 +17566,13 @@ export function parseModularAssetSlotFragment(
 }
 
 /**
+ * Cache-busting revision tag appended to `/assets/outfit/*.glb` requests so browsers
+ * that previously cached an older GLB under `immutable` headers immediately fetch
+ * redesigned outfit textures on reload without requiring manual cache clearing.
+ */
+export const OUTFIT_GLB_CACHE_VERSION = '20261203v2';
+
+/**
  * Loads and caches a modular apparel `.glb` (including slot-extracted NPC avatar GLBs like
  * `/assets/avatars/cerria-female-01.glb#slot=torso`), converting its clothing and outline materials
  * to match the stylized player avatar shader pipeline while sharing a single cached GLB per file.
@@ -17578,6 +17585,10 @@ export function loadModularApparelGltf(assetUrl: string): Promise<GLTF | null> {
   const preservePbr =
     /_pbr(?:_|\.glb|$)/i.test(basePath) || /(?:^|&)pbr=(?:1|true)(?:&|$)/i.test(rawFrag);
   const normalizedUrl = encodeURI(basePath);
+  const fetchUrl =
+    normalizedUrl.startsWith('/assets/outfit/') && !/[?&]v=/.test(normalizedUrl)
+      ? `${normalizedUrl}${normalizedUrl.includes('?') ? '&' : '?'}v=${OUTFIT_GLB_CACHE_VERSION}`
+      : normalizedUrl;
   const cacheKey = preservePbr ? `${normalizedUrl}#pbr=1` : normalizedUrl;
   const existing = modularApparelGltfPromiseCache.get(cacheKey);
   if (existing) {
@@ -17589,7 +17600,7 @@ export function loadModularApparelGltf(assetUrl: string): Promise<GLTF | null> {
   loader.setMeshoptDecoder(MeshoptDecoder);
   const promise = new Promise<GLTF | null>((resolve) => {
     loader.load(
-      normalizedUrl,
+      fetchUrl,
       (gltf) => {
         resolve(prepareModularApparelGltfMaterials(gltf, { preservePbr }));
       },
