@@ -54,8 +54,12 @@ export interface AtelierDropEditorialSlot {
   editionHeaderLabel: string;
   rarity: AtelierDropRarity;
   priceRespite: number;
-  editionCap: number;
-  remainingMint: number;
+  /** `null` means Unlimited Open Edition for the duration of the 30-day drop window. */
+  editionCap: number | null;
+  /** Remaining supply for capped drops, or `null` when unlimited. */
+  remainingMint: number | null;
+  /** Initial minted count for unlimited open editions (defaults to 0). */
+  initialMintedCount?: number;
   description: string;
   dropEventLabel: string;
   tokenStandardLabel: string;
@@ -67,8 +71,9 @@ export interface AtelierDropShowcaseItem {
   slotId: string;
   editionHeaderLabel: string;
   rarity: AtelierDropRarity;
-  editionCap: number;
-  remainingMint: number;
+  isUnlimited: boolean;
+  editionCap: number | null;
+  remainingMint: number | null;
   mintedCount: number;
   mintedPercent: number;
   dropEventLabel: string;
@@ -102,10 +107,10 @@ export const HANA_WEST_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
   id: 'hana-west-plaza-atelier-drop-01',
   backLinkLabel: '← BACK TO WEST PLAZA HOME',
   footerTitle: 'Atelier Drop · Hana NFT Collection',
-  eventPillLabel: 'LIMITED-TIME NFT EVENT',
+  eventPillLabel: '30-DAY OPEN EDITION',
   title: 'Atelier Drop',
   curatorLine: 'CURATED BY HANA · WEST PLAZA COMMERCIAL HUB',
-  collectionHeading: 'HANA ATELIER NFT COLLECTION (6 LIMITED EDITIONS)',
+  collectionHeading: 'HANA ATELIER NFT COLLECTION (6 OPEN EDITIONS)',
   collectionBadge: 'ATELIER GENESIS',
   tokenStandardBadge: 'NEP-245 NFT',
   slots: [
@@ -113,13 +118,14 @@ export const HANA_WEST_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
       slotId: 'atelier_drop_01',
       sourceDepartment: 'outfits',
       title: 'Atelier Blaze Crop Top',
-      editionHeaderLabel: 'ATELIER DROP · BLAZE EDITION 01/15',
+      editionHeaderLabel: 'ATELIER DROP · OPEN EDITION 01',
       rarity: 'Genesis',
       priceRespite: 65,
-      editionCap: 15,
-      remainingMint: 5,
+      editionCap: null,
+      remainingMint: null,
+      initialMintedCount: 0,
       description:
-        'Fiery Blaze Red cropped sweatshirt featuring the signature cutout CERRIA sakura emblem (Women). Numbered Hana West Plaza Atelier NFT edition.',
+        'Fiery Blaze Red cropped sweatshirt featuring the signature cutout CERRIA sakura emblem (Women). Unlimited 30-day Hana West Plaza Atelier NFT edition.',
       dropEventLabel: 'Hana Atelier Blaze Red',
       tokenStandardLabel: 'NEP-245 NFT',
       avatarDeliveryLabel: 'Wardrobe & Personal Bag',
@@ -129,13 +135,14 @@ export const HANA_WEST_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
       slotId: 'atelier_drop_02',
       sourceDepartment: 'outfits',
       title: 'Atelier Blaze Street Tee',
-      editionHeaderLabel: 'ATELIER DROP · BLAZE EDITION 02/15',
+      editionHeaderLabel: 'ATELIER DROP · OPEN EDITION 02',
       rarity: 'Couture',
       priceRespite: 65,
-      editionCap: 15,
-      remainingMint: 4,
+      editionCap: null,
+      remainingMint: null,
+      initialMintedCount: 0,
       description:
-        'Fiery Blaze Red relaxed street tee stamped with the crisp white CERRIA sakura crest (Men). Minted as a numbered Atelier collector edition.',
+        'Fiery Blaze Red relaxed street tee stamped with the crisp white CERRIA sakura crest (Men). Unlimited 30-day Atelier collector edition.',
       dropEventLabel: 'Hana Atelier Blaze Red',
       tokenStandardLabel: 'NEP-245 NFT',
       avatarDeliveryLabel: 'Wardrobe & Personal Bag',
@@ -145,11 +152,12 @@ export const HANA_WEST_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
       slotId: 'atelier_drop_03',
       sourceDepartment: 'outfits',
       title: 'Atelier Blaze White Cap',
-      editionHeaderLabel: 'ATELIER DROP · SIGNATURE EDITION 03/15',
+      editionHeaderLabel: 'ATELIER DROP · OPEN EDITION 03',
       rarity: 'Signature',
       priceRespite: 45,
-      editionCap: 15,
-      remainingMint: 6,
+      editionCap: null,
+      remainingMint: null,
+      initialMintedCount: 0,
       description:
         'Crisp white unisex baseball cap embroidered with the fiery red CERRIA sakura emblem. Auto-fits both Women & Men rigs with seamless crown hair tuck.',
       dropEventLabel: 'Hana Atelier Blaze Red',
@@ -161,11 +169,12 @@ export const HANA_WEST_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
       slotId: 'atelier_drop_04',
       sourceDepartment: 'outfits',
       title: 'Atelier White Cotton Shorts',
-      editionHeaderLabel: 'ATELIER DROP · HERITAGE EDITION 04/15',
+      editionHeaderLabel: 'ATELIER DROP · OPEN EDITION 04',
       rarity: 'Heritage',
       priceRespite: 55,
-      editionCap: 15,
-      remainingMint: 5,
+      editionCap: null,
+      remainingMint: null,
+      initialMintedCount: 0,
       description:
         'Smooth tailored white cotton-twill shorts with clean pocket stitching, belt loops, and brushed silver button (Women).',
       dropEventLabel: 'Hana Atelier Blaze Red',
@@ -177,11 +186,12 @@ export const HANA_WEST_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
       slotId: 'atelier_drop_05',
       sourceDepartment: 'outfits',
       title: 'Atelier White Belted Shorts',
-      editionHeaderLabel: 'ATELIER DROP · COUTURE EDITION 05/15',
+      editionHeaderLabel: 'ATELIER DROP · OPEN EDITION 05',
       rarity: 'Couture',
       priceRespite: 55,
-      editionCap: 15,
-      remainingMint: 4,
+      editionCap: null,
+      remainingMint: null,
+      initialMintedCount: 0,
       description:
         'Crisp white tailored cuffed shorts finished with a jet-black leather belt, white belt loops, and warm gold buckle (Men).',
       dropEventLabel: 'Hana Atelier Blaze Red',
@@ -193,11 +203,12 @@ export const HANA_WEST_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
       slotId: 'atelier_drop_06',
       sourceDepartment: 'outfits',
       title: 'Atelier Blaze Court Sneakers',
-      editionHeaderLabel: 'ATELIER DROP · RUNWAY EDITION 06/15',
+      editionHeaderLabel: 'ATELIER DROP · OPEN EDITION 06',
       rarity: 'Signature',
       priceRespite: 60,
-      editionCap: 15,
-      remainingMint: 3,
+      editionCap: null,
+      remainingMint: null,
+      initialMintedCount: 0,
       description:
         'Fiery Blaze Red unisex court sneakers finished with crisp white shoelaces and signature red heart lace charm.',
       dropEventLabel: 'Hana Atelier Blaze Red',
@@ -212,10 +223,10 @@ export const NADIA_CENTRAL_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
   id: 'nadia-central-plaza-atelier-drop-01',
   backLinkLabel: '← BACK TO CENTRAL PLAZA HOME',
   footerTitle: 'Atelier Drop · Nadia NFT Collection',
-  eventPillLabel: 'LIMITED-TIME NFT EVENT',
+  eventPillLabel: '30-DAY OPEN EDITION',
   title: 'Atelier Drop',
   curatorLine: 'CURATED BY NADIA · CENTRAL PLAZA LIFESTYLE HUB',
-  collectionHeading: 'NADIA ATELIER NFT COLLECTION (6 LIMITED EDITIONS)',
+  collectionHeading: 'NADIA ATELIER NFT COLLECTION (6 OPEN EDITIONS)',
   collectionBadge: 'PLAZA GENESIS',
   tokenStandardBadge: 'NEP-245 NFT',
   slots: [
@@ -223,13 +234,14 @@ export const NADIA_CENTRAL_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
       slotId: 'nadia_drop_01',
       sourceDepartment: 'glow',
       title: 'Atelier Lumière Glow Edit',
-      editionHeaderLabel: 'ATELIER DROP · GLOW EDITION 01/15',
+      editionHeaderLabel: 'ATELIER DROP · OPEN EDITION 01',
       rarity: 'Glow',
       priceRespite: 45,
-      editionCap: 15,
-      remainingMint: 5,
+      editionCap: null,
+      remainingMint: null,
+      initialMintedCount: 0,
       description:
-        'Limited-time Nadia Central Plaza Beauty Atelier NFT release. Luminous editorial look crafted for Central Plaza twilight promenades with on-chain provenance certificate.',
+        '30-day Open Edition Nadia Central Plaza Beauty Atelier NFT release. Luminous editorial look crafted for Central Plaza twilight promenades with on-chain provenance certificate.',
       dropEventLabel: 'Nadia Plaza Genesis',
       tokenStandardLabel: 'NEP-245 NFT',
       avatarDeliveryLabel: 'Beauty Studio & Personal Bag',
@@ -239,13 +251,14 @@ export const NADIA_CENTRAL_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
       slotId: 'nadia_drop_02',
       sourceDepartment: 'glow',
       title: 'Atelier Velvet Rose Palette',
-      editionHeaderLabel: 'ATELIER DROP · GLOW EDITION 02/15',
+      editionHeaderLabel: 'ATELIER DROP · OPEN EDITION 02',
       rarity: 'Glow',
       priceRespite: 50,
-      editionCap: 15,
-      remainingMint: 4,
+      editionCap: null,
+      remainingMint: null,
+      initialMintedCount: 0,
       description:
-        'Warm rose-terracotta studio makeup capsule curated by Nadia at Central Plaza Lifestyle Hub. Numbered 15-unit collector edition.',
+        'Warm rose-terracotta studio makeup capsule curated by Nadia at Central Plaza Lifestyle Hub. Unlimited 30-day collector edition.',
       dropEventLabel: 'Nadia Plaza Genesis',
       tokenStandardLabel: 'NEP-245 NFT',
       avatarDeliveryLabel: 'Beauty Studio & Personal Bag',
@@ -255,11 +268,12 @@ export const NADIA_CENTRAL_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
       slotId: 'nadia_drop_03',
       sourceDepartment: 'bites_sips',
       title: 'Atelier Gold Matcha Reserve',
-      editionHeaderLabel: 'ATELIER DROP · CULINARY EDITION 03/15',
+      editionHeaderLabel: 'ATELIER DROP · OPEN EDITION 03',
       rarity: 'Culinary',
       priceRespite: 35,
-      editionCap: 15,
-      remainingMint: 6,
+      editionCap: null,
+      remainingMint: null,
+      initialMintedCount: 0,
       description:
         'Ceremonial first-harvest Uji matcha & gilded ceramic cup edition from Cerria Bites & Sips, giftable across Central Plaza.',
       dropEventLabel: 'Nadia Plaza Genesis',
@@ -271,13 +285,14 @@ export const NADIA_CENTRAL_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
       slotId: 'nadia_drop_04',
       sourceDepartment: 'bites_sips',
       title: 'Atelier Glasshouse Tart Box',
-      editionHeaderLabel: 'ATELIER DROP · CULINARY EDITION 04/15',
+      editionHeaderLabel: 'ATELIER DROP · OPEN EDITION 04',
       rarity: 'Culinary',
       priceRespite: 40,
-      editionCap: 15,
-      remainingMint: 5,
+      editionCap: null,
+      remainingMint: null,
+      initialMintedCount: 0,
       description:
-        'Signature Glasshouse patisserie gift box wrapped in Nadia’s numbered Atelier ribbon for limited-window collectors.',
+        'Signature Glasshouse patisserie gift box wrapped in Nadia’s Atelier ribbon for 30-day Open Edition collectors.',
       dropEventLabel: 'Nadia Plaza Genesis',
       tokenStandardLabel: 'NEP-245 NFT',
       avatarDeliveryLabel: 'Bites & Sips · Personal Bag',
@@ -287,11 +302,12 @@ export const NADIA_CENTRAL_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
       slotId: 'nadia_drop_05',
       sourceDepartment: 'red_studio',
       title: 'Atelier Runway Pose Suite',
-      editionHeaderLabel: 'ATELIER DROP · MOTION EDITION 05/15',
+      editionHeaderLabel: 'ATELIER DROP · OPEN EDITION 05',
       rarity: 'Motion',
       priceRespite: 60,
-      editionCap: 15,
-      remainingMint: 3,
+      editionCap: null,
+      remainingMint: null,
+      initialMintedCount: 0,
       description:
         'Exclusive RED Studio choreography pose pack curated by Nadia for Central Plaza fountain photo shoots.',
       dropEventLabel: 'Nadia Plaza Genesis',
@@ -303,13 +319,14 @@ export const NADIA_CENTRAL_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
       slotId: 'nadia_drop_06',
       sourceDepartment: 'red_studio',
       title: 'Atelier Starlight Dance Reel',
-      editionHeaderLabel: 'ATELIER DROP · DANCE EDITION 06/15',
+      editionHeaderLabel: 'ATELIER DROP · OPEN EDITION 06',
       rarity: 'Motion',
       priceRespite: 75,
-      editionCap: 15,
-      remainingMint: 3,
+      editionCap: null,
+      remainingMint: null,
+      initialMintedCount: 0,
       description:
-        'Limited-edition RED Studio headline dance sequence minted strictly during Nadia’s Central Plaza timed drop.',
+        '30-day Open Edition RED Studio headline dance sequence minted during Nadia’s Central Plaza seasonal drop.',
       dropEventLabel: 'Nadia Plaza Genesis',
       tokenStandardLabel: 'NEP-245 NFT',
       avatarDeliveryLabel: 'RED Studio & Personal Bag',
@@ -435,10 +452,17 @@ function resolveShowcaseItemsFromDepartmentMap(
     if (!bestItem) continue;
     usedSourceIds.add(bestItem.id);
 
-    const remainingMint = Math.max(0, Math.min(slot.editionCap, slot.remainingMint));
-    const mintedCount = Math.max(0, slot.editionCap - remainingMint);
-    const mintedPercent =
-      slot.editionCap > 0 ? Math.min(100, Math.round((mintedCount / slot.editionCap) * 100)) : 100;
+    const cap = slot.editionCap;
+    const isUnlimited = cap === null || cap <= 0;
+    const remainingMint = isUnlimited
+      ? null
+      : Math.max(0, Math.min(cap, slot.remainingMint ?? cap));
+    const mintedCount = isUnlimited
+      ? Math.max(0, slot.initialMintedCount ?? 0)
+      : Math.max(0, cap - (remainingMint ?? 0));
+    const mintedPercent = isUnlimited
+      ? 100
+      : Math.min(100, Math.round((mintedCount / cap) * 100));
 
     const dropCatalogItem: StoreCatalogItem = {
       ...bestItem,
@@ -450,14 +474,21 @@ function resolveShowcaseItemsFromDepartmentMap(
       basePriceRespite: slot.priceRespite,
       priceCurrency: 'RESPITE',
       basePriceCercoin: 0,
-      escrowStockCount: remainingMint,
-      optionTiers: [{ id: 'edition', label: `${slot.editionCap} Editions`, priceDeltaRespite: 0 }],
+      escrowStockCount: isUnlimited ? 999999 : (remainingMint ?? 0),
+      optionTiers: [
+        {
+          id: 'edition',
+          label: isUnlimited ? 'Open Edition · 30d' : `${slot.editionCap} Editions`,
+          priceDeltaRespite: 0,
+        },
+      ],
     };
 
     resolved.push({
       slotId: slot.slotId,
       editionHeaderLabel: slot.editionHeaderLabel,
       rarity: slot.rarity,
+      isUnlimited,
       editionCap: slot.editionCap,
       remainingMint,
       mintedCount,

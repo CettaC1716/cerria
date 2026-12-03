@@ -59,7 +59,10 @@ test('resolveAtelierDropShowcaseItems maps 6 unique West Plaza (Hana) limited ed
   for (const entry of showcase) {
     assert.equal(entry.catalogItem.priceCurrency, 'RESPITE');
     assert.ok(entry.catalogItem.basePriceRespite > 0);
-    assert.ok(entry.remainingMint > 0 && entry.remainingMint <= entry.editionCap);
+    assert.equal(entry.isUnlimited, true);
+    assert.equal(entry.editionCap, null);
+    assert.equal(entry.remainingMint, null);
+    assert.ok(entry.mintedCount >= 0);
     assert.ok(
       entry.catalogItem.previewGlbPath?.includes('cerria_') &&
         entry.catalogItem.previewGlbPath?.includes('atelier'),
@@ -68,7 +71,7 @@ test('resolveAtelierDropShowcaseItems maps 6 unique West Plaza (Hana) limited ed
   }
 });
 
-test('resolveCentralPlazaAtelierDropShowcaseItems maps 6 unique Central Plaza (Nadia) limited editions with RESPITE pricing', () => {
+test('resolveCentralPlazaAtelierDropShowcaseItems maps 6 unique Central Plaza (Nadia) open editions with RESPITE pricing', () => {
   const depts = buildCentralPlazaDepartments();
   const showcase = resolveCentralPlazaAtelierDropShowcaseItems(
     depts,
@@ -82,6 +85,9 @@ test('resolveCentralPlazaAtelierDropShowcaseItems maps 6 unique Central Plaza (N
   for (const entry of showcase) {
     assert.equal(entry.catalogItem.priceCurrency, 'RESPITE');
     assert.ok(entry.catalogItem.basePriceRespite > 0);
-    assert.ok(entry.remainingMint > 0 && entry.remainingMint <= entry.editionCap);
+    assert.equal(entry.isUnlimited, true);
+    assert.equal(entry.editionCap, null);
+    assert.equal(entry.remainingMint, null);
+    assert.ok(entry.mintedCount >= 0);
   }
 });

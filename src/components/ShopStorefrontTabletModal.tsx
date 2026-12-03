@@ -1140,6 +1140,32 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   const [selectedAtelierDropSlotId, setSelectedAtelierDropSlotId] = useState<string>(
     activeAtelierDropSpec.slots[0]?.slotId ?? 'atelier_drop_01',
   );
+  const [atelierDropMintedCounts, setAtelierDropMintedCounts] = useState<Record<string, number>>(
+    () => {
+      try {
+        const raw = window.localStorage.getItem('cerria_atelier_drop_minted_v1');
+        if (!raw) return {};
+        const parsed = JSON.parse(raw) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed as Record<string, number>;
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+      return {};
+    },
+  );
+  const recordAtelierDropMint = useCallback((itemId: string) => {
+    setAtelierDropMintedCounts((prev) => {
+      const next = { ...prev, [itemId]: (prev[itemId] ?? 0) + 1 };
+      try {
+        window.localStorage.setItem('cerria_atelier_drop_minted_v1', JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
   const activeAtelierDropEntry = useMemo(
     () =>
       atelierDropShowcaseItems.find((entry) => entry.slotId === selectedAtelierDropSlotId) ??
@@ -2336,6 +2362,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
         };
       }
       soundEngine.playUiSuccess();
+      recordAtelierDropMint(item.id);
       return {
         ok: true,
         message: `${item.title} is now in your Wardrobe & My Things.`,
@@ -5129,15 +5156,37 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
             const dropColor = dropItem.colorVariants[0];
             const dropOwned = isStoreItemOwned(dropItem);
             const isDropEnded = atelierDropCountdown.status === 'ended';
-            const isSoldOut = activeAtelierDropEntry.remainingMint <= 0;
+            const isUnlimitedEdition = activeAtelierDropEntry.isUnlimited;
+            const isSoldOut =
+              !isUnlimitedEdition && (activeAtelierDropEntry.remainingMint ?? 0) <= 0;
             const mintedCount = Math.max(
-              0,
-              activeAtelierDropEntry.editionCap - activeAtelierDropEntry.remainingMint,
+              activeAtelierDropEntry.mintedCount + (atelierDropMintedCounts[dropItem.id] ?? 0),
+              dropOwned ? 1 : 0,
             );
-            const mintProgressPct = Math.min(
+            const windowSpanMs = Math.max(
+              1,
+              atelierDropWindow.endsAtMs - atelierDropWindow.startsAtMs,
+            );
+            const windowElapsedPct = Math.min(
               100,
-              Math.max(0, Math.round((mintedCount / Math.max(1, activeAtelierDropEntry.editionCap)) * 100)),
+              Math.max(
+                4,
+                Math.round(
+                  ((atelierDropNowMs - atelierDropWindow.startsAtMs) / windowSpanMs) * 100,
+                ),
+              ),
             );
+            const mintProgressPct = isUnlimitedEdition
+              ? isDropEnded
+                ? 100
+                : windowElapsedPct
+              : Math.min(
+                  100,
+                  Math.max(
+                    0,
+                    Math.round((mintedCount / Math.max(1, activeAtelierDropEntry.editionCap ?? 1)) * 100),
+                  ),
+                );
             const slotIndex = Math.max(
               0,
               atelierDropShowcaseItems.findIndex((e) => e.slotId === activeAtelierDropEntry.slotId),
@@ -5321,8 +5370,9 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                         style={{ color: theme.accentHex }}
                       >
                         <span className="tabular-nums">
-                          Edition {String(slotIndex + 1).padStart(2, '0')} of{' '}
-                          {activeAtelierDropEntry.editionCap}
+                          {isUnlimitedEdition
+                            ? `Open Edition ${String(slotIndex + 1).padStart(2, '0')} of ${String(atelierDropShowcaseItems.length).padStart(2, '0')}`
+                            : `Edition ${String(slotIndex + 1).padStart(2, '0')} of ${activeAtelierDropEntry.editionCap}`}
                         </span>
                         <span aria-hidden="true">·</span>
                         <span>{activeAtelierDropEntry.rarity}</span>
@@ -5359,19 +5409,28 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       </p>
                     </div>
 
-                    {/* Mint Allocation Progress Bar */}
+                    {/* Mint Status & Open Edition Counter */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs tabular-nums">
                         <span className="font-semibold" style={{ color: theme.primaryTextHex }}>
-                          {mintedCount} / {activeAtelierDropEntry.editionCap} minted
+                          {isUnlimitedEdition
+                            ? `${mintedCount.toLocaleString()} minted`
+                            : `${mintedCount} / ${activeAtelierDropEntry.editionCap} minted`}
                         </span>
                         <span
                           className="font-semibold"
-                          style={{ color: isSoldOut ? theme.mutedTextHex : theme.accentHex }}
+                          style={{
+                            color:
+                              isDropEnded || isSoldOut ? theme.mutedTextHex : theme.accentHex,
+                          }}
                         >
-                          {isSoldOut
-                            ? 'Sold out'
-                            : `${activeAtelierDropEntry.remainingMint} remaining`}
+                          {isDropEnded
+                            ? 'Mint closed'
+                            : isUnlimitedEdition
+                              ? 'Unlimited · 30d Open Edition'
+                              : isSoldOut
+                                ? 'Sold out'
+                                : `${activeAtelierDropEntry.remainingMint} remaining`}
                         </span>
                       </div>
                       <div
@@ -5525,7 +5584,8 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                               className="mt-0.5 text-[10px] font-medium tabular-nums whitespace-nowrap"
                               style={{ color: isSelected ? theme.accentHex : theme.mutedTextHex }}
                             >
-                              {entry.catalogItem.basePriceRespite} R · {entry.remainingMint} left
+                              {entry.catalogItem.basePriceRespite} R ·{' '}
+                              {entry.isUnlimited ? 'Open' : `${entry.remainingMint} left`}
                             </span>
                           </button>
                         );
