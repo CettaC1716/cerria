@@ -339,6 +339,7 @@ const Garment3DPreviewCanvas: React.FC<{
       for (const g of clonedGeometries) {
         g.dispose();
       }
+      renderer.forceContextLoss();
       renderer.dispose();
     };
   }, [glbPath, fitPreviewGender]);

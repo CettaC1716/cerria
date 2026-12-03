@@ -1090,6 +1090,15 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
       : 'home',
   );
   const [atelierDropNowMs, setAtelierDropNowMs] = useState<number>(() => Date.now());
+  // Pause the background 3D city world while the fullscreen storefront tablet is open so
+  // storefront turntables & avatar try-on never contend with CerriaArena for WebGL GPU resources,
+  // and cleanly resume the city loop the instant the storefront closes.
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('wardrobe-studio-pause', { detail: { paused: true } }));
+    return () => {
+      window.dispatchEvent(new CustomEvent('wardrobe-studio-pause', { detail: { paused: false } }));
+    };
+  }, []);
   useEffect(() => {
     if (!isDistrictHub) return;
     setAtelierDropNowMs(Date.now());
@@ -5299,7 +5308,7 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
                       >
                         {isDropEnded
                           ? 'Ended'
-                          : `${String(atelierDropCountdown.totalHours).padStart(2, '0')} : ${String(atelierDropCountdown.minutes).padStart(2, '0')} : ${String(atelierDropCountdown.seconds).padStart(2, '0')}`}
+                          : atelierDropCountdown.compactHms}
                       </span>
                     </div>
                   </div>

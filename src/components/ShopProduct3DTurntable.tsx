@@ -2154,6 +2154,7 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
       shadowTex.dispose();
       envTarget.dispose();
       Object.values(mats).forEach((m) => m.dispose());
+      renderer.forceContextLoss();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -3109,6 +3110,7 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
       lampBulbGeo.dispose();
       lampBulbMat.dispose();
       for (const d of clonedDisposables) d.dispose();
+      renderer.forceContextLoss();
       renderer.dispose();
       requestRenderRef.current = null;
       syncPoseTargetRef.current = null;
@@ -3720,7 +3722,11 @@ export const StorefrontAvatarTryOnStage: React.FC<StorefrontAvatarTryOnStageProp
       floorShadowGeo.dispose();
       floorShadowMat.dispose();
       floorShadowTex.dispose();
+      renderer.forceContextLoss();
       renderer.dispose();
+      if (typeof window !== 'undefined') {
+        setBlitzStylizedCharViewportSize(window.innerWidth, window.innerHeight);
+      }
     };
   }, [gender]);
 

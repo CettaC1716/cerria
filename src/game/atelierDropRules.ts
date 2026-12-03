@@ -94,9 +94,9 @@ const MS_PER_SECOND = 1000;
 const MS_PER_MINUTE = 60 * MS_PER_SECOND;
 const MS_PER_HOUR = 60 * MS_PER_MINUTE;
 
-/** 6-hour rolling launch window so the HRS : MIN : SEC countdown is always live & crisp. */
-export const ATELIER_DROP_CYCLE_DURATION_MS = 6 * MS_PER_HOUR;
-const ATELIER_DROP_EPOCH_MS = Date.UTC(2026, 10, 29, 12, 0, 0);
+/** 30-day rolling launch window for each seasonal Atelier Drop cycle. */
+export const ATELIER_DROP_CYCLE_DURATION_MS = 30 * 24 * MS_PER_HOUR;
+const ATELIER_DROP_EPOCH_MS = Date.UTC(2026, 11, 3, 0, 0, 0);
 
 export const HANA_WEST_PLAZA_ATELIER_DROP: AtelierDropEventSpec = {
   id: 'hana-west-plaza-atelier-drop-01',
@@ -367,7 +367,9 @@ export function evaluateAtelierDropCountdown(
   const compactHms =
     status === 'ended'
       ? 'DROP ENDED'
-      : `${pad(totalHours)}H : ${pad(minutes)}M : ${pad(seconds)}S`;
+      : days > 0
+        ? `${days}D : ${pad(hours)}H : ${pad(minutes)}M : ${pad(seconds)}S`
+        : `${pad(totalHours)}H : ${pad(minutes)}M : ${pad(seconds)}S`;
   const formatted =
     status === 'ended'
       ? 'DROP ENDED'

@@ -2335,7 +2335,12 @@ export function isWardrobeItemOwned(
   item: WardrobeCatalogItem,
   ownedApparelIds: readonly string[],
 ): boolean {
-  return item.isStarterDefault || item.priceCerbuck === 0 || ownedApparelIds.includes(item.id);
+  const hasRespitePrice = typeof item.priceRespite === 'number' && item.priceRespite > 0;
+  return (
+    item.isStarterDefault ||
+    (item.priceCerbuck === 0 && !hasRespitePrice) ||
+    ownedApparelIds.includes(item.id)
+  );
 }
 
 export function partitionWardrobeCategoryItems(
@@ -3279,15 +3284,18 @@ export function purchaseWardrobeCatalogItem(
     };
   }
   if (typeof item.priceRespite === 'number' && item.priceRespite > 0) {
-    // Nadia-store (SBT) tier: never settled through the wardrobe CerCoins
-    // path — the player buys it at Nadia's Central Plaza store instead.
+    // Storefront-exclusive RESPITE / Atelier Drop NFT tier: never settled through
+    // the wardrobe CerCoins path — player mints/buys it in the storefront instead.
+    const isAtelierDrop = item.collection.toLowerCase().includes('atelier drop');
     return {
       ok: false,
       alreadyOwned: false,
       nextOwnedIds: [...ownedApparelIds],
       nextCercoinBalance: currentCercoinBalance,
       priceChargedCercoin: 0,
-      errorMessage: "Sold at Nadia's store in Central Plaza — it cannot be bought from the Wardrobe.",
+      errorMessage: isAtelierDrop
+        ? "Limited Atelier Drop NFT — mint it at Hana's West Plaza Atelier Drop."
+        : "Sold at Nadia's store in Central Plaza — it cannot be bought from the Wardrobe.",
     };
   }
   const priceCercoin = getWardrobeCatalogItemPriceCercoin(item);

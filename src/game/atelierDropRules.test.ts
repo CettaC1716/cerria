@@ -14,9 +14,10 @@ import {
   buildWestPlazaDepartments,
 } from './shopStorefrontCatalogEngine';
 
-test('Atelier Drop countdown transitions cleanly across upcoming, live, and ended windows', () => {
-  const start = Date.UTC(2026, 10, 29, 12, 0, 0);
+test('Atelier Drop countdown transitions cleanly across upcoming, live (30-day), and ended windows', () => {
+  const start = Date.UTC(2026, 11, 3, 0, 0, 0);
   const end = start + ATELIER_DROP_CYCLE_DURATION_MS;
+  assert.equal(ATELIER_DROP_CYCLE_DURATION_MS, 30 * 24 * 3600 * 1000);
 
   const upcoming = evaluateAtelierDropCountdown(start - 3661_000, start, end);
   assert.equal(upcoming.status, 'upcoming');
@@ -27,10 +28,11 @@ test('Atelier Drop countdown transitions cleanly across upcoming, live, and ende
 
   const live = evaluateAtelierDropCountdown(start + (3 * 3600 + 14 * 60 + 56) * 1000, start, end);
   assert.equal(live.status, 'live');
-  assert.equal(live.totalHours, 2);
+  assert.equal(live.days, 29);
+  assert.equal(live.hours, 20);
   assert.equal(live.minutes, 45);
   assert.equal(live.seconds, 4);
-  assert.equal(live.compactHms, '02H : 45M : 04S');
+  assert.equal(live.compactHms, '29D : 20H : 45M : 04S');
 
   const ended = evaluateAtelierDropCountdown(end + 5000, start, end);
   assert.equal(ended.status, 'ended');
@@ -39,7 +41,7 @@ test('Atelier Drop countdown transitions cleanly across upcoming, live, and ende
 });
 
 test('computeCurrentAtelierDropWindow always produces a valid active rolling window', () => {
-  const now = Date.UTC(2026, 10, 29, 15, 14, 56);
+  const now = Date.UTC(2026, 11, 5, 15, 14, 56);
   const win = computeCurrentAtelierDropWindow(now);
   assert.ok(win.cycleIndex >= 1);
   assert.equal(win.endsAtMs - win.startsAtMs, ATELIER_DROP_CYCLE_DURATION_MS);

@@ -24455,14 +24455,42 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
 
 
     let isWorldPausedForWardrobe = false;
+    let isWebGlContextLost = false;
+    const onWebGlContextLost = (ev: Event) => {
+      ev.preventDefault();
+      isWebGlContextLost = true;
+    };
+    const onWebGlContextRestored = () => {
+      isWebGlContextLost = false;
+      if (isDisposed) return;
+      const rw = Math.max(1, container?.clientWidth || window.innerWidth);
+      const rh = Math.max(1, container?.clientHeight || window.innerHeight);
+      renderer.setPixelRatio(currentAdaptiveDpr);
+      renderer.setSize(rw, rh, false);
+      setBlitzStylizedCharViewportSize(rw, rh);
+      renderer.shadowMap.needsUpdate = true;
+      if (!isWorldPausedForWardrobe) {
+        prevTime = performance.now();
+        rafId = requestAnimationFrame(animate);
+      }
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onWebGlContextLost, false);
+    renderer.domElement.addEventListener('webglcontextrestored', onWebGlContextRestored, false);
+
     const onWardrobeStudioPause = (ev: Event) => {
       const detail = (ev as CustomEvent<{ paused?: boolean }>).detail;
       const nextPaused = Boolean(detail?.paused);
       if (nextPaused === isWorldPausedForWardrobe) return;
       isWorldPausedForWardrobe = nextPaused;
       if (!nextPaused && !isDisposed) {
-        prevTime = performance.now();
-        rafId = requestAnimationFrame(animate);
+        const rw = Math.max(1, container?.clientWidth || window.innerWidth);
+        const rh = Math.max(1, container?.clientHeight || window.innerHeight);
+        setBlitzStylizedCharViewportSize(rw, rh);
+        renderer.shadowMap.needsUpdate = true;
+        if (!isWebGlContextLost) {
+          prevTime = performance.now();
+          rafId = requestAnimationFrame(animate);
+        }
       }
     };
     window.addEventListener('wardrobe-studio-pause', onWardrobeStudioPause);
@@ -24518,7 +24546,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     window.addEventListener(GRAPHICS_QUALITY_CHANGED_EVENT, onGraphicsQualityChanged);
 
     const animate = (now: number) => {
-      if (isDisposed || isWorldPausedForWardrobe) return;
+      if (isDisposed || isWorldPausedForWardrobe || isWebGlContextLost) return;
       frameTickCount++;
       aStarRepathsThisFrame = 0;
       const rawDt = (now - prevTime) / 1000;
@@ -42143,6 +42171,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('wardrobe-studio-pause', onWardrobeStudioPause);
+      renderer.domElement.removeEventListener('webglcontextlost', onWebGlContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onWebGlContextRestored);
       window.removeEventListener(GRAPHICS_QUALITY_CHANGED_EVENT, onGraphicsQualityChanged);
       window.removeEventListener('buddy-action', onBuddyActionEvent);
       window.removeEventListener('mobile-joystick-input', onMobileJoystickInput);

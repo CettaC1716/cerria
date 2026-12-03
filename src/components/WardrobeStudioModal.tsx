@@ -1238,7 +1238,11 @@ export const WardrobeStudioModal: React.FC<WardrobeStudioModalProps> = ({
       floorShadowGeo.dispose();
       floorShadowMat.dispose();
       floorShadowTex.dispose();
+      renderer.forceContextLoss();
       renderer.dispose();
+      if (typeof window !== 'undefined') {
+        setBlitzStylizedCharViewportSize(window.innerWidth, window.innerHeight);
+      }
     };
     // Keep single WebGLRenderer & studio scene alive across Male/Female switches (0 WebGL context churn!)
     // eslint-disable-next-line react-hooks/exhaustive-deps

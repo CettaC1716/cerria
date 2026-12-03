@@ -812,6 +812,7 @@ function scheduleThumbPoolDispose(): void {
     pooledThumbCtx.rigs.malePrimary?.dispose();
     pooledThumbCtx.rigs.femalePartner?.dispose();
     pooledThumbCtx.rigs.malePartner?.dispose();
+    pooledThumbCtx.renderer.forceContextLoss();
     pooledThumbCtx.renderer.dispose();
     pooledThumbCtx = null;
   }, 20000);

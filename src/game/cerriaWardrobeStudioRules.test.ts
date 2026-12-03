@@ -55,27 +55,39 @@ import {
 
 test('partitionWardrobeCategoryItems cleanly separates Owned defaults & Blender items per gender and excludes legacy hollow outfits', () => {
   const femaleTop = partitionWardrobeCategoryItems('top', [], 'all', 'featured', 'female');
-  assert.equal(femaleTop.owned.length, 8, 'Starter tee + 5 clean Blender female tops + 1 unisex knit + 1 Atelier Drop crop top are owned');
+  assert.equal(femaleTop.owned.length, 7, 'Starter tee + 5 clean Blender female tops + 1 unisex knit are owned; Atelier Drop crop top stays locked until purchased');
   assert.equal(femaleTop.owned[0].isStarterDefault, true);
-  assert.ok(femaleTop.owned.some((i) => i.id === 'cerria_atelier_blaze_crop_f'));
+  assert.ok(!femaleTop.owned.some((i) => i.id === 'cerria_atelier_blaze_crop_f'));
+  assert.ok(femaleTop.shop.some((i) => i.id === 'cerria_atelier_blaze_crop_f'));
   assert.ok(femaleTop.owned.some((i) => i.id === 'pbr_test_top_mil_campaign'));
   assert.ok(femaleTop.owned.some((i) => i.id === 'new_player_f_top_ringer'));
   assert.ok(femaleTop.owned.some((i) => i.id === 'new_player_f_top_halter'));
-  assert.equal(femaleTop.shop.length, 0);
+  assert.equal(femaleTop.shop.length, 1);
   assert.ok(femaleTop.owned.every((i) => i.gender === 'unisex' || i.gender === 'female'));
 
+  const femaleTopAfterMint = partitionWardrobeCategoryItems(
+    'top',
+    ['cerria_atelier_blaze_crop_f'],
+    'all',
+    'featured',
+    'female',
+  );
+  assert.ok(femaleTopAfterMint.owned.some((i) => i.id === 'cerria_atelier_blaze_crop_f'));
+
   const maleTop = partitionWardrobeCategoryItems('top', [], 'all', 'featured', 'male');
-  assert.equal(maleTop.owned.length, 8, 'Starter tee + 5 clean Blender male tops + 1 unisex knit + 1 Atelier Drop street tee are owned');
-  assert.ok(maleTop.owned.some((i) => i.id === 'cerria_atelier_blaze_tee_m'));
+  assert.equal(maleTop.owned.length, 7, 'Starter tee + 5 clean Blender male tops + 1 unisex knit are owned; Atelier Drop street tee stays locked until purchased');
+  assert.ok(!maleTop.owned.some((i) => i.id === 'cerria_atelier_blaze_tee_m'));
+  assert.ok(maleTop.shop.some((i) => i.id === 'cerria_atelier_blaze_tee_m'));
   assert.ok(maleTop.owned.some((i) => i.id === 'pbr_test_top_mil_campaign'));
   assert.ok(maleTop.owned.some((i) => i.id === 'bl_bl_m_o2_top'));
   assert.ok(maleTop.owned.every((i) => i.gender === 'unisex' || i.gender === 'male'));
 
-  // Unisex Hat category includes starter No Hat + Atelier Blaze White Cap for both Female & Male
+  // Unisex Hat category includes starter No Hat (owned) + Atelier Blaze White Cap (locked until purchased)
   for (const g of ['female', 'male'] as const) {
     const hats = partitionWardrobeCategoryItems('hat', [], 'all', 'featured', g);
     assert.ok(hats.owned.some((i) => i.id === 'starter_hat_none'));
-    assert.ok(hats.owned.some((i) => i.id === 'cerria_atelier_white_blaze_cap'));
+    assert.ok(!hats.owned.some((i) => i.id === 'cerria_atelier_white_blaze_cap'));
+    assert.ok(hats.shop.some((i) => i.id === 'cerria_atelier_white_blaze_cap'));
   }
 
   // Legacy broken blitz-female-01..04 / blitz-male-01..04 items must be completely gone
