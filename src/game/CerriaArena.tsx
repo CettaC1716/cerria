@@ -22014,7 +22014,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         if (playerUnit) {
           playerUnit.weaponRecoil = 1.0;
           if (playerUnit.rig.customGlbController) {
-            playerUnit.rig.customGlbController.fishingCastTimer = 1.45;
+            playerUnit.rig.customGlbController.fishingCastTimer = 1.15;
           }
         }
       }
@@ -29559,18 +29559,20 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 }
 
                 // Drive the 9 skeletal flex joints (`Bone002_01`..`Bone010_09`) of `/assets/fishing-rod.glb`.
-                // Measured on the real model: rotating the bones around their local Y axis bows the tip
-                // DOWN (-Y, toward the water) + back toward the angler; the old local-Z drive bent the
-                // rod sideways instead, dragging the line's tip anchor (and the cast) sideways with it.
+                // With `qRodYaw (+90° Y)` only (no sideways Z roll), each bone's local +Z axis points
+                // horizontally right (-X), so rotating `-rotation.z` bows the tip STRAIGHT DOWN (-Y, toward
+                // the water) with ZERO sideways X drift while keeping `tipAnchor` locked on the tip eyelet!
                 const flexBones = rodGrp.userData.flexBones as THREE.Object3D[] | undefined;
                 if (flexBones && flexBones.length > 0 && rodFlexPivot) {
                   const flexAngle = rodFlexPivot.rotation.x;
                   const nBones = flexBones.length;
                   for (let bi = 0; bi < nBones; bi++) {
                     const bone = flexBones[bi];
+                    const baseRotZ = (bone.userData.baseRotZ as number | undefined) ?? 0;
                     const baseRotY = (bone.userData.baseRotY as number | undefined) ?? 0;
                     const weight = (bi + 1) / nBones;
-                    bone.rotation.y = baseRotY - flexAngle * 0.44 * weight;
+                    bone.rotation.z = baseRotZ - flexAngle * 0.44 * weight;
+                    bone.rotation.y = baseRotY;
                   }
                 }
               }
@@ -34128,9 +34130,22 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             }
             if (peerWeaponId === 'fishing_rod' && av.rig.fishingRodGroup) {
               const pRodFlex = av.rig.fishingRodGroup.userData.rodFlexPivot as THREE.Group | undefined;
+              const pFlexBones = av.rig.fishingRodGroup.userData.flexBones as THREE.Object3D[] | undefined;
               const pCrank = av.rig.fishingRodGroup.userData.reelCrankMesh as THREE.Mesh | undefined;
+              const peerFlexAngle = Math.max(0, peer.rodBend) * 0.46;
               if (pRodFlex) {
-                pRodFlex.rotation.x = Math.max(0, peer.rodBend) * 0.42;
+                pRodFlex.rotation.x = peerFlexAngle;
+              }
+              if (pFlexBones && pFlexBones.length > 0) {
+                const nBones = pFlexBones.length;
+                for (let bi = 0; bi < nBones; bi++) {
+                  const bone = pFlexBones[bi];
+                  const baseRotZ = (bone.userData.baseRotZ as number | undefined) ?? 0;
+                  const baseRotY = (bone.userData.baseRotY as number | undefined) ?? 0;
+                  const weight = (bi + 1) / nBones;
+                  bone.rotation.z = baseRotZ - peerFlexAngle * 0.44 * weight;
+                  bone.rotation.y = baseRotY;
+                }
               }
               if (pCrank) {
                 if (av.rig.fishingRodGroup.userData.hasFishingRodGlb) {
@@ -35888,12 +35903,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           const targetSurfaceVisY = targetSurfaceLogicalY + targetPlanetOffY;
           const targetVisY = targetBobberLogicalY + targetPlanetOffY;
 
-          // Sync cast launch with the retimed `fishing_cast.001`: 0.36s backswing windup before forward release
+          // Sync cast launch with the retimed `fishing_cast.001` (starts at 1.15s @ 1.45x -> forward whip peak at +0.46s)
           const flyElapsedSec = Math.max(
             0,
             (performance.now() - shorelineFishingSync.castStartWallMs) / 1000,
           );
-          const windupSec = 0.36;
+          const windupSec = 0.46;
           const flyDurationSec = 0.48 + shorelineFishingSync.castPower * 0.24;
           const isWindingUpCast =
             shorelineFishingSync.phase === 'casting' && flyElapsedSec < windupSec;
@@ -35907,9 +35922,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           let bobberVisY = targetVisY;
           let bobberVisZ = targetVisZ;
           if (isWindingUpCast) {
-            bobberVisX = _tipWorldScratch.x - fwdX * 0.12;
-            bobberVisY = _tipWorldScratch.y - 0.34;
-            bobberVisZ = _tipWorldScratch.z - fwdZ * 0.12;
+            const windupFrac = Math.min(1, flyElapsedSec / windupSec);
+            // Trail the dangling float naturally behind the swinging rod tip during overhead backswing
+            const trailBack = 0.14 + Math.sin(windupFrac * Math.PI) * 0.22;
+            const trailDown = 0.36 - windupFrac * 0.12;
+            bobberVisX = _tipWorldScratch.x - fwdX * trailBack;
+            bobberVisY = _tipWorldScratch.y - trailDown;
+            bobberVisZ = _tipWorldScratch.z - fwdZ * trailBack;
           } else if (flyProgress < 1) {
             const arcLiftY =
               Math.sin(flyProgress * Math.PI) * (1.65 + shorelineFishingSync.castPower * 2.1);

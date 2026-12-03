@@ -11067,40 +11067,43 @@ export function populateFishingRodFromGlb(
     }
   }
 
-  // Align the cork grip above the spinning reel stem (`Object001`) to `[0, 0, 0]`, shaft to `+Z`,
-  // and roll +90 deg around +Z so the spinning reel, guide rings, and internal nylon (`Thread_RodThread_0`)
-  // hang straight DOWNWARD (`-Y`) and `Bone002..Bone010` flex downward toward the water!
-  const ROD_GLB_SCALE = 0.44;
+  // Align the cork grip above the spinning reel stem (`Object001`) to `[0, 0, 0]` and shaft to `+Z`.
+  // Using ONLY `qRodYaw (+90 deg Y)` (without any Z roll) keeps the spinning reel (`Object001`),
+  // spool (`Rod02`), guide rings, and internal nylon (`Thread_RodThread_0`) hanging STRAIGHT DOWN (`-Y`),
+  // and lets `Bone002..Bone010` flex straight downward (`-rotation.z`) toward the water with zero sideways drift!
+  const ROD_GLB_SCALE = 0.36;
   rodGlbRoot.scale.setScalar(ROD_GLB_SCALE);
   const qRodYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
-  const qRodRoll = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
-  rodGlbRoot.quaternion.copy(qRodRoll).multiply(qRodYaw);
+  rodGlbRoot.quaternion.copy(qRodYaw);
   rodGlbRoot.position.set(0, 0, 0);
   rodGlbRoot.updateMatrixWorld(true);
   const bone02Ref = rodGlbRoot.getObjectByName('Bone002_01');
   if (bone02Ref) {
     const pGrip = new THREE.Vector3();
     bone02Ref.getWorldPosition(pGrip);
-    rodGlbRoot.position.set(-pGrip.x, -pGrip.y, 0.12 * ROD_GLB_SCALE);
+    // Shift so `[0, 0, 0]` sits dead-center inside the cork handle right above the spinning reel stem
+    rodGlbRoot.position.set(-pGrip.x, -pGrip.y, -pGrip.z + 0.045);
   } else {
-    rodGlbRoot.position.set(0, 0.0954, 0.12 * ROD_GLB_SCALE);
+    rodGlbRoot.position.set(0, -0.094, 0.045);
   }
 
-  // Attach `rodTipAnchor` to `Bone010_09` at the exact front guide eyelet `(2.84, -7.0, 0)` where `Thread_RodThread_0` ends!
+  // Attach `rodTipAnchor` to `Bone010_09` at the exact measured front guide eyelet `(2.80, -7.55, 0)`
+  // where `Thread_RodThread_0` exits `Object_9`'s tip ring (zero X offset, straight downward eyelet!).
   const tipAnchor = new THREE.Object3D();
   tipAnchor.name = 'FishingRodGlbTipAnchor';
   const rodFlexPivot = new THREE.Group();
 
   const bone10 = rodGlbRoot.getObjectByName('Bone010_09');
   if (bone10) {
-    tipAnchor.position.set(2.84, -7.0, 0);
+    tipAnchor.position.set(2.8, -7.55, 0);
     bone10.add(tipAnchor);
   } else {
-    tipAnchor.position.set(0, -0.025, 2.33);
+    tipAnchor.position.set(0, -0.035, 2.25);
     rodGlbRoot.add(tipAnchor);
   }
 
   const reelCrankNode = rodGlbRoot.getObjectByName('rod03');
+  let reelCrankKnobAnchor: THREE.Object3D | undefined;
   if (reelCrankNode) {
     // Mirror `rod03` onto the Right-Hand (`-X`) side of `Object001` so the Right Hand turns the reel crank!
     reelCrankNode.position.z = -Math.abs(reelCrankNode.position.z);
@@ -11117,7 +11120,13 @@ export function populateFishingRodFromGlb(
         }
       }
     });
+    // Exact measured crank handle knob center in `rod03` local glTF units so Right-Hand IK grips the real knob
+    reelCrankKnobAnchor = new THREE.Object3D();
+    reelCrankKnobAnchor.name = 'FishingRodCrankKnobAnchor';
+    reelCrankKnobAnchor.position.set(31.27, 5.54, 6.8);
+    reelCrankNode.add(reelCrankKnobAnchor);
     targetFishingRodGroup.userData.reelCrankMesh = reelCrankNode;
+    targetFishingRodGroup.userData.reelCrankKnobAnchor = reelCrankKnobAnchor;
   }
 
   while (targetFishingRodGroup.children.length > 0) {
@@ -12912,6 +12921,9 @@ const _palmAcrossVec = new THREE.Vector3();
 const _palmNormalVec = new THREE.Vector3();
 const _rodTargetDir = new THREE.Vector3();
 const _rodFightAimDir = new THREE.Vector3();
+const _rodTwoHandDir = new THREE.Vector3();
+const _rodGripMid = new THREE.Vector3();
+const _rodCrankKnobLocal = new THREE.Vector3();
 const _rodUpRef = new THREE.Vector3(0, 1, 0);
 const _rodRightAxis = new THREE.Vector3();
 const _rodTrueUpAxis = new THREE.Vector3();
@@ -15163,6 +15175,15 @@ function getSanitizedCharCerriaTemplate(gltf: GLTF): SanitizedCharCerriaTemplate
     }
     clips.set(rawClip.name, rawClip);
   }
+  const fishingCastSrc = clips.get('fishing_cast.001');
+  if (fishingCastSrc && !clips.has('fishing_reel.001') && fishingCastSrc.duration >= 8.2) {
+    // Extract Mixamo's leaning-back pulling & circular right-hand reeling cycle (f=195..245 @ 30fps)
+    // from `fishing_cast.001` as a dedicated seamless looping `fishing_reel.001` clip.
+    const reelSubclip = THREE.AnimationUtils.subclip(fishingCastSrc, 'fishing_reel.001', 195, 245, 30);
+    if (reelSubclip.tracks.length > 0 && reelSubclip.duration > 0.4) {
+      clips.set('fishing_reel.001', reelSubclip);
+    }
+  }
   if (isCustomSkeleton) {
     const mixamoBindGltfSrc =
       loadedMixamoLocomotionGltf ??
@@ -15911,10 +15932,9 @@ function fadeToCharCerriaAction(
   nextAction.setEffectiveWeight(1);
   nextAction.play();
   if (clipName === 'fishing_cast.001') {
-    // The source clip is 8.77s long and its actual throw sits at 1.75-2.0s (hand-speed peak,
-    // measured on the model). Starting at 1.30s puts the backswing lift first and lands the
-    // throw on the bobber's release instead of ~1.5s after the lure already landed.
-    nextAction.time = 1.3;
+    // Start at 1.15s (arms lifting into overhead backswing) so at timeScale=1.45 the forward whip
+    // throw peaks at +0.48s (synced to bobber launch windupSec=0.46s) followed by a crisp follow-through.
+    nextAction.time = 1.15;
   }
   if (prevAction && prevAction !== nextAction) {
     if (fadeDuration <= 0.001) {
@@ -21358,8 +21378,8 @@ function stepCharCerriaGlbRigController(
   }
 
   // Track active rifle firing burst window (`Firing Rifle (1).fbx` -> `Rifle Aiming Idle.fbx` -> `Rifle Idle.fbx`) & Fishing Cast (`Fishing_Cast.fbx` -> `Fishing_Idle.fbx`)
-  if (weaponId === 'fishing_rod' && recoilAmount > 0.05) {
-    ctrl.fishingCastTimer = 1.45;
+  if (weaponId === 'fishing_rod' && recoilAmount > 0.55) {
+    ctrl.fishingCastTimer = 1.15;
   } else if (weaponId !== 'fishing_rod' || isMoving || jumpOffset > 0.05 || carryingCrate) {
     ctrl.fishingCastTimer = 0;
   } else if (ctrl.fishingCastTimer > 0 && rawDt >= 0.002) {
@@ -21805,21 +21825,22 @@ function stepCharCerriaGlbRigController(
           : 'cafe_serve.001';
     timeScale = cafeWorkAction === 'coffee' ? 1.15 : 1.0;
   } else if (!carryingCrate && weaponId === 'fishing_rod') {
+    const fp = rig.fishingPoseState;
+    const isReelingOrPulling = Boolean(
+      fp && (fp.phase === 'fighting' || fp.phase === 'bite' || fp.isReeling),
+    );
     if (ctrl.fishingCastTimer > 0 && ctrl.clips.has('fishing_cast.001')) {
       targetClip = 'fishing_cast.001';
-      timeScale = 1.25;
-    } else if (
-      rig.fishingPoseState &&
-      rig.fishingPoseState.phase !== 'idle' &&
-      ctrl.clips.has('fishing_idle.001')
-    ) {
+      timeScale = 1.45;
+    } else if (isReelingOrPulling && ctrl.clips.has('fishing_reel.001')) {
+      targetClip = 'fishing_reel.001';
+      timeScale = fp?.isReeling ? 1.35 : 0.85;
+    } else if (ctrl.clips.has('fishing_idle.001')) {
+      // Authentic two-handed Mixamo fishing idle stance immediately on rod equip, charging, waiting, & nibbles!
       targetClip = 'fishing_idle.001';
       timeScale = 1.0;
     } else if (ctrl.clips.has('fishing_carry_idle.001')) {
       targetClip = 'fishing_carry_idle.001';
-      timeScale = 1.0;
-    } else if (ctrl.clips.has('fishing_idle.001')) {
-      targetClip = 'fishing_idle.001';
       timeScale = 1.0;
     } else {
       targetClip = 'idle.001';
@@ -22111,10 +22132,11 @@ function stepCharCerriaGlbRigController(
     }
   } else if (punchTimer <= 0 && weaponId !== 'unarmed') {
     // 3A. Curl finger bones into a closed fist grip around the weapon handle when the active clip
-    // does not already contain native Mixamo finger tracks (`fishing_idle.001`, `fishing_cast.001`, & `fishing_carry_*`)
+    // does not already contain native Mixamo finger tracks (`fishing_idle.001`, `fishing_cast.001`, `fishing_reel.001`, & `fishing_carry_*`)
     if (
       targetClip !== 'fishing_idle.001' &&
       targetClip !== 'fishing_cast.001' &&
+      targetClip !== 'fishing_reel.001' &&
       !targetClip.startsWith('fishing_carry_')
     ) {
       for (const [shortName, fireQuat] of ctrl.fireUpperQuats.entries()) {
@@ -22289,47 +22311,9 @@ function stepCharCerriaGlbRigController(
             }
           }
         } else if (weaponId === 'fishing_rod') {
-          // 5A. FISHING ANIMATION + LEFT-HAND ROD GRIP & RIGHT-HAND SPINNING-REEL CRANKING IK:
-          // The Left Hand (`ctrl.leftHandLocalPos`) holds the cork grip of the fishing rod in front of the body.
-          // During 'fighting' / 'bite' / 'nibble' (or whenever `isReeling` is active), the Right Hand (`isRightHand = true`)
-          // grips and turns the spinning reel crank handle on the right (`-X`) side of the reel!
-          const fp = rig.fishingPoseState;
-          if (
-            fp &&
-            (fp.phase === 'fighting' ||
-              fp.phase === 'bite' ||
-              fp.phase === 'nibble' ||
-              fp.isReeling)
-          ) {
-            if (fp.isReeling) {
-              const crankRadius = 0.046;
-              const crankTargetX = ctrl.leftHandLocalPos.x - 0.068;
-              const crankTargetY =
-                ctrl.leftHandLocalPos.y - 0.155 + Math.sin(fp.reelAngle) * crankRadius;
-              const crankTargetZ =
-                ctrl.leftHandLocalPos.z + 0.025 + Math.cos(fp.reelAngle) * crankRadius;
-              solveTwoBoneArmPalmIkLocal(
-                ctrl,
-                bodyGroup,
-                true,
-                crankTargetX,
-                crankTargetY,
-                crankTargetZ,
-                0.88,
-              );
-            } else {
-              solveTwoBoneArmPalmIkLocal(
-                ctrl,
-                bodyGroup,
-                true,
-                ctrl.leftHandLocalPos.x - 0.068,
-                ctrl.leftHandLocalPos.y - 0.155,
-                ctrl.leftHandLocalPos.z + 0.025,
-                0.84,
-              );
-            }
-            sampleMixamoHandPalmLocal(ctrl, bodyGroup, true, ctrl.rightHandLocalPos);
-          }
+          // 5A. Fishing Rod Right-Hand IK (upper cork two-hand grip or exact live `rod03` crank knob)
+          // is solved in `updateCharacterWeaponStance` immediately AFTER `weaponRigGroup` is positioned
+          // & rotated so the Right Palm locks onto the exact same-frame 3D cork/crank coordinates!
         } else if (weaponId === 'pistol') {
           // 5B. TWO-HANDED TACTICAL PISTOL CUP GRIP:
           // Bring Left Palm directly against/underneath Right Palm on the pistol grip
@@ -22659,33 +22643,29 @@ export function updateCharacterWeaponStance(
     hasHandBones && glbCtrl ? (glbCtrl.rightHandLocalPos.x + glbCtrl.leftHandLocalPos.x) * 0.5 : -0.12;
 
   if (weaponId === 'fishing_rod') {
-    // 0C. 3D JORAN PANCING / FISHING ROD STANCE:
-    //     Left Hand (`glbCtrl.leftHandLocalPos`) holds the cork grip of the fishing rod in front of the body
-    //     (both in `fishing_carry_idle.001` = `Bbq Stand Pickupfood` and during active fishing),
-    //     while Right Hand turns the spinning reel crank on the `-X` side of the reel!
+    // 0C. 3D JORAN PANCING / FISHING ROD STANCE & LIVE TWO-HAND / REEL-CRANK IK:
+    //     - Equip Idle (`fishing_idle.001`) & Cast (`fishing_cast.001`): cork handle sits snugly through
+    //       BOTH curled fists (`LeftHand` on lower cork above reel stem, `RightHand` on upper cork 6cm forward).
+    //     - Fighting / Bite / Reeling (`fishing_reel.001`): Left Hand grips the cork handle above the spinning reel
+    //       while Right-Hand IK locks directly onto the live spinning `rod03` crank knob (`reelCrankKnobAnchor`)!
     const fp = rig.fishingPoseState;
     const castPitch = r * 0.55;
     const activeClip = glbCtrl?.activeClipName ?? '';
     const isCarryIdlePose = activeClip === 'fishing_carry_idle.001';
     const isCarryLocomotionOrSitPose =
       activeClip.startsWith('fishing_carry_') && !isCarryIdlePose;
+    const isCastingPose =
+      activeClip === 'fishing_cast.001' || (glbCtrl?.fishingCastTimer ?? 0) > 0;
+    const isReelingOrFightingPose = Boolean(
+      !isCastingPose &&
+        !isCarryLocomotionOrSitPose &&
+        (activeClip === 'fishing_reel.001' ||
+          (fp && (fp.phase === 'fighting' || fp.phase === 'bite' || fp.isReeling))),
+    );
     if (hasHandBones && glbCtrl) {
-      if (isCarryIdlePose) {
+      if (isCarryLocomotionOrSitPose) {
         rig.weaponRigGroup.position.set(
-          glbCtrl.leftHandLocalPos.x,
-          glbCtrl.leftHandLocalPos.y,
-          glbCtrl.leftHandLocalPos.z,
-        );
-        _rodTargetDir
-          .set(
-            THREE.MathUtils.clamp(glbCtrl.leftHandGripAxisLocal.x * 0.14, -0.1, 0.1),
-            0.68,
-            Math.max(0.7, Math.abs(glbCtrl.leftHandGripAxisLocal.z)),
-          )
-          .normalize();
-      } else if (isCarryLocomotionOrSitPose) {
-        rig.weaponRigGroup.position.set(
-          glbCtrl.leftHandLocalPos.x + 0.035,
+          glbCtrl.leftHandLocalPos.x + 0.02,
           glbCtrl.leftHandLocalPos.y,
           glbCtrl.leftHandLocalPos.z,
         );
@@ -22699,48 +22679,68 @@ export function updateCharacterWeaponStance(
           _rodTargetDir.x = 0.06;
           _rodTargetDir.normalize();
         }
-      } else {
-        rig.weaponRigGroup.position.set(
-          glbCtrl.leftHandLocalPos.x,
-          glbCtrl.leftHandLocalPos.y,
-          glbCtrl.leftHandLocalPos.z,
-        );
+      } else if (isCastingPose) {
+        // Two-handed overhead backswing & forward whip cast: anchor right inside both stacked fists
+        // and steer shaft through the actual Left->Right grip vector blended with LeftHand's grip axis!
+        _rodGripMid.lerpVectors(glbCtrl.leftHandLocalPos, glbCtrl.rightHandLocalPos, 0.25);
+        rig.weaponRigGroup.position.copy(_rodGripMid);
+        _rodTwoHandDir.subVectors(glbCtrl.rightHandLocalPos, glbCtrl.leftHandLocalPos);
+        const twoHandLen = _rodTwoHandDir.length();
         _rodTargetDir.copy(glbCtrl.leftHandGripAxisLocal);
         if (_rodTargetDir.lengthSq() > 1e-6) {
           _rodTargetDir.normalize();
         } else {
           _rodTargetDir.set(0, 0.68, 0.73);
         }
-        if (
-          (_rodTargetDir.y < 0.15 || _rodTargetDir.z < 0.35) &&
-          (!fp || (fp.phase !== 'charging' && fp.phase !== 'casting'))
-        ) {
-          _rodTargetDir.x = THREE.MathUtils.clamp(_rodTargetDir.x * 0.25, -0.12, 0.12);
-          _rodTargetDir.y = Math.max(0.62, _rodTargetDir.y);
-          _rodTargetDir.z = Math.max(0.68, _rodTargetDir.z);
-          _rodTargetDir.normalize();
+        if (twoHandLen > 0.022) {
+          _rodTwoHandDir.divideScalar(twoHandLen);
+          // Only align with two-hand axis when it stays roughly coaxial with the grip palm (avoids wrist roll flips)
+          if (_rodTwoHandDir.dot(_rodTargetDir) > 0.25) {
+            _rodTargetDir.lerp(_rodTwoHandDir, 0.58).normalize();
+          }
         }
+        // Keep cast plane centered near sagittal (+Z/+Y) plane so overhead whip never swings weirdly sideways
+        _rodTargetDir.x = THREE.MathUtils.clamp(_rodTargetDir.x * 0.45, -0.22, 0.22);
+        if (_rodTargetDir.lengthSq() > 1e-6) {
+          _rodTargetDir.normalize();
+        } else {
+          _rodTargetDir.set(0, 0.75, 0.66);
+        }
+      } else if (isReelingOrFightingPose) {
+        // Left Hand anchors the cork handle firmly right above the spinning reel stem
+        rig.weaponRigGroup.position.copy(glbCtrl.leftHandLocalPos);
+        const pumpLift = fp?.isReeling ? Math.sin(fp.reelAngle * 0.36) * 0.12 : 0;
+        const surgeDip = fp?.isSurging ? 0.14 : 0;
+        if (fp?.phase === 'bite') {
+          _rodTargetDir.set(0, 0.78, 0.625).normalize();
+        } else {
+          _rodTargetDir
+            .set(
+              0,
+              Math.max(0.36, Math.min(0.88, 0.66 + pumpLift - surgeDip)),
+              0.74,
+            )
+            .normalize();
+        }
+      } else {
+        // Equipped Fishing Idle (`fishing_idle.001`), Charging, or Waiting/Nibble:
+        // Anchor cork snugly inside Left Palm with subtle blend toward Right Palm, pointing cleanly forward-up!
+        _rodGripMid.lerpVectors(glbCtrl.leftHandLocalPos, glbCtrl.rightHandLocalPos, 0.18);
+        rig.weaponRigGroup.position.copy(_rodGripMid);
+        _rodTargetDir.set(
+          THREE.MathUtils.clamp(glbCtrl.leftHandGripAxisLocal.x * 0.18, -0.09, 0.09),
+          0.62,
+          0.78,
+        ).normalize();
         if (fp) {
           if (fp.phase === 'charging') {
-            _rodFightAimDir.set(0, Math.min(0.96, 0.68 + fp.castPower * 0.26), 0.72 - fp.castPower * 0.35).normalize();
-            _rodTargetDir.lerp(_rodFightAimDir, 0.75).normalize();
-          } else if (fp.phase === 'bite') {
-            _rodFightAimDir.set(0, 0.80, 0.60).normalize();
-            _rodTargetDir.lerp(_rodFightAimDir, 0.82).normalize();
-          } else if (fp.phase === 'fighting') {
-            const pumpLift = fp.isReeling ? Math.sin(fp.reelAngle * 0.32) * 0.11 : 0;
-            const surgeDip = fp.isSurging ? 0.13 : 0;
             _rodFightAimDir
-              .set(
-                0,
-                Math.max(0.35, Math.min(0.88, 0.68 + pumpLift - surgeDip)),
-                0.73,
-              )
+              .set(0, Math.min(0.95, 0.64 + fp.castPower * 0.28), 0.76 - fp.castPower * 0.34)
               .normalize();
             _rodTargetDir.lerp(_rodFightAimDir, 0.85).normalize();
           } else if (fp.phase === 'nibble') {
             _rodFightAimDir.set(0, 0.56, 0.83).normalize();
-            _rodTargetDir.lerp(_rodFightAimDir, 0.65).normalize();
+            _rodTargetDir.lerp(_rodFightAimDir, 0.68).normalize();
           }
         }
       }
@@ -22753,6 +22753,70 @@ export function updateCharacterWeaponStance(
       _rodTrueUpAxis.crossVectors(_rodTargetDir, _rodRightAxis).normalize();
       _rodBasisMat.makeBasis(_rodRightAxis, _rodTrueUpAxis, _rodTargetDir);
       rig.weaponRigGroup.quaternion.setFromRotationMatrix(_rodBasisMat);
+
+      // Sync spinning reel crank angle & solve EXACT same-frame Right-Hand IK onto either:
+      //  (a) the real 3D `rod03` crank handle knob during fighting/bite/reeling, OR
+      //  (b) the upper cork grip 5.8cm forward along the shaft during two-handed idle/cast!
+      const bodyGroupForRodIk = rig.bodyGroupRef;
+      const rodGrpForIk = rig.fishingRodGroup;
+      if (bodyGroupForRodIk && !isCarryLocomotionOrSitPose) {
+        if (rodGrpForIk) {
+          const crankMesh = rodGrpForIk.userData.reelCrankMesh as THREE.Object3D | undefined;
+          if (crankMesh && fp) {
+            if (rodGrpForIk.userData.hasFishingRodGlb) {
+              crankMesh.rotation.z = fp.reelAngle;
+            } else {
+              crankMesh.rotation.x = fp.reelAngle;
+            }
+          }
+        }
+        rig.weaponRigGroup.updateMatrixWorld(true);
+        if (isReelingOrFightingPose) {
+          const crankKnobAnchor = rodGrpForIk?.userData.reelCrankKnobAnchor as
+            | THREE.Object3D
+            | undefined;
+          if (crankKnobAnchor) {
+            crankKnobAnchor.getWorldPosition(_rodCrankKnobLocal);
+            bodyGroupForRodIk.worldToLocal(_rodCrankKnobLocal);
+            solveTwoBoneArmPalmIkLocal(
+              glbCtrl,
+              bodyGroupForRodIk,
+              true,
+              _rodCrankKnobLocal.x,
+              _rodCrankKnobLocal.y,
+              _rodCrankKnobLocal.z,
+              0.9,
+            );
+          } else {
+            const reelAng = fp?.reelAngle ?? 0;
+            const crankRadius = 0.042;
+            solveTwoBoneArmPalmIkLocal(
+              glbCtrl,
+              bodyGroupForRodIk,
+              true,
+              glbCtrl.leftHandLocalPos.x - 0.072,
+              glbCtrl.leftHandLocalPos.y - 0.145 + Math.sin(reelAng) * crankRadius,
+              glbCtrl.leftHandLocalPos.z - 0.02 + Math.cos(reelAng) * crankRadius,
+              0.86,
+            );
+          }
+          sampleMixamoHandPalmLocal(glbCtrl, bodyGroupForRodIk, true, glbCtrl.rightHandLocalPos);
+        } else {
+          // Two-hand cork grip: lock Right Palm snugly onto the cork handle 5.8cm ahead of Left Palm
+          const upperGripDist = isCastingPose ? 0.056 : 0.058;
+          const ikWeight = isCastingPose ? 0.52 : 0.72;
+          solveTwoBoneArmPalmIkLocal(
+            glbCtrl,
+            bodyGroupForRodIk,
+            true,
+            rig.weaponRigGroup.position.x + _rodTargetDir.x * upperGripDist,
+            rig.weaponRigGroup.position.y + _rodTargetDir.y * upperGripDist,
+            rig.weaponRigGroup.position.z + _rodTargetDir.z * upperGripDist,
+            ikWeight,
+          );
+          sampleMixamoHandPalmLocal(glbCtrl, bodyGroupForRodIk, true, glbCtrl.rightHandLocalPos);
+        }
+      }
     } else {
       rig.weaponRigGroup.position.set(-0.06, 1.34 + walkBob, 0.40);
       rig.weaponRigGroup.rotation.set(-0.82 - castPitch, 0, 0);
