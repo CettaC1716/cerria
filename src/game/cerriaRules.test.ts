@@ -5662,8 +5662,8 @@ test('Zero-WebGL-context fish perspective triangle rasterizer projects >800 lit,
     '../components/ShorelineCatchShowcaseModal'
   );
 
-  assert.equal(FISH_SPECIES_CATALOG.length, 10);
-  for (const spec of FISH_SPECIES_CATALOG) {
+  assert.ok(FISH_SPECIES_CATALOG.length >= 100);
+  for (const spec of FISH_SPECIES_CATALOG.slice(0, 12)) {
     const model = buildShorelineProceduralFishGroup(spec.speciesId, spec.colorHex);
     model.updateSwimAnimation(0.45);
     model.group.rotation.y = 0.25;

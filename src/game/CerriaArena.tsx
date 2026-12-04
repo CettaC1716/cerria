@@ -346,6 +346,10 @@ import {
 } from './cerriaFishingMarket';
 import { buildShorelineProceduralFishGroup } from '../components/ShorelineCatchShowcaseModal';
 import {
+  createCerriaAquaticActorAsync,
+  type CerriaAquaticActor,
+} from './cerriaFishKitBridge';
+import {
   soundEngine,
   computeSpatialAudioGain,
   computeBuildBoxAudioGain,
@@ -21930,8 +21934,67 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
     castBobberGroup.add(bobberRippleRingMesh);
     shorelineFishing3DGroup.add(castBobberGroup);
 
-    let activeWaterFishKey = 'golden_harbor_tuna:#38bdf8';
-    let waterFightingFish = buildShorelineProceduralFishGroup('golden_harbor_tuna', '#38bdf8');
+    let activeWaterFishKey = 'kuromaguro:#38bdf8';
+    let waterFishDisposed = false;
+    const createLiveWaterFightingFishWrapper = (speciesId: string, colorHex: string) => {
+      const container = new THREE.Group();
+      let fallback: ReturnType<typeof buildShorelineProceduralFishGroup> | null =
+        buildShorelineProceduralFishGroup(speciesId, colorHex);
+      container.add(fallback.group);
+      let glbActor: CerriaAquaticActor | null = null;
+      let localDisposed = false;
+      let lastAnimTime = -1;
+
+      void createCerriaAquaticActorAsync(speciesId, undefined, {
+        motion: 'fight',
+        fitExtent: 1.05,
+        profileLeft: true,
+      })
+        .then((actor) => {
+          if (localDisposed || waterFishDisposed) {
+            actor.dispose();
+            return;
+          }
+          if (fallback) {
+            container.remove(fallback.group);
+            fallback.dispose();
+            fallback = null;
+          }
+          glbActor = actor;
+          container.add(actor.object);
+        })
+        .catch(() => {
+          // Keep procedural fallback if GLB fails to load
+        });
+
+      return {
+        group: container,
+        updateSwimAnimation(t: number) {
+          if (glbActor) {
+            const dt = lastAnimTime < 0 ? 0.016 : Math.min(0.05, Math.max(0.004, t - lastAnimTime));
+            lastAnimTime = t;
+            glbActor.update(dt);
+          } else {
+            fallback?.updateSwimAnimation(t);
+          }
+        },
+        dispose() {
+          localDisposed = true;
+          if (glbActor) {
+            glbActor.dispose();
+            glbActor = null;
+          }
+          if (fallback) {
+            container.remove(fallback.group);
+            fallback.dispose();
+            fallback = null;
+          }
+          container.removeFromParent();
+        },
+      };
+    };
+
+    let waterFightingFish = createLiveWaterFightingFishWrapper('kuromaguro', '#38bdf8');
     waterFightingFish.group.scale.setScalar(0.56);
     waterFightingFish.group.visible = false;
     shorelineFishing3DGroup.add(waterFightingFish.group);
@@ -21942,7 +22005,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       activeWaterFishKey = nextKey;
       shorelineFishing3DGroup.remove(waterFightingFish.group);
       waterFightingFish.dispose();
-      waterFightingFish = buildShorelineProceduralFishGroup(speciesId, colorHex);
+      waterFightingFish = createLiveWaterFightingFishWrapper(speciesId, colorHex);
       waterFightingFish.group.scale.setScalar(0.56);
       waterFightingFish.group.visible = false;
       shorelineFishing3DGroup.add(waterFightingFish.group);
@@ -42583,6 +42646,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         item.mat.dispose();
       }
       scene.remove(shorelineFishing3DGroup);
+      waterFishDisposed = true;
       waterFightingFish.dispose();
       castBobberTopMesh.geometry.dispose();
       (castBobberTopMesh.material as THREE.Material).dispose();

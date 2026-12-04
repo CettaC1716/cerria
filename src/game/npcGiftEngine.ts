@@ -6,6 +6,7 @@ import {
   type FishRarityTier,
   type FishingWaterZoneId,
 } from './cerriaFishingMarket';
+import { LEGACY_FISH_SPECIES_ALIASES } from './cerriaFishKitCatalog';
 import { MERCHANT_CATALOG_ITEMS } from './cerriaMerchantPricing';
 import { WARDROBE_STUDIO_ITEMS } from './cerriaWardrobeStudioRules';
 import {
@@ -444,7 +445,11 @@ export function getGiftCatalogItem(itemId: string | null | undefined): GiftCatal
   if (!itemId || typeof itemId !== 'string') return null;
   const trimmed = itemId.trim();
   if (!trimmed) return null;
-  return buildGiftCatalog().map.get(trimmed) ?? null;
+  const catalogMap = buildGiftCatalog().map;
+  const direct = catalogMap.get(trimmed);
+  if (direct) return direct;
+  const legacyAlias = LEGACY_FISH_SPECIES_ALIASES[trimmed];
+  return legacyAlias ? (catalogMap.get(legacyAlias) ?? null) : null;
 }
 
 export function getGiftCategoryForItem(itemId: string | null | undefined): GiftCategory | null {
@@ -460,6 +465,17 @@ export function listGiftCatalogItems(category?: GiftCategory): readonly GiftCata
 // Per-NPC preference registry populated by persona packs (`src/game/personas/<npc>.ts`)
 const npcGiftPreferencesRegistry = new Map<NpcId, NpcGiftPreferenceTable>();
 
+function expandPreferenceItemIds(ids?: readonly string[]): string[] {
+  if (!ids || ids.length === 0) return [];
+  const out = new Set<string>();
+  for (const id of ids) {
+    out.add(id);
+    const alias = LEGACY_FISH_SPECIES_ALIASES[id];
+    if (alias) out.add(alias);
+  }
+  return Array.from(out);
+}
+
 export function registerNpcGiftPreferences(table: NpcGiftPreferenceTable): void {
   const npcId = resolveNpcId(table.npcId);
   if (!npcId) {
@@ -468,9 +484,9 @@ export function registerNpcGiftPreferences(table: NpcGiftPreferenceTable): void 
   npcGiftPreferencesRegistry.set(npcId, {
     ...table,
     npcId,
-    lovedItemIds: table.lovedItemIds ? [...table.lovedItemIds] : [],
-    likedItemIds: table.likedItemIds ? [...table.likedItemIds] : [],
-    dislikedItemIds: table.dislikedItemIds ? [...table.dislikedItemIds] : [],
+    lovedItemIds: expandPreferenceItemIds(table.lovedItemIds),
+    likedItemIds: expandPreferenceItemIds(table.likedItemIds),
+    dislikedItemIds: expandPreferenceItemIds(table.dislikedItemIds),
     lovedCategories: table.lovedCategories ? [...table.lovedCategories] : [],
     likedCategories: table.likedCategories ? [...table.likedCategories] : [],
     dislikedCategories: table.dislikedCategories ? [...table.dislikedCategories] : [],

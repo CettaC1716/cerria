@@ -2,7 +2,7 @@
 // With three.js, use this file as-is (see README.md). For any other engine, port this code: README.md "Other engines (porting guide)".
 // イカは動きや発色が複雑なため、glb や FBX のモデルはありません。three.js ではこのファイルでそのまま動きます。ほかのエンジンではこのコードを移植してください（README.md）。
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 var smooth$2 = (a, b, x) => {
 	const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 	return t * t * (3 - 2 * t);

@@ -2,8 +2,11 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { RotateCcw, X } from 'lucide-react';
-import { FISH_SPECIES_CATALOG, computeLengthCmFromWeightKg } from '../game/cerriaFishingMarket';
-import { createCerriaFishKitActorAsync } from '../game/cerriaFishKitBridge';
+import {
+  computeLengthCmFromWeightKg,
+  findFishSpeciesSpec,
+} from '../game/cerriaFishingMarket';
+import { createCerriaAquaticActorAsync } from '../game/cerriaFishKitBridge';
 import { soundEngine } from '../game/audio';
 import {
   buildShorelineProceduralFishGroup,
@@ -29,7 +32,7 @@ const portraitCache = new Map<string, string>();
 
 function resolveSpeciesColorHex(speciesId: string, fallbackHex?: string): string {
   if (fallbackHex && fallbackHex.startsWith('#')) return fallbackHex;
-  const spec = FISH_SPECIES_CATALOG.find((s) => s.speciesId === speciesId);
+  const spec = findFishSpeciesSpec(speciesId);
   return spec?.colorHex || '#38bdf8';
 }
 
@@ -255,7 +258,11 @@ export const Fish3dPreviewModal: React.FC<Fish3dPreviewModalProps> = ({ fish, on
     const pivot = new THREE.Group();
     scene.add(pivot);
 
-    void createCerriaFishKitActorAsync(activeSpeciesId, 42, { motion: 'swim' })
+    void createCerriaAquaticActorAsync(activeSpeciesId, undefined, {
+      motion: 'swim',
+      fitExtent: 0.98,
+      profileLeft: true,
+    })
       .then((actor) => {
         if (disposed) {
           actor.dispose?.();
@@ -301,12 +308,13 @@ export const Fish3dPreviewModal: React.FC<Fish3dPreviewModalProps> = ({ fish, on
       window.cancelAnimationFrame(rafId);
       activeActor?.dispose?.();
       renderer?.dispose();
+      renderer?.forceContextLoss();
     };
   }, [isOpen, activeSpeciesId, activeColorHex]);
 
   if (!fish) return null;
 
-  const spec = FISH_SPECIES_CATALOG.find((s) => s.speciesId === fish.speciesId);
+  const spec = findFishSpeciesSpec(fish.speciesId);
   const lengthCm =
     fish.lengthCm || computeLengthCmFromWeightKg(fish.weightKg, spec?.lwA, spec?.lwB);
 

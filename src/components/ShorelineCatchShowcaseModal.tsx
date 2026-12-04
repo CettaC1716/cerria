@@ -6,6 +6,10 @@ import type {
   FishingWaterDetection,
   ShorelineMinigameState,
 } from '../game/cerriaFishingMarket';
+import {
+  createCerriaAquaticActorAsync,
+  type CerriaAquaticActor,
+} from '../game/cerriaFishKitBridge';
 
 /**
  * ============================================================================
@@ -892,49 +896,126 @@ export const ShorelineFishingHudAndShowcase: React.FC<ShorelineFishingHudAndModa
     };
   }, [fishingPhase, onSetHoldingReel, onTriggerFishingAction]);
 
-  // Mount live 60 FPS Studio Fish Portrait when Catch Card is open (zero WebGL contexts)
+  // Mount live 60 FPS WebGL GLB/Squid Studio Portrait when Catch Card is open (disposed immediately on close)
   const caughtSpeciesId = lastCaughtFishToast?.speciesId ?? null;
   const caughtColorHex = lastCaughtFishToast?.colorHex ?? null;
+  const caughtLengthCm = lastCaughtFishToast?.lengthCm;
   useEffect(() => {
     const canvas = studioCanvasRef.current;
     if (!canvas || !caughtSpeciesId) return;
 
-    const ctx2d = canvas.getContext('2d');
-    if (!ctx2d) return;
-
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const logicalW = 760;
     const logicalH = 310;
-    canvas.width = Math.round(logicalW * dpr);
-    canvas.height = Math.round(logicalH * dpr);
-    ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const fishModel = buildShorelineProceduralFishGroup(
-      caughtSpeciesId,
-      caughtColorHex || '#38bdf8',
-    );
-
+    let disposed = false;
     let rafId = 0;
+    let renderer: THREE.WebGLRenderer | null = null;
+    let activeActor: CerriaAquaticActor | null = null;
+
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: true,
+        powerPreference: 'low-power',
+      });
+      renderer.setPixelRatio(dpr);
+      renderer.setSize(logicalW, logicalH, false);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+    } catch {
+      renderer = null;
+    }
+
+    if (!renderer) {
+      const ctx2d = canvas.getContext('2d');
+      if (!ctx2d) return;
+      canvas.width = Math.round(logicalW * dpr);
+      canvas.height = Math.round(logicalH * dpr);
+      ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const fishModel = buildShorelineProceduralFishGroup(
+        caughtSpeciesId,
+        caughtColorHex || '#38bdf8',
+      );
+      const startMs = performance.now();
+      const animate2d = (nowMs: number) => {
+        if (typeof document === 'undefined' || !document.hidden) {
+          const t = (nowMs - startMs) * 0.001;
+          fishModel.updateSwimAnimation(t);
+          const entrance = 1 - Math.exp(-t * 5.5);
+          fishModel.group.position.x = (1 - entrance) * 0.55;
+          fishModel.group.rotation.y = Math.sin(t * 0.85) * 0.38;
+          fishModel.group.rotation.z = Math.sin(t * 1.7) * 0.04;
+          renderFishGroupTo2dCanvas(ctx2d, fishModel.group, logicalW, logicalH, 2.75, 22);
+        }
+        rafId = window.requestAnimationFrame(animate2d);
+      };
+      rafId = window.requestAnimationFrame(animate2d);
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        fishModel.dispose();
+      };
+    }
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(30, logicalW / logicalH, 0.05, 40);
+    camera.position.set(0, 0.06, 1.52);
+    scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x16304d, 1.55));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.75);
+    keyLight.position.set(1.8, 2.4, 2.6);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.85);
+    rimLight.position.set(-2.2, 0.8, -1.8);
+    scene.add(rimLight);
+
+    const pivot = new THREE.Group();
+    scene.add(pivot);
+
+    void createCerriaAquaticActorAsync(caughtSpeciesId, caughtLengthCm, {
+      motion: 'swim',
+      fitExtent: 1.05,
+      profileLeft: true,
+    })
+      .then((actor) => {
+        if (disposed) {
+          actor.dispose();
+          return;
+        }
+        activeActor = actor;
+        pivot.add(actor.object);
+      })
+      .catch(() => {
+        // Keep clean transparent stage if asset fails
+      });
+
     const startMs = performance.now();
+    let lastMs = startMs;
     const animate = (nowMs: number) => {
+      if (disposed) return;
+      const dt = Math.min(0.05, (nowMs - lastMs) * 0.001);
+      lastMs = nowMs;
       if (typeof document === 'undefined' || !document.hidden) {
         const t = (nowMs - startMs) * 0.001;
-        fishModel.updateSwimAnimation(t);
-        const entrance = 1 - Math.exp(-t * 5.5);
-        fishModel.group.position.x = (1 - entrance) * 0.55;
-        fishModel.group.rotation.y = Math.sin(t * 0.85) * 0.38;
-        fishModel.group.rotation.z = Math.sin(t * 1.7) * 0.04;
-        renderFishGroupTo2dCanvas(ctx2d, fishModel.group, logicalW, logicalH, 2.75, 22);
+        activeActor?.update(dt);
+        const entrance = 1 - Math.exp(-t * 5.2);
+        pivot.position.x = (1 - entrance) * 0.42;
+        pivot.rotation.y = Math.sin(t * 0.85) * 0.32;
+        pivot.rotation.z = Math.sin(t * 1.5) * 0.03;
+        renderer!.render(scene, camera);
       }
       rafId = window.requestAnimationFrame(animate);
     };
     rafId = window.requestAnimationFrame(animate);
 
     return () => {
+      disposed = true;
       window.cancelAnimationFrame(rafId);
-      fishModel.dispose();
+      activeActor?.dispose();
+      renderer?.dispose();
+      renderer?.forceContextLoss();
     };
-  }, [caughtSpeciesId, caughtColorHex]);
+  }, [caughtSpeciesId, caughtColorHex, caughtLengthCm]);
 
   const lengthCm =
     lastCaughtFishToast?.lengthCm ??

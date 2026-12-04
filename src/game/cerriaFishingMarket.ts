@@ -18,6 +18,10 @@
  */
 
 import { evaluateNwLakeSdf, evaluateSeHarborSdf } from './cerriaPlanetCurvature';
+import {
+  CERRIA_FISH_KIT_SPECIES_CATALOG,
+  LEGACY_FISH_SPECIES_ALIASES,
+} from './cerriaFishKitCatalog';
 
 export type FishingWaterZoneId = 'central_oasis' | 'east_beach';
 export type FishRarityTier = 'Common' | 'Uncommon' | 'Rare' | 'Mythic';
@@ -61,6 +65,10 @@ export interface FishSpeciesSpec {
   lwB: number;
   /** Optimal water depth in meters for habitat weighting */
   optimalDepthM: number;
+  /** 3D asset runtime ('fish' -> fish-kit GLB, 'squid' -> squid-kit procedural/textured) */
+  modelKind?: 'fish' | 'squid';
+  /** Underlying kit ID inside fish-kit.js or squid-kit.js */
+  kitId?: string;
 }
 
 export interface CaughtFishItem {
@@ -209,211 +217,18 @@ export function evaluateTimeOfDayFactor(
   return 1.0;
 }
 
-export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = [
-  // 1. East Beach & Harbor (Saltwater)
-  {
-    speciesId: 'coral_sardine',
-    speciesName: 'Coral Sardine',
-    waterZone: 'east_beach',
-    rarity: 'Common',
-    minWeightKg: 0.4,
-    maxWeightKg: 1.8,
-    baseCercoinPerKg: 12,
-    baseCerbuckPerKg: 12,
-    mintFeeCerbuck: 0,
-    suggestedRespitePrice: 100,
-    dropWeight: 44,
-    colorHex: '#38bdf8',
-    loreTag: 'Schooling coastal fish found along the East Beach seawall.',
-    timePreference: 'day',
-    fightStrength: 0.22,
-    lwA: 0.0095,
-    lwB: 3.04,
-    optimalDepthM: 3.5,
-  },
-  {
-    speciesId: 'striped_mackerel',
-    speciesName: 'Striped Mackerel',
-    waterZone: 'east_beach',
-    rarity: 'Common',
-    minWeightKg: 0.9,
-    maxWeightKg: 3.4,
-    baseCercoinPerKg: 14,
-    baseCerbuckPerKg: 14,
-    mintFeeCerbuck: 0,
-    suggestedRespitePrice: 250,
-    dropWeight: 30,
-    colorHex: '#60a5fa',
-    loreTag: 'Fast saltwater swimmer prized by Kai at the Beach Safezone.',
-    timePreference: 'any',
-    fightStrength: 0.36,
-    lwA: 0.0088,
-    lwB: 3.08,
-    optimalDepthM: 6.0,
-  },
-  {
-    speciesId: 'azure_reef_snapper',
-    speciesName: 'Azure Reef Snapper',
-    waterZone: 'east_beach',
-    rarity: 'Uncommon',
-    minWeightKg: 1.8,
-    maxWeightKg: 6.2,
-    baseCercoinPerKg: 20,
-    baseCerbuckPerKg: 20,
-    mintFeeCerbuck: 0,
-    suggestedRespitePrice: 400,
-    dropWeight: 16,
-    colorHex: '#2dd4bf',
-    loreTag: 'Vibrant turquoise scales that shimmer under coastal sunlight.',
-    timePreference: 'dawnDusk',
-    fightStrength: 0.54,
-    lwA: 0.014,
-    lwB: 3.02,
-    optimalDepthM: 11.0,
-  },
-  {
-    speciesId: 'golden_harbor_tuna',
-    speciesName: 'Golden Harbor Tuna',
-    waterZone: 'east_beach',
-    rarity: 'Rare',
-    minWeightKg: 5.5,
-    maxWeightKg: 16.0,
-    baseCercoinPerKg: 30,
-    baseCerbuckPerKg: 30,
-    mintFeeCerbuck: 0,
-    suggestedRespitePrice: 900,
-    dropWeight: 7,
-    colorHex: '#facc15',
-    loreTag: 'Deep-water trophy predator rarely venturing near the pier.',
-    timePreference: 'dawnDusk',
-    fightStrength: 0.76,
-    lwA: 0.018,
-    lwB: 3.0,
-    optimalDepthM: 18.0,
-  },
-  {
-    speciesId: 'nebula_coelacanth',
-    speciesName: 'Nebula Coelacanth',
-    waterZone: 'east_beach',
-    rarity: 'Mythic',
-    minWeightKg: 12.0,
-    maxWeightKg: 34.0,
-    baseCercoinPerKg: 55,
-    baseCerbuckPerKg: 55,
-    mintFeeCerbuck: 0,
-    suggestedRespitePrice: 2600,
-    dropWeight: 3,
-    colorHex: '#c084fc',
-    loreTag: 'Ancient bioluminescent relic of the East Trench. Collector NFT centerpiece.',
-    timePreference: 'night',
-    fightStrength: 0.92,
-    lwA: 0.016,
-    lwB: 3.05,
-    optimalDepthM: 24.0,
-  },
+export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = CERRIA_FISH_KIT_SPECIES_CATALOG;
 
-  // 2. Central Oasis Lake (Freshwater Surprise Spot)
-  {
-    speciesId: 'oasis_silver_carp',
-    speciesName: 'Oasis Silver Carp',
-    waterZone: 'central_oasis',
-    rarity: 'Common',
-    minWeightKg: 0.6,
-    maxWeightKg: 2.4,
-    baseCercoinPerKg: 12,
-    baseCerbuckPerKg: 12,
-    mintFeeCerbuck: 0,
-    suggestedRespitePrice: 150,
-    dropWeight: 42,
-    colorHex: '#94a3b8',
-    loreTag: 'Calm freshwater carp thriving in the Central Oasis basin.',
-    timePreference: 'any',
-    fightStrength: 0.24,
-    lwA: 0.013,
-    lwB: 3.02,
-    optimalDepthM: 3.0,
-  },
-  {
-    speciesId: 'emerald_oasis_perch',
-    speciesName: 'Emerald Perch',
-    waterZone: 'central_oasis',
-    rarity: 'Common',
-    minWeightKg: 0.8,
-    maxWeightKg: 3.1,
-    baseCercoinPerKg: 15,
-    baseCerbuckPerKg: 15,
-    mintFeeCerbuck: 0,
-    suggestedRespitePrice: 250,
-    dropWeight: 28,
-    colorHex: '#4ade80',
-    loreTag: 'Camouflaged among the lush green reeds of the central lake.',
-    timePreference: 'day',
-    fightStrength: 0.34,
-    lwA: 0.012,
-    lwB: 3.04,
-    optimalDepthM: 5.0,
-  },
-  {
-    speciesId: 'sakura_nishikigoi',
-    speciesName: 'Sakura Nishikigoi',
-    waterZone: 'central_oasis',
-    rarity: 'Uncommon',
-    minWeightKg: 2.0,
-    maxWeightKg: 6.8,
-    baseCercoinPerKg: 22,
-    baseCerbuckPerKg: 22,
-    mintFeeCerbuck: 0,
-    suggestedRespitePrice: 450,
-    dropWeight: 18,
-    colorHex: '#fb7185',
-    loreTag: 'Ornamental koi patterned like cherry blossoms.',
-    timePreference: 'dawnDusk',
-    fightStrength: 0.52,
-    lwA: 0.015,
-    lwB: 3.01,
-    optimalDepthM: 8.5,
-  },
-  {
-    speciesId: 'volt_fin_arapaima',
-    speciesName: 'Volt-Fin Arapaima',
-    waterZone: 'central_oasis',
-    rarity: 'Rare',
-    minWeightKg: 6.5,
-    maxWeightKg: 19.5,
-    baseCercoinPerKg: 34,
-    baseCerbuckPerKg: 34,
-    mintFeeCerbuck: 0,
-    suggestedRespitePrice: 1100,
-    dropWeight: 8,
-    colorHex: '#38bdf8',
-    loreTag: 'Apex freshwater giant charged by nearby wind-turbine currents.',
-    timePreference: 'dawnDusk',
-    fightStrength: 0.78,
-    lwA: 0.0092,
-    lwB: 3.06,
-    optimalDepthM: 14.0,
-  },
-  {
-    speciesId: 'astral_dragon_arowana',
-    speciesName: 'Astral Dragon Arowana',
-    waterZone: 'central_oasis',
-    rarity: 'Mythic',
-    minWeightKg: 11.0,
-    maxWeightKg: 29.0,
-    baseCercoinPerKg: 60,
-    baseCerbuckPerKg: 60,
-    mintFeeCerbuck: 0,
-    suggestedRespitePrice: 3000,
-    dropWeight: 4,
-    colorHex: '#f59e0b',
-    loreTag: 'Legendary golden lake guardian sought by every collector on NEAR.',
-    timePreference: 'night',
-    fightStrength: 0.90,
-    lwA: 0.011,
-    lwB: 3.05,
-    optimalDepthM: 19.0,
-  },
-];
+export function findFishSpeciesSpec(
+  speciesId: string | null | undefined,
+): FishSpeciesSpec | null {
+  if (!speciesId) return null;
+  const direct = FISH_SPECIES_CATALOG.find((s) => s.speciesId === speciesId);
+  if (direct) return direct;
+  const aliasId = LEGACY_FISH_SPECIES_ALIASES[speciesId];
+  if (!aliasId) return null;
+  return FISH_SPECIES_CATALOG.find((s) => s.speciesId === aliasId) ?? null;
+}
 
 /**
  * Explicit RESPITE standard price for a species (the catalog's
@@ -424,8 +239,7 @@ export const FISH_SPECIES_CATALOG: FishSpeciesSpec[] = [
 export function getFishSpeciesRespiteStandardPrice(
   speciesId: string | null | undefined,
 ): number | null {
-  if (!speciesId) return null;
-  const spec = FISH_SPECIES_CATALOG.find((s) => s.speciesId === speciesId);
+  const spec = findFishSpeciesSpec(speciesId);
   return spec ? spec.suggestedRespitePrice : null;
 }
 
