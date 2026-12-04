@@ -1489,6 +1489,21 @@ export default function App() {
           : 'Kai'
       : (activeCitizenProfile?.name ?? 'Citizen');
 
+  // Auto-focus bottom chat input immediately whenever an NPC chat modal opens
+  useEffect(() => {
+    if (!isAnyNpcChatBarMode) return;
+    const focusInput = () => {
+      const inputEl = document.querySelector<HTMLInputElement>('[data-social-chat-input="true"]');
+      inputEl?.focus();
+    };
+    const rafId = window.requestAnimationFrame(focusInput);
+    const timerId = window.setTimeout(focusInput, 45);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [isAnyNpcChatBarMode, activeCitizenId, citizenOpenSeq, merchantLocation]);
+
   const openCitizenDialogueForId = useCallback(
     (
       rawCitizenId: string | null | undefined,
@@ -14499,11 +14514,13 @@ export default function App() {
                     ]
                   : [
                       'WASD / Click Ground · Move',
-                      'Press E · Interact',
+                      'Press E · Interact · Tab · Choose',
                       'Shift Sprint · Space Jump',
                       'Drag · Rotate Camera',
                     ];
-                const activeHint = hints[controlHintIdx % hints.length];
+                const activeHint = isAnyNpcChatBarMode
+                  ? 'Enter · Send Chat · Tab · Dock Menu · Esc · Close'
+                  : hints[controlHintIdx % hints.length];
                 return (
                   <div
                     data-control-hint-frameless="true"
@@ -14957,6 +14974,11 @@ export default function App() {
                       ),
                     );
                     setSocialChatText('');
+                    window.requestAnimationFrame(() => {
+                      document
+                        .querySelector<HTMLInputElement>('[data-social-chat-input="true"]')
+                        ?.focus();
+                    });
                     return;
                   }
 
@@ -14967,6 +14989,11 @@ export default function App() {
                       recipient: submitTarget.recipient,
                     });
                     setSocialChatText('');
+                    window.requestAnimationFrame(() => {
+                      document
+                        .querySelector<HTMLInputElement>('[data-social-chat-input="true"]')
+                        ?.focus();
+                    });
                     return;
                   }
 
@@ -14975,6 +15002,11 @@ export default function App() {
                     soundEngine.playUiClick();
                     dispatchBuddyAction(`playEmote:${slashEmote}`);
                     setSocialChatText('');
+                    window.requestAnimationFrame(() => {
+                      document
+                        .querySelector<HTMLInputElement>('[data-social-chat-input="true"]')
+                        ?.focus();
+                    });
                     setIsQuickPoseModalOpen(false);
                     return;
                   }
