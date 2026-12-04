@@ -112,7 +112,15 @@ test('Central Urban Plaza masterplan geometry, buildings, fountain, pergola pond
 
   const mp = CENTRAL_PARK_MASTERPLAN;
   checkInsideAndClear('Civic Cascade Fountain', mp.fountainPlaza.x, mp.fountainPlaza.z, 10.0);
-  checkInsideAndClear('Timber Pergola & Lily Pond', mp.pergolaPond.centerX, mp.pergolaPond.centerZ, 4.0);
+  // Relocated Wisteria Pergola & Lily Pond sits cleanly inside the lush green park behind North Halte
+  assert.ok(
+    evaluateRoadNetworkSdf(mp.pergolaPond.centerX, mp.pergolaPond.centerZ) >= 6.0,
+    'Relocated Timber Pergola & Lily Pond must stay >= 6m clear of asphalt roads',
+  );
+  assert.ok(
+    evaluateHaltePlatformSdf(mp.pergolaPond.centerX, mp.pergolaPond.centerZ) >= 5.0,
+    'Relocated Timber Pergola & Lily Pond must stay >= 5m clear behind North Halte platform',
+  );
   checkInsideAndClear('Boutique Rooftop Tower', mp.boutiqueTower.x, mp.boutiqueTower.z, 4.0);
   checkInsideAndClear('Cozy Bites Cafe Pavilion', mp.cozyCafePavilion.x, mp.cozyCafePavilion.z, 4.0);
   checkInsideAndClear('Beauty Salon Studio', mp.beautySalon.x, mp.beautySalon.z, 4.0);
@@ -200,7 +208,14 @@ test('Central Urban Plaza masterplan geometry, buildings, fountain, pergola pond
   );
 
   for (const bed of CENTRAL_PARK_BOTANICAL_BEDS) {
-    checkInsideAndClear(bed.id, bed.x, bed.z, 1.4);
+    const nearRelocatedPond =
+      Math.hypot(bed.x - mp.pergolaPond.centerX, bed.z - mp.pergolaPond.centerZ) <= 6.5;
+    if (nearRelocatedPond) {
+      assert.ok(evaluateRoadNetworkSdf(bed.x, bed.z) >= 2.0, `${bed.id} too close to asphalt road`);
+      assert.ok(evaluateHaltePlatformSdf(bed.x, bed.z) >= 1.5, `${bed.id} too close to North Halte platform`);
+    } else {
+      checkInsideAndClear(bed.id, bed.x, bed.z, 1.4);
+    }
   }
   assert.ok(CENTRAL_PARK_BOTANICAL_BEDS.some((b) => b.species === 'english_rose'));
   assert.ok(CENTRAL_PARK_BOTANICAL_BEDS.some((b) => b.species === 'hydrangea'));
@@ -234,13 +249,13 @@ test('Urban Plaza promenade corridors, Fountain step elevation, OBB colliders, g
   const walkableWaypoints: [string, number, number][] = [
     ['West Gate', mp.gates.west.x, mp.gates.west.z],
     ['West Esplanade Center', 0.0, 0.0],
-    ['Boutique East Promenade', 21.0, 0.0],
-    ['Fountain West Step Apron', mp.fountainPlaza.x - 4.5, 0.0],
-    ['Fountain East Step Apron', mp.fountainPlaza.x + 4.5, 0.0],
-    ['Cozy Cafe West Approach', 38.0, 0.0],
+    ['Boutique East Promenade', 16.5, -2.4],
+    ['Fountain West Step Apron', mp.fountainPlaza.x - 4.5, mp.fountainPlaza.z],
+    ['Fountain East Step Apron', mp.fountainPlaza.x + 4.5, mp.fountainPlaza.z],
+    ['Cozy Cafe West Approach', 37.5, -2.4],
     ['East Gate', mp.gates.east.x, mp.gates.east.z],
     ['North Gate', mp.gates.north.x, mp.gates.north.z],
-    ['Pergola South Promenade', 29.5, -9.2],
+    ['North Plaza Promenade', 26.3, -16.8],
     ['South Lawn North Promenade', 29.5, 8.2],
     ['Beauty Salon West Promenade', mp.beautySalon.x - mp.beautySalon.halfX - 1.8, mp.beautySalon.z],
     ['Beauty Salon East Promenade', mp.beautySalon.x + mp.beautySalon.halfX + 1.8, mp.beautySalon.z],
@@ -295,9 +310,9 @@ test('Urban Plaza promenade corridors, Fountain step elevation, OBB colliders, g
     }
   }
 
-  // Grass exclusions cover the enlarged 12-vertex Urban Plaza tightly in <= 6 boxes
+  // Grass exclusions cover the enlarged 12-vertex Urban Plaza + relocated Wisteria Pond tightly
   const exclusions = getCentralParkGrassExclusionBoxes();
-  assert.ok(exclusions.length >= 4 && exclusions.length <= 6);
+  assert.ok(exclusions.length >= 4 && exclusions.length <= 8);
   for (const ex of exclusions) {
     assert.ok(Number.isFinite(ex.x) && Number.isFinite(ex.z) && ex.halfLen > 0 && ex.halfWidth > 0);
   }
@@ -316,9 +331,9 @@ test('Urban Plaza promenade corridors, Fountain step elevation, OBB colliders, g
     [5.0, -8.5],
     [12.2, -0.4],
     [19.5, -18.5],
-    [29.5, 0.0],
+    [mp.fountainPlaza.x, mp.fountainPlaza.z],
     [29.5, 14.0],
-    [29.5, -14.8],
+    [mp.pergolaPond.centerX, mp.pergolaPond.centerZ],
     [45.2, -0.6],
     [42.0, 18.0],
     [55.5, 5.5],

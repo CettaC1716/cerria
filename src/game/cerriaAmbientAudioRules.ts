@@ -131,20 +131,20 @@ export function classifyFootstepSurface(
     return 'wood';
   }
 
-  // 2. Central Park Water Features, Raised Lawn Bed & Terrazzo Promenade
+  // 2. Central Park Water Features, Relocated Wisteria Pond & Terrazzo Promenade
   const cpBounds = CENTRAL_PARK_MASTERPLAN.bounds;
   const ftn = CENTRAL_PARK_MASTERPLAN.fountainPlaza;
   const pond = CENTRAL_PARK_MASTERPLAN.pergolaPond;
+  if (Math.hypot(worldX - pond.centerX, worldZ - pond.centerZ) <= pond.pondRadius - 0.1) {
+    return 'water';
+  }
   if (
     worldX >= cpBounds.minX &&
     worldX <= cpBounds.maxX &&
     worldZ >= cpBounds.minZ &&
     worldZ <= cpBounds.maxZ
   ) {
-    if (
-      Math.hypot(worldX - ftn.x, worldZ - ftn.z) <= ftn.copingRadius - 0.15 ||
-      Math.hypot(worldX - pond.centerX, worldZ - pond.centerZ) <= pond.pondRadius - 0.1
-    ) {
+    if (Math.hypot(worldX - ftn.x, worldZ - ftn.z) <= ftn.copingRadius - 0.15) {
       return 'water';
     }
     // Check flanking perimeter vs inside chamfer polygon
@@ -240,8 +240,11 @@ export function computeAmbientSoundscapeMix(input: AmbientSoundscapeInput): Ambi
   // NW Oasis Lake proximity (peak near shore x ~ -31, z ~ 0; peaceful shimmer, ~21 dB calmer than open surf)
   const distToLake = Math.max(0, evaluateNwLakeSdf(input.listenerX, input.listenerZ));
   const lakeProximity = 1.0 - smoothstep01(1.5, 34.0, distToLake);
-  // Central Plaza pergola pond subtle trickle
-  const distPergolaPond = Math.hypot(input.listenerX - 29.5, input.listenerZ + 14.8);
+  // Relocated Wisteria Pergola Pond subtle water trickle
+  const distPergolaPond = Math.hypot(
+    input.listenerX - CENTRAL_PARK_MASTERPLAN.pergolaPond.centerX,
+    input.listenerZ - CENTRAL_PARK_MASTERPLAN.pergolaPond.centerZ,
+  );
   const pergolaWaterProximity = (1.0 - smoothstep01(2.0, 18.0, distPergolaPond)) * 0.65;
   const lakeWaterGain = clamp01(
     Math.max(lakeProximity, pergolaWaterProximity) * (isIndoor ? 0.15 : 0.85),

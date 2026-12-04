@@ -137,8 +137,8 @@ export const CENTRAL_PARK_MASTERPLAN = {
     south: { x: 29.5, z: 21.70, halfWidth: 3.6, axis: 'x' as const },
   },
   fountainPlaza: {
-    x: 29.5,
-    z: 0.0,
+    x: 26.3,
+    z: -2.4,
     plazaOuterRadius: 8.6,
     brickRadius: 8.15,
     apronRadius: 4.85,
@@ -146,8 +146,8 @@ export const CENTRAL_PARK_MASTERPLAN = {
     fountainHeight: 5.85,
   },
   pergolaPond: {
-    centerX: 29.5,
-    centerZ: -14.8,
+    centerX: -1.0,
+    centerZ: -30.0,
     yaw: 0.0,
     pondRadius: 3.35,
     copingRadius: 4.15,
@@ -215,9 +215,9 @@ export const CENTRAL_PARK_BENCHES: readonly CentralParkBenchSpec[] = [
   {
     id: 'urban_fountain_bench_nw',
     style: 'classic_teak',
-    x: 23.6,
-    z: -10.8,
-    rotY: 0, // Faces due South (+Z) toward the Civic Cascade Fountain
+    x: 26.3,
+    z: -13.2,
+    rotY: 0, // Faces due South (+Z) symmetrically toward the Civic Cascade Fountain
     planterSide: 'both',
   },
 ];
@@ -281,15 +281,18 @@ export const CENTRAL_PARK_BOTANICAL_BEDS: readonly CentralParkBotanicalClusterSp
     beds.push({ id: `park_flora_${species}_${idx++}`, species, x, z, yaw, scale, colorVariant });
   };
 
-  // Water Lily Pond & Timber Pergola Scenic Rear & Side Borders
-  for (const [px, pz, sp, cv] of [
-    [24.6, -15.6, 'hydrangea', 0],
-    [24.8, -17.4, 'english_lavender', 1],
-    [27.2, -18.5, 'english_rose', 0],
-    [31.8, -18.5, 'english_rose', 2],
-    [34.2, -17.4, 'english_lavender', 0],
-    [34.4, -15.6, 'hydrangea', 2],
+  // Water Lily Pond & Timber Pergola Scenic Rear & Side Borders (anchored to relocated pond behind North Halte)
+  const pp = CENTRAL_PARK_MASTERPLAN.pergolaPond;
+  for (const [dx, dz, sp, cv] of [
+    [-4.6, -0.8, 'hydrangea', 0],
+    [-4.4, -2.6, 'english_lavender', 1],
+    [-2.2, -3.7, 'english_rose', 0],
+    [2.2, -3.7, 'english_rose', 2],
+    [4.4, -2.6, 'english_lavender', 0],
+    [4.6, -0.8, 'hydrangea', 2],
   ] as const) {
+    const px = Number((pp.centerX + dx).toFixed(2));
+    const pz = Number((pp.centerZ + dz).toFixed(2));
     push(sp, px, pz, px * 0.5, 0.98, cv);
   }
 
@@ -354,6 +357,9 @@ export const CENTRAL_PARK_PROP_RELOCATION_MANIFEST: readonly CentralParkPropRelo
   { id: 576, kind: 'flower_cluster', fromX: 26.5, fromZ: 4.2, toX: -44.5, toZ: 9.8, toRotY: -0.6, reason: 'Moved legacy flower cluster to SW Oasis grass border' },
   { id: 598, kind: 'river_rock', fromX: 48.0, fromZ: -8.5, toX: -37.2, toZ: -11.8, toRotY: 0.7, reason: 'Moved boulder to NW Oasis lakeside shore' },
   { id: 599, kind: 'river_rock', fromX: 48.0, fromZ: 8.5, toX: -37.2, toZ: 11.8, toRotY: -0.7, reason: 'Moved boulder to SW Oasis lakeside shore' },
+  { id: 521, kind: 'bench', fromX: 2.0, fromZ: -29.5, toX: 4.5, toZ: -29.8, toRotY: -Math.PI / 2, reason: 'Shifted park bench east of relocated Wisteria Pergola Pond behind North Halte' },
+  { id: 558, kind: 'river_rock', fromX: 2.0, fromZ: -32.0, toX: -6.2, toZ: -31.8, toRotY: 0.8, reason: 'Shifted park boulder west of relocated Wisteria Pergola Pond behind North Halte' },
+  { id: 356, kind: 'flower_cluster', fromX: -4.5, fromZ: -29.5, toX: -5.8, toZ: -29.5, toRotY: 1.35, reason: 'Shifted park flowers cleanly beside relocated Wisteria Pergola Pond apron' },
 ];
 
 /**
@@ -443,6 +449,7 @@ export const CENTRAL_PARK_SEAT_SPOTS: readonly CentralParkSeatSpotSpec[] = (() =
  * so ZERO wild InfiniteGrass blades or InfiniteGrassPetals grow inside the paved urban plaza.
  */
 export function getCentralParkGrassExclusionBoxes(): readonly CentralParkGrassExclusionBox[] {
+  const pp = CENTRAL_PARK_MASTERPLAN.pergolaPond;
   return [
     { x: 24.0, z: 0.0, yaw: 0, halfLen: 34.2, halfWidth: 11.4 },
     { x: 55.6, z: 0.0, yaw: 0, halfLen: 2.3, halfWidth: 11.6 },
@@ -450,6 +457,8 @@ export function getCentralParkGrassExclusionBoxes(): readonly CentralParkGrassEx
     { x: 31.0, z: 0.0, yaw: Math.PI / 4, halfLen: 8.8, halfWidth: 24.8 },
     { x: 31.0, z: 0.0, yaw: -Math.PI / 4, halfLen: 8.8, halfWidth: 24.8 },
     { x: 30.9, z: 0.0, yaw: 0, halfLen: 18.8, halfWidth: 15.2 },
+    // Trim wild InfiniteGrass around the relocated Wisteria Pergola Pond behind North Halte
+    { x: pp.centerX, z: pp.centerZ, yaw: 0, halfLen: 3.75, halfWidth: 3.75 },
   ];
 }
 

@@ -1198,8 +1198,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         window.dispatchEvent(new CustomEvent('exit-grand-casino-interior'));
         return;
       }
+      if (stationKind === 'transit_kiosk') {
+        openCityTransitKioskModal('grand_casino');
+        return;
+      }
       const tabMap: Record<
-        Exclude<CasinoStationInteractionKind, 'exit_door'>,
+        Exclude<CasinoStationInteractionKind, 'exit_door' | 'transit_kiosk'>,
         'roulette' | 'blackjack' | 'slots' | 'cashier' | 'bar'
       > = {
         roulette_table: 'roulette',

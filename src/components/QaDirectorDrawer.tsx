@@ -86,6 +86,8 @@ const SHOP_BILLBOARD_PRESETS: Array<{ id: QaBillboardTestPreset; label: string }
   { id: 'neon_night', label: 'Night Neon' },
 ];
 
+export type QaNewPlayerSimPhase = 'welcome' | 'smartphone' | 'bottom_dock' | 'character_creator';
+
 export interface QaDirectorDrawerProps {
   qaState: QaDirectorState;
   realGold: number;
@@ -116,6 +118,10 @@ export interface QaDirectorDrawerProps {
   onQaEnterApartment?: (modelId: ApartmentBuildingModelId, mode: 'visit' | 'studio') => void;
   onQaExitApartment?: () => void;
   onQaOpenApartmentsCatalog?: () => void;
+  hanaTourPhase?: 'none' | 'welcome' | 'smartphone' | 'bottom_dock';
+  hanaTourStepIdx?: number;
+  onQaSimulateNewPlayerTour?: (phase: QaNewPlayerSimPhase) => void;
+  onQaStopOnboardingTour?: () => void;
 }
 
 export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
@@ -148,8 +154,12 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
   onQaEnterApartment,
   onQaExitApartment,
   onQaOpenApartmentsCatalog,
+  hanaTourPhase = 'none',
+  hanaTourStepIdx = 0,
+  onQaSimulateNewPlayerTour,
+  onQaStopOnboardingTour,
 }) => {
-  const [activeTab, setActiveTab] = useState<QaTabId>('shops');
+  const [activeTab, setActiveTab] = useState<QaTabId>('items');
   const [selectedNpc, setSelectedNpc] = useState<NpcId>('mira');
   const [selectedLotId, setSelectedLotId] = useState<string>(CITY_RENTAL_LOTS[0]?.slotId ?? 'lot-n-01');
   const [selectedApartmentId, setSelectedApartmentId] =
@@ -188,7 +198,7 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
 
   if (!qaState.drawerOpen) {
     return (
-      <div className="fixed bottom-3 left-3 z-[65] pointer-events-auto select-none">
+      <div className="fixed bottom-3 left-3 z-[65] pointer-events-auto select-none flex items-center gap-1.5">
         <button
           type="button"
           data-qa-director-toggle="true"
@@ -202,6 +212,17 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
             {qaState.enabled ? 'ON' : 'OFF'} · Ctrl+Shift+Q
           </span>
         </button>
+        {onQaSimulateNewPlayerTour && (
+          <button
+            type="button"
+            data-qa-quick-new-player-sim="true"
+            onClick={() => onQaSimulateNewPlayerTour('welcome')}
+            title="Reset & replay full New Player Onboarding Tour from Hana's Welcome greeting"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/50 shadow-lg text-[11px] font-bold tracking-tight cursor-pointer transition-colors"
+          >
+            <span>▶ New Player Sim</span>
+          </button>
+        )}
       </div>
     );
   }
@@ -249,7 +270,7 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
       </div>
 
       {/* Tabs */}
-      <div className="shrink-0 grid grid-cols-4 border-b border-slate-800 bg-[#0f1624] text-[10.5px] font-semibold">
+      <div className="shrink-0 grid grid-cols-4 border-b border-slate-800 bg-[#0f1624] text-[10px] font-semibold">
         <button
           type="button"
           onClick={() => setActiveTab('items')}
@@ -259,7 +280,7 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Package className="w-3.5 h-3.5 shrink-0" />
+          <Package className="w-3 h-3 shrink-0" />
           <span>Items</span>
         </button>
         <button
@@ -271,7 +292,7 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Users className="w-3.5 h-3.5 shrink-0" />
+          <Users className="w-3 h-3 shrink-0" />
           <span>NPCs</span>
         </button>
         <button
@@ -283,8 +304,8 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Store className="w-3.5 h-3.5 shrink-0" />
-          <span>Shops QA</span>
+          <Store className="w-3 h-3 shrink-0" />
+          <span>Shops</span>
         </button>
         <button
           type="button"
@@ -295,13 +316,121 @@ export const QaDirectorDrawer: React.FC<QaDirectorDrawerProps> = ({
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Activity className="w-3.5 h-3.5 shrink-0" />
+          <Activity className="w-3 h-3 shrink-0" />
           <span>Sensors{stuckNpcCount > 0 ? ` (${stuckNpcCount}!)` : ''}</span>
         </button>
       </div>
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs min-h-0">
+        {/* Always-Visible New Player & Onboarding Tour Simulation Card */}
+        {onQaSimulateNewPlayerTour && (
+          <div
+            data-qa-new-player-sim-card="true"
+            className="p-2.5 rounded-lg bg-[#191724] border border-amber-400/45 space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="font-bold text-amber-200 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>New Player Onboarding Sim</span>
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  Phase:{' '}
+                  <span className="font-mono text-amber-300 uppercase">
+                    {hanaTourPhase === 'none'
+                      ? 'Idle / Completed'
+                      : `${hanaTourPhase} (step ${hanaTourStepIdx + 1})`}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-qa-sim-full-new-player="true"
+                onClick={() => {
+                  onQaSimulateNewPlayerTour('welcome');
+                  note('Started Full New Player Tour: Phase 1 (Welcome & Game Overview).');
+                }}
+                className="px-2.5 py-1.5 rounded bg-amber-500/25 hover:bg-amber-500/35 text-amber-100 border border-amber-400/60 text-[10.5px] font-bold cursor-pointer transition-colors"
+              >
+                ▶ Simulate New Player
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1">
+              <button
+                type="button"
+                data-qa-sim-phase="welcome"
+                onClick={() => {
+                  onQaSimulateNewPlayerTour('welcome');
+                  note('Jumped to Phase 1: Welcome & Game Overview.');
+                }}
+                className={`px-1.5 py-1.5 rounded text-center text-[10px] font-semibold border cursor-pointer transition-colors ${
+                  hanaTourPhase === 'welcome'
+                    ? 'bg-amber-500/25 text-amber-100 border-amber-400/60'
+                    : 'bg-slate-900 text-slate-200 border-slate-700 hover:bg-slate-800'
+                }`}
+              >
+                1. Welcome
+              </button>
+              <button
+                type="button"
+                data-qa-sim-phase="smartphone"
+                onClick={() => {
+                  onQaSimulateNewPlayerTour('smartphone');
+                  note('Jumped to Phase 2: Smartphone OS Feature Guide.');
+                }}
+                className={`px-1.5 py-1.5 rounded text-center text-[10px] font-semibold border cursor-pointer transition-colors ${
+                  hanaTourPhase === 'smartphone'
+                    ? 'bg-amber-500/25 text-amber-100 border-amber-400/60'
+                    : 'bg-slate-900 text-slate-200 border-slate-700 hover:bg-slate-800'
+                }`}
+              >
+                2. Phone UI
+              </button>
+              <button
+                type="button"
+                data-qa-sim-phase="bottom_dock"
+                onClick={() => {
+                  onQaSimulateNewPlayerTour('bottom_dock');
+                  note('Jumped to Phase 3: City Controls & Bottom HUD.');
+                }}
+                className={`px-1.5 py-1.5 rounded text-center text-[10px] font-semibold border cursor-pointer transition-colors ${
+                  hanaTourPhase === 'bottom_dock'
+                    ? 'bg-amber-500/25 text-amber-100 border-amber-400/60'
+                    : 'bg-slate-900 text-slate-200 border-slate-700 hover:bg-slate-800'
+                }`}
+              >
+                3. City HUD
+              </button>
+              <button
+                type="button"
+                data-qa-sim-phase="character_creator"
+                onClick={() => {
+                  onQaSimulateNewPlayerTour('character_creator');
+                  note('Opened Character Setup Screen (Full New Player Entry).');
+                }}
+                className="px-1.5 py-1.5 rounded text-center text-[10px] font-semibold bg-slate-900 hover:bg-slate-800 text-sky-200 border border-sky-500/40 cursor-pointer transition-colors"
+              >
+                Char Setup
+              </button>
+            </div>
+
+            {hanaTourPhase !== 'none' && onQaStopOnboardingTour && (
+              <button
+                type="button"
+                onClick={() => {
+                  onQaStopOnboardingTour();
+                  note('Stopped Hana Onboarding Tour.');
+                }}
+                className="w-full py-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-semibold cursor-pointer"
+              >
+                Stop Active Onboarding Tour
+              </button>
+            )}
+          </div>
+        )}
+
         {activeTab === 'items' && (
           <>
             <div className="p-2.5 rounded-lg bg-[#131b2c] border border-slate-700/80 space-y-2">

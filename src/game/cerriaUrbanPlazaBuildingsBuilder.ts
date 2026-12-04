@@ -3079,9 +3079,9 @@ export function buildTimberPergolaAndLilyPond3D(ctx: UrbanPlazaBuildingsContext)
   // -------------------------------------------------------------------------
   // CIRCULAR WATER LILY POND BASIN, COBBLE BED, LIMESTONE COPING & ANIMATED WATER
   // -------------------------------------------------------------------------
-  // Outer cobble apron skirt cleanly above 0.042m terrazzo (`y = 0.044..0.066m`, zero Z-fighting!)
-  const apronGeo = ctx.applyPlanarUvs(new THREE.CylinderGeometry(3.64, 3.72, 0.022, 44), 1.8);
-  ctx.addPart(grp, apronGeo, '#ffffff', [0, 0.055, 0], [0, 0, 0], {
+  // Outer cobble apron skirt seated cleanly into the park grass (`y = -0.020..0.066m`, zero floating gap!)
+  const apronGeo = ctx.applyPlanarUvs(new THREE.CylinderGeometry(3.64, 3.74, 0.086, 44), 1.8);
+  ctx.addPart(grp, apronGeo, '#ffffff', [0, 0.023, 0], [0, 0, 0], {
     map: ctx.textures.cobbleTex,
     receiveShadow: true,
     castShadow: false,

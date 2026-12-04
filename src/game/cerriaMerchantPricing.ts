@@ -2544,8 +2544,6 @@ export function parseNpcChatTransactionIntent(
       focusStationId = 'north_residence';
     } else if (/\b(south residence|south|selatan|model house|model estate)\b/.test(q)) {
       focusStationId = 'south_residence';
-    } else if (/\b(warzone|arena|battle|combat|perang|tempur|pvp)\b/.test(q)) {
-      focusStationId = 'warzone_arena';
     } else if (/\b(central plaza|plaza|hana|cafe|kafe|tengah)\b/.test(q)) {
       focusStationId = 'central_plaza';
     } else if (/\b(house|home|plot|residential|rumah|kavling)\b/.test(q)) {

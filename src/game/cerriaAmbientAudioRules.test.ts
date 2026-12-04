@@ -24,7 +24,8 @@ test('classifyFootstepSurface resolves distinct surfaces cleanly across map habi
   assert.equal(classifyFootstepSurface(-48.0, 4.0), 'grass');
   assert.equal(classifyFootstepSurface(29.5, 8.2), 'stone_road');
   assert.equal(classifyFootstepSurface(22.0, 0.0), 'stone_road');
-  assert.equal(classifyFootstepSurface(29.5, 0.0), 'water');
+  assert.equal(classifyFootstepSurface(26.3, -2.4), 'water');
+  assert.equal(classifyFootstepSurface(-1.0, -30.0), 'water');
 
   // Asphalt Highway, Coastal Switchbacks & Indoor Marble/Terrazzo Cafe & Salon
   assert.equal(classifyFootstepSurface(-62.2, 0.0), 'stone_road');

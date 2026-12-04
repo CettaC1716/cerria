@@ -110,7 +110,7 @@ export const DEFAULT_ARENA_MAP_LAYOUT: ArenaMapLayout = {
     { id: 555, kind: 'tree_purple', x: -8.5, z: -37.2, rotY: 0.95, scale: 1.08 },
     { id: 556, kind: 'tree_gold', x: 72.5, z: -101.0, rotY: -0.25, scale: 1.12 },
     { id: 557, kind: 'flower_cluster', x: 0.0, z: -35.0, rotY: 0.4, scale: 1.35 },
-    { id: 558, kind: 'river_rock', x: 2.0, z: -32.0, rotY: 0.8, scale: 1.4 },
+    { id: 558, kind: 'river_rock', x: -6.2, z: -31.8, rotY: 0.8, scale: 1.4 },
 
     { id: 560, kind: 'tree_gold', x: -9.5, z: 28.0, rotY: -0.25, scale: 1.14 },
     { id: 561, kind: 'tree_purple', x: -2.5, z: 24.5, rotY: 0.45, scale: 1.12 },
@@ -181,7 +181,7 @@ export const DEFAULT_ARENA_MAP_LAYOUT: ArenaMapLayout = {
     { id: 353, kind: 'flower_cluster', x: -23.0, z: -14.0, rotY: 0.30, scale: 1.30 },
     { id: 354, kind: 'flower_cluster', x: -10.0, z: -32.0, rotY: 0.60, scale: 1.35 },
     { id: 355, kind: 'flower_cluster', x: -12.5, z: -25.5, rotY: -0.75, scale: 1.32 },
-    { id: 356, kind: 'flower_cluster', x: -4.5, z: -29.5, rotY: 1.35, scale: 1.34 },
+    { id: 356, kind: 'flower_cluster', x: -5.8, z: -29.5, rotY: 1.35, scale: 1.34 },
     { id: 357, kind: 'flower_cluster', x: 2.0, z: -24.5, rotY: -0.45, scale: 1.32 },
     { id: 358, kind: 'flower_cluster', x: 5.0, z: -30.5, rotY: 0.85, scale: 1.34 },
     { id: 359, kind: 'flower_cluster', x: -12.5, z: 26.5, rotY: -0.60, scale: 1.35 },
@@ -203,7 +203,7 @@ export const DEFAULT_ARENA_MAP_LAYOUT: ArenaMapLayout = {
     { id: 337, kind: 'tree_purple', x: -74.0, z: 82.0, rotY: 0.3, scale: 1.12 },
 
     { id: 520, kind: 'bench', x: -3.8, z: -34.5, rotY: 0.0, scale: 1.35 },
-    { id: 521, kind: 'bench', x: 2.0, z: -29.5, rotY: Math.PI, scale: 1.35 },
+    { id: 521, kind: 'bench', x: 4.5, z: -29.8, rotY: -Math.PI / 2, scale: 1.35 },
     { id: 580, kind: 'recycle_bin', x: -6.8, z: -34.5, rotY: -Math.PI / 2, scale: 1.08 },
     { id: 522, kind: 'bench', x: -1.0, z: 29.8, rotY: -Math.PI / 2, scale: 1.35 },
     { id: 523, kind: 'bench', x: -1.0, z: 34.2, rotY: -Math.PI / 2, scale: 1.35 },
@@ -293,7 +293,8 @@ export function loadSavedArenaLayout(): ArenaMapLayout {
             !isInsideSouthPlazaGlasshouseFootprint(p.x, p.z) &&
             !isInsideEastCoastalBeachClubFootprint(p.x, p.z) &&
             !isInsideNorthGrandCasinoFootprint(p.x, p.z) &&
-            !isPointInsideCentralIslandEnvelope(p.x, p.z),
+            !isPointInsideCentralIslandEnvelope(p.x, p.z) &&
+            Math.hypot(p.x - -1.0, p.z - -30.0) >= 4.4,
         );
         if (Array.isArray(parsed.sculptData) && parsed.sculptData.length > 0) {
           restoreTerrainSculptGrid(parsed.sculptData);
@@ -753,6 +754,7 @@ export function buildStaticWorldStructuresList(params: {
     { id: 'beachfront_harbor_shelter_windbreak', x: 56.83, z: 28.6, halfX: 0.28, halfZ: 6.8, rotY: 0, heightY: HALTE_GOLDEN_SCALE_CONFIG.halteCanopyClearanceM, mat: 'concrete' },
     { id: 'beachfront_harbor_transit_kiosk', x: 59.18, z: 28.6, halfX: 0.42, halfZ: 0.62, rotY: 0, heightY: HALTE_GOLDEN_SCALE_CONFIG.kioskColliderHeightY, mat: 'metal' },
     { id: 'beachfront_kai_transit_kiosk', x: 84.85, z: 65.65, halfX: 0.42, halfZ: 0.62, rotY: 0, heightY: HALTE_GOLDEN_SCALE_CONFIG.kioskColliderHeightY, mat: 'metal' },
+    { id: 'beach_club_transit_kiosk', x: 84.85, z: -14.0, halfX: 0.42, halfZ: 0.62, rotY: 0, heightY: HALTE_GOLDEN_SCALE_CONFIG.kioskColliderHeightY, mat: 'metal' },
     { id: 'beachfront_harbor_passenger_bench', x: 57.55, z: 31.2, halfX: 0.42, halfZ: 2.30, rotY: 0, heightY: 1.82, mat: 'wood' },
     { id: 'nw_fishing_lake_transit_kiosk', x: -44.5, z: -6.5, halfX: 0.42, halfZ: 0.62, rotY: 0, heightY: HALTE_GOLDEN_SCALE_CONFIG.kioskColliderHeightY, mat: 'metal' },
     {

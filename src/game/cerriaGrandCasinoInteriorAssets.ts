@@ -17,6 +17,7 @@ import {
   getCasinoSlotCabinetTheme,
   getCasinoSlotGameVariantForPlacementId,
 } from './cerriaGrandCasinoRules';
+import { resolveAdaptiveProceduralTextureScale } from './cerriaPerfOptimizations';
 
 // =============================================================================
 // 1:1 PROCEDURAL CANVAS TEXTURES (SRGBColorSpace, Blueprint Palette & Detail)
@@ -44,6 +45,44 @@ export interface CasinoTexturePack {
   allTextures: THREE.CanvasTexture[];
 }
 
+export interface CasinoWallSconceSpec {
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+  nx: number;
+  nz: number;
+}
+
+export const CASINO_WALL_SCONCE_SPECS: ReadonlyArray<CasinoWallSconceSpec> = [
+  // North Wall right bay beside Luxury Bar
+  { x: 9.0, y: 2.78, z: -6.83, rotY: 0, nx: 0, nz: 1 },
+  // South Wall 4 Boiserie Sconce Bays
+  { x: -8.27, y: 2.78, z: 6.83, rotY: Math.PI, nx: 0, nz: -1 },
+  { x: -2.755, y: 2.78, z: 6.83, rotY: Math.PI, nx: 0, nz: -1 },
+  { x: 2.755, y: 2.78, z: 6.83, rotY: Math.PI, nx: 0, nz: -1 },
+  { x: 8.27, y: 2.78, z: 6.83, rotY: Math.PI, nx: 0, nz: -1 },
+  // West & East Side Walls (6 sconces each flanking the 3 arched mirror bays)
+  ...([-4.55, -0.55, 3.45] as const).flatMap((mz) =>
+    ([-1.18, 1.18] as const).flatMap((sOff) => [
+      { x: -9.83, y: 2.78, z: mz + sOff, rotY: Math.PI * 0.5, nx: 1, nz: 0 },
+      { x: 9.83, y: 2.78, z: mz + sOff, rotY: -Math.PI * 0.5, nx: -1, nz: 0 },
+    ]),
+  ),
+];
+
+export const CASINO_CHANDELIER_SPECS: ReadonlyArray<{
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+}> = [
+  { x: 0.0, y: 5.15, z: 0.15, scale: 1.12 },
+  { x: -5.65, y: 5.14, z: -0.5, scale: 0.84 },
+  { x: 5.65, y: 5.14, z: -0.5, scale: 0.84 },
+  { x: 0.0, y: 5.14, z: -4.4, scale: 0.74 },
+];
+
 function makeCanvasTex(
   w: number,
   h: number,
@@ -51,11 +90,22 @@ function makeCanvasTex(
   repeatX = 1,
   repeatY = 1,
 ): THREE.CanvasTexture {
+  const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }) : undefined;
+  const texScale = resolveAdaptiveProceduralTextureScale({
+    isSoftwareGl: false,
+    deviceMemoryGb: nav?.deviceMemory,
+    hardwareConcurrency: nav?.hardwareConcurrency,
+  });
+  const scaledW = Math.max(128, Math.round(w * texScale));
+  const scaledH = Math.max(128, Math.round(h * texScale));
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = scaledW;
+  canvas.height = scaledH;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    if (texScale !== 1) {
+      ctx.scale(scaledW / w, scaledH / h);
+    }
     draw(ctx, w, h);
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -70,73 +120,148 @@ function makeCanvasTex(
 }
 
 export function createCasinoTexturePack(): CasinoTexturePack {
-  // 1. Ornate Crimson & Gold Damascus Floral Persian Carpet (screen_07df789a.png)
+  // 1. Seamless Deep Crushed Crimson Velvet Carpet w/ Fine Gold Square Grid & 8-Petal Rosettes (100% matte velvet pile)
   const persianCarpet = makeCanvasTex(512, 512, (ctx, w, h) => {
-    const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 40, w * 0.5, h * 0.5, w * 0.65);
-    grad.addColorStop(0, '#a31c24');
-    grad.addColorStop(0.68, '#7f1119');
-    grad.addColorStop(1, '#54090e');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = '#43060e';
     ctx.fillRect(0, 0, w, h);
 
-    // Multi-tier gilded border frame
-    ctx.strokeStyle = '#d4af37';
-    ctx.lineWidth = 14;
-    ctx.strokeRect(18, 18, w - 36, h - 36);
-    ctx.strokeStyle = '#4c070b';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(32, 32, w - 64, h - 64);
-    ctx.strokeStyle = '#f3d778';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(42, 42, w - 84, h - 84);
+    // Crushed velvet pile depth patches (matte tonal nap variation, zero glare)
+    for (let i = 0; i < 110; i++) {
+      const px = (i * 83) % w;
+      const py = (i * 149) % h;
+      const rx = 24 + (i % 5) * 10;
+      const g = ctx.createRadialGradient(px, py, 2, px, py, rx);
+      g.addColorStop(0, i % 2 === 0 ? 'rgba(92, 12, 22, 0.24)' : 'rgba(34, 3, 7, 0.26)');
+      g.addColorStop(1, 'rgba(67, 6, 14, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(px - rx, py - rx, rx * 2, rx * 2);
+    }
 
-    // Ornate Damascus acanthus medallions & scrolling vines
-    ctx.save();
-    for (let gy = 84; gy < h - 70; gy += 84) {
-      for (let gx = 84; gx < w - 70; gx += 84) {
-        ctx.translate(gx, gy);
-        ctx.strokeStyle = 'rgba(236, 200, 96, 0.42)';
-        ctx.fillStyle = 'rgba(212, 175, 55, 0.19)';
-        ctx.lineWidth = 2;
-        for (let p = 0; p < 8; p++) {
-          ctx.rotate(Math.PI / 4);
-          ctx.beginPath();
-          ctx.ellipse(0, 17, 7, 17, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-        ctx.beginPath();
-        ctx.arc(0, 0, 7, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(248, 222, 134, 0.48)';
-        ctx.fill();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // Fine dense woven cut-pile velvet fiber micro-grain
+    for (let i = 0; i < 3600; i++) {
+      ctx.fillStyle =
+        i % 3 === 0
+          ? 'rgba(128, 22, 34, 0.14)'
+          : i % 3 === 1
+            ? 'rgba(24, 2, 5, 0.18)'
+            : 'rgba(182, 134, 52, 0.045)';
+      ctx.fillRect((i * 73) % w, (i * 139) % h, 2, 1.5);
+    }
+
+    // Clean square tile framing matching reference casino carpet (2x2 squares per 512px tile)
+    const step = 256;
+    ctx.strokeStyle = 'rgba(198, 150, 58, 0.34)';
+    ctx.lineWidth = 2.0;
+    for (let i = 0; i <= w; i += step) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, h);
+      ctx.stroke();
+    }
+    for (let j = 0; j <= h; j += step) {
+      ctx.beginPath();
+      ctx.moveTo(0, j);
+      ctx.lineTo(w, j);
+      ctx.stroke();
+    }
+
+    // Subtle inner miter hairline inside each velvet carpet square
+    ctx.strokeStyle = 'rgba(198, 150, 58, 0.14)';
+    ctx.lineWidth = 1.2;
+    for (let gy = 0; gy < h; gy += step) {
+      for (let gx = 0; gx < w; gx += step) {
+        ctx.strokeRect(gx + 14, gy + 14, step - 28, step - 28);
       }
     }
-    ctx.restore();
-  }, 2, 1.5);
 
-  // 2. Polished White/Grey Veined Carrara Marble (512x512, dado, cashier ledge, bar countertop)
+    // Small antique-gold corner star pips at grid intersections
+    for (let gy = 0; gy <= h; gy += step) {
+      for (let gx = 0; gx <= w; gx += step) {
+        ctx.fillStyle = 'rgba(212, 168, 72, 0.36)';
+        ctx.beginPath();
+        ctx.arc(gx, gy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Center 8-petal floral gold rosette medallion inside each crimson velvet square
+    const drawRosette = (cx: number, cy: number, radius: number) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Soft deeper-velvet ring shadow behind medallion
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(34, 3, 7, 0.42)';
+      ctx.fill();
+
+      // Thin outer gold circular medallion rim
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(202, 154, 60, 0.36)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // 8 delicate gold petal outlines
+      ctx.strokeStyle = 'rgba(212, 166, 70, 0.34)';
+      ctx.fillStyle = 'rgba(104, 14, 24, 0.36)';
+      ctx.lineWidth = 1.4;
+      for (let p = 0; p < 8; p++) {
+        ctx.save();
+        ctx.rotate((p * Math.PI) / 4);
+        ctx.beginPath();
+        ctx.ellipse(0, radius * 0.56, radius * 0.17, radius * 0.38, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Inner medallion ring & center dot
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.22, 0, Math.PI * 2);
+      ctx.fillStyle = '#4e0812';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(212, 166, 70, 0.42)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.08, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(224, 180, 84, 0.46)';
+      ctx.fill();
+
+      ctx.restore();
+    };
+
+    for (let gy = 0; gy < h; gy += step) {
+      for (let gx = 0; gx < w; gx += step) {
+        drawRosette(gx + step * 0.5, gy + step * 0.5, 48);
+      }
+    }
+  }, 11, 7);
+
+  // 2. Soft Warm Veined Marble (used crisp on Bar/Cashier tops, and tinted dark slate on perimeter floor & dado)
   const carraraMarble = makeCanvasTex(512, 512, (ctx, w, h) => {
     const base = ctx.createLinearGradient(0, 0, w, h);
-    base.addColorStop(0, '#f7f5f0');
-    base.addColorStop(0.5, '#efece6');
-    base.addColorStop(1, '#f4f1ea');
+    base.addColorStop(0, '#ddd5c7');
+    base.addColorStop(0.5, '#d4cbbd');
+    base.addColorStop(1, '#dad1c3');
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, w, h);
 
     // Soft cloudy mineral patches
     for (let i = 0; i < 18; i++) {
-      const cx = ((i * 97) % w);
-      const cy = ((i * 151) % h);
+      const cx = (i * 97) % w;
+      const cy = (i * 151) % h;
       const r = 45 + (i % 5) * 18;
       const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
-      g.addColorStop(0, 'rgba(170, 166, 158, 0.14)');
-      g.addColorStop(1, 'rgba(170, 166, 158, 0)');
+      g.addColorStop(0, 'rgba(128, 120, 110, 0.18)');
+      g.addColorStop(1, 'rgba(128, 120, 110, 0)');
       ctx.fillStyle = g;
       ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
     }
 
-    // Primary diagonal grey marble veins + fine secondary gold-taupe wisps
+    // Primary diagonal warm-grey marble veins + fine secondary taupe wisps
     for (let i = 0; i < 16; i++) {
       ctx.beginPath();
       let x = (i * 53) % w;
@@ -147,125 +272,130 @@ export function createCasinoTexturePack(): CasinoTexturePack {
         y = (s / 12) * h;
         ctx.lineTo(x, y);
       }
-      ctx.strokeStyle = i % 3 === 0 ? 'rgba(128, 126, 122, 0.34)' : 'rgba(155, 150, 142, 0.24)';
-      ctx.lineWidth = i % 4 === 0 ? 3.2 : 1.6;
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(98, 92, 86, 0.38)' : 'rgba(122, 115, 106, 0.28)';
+      ctx.lineWidth = i % 4 === 0 ? 3.0 : 1.5;
       ctx.stroke();
     }
-    ctx.strokeStyle = 'rgba(182, 165, 132, 0.20)';
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = 'rgba(156, 134, 98, 0.24)';
+    ctx.lineWidth = 1.2;
     for (let i = 0; i < 14; i++) {
       ctx.beginPath();
       ctx.moveTo(0, i * 38);
       ctx.bezierCurveTo(w * 0.35, i * 38 + 26, w * 0.68, i * 38 - 18, w, i * 38 + 10);
       ctx.stroke();
     }
-  }, 2, 2);
+  }, 3, 2);
 
-  // 3. Ivory / Cream Beaux-Arts Wall Paneling w/ Double Gilded Trim & Corner Rosettes (screen_61ebacc8.png)
+  // 3. Deep Burgundy Velvet & Walnut Boiserie Wall Paneling w/ Muted Antique Gold Filigree Molding
   const creamPanelWall = makeCanvasTex(512, 512, (ctx, w, h) => {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#f6efe0');
-    grad.addColorStop(0.5, '#f2e8d2');
-    grad.addColorStop(1, '#eadcc0');
+    grad.addColorStop(0, '#3b0e18');
+    grad.addColorStop(0.5, '#300a13');
+    grad.addColorStop(1, '#23070e');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle lime-plaster patina flecks
-    for (let i = 0; i < 120; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(180, 158, 120, 0.06)' : 'rgba(255, 252, 244, 0.14)';
-      ctx.fillRect((i * 89) % w, (i * 149) % h, 18, 10);
+    // Soft woven velvet damask sheen variation
+    for (let i = 0; i < 140; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(18, 3, 6, 0.16)' : 'rgba(116, 30, 44, 0.10)';
+      ctx.fillRect((i * 89) % w, (i * 149) % h, 20, 12);
     }
 
-    // Outer recessed panel shadow & gilt molding frame
-    ctx.strokeStyle = 'rgba(110, 82, 34, 0.35)';
+    // Recessed mahogany frame shadow & muted antique-bronze molding lines
+    ctx.strokeStyle = 'rgba(14, 4, 6, 0.62)';
     ctx.lineWidth = 10;
     ctx.strokeRect(20, 20, w - 40, h - 40);
-    ctx.strokeStyle = '#c8a246';
-    ctx.lineWidth = 11;
+    ctx.strokeStyle = '#9c7830';
+    ctx.lineWidth = 7;
     ctx.strokeRect(28, 28, w - 56, h - 56);
-    ctx.strokeStyle = '#8f6c20';
+    ctx.strokeStyle = '#5c4215';
     ctx.lineWidth = 3;
     ctx.strokeRect(38, 38, w - 76, h - 76);
-    ctx.strokeStyle = '#ecd58c';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#b48c3b';
+    ctx.lineWidth = 3.5;
     ctx.strokeRect(54, 54, w - 108, h - 108);
 
-    // Corner decorative gilt rosettes & scrolled brackets
+    // Subdued antique bronze corner rosettes
     for (const [cx, cy] of [[68, 68], [w - 68, 68], [68, h - 68], [w - 68, h - 68]]) {
       ctx.beginPath();
-      ctx.arc(cx, cy, 13, 0, Math.PI * 2);
-      ctx.fillStyle = '#d4af37';
+      ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+      ctx.fillStyle = '#9c7830';
       ctx.fill();
-      ctx.strokeStyle = '#8f6c20';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#573f14';
+      ctx.lineWidth = 2;
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(cx, cy, 5, 0, Math.PI * 2);
-      ctx.fillStyle = '#fef3c7';
+      ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#cfa954';
       ctx.fill();
     }
   });
 
-  // 3b. Seamless Warm Cream Beaux-Arts Stucco Plaster Backing Wall Texture
+  // 3b. Rich Moody Burgundy Velvet Stucco Wall Texture (restful chiaroscuro backdrop so chandeliers, felt & avatars shine!)
   const wallPlaster = makeCanvasTex(512, 512, (ctx, w, h) => {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#f5eedc');
-    grad.addColorStop(0.55, '#efe4cc');
-    grad.addColorStop(1, '#e6d7ba');
+    grad.addColorStop(0, '#3e0f19');
+    grad.addColorStop(0.55, '#330c15');
+    grad.addColorStop(1, '#24070e');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
     for (let i = 0; i < 240; i++) {
       const px = (i * 97) % w;
       const py = (i * 173) % h;
-      const r = 16 + (i % 5) * 10;
+      const r = 18 + (i % 5) * 10;
       const g = ctx.createRadialGradient(px, py, 2, px, py, r);
-      g.addColorStop(0, i % 2 === 0 ? 'rgba(186, 162, 122, 0.08)' : 'rgba(255, 252, 244, 0.12)');
-      g.addColorStop(1, 'rgba(240, 228, 204, 0)');
+      g.addColorStop(0, i % 2 === 0 ? 'rgba(18, 4, 8, 0.16)' : 'rgba(110, 28, 42, 0.11)');
+      g.addColorStop(1, 'rgba(51, 12, 21, 0)');
       ctx.fillStyle = g;
       ctx.fillRect(px - r, py - r, r * 2, r * 2);
     }
   }, 6, 2);
 
-  // 3c. Warm Beveled Venetian Arched Mirror Glass (screen_61ebacc8.png / screen_07df789a.png)
+  // 3c. Deep Evening Twilight Harbor French Glass Windows w/ Dark Mullions & Soft Interior Reflection
   const archedMirrorGlass = makeCanvasTex(256, 512, (ctx, w, h) => {
-    const bg = ctx.createLinearGradient(0, 0, w, h);
-    bg.addColorStop(0, '#f6efe0');
-    bg.addColorStop(0.32, '#d8e3e8');
-    bg.addColorStop(0.62, '#eef2f3');
-    bg.addColorStop(1, '#becbd3');
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#101829');
+    bg.addColorStop(0.48, '#1a273d');
+    bg.addColorStop(0.70, '#222b3d');
+    bg.addColorStop(1, '#111622');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    // Warm golden ambient chandelier glow reflected in upper mirror vault
-    const glow = ctx.createRadialGradient(w * 0.5, h * 0.28, 12, w * 0.5, h * 0.30, w * 0.65);
-    glow.addColorStop(0, 'rgba(255, 232, 178, 0.55)');
-    glow.addColorStop(0.55, 'rgba(255, 244, 214, 0.18)');
-    glow.addColorStop(1, 'rgba(210, 224, 232, 0)');
+    // Distant twilight harbor mist band along horizon
+    const horizonGlow = ctx.createLinearGradient(0, h * 0.56, 0, h * 0.78);
+    horizonGlow.addColorStop(0, 'rgba(72, 108, 152, 0)');
+    horizonGlow.addColorStop(0.5, 'rgba(84, 126, 176, 0.24)');
+    horizonGlow.addColorStop(1, 'rgba(20, 28, 44, 0)');
+    ctx.fillStyle = horizonGlow;
+    ctx.fillRect(0, h * 0.56, w, h * 0.22);
+
+    // Faint warm chandelier candle glint reflected in dark evening pane
+    const glow = ctx.createRadialGradient(w * 0.5, h * 0.28, 8, w * 0.5, h * 0.30, w * 0.65);
+    glow.addColorStop(0, 'rgba(255, 212, 134, 0.28)');
+    glow.addColorStop(0.5, 'rgba(218, 164, 86, 0.10)');
+    glow.addColorStop(1, 'rgba(22, 32, 52, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, w, h);
 
-    // Crisp diagonal glass specular highlight bands
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+    // Subtle glass specular streak
+    ctx.fillStyle = 'rgba(186, 214, 248, 0.10)';
     ctx.beginPath();
     ctx.moveTo(w * 0.12, h * 0.72);
     ctx.lineTo(w * 0.78, h * 0.14);
-    ctx.lineTo(w * 0.90, h * 0.20);
-    ctx.lineTo(w * 0.24, h * 0.78);
+    ctx.lineTo(w * 0.88, h * 0.19);
+    ctx.lineTo(w * 0.22, h * 0.77);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.beginPath();
-    ctx.moveTo(w * 0.34, h * 0.84);
-    ctx.lineTo(w * 0.92, h * 0.34);
-    ctx.lineTo(w * 0.97, h * 0.38);
-    ctx.lineTo(w * 0.40, h * 0.88);
-    ctx.closePath();
-    ctx.fill();
+    // French window dark iron muntin bars (adds architectural depth)
+    ctx.fillStyle = '#181c26';
+    ctx.fillRect(w * 0.485, 0, w * 0.03, h);
+    ctx.fillRect(0, h * 0.34, w, 6);
+    ctx.fillRect(0, h * 0.64, w, 6);
 
-    // Inner chamfered mirror bevel border
-    ctx.strokeStyle = 'rgba(130, 146, 158, 0.45)';
+    // Outer chamfered dark bronze-iron frame border
+    ctx.strokeStyle = 'rgba(128, 114, 92, 0.45)';
     ctx.lineWidth = 6;
     ctx.strokeRect(8, 8, w - 16, h - 16);
   });
@@ -287,41 +417,41 @@ export function createCasinoTexturePack(): CasinoTexturePack {
     }
   }, 1, 8);
 
-  // 4. Ornate Coffered Ceiling Rosette Tile (512x512, screen_07df789a.png)
+  // 4. Deep Mahogany & Smoked Wine Coffered Ceiling Rosette Tile (512x512)
   const cofferedCeiling = makeCanvasTex(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#f2e8d2';
+    ctx.fillStyle = '#240c11';
     ctx.fillRect(0, 0, w, h);
     for (let r = 0; r < 2; r++) {
       for (let c = 0; c < 2; c++) {
         const cx = c * 256 + 14;
         const cy = r * 256 + 14;
         const sz = 228;
-        ctx.fillStyle = '#e6d6b5';
+        ctx.fillStyle = '#1b080c';
         ctx.fillRect(cx, cy, sz, sz);
-        ctx.strokeStyle = '#d4af37';
-        ctx.lineWidth = 7;
+        ctx.strokeStyle = '#8b6826';
+        ctx.lineWidth = 6;
         ctx.strokeRect(cx + 8, cy + 8, sz - 16, sz - 16);
-        ctx.strokeStyle = '#9a7b2c';
+        ctx.strokeStyle = '#4e3814';
         ctx.lineWidth = 3;
         ctx.strokeRect(cx + 22, cy + 22, sz - 44, sz - 44);
-        ctx.strokeStyle = '#e8cf88';
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#a37c32';
+        ctx.lineWidth = 2.5;
         ctx.strokeRect(cx + 34, cy + 34, sz - 68, sz - 68);
 
-        // Central gilded ceiling medallion inside each coffer bay
+        // Central dark-bronze ceiling medallion inside each coffer bay
         const mx = cx + sz * 0.5;
         const my = cy + sz * 0.5;
         ctx.beginPath();
-        ctx.arc(mx, my, 42, 0, Math.PI * 2);
-        ctx.fillStyle = '#efe2c6';
+        ctx.arc(mx, my, 40, 0, Math.PI * 2);
+        ctx.fillStyle = '#2a1015';
         ctx.fill();
-        ctx.strokeStyle = '#c8a246';
-        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#8f6c28';
+        ctx.lineWidth = 4;
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(mx, my, 22, 0, Math.PI * 2);
-        ctx.strokeStyle = '#9a7b2c';
-        ctx.lineWidth = 2.5;
+        ctx.arc(mx, my, 20, 0, Math.PI * 2);
+        ctx.strokeStyle = '#5c4316';
+        ctx.lineWidth = 2;
         ctx.stroke();
       }
     }
@@ -834,17 +964,26 @@ export function createCasinoTexturePack(): CasinoTexturePack {
     }
   }, 4, 1);
 
-  // 15. Dark Espresso/Charcoal Diamond-Tufted Leather Upholstery (Armchairs & Stools)
+  // 15. Supple Quilted Crimson-Ruby Casino Leather Upholstery (rich jewel-red contrast on emerald & walnut)
   const leatherTufted = makeCanvasTex(256, 256, (ctx, w, h) => {
-    const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 16, w * 0.5, h * 0.5, w * 0.65);
-    grad.addColorStop(0, '#36323a');
-    grad.addColorStop(1, '#221f25');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = '#7c1120';
     ctx.fillRect(0, 0, w, h);
 
     const step = 64;
-    ctx.strokeStyle = 'rgba(15, 12, 18, 0.55)';
-    ctx.lineWidth = 3;
+    // Soft padded cushion highlights inside each diamond quilt cell
+    for (let y = 0; y <= h; y += step) {
+      for (let x = 0; x <= w; x += step) {
+        const g = ctx.createRadialGradient(x, y, 2, x, y, step * 0.45);
+        g.addColorStop(0, 'rgba(176, 32, 52, 0.45)');
+        g.addColorStop(1, 'rgba(66, 8, 16, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - step * 0.5, y - step * 0.5, step, step);
+      }
+    }
+
+    // Subtle stitched diamond channel creases
+    ctx.strokeStyle = 'rgba(42, 4, 10, 0.56)';
+    ctx.lineWidth = 2.5;
     for (let i = -w; i <= w * 2; i += step) {
       ctx.beginPath();
       ctx.moveTo(i, 0);
@@ -855,11 +994,17 @@ export function createCasinoTexturePack(): CasinoTexturePack {
       ctx.lineTo(i - h, h);
       ctx.stroke();
     }
-    ctx.fillStyle = '#c89d3c';
+
+    // Subtle recessed oxblood & antique-bronze tuft buttons
     for (let y = 32; y < h; y += step) {
       for (let x = 32; x < w; x += step) {
         ctx.beginPath();
-        ctx.arc(x, y, 4, 0, Math.PI * 2);
+        ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(32, 4, 8, 0.78)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x, y, 1.7, 0, Math.PI * 2);
+        ctx.fillStyle = '#a37b3c';
         ctx.fill();
       }
     }
@@ -1340,39 +1485,88 @@ export function buildCasinoSingleStoryCutawayHall(
   const wallH = 4.86;
   const ceilY = 5.18;
 
-  // 1. Beveled Subfloor Plinth Slab & Crimson-Gold Persian Carpet Floor + Carrara Marble Border Apron
+  // 1. Subfloor Plinth, Wider Polished Calacatta Marble Promenade & Mitered Inlaid Carpet Frame
+  const carpetW = W - 2.1; // 17.9m -> leaves crisp ~1.05m marble promenade around all walls
+  const carpetD = D - 1.9; // 12.1m -> leaves crisp ~0.95m marble promenade north/south
   addPart(
     hall,
     styler,
     new RoundedBoxGeometry(W + 1.45, 0.36, D + 1.45, 3, 0.04),
-    '#6c685e',
+    '#2a2224',
     0,
     -0.20,
     0,
-    0.005,
+    0.004,
     { roughness: 0.84 },
   );
   addPart(
     hall,
     styler,
     new RoundedBoxGeometry(W + 0.14, 0.04, D + 0.14, 2, 0.015),
-    '#f3efe4',
+    '#3e3840',
     0,
     -0.015,
     0,
     0,
-    { tex: tex.carraraMarble, roughness: 0.24, clearcoat: 0.45 },
+    { tex: tex.carraraMarble, tintTex: true, roughness: 0.24, clearcoat: 0.50 },
+  );
+  // Crisp Nero-Marquina Dark Stone Outer Inlay & Antique Brass Inner Frame around Carpet
+  addPart(
+    hall,
+    styler,
+    new RoundedBoxGeometry(carpetW + 0.36, 0.020, carpetD + 0.36, 2, 0.006),
+    '#252126',
+    0,
+    -0.002,
+    0,
+    0,
+    { roughness: 0.26, clearcoat: 0.45 },
   );
   addPart(
     hall,
     styler,
-    new RoundedBoxGeometry(W - 1.1, 0.026, D - 1.1, 2, 0.01),
-    '#8b141b',
+    new RoundedBoxGeometry(carpetW + 0.14, 0.023, carpetD + 0.14, 2, 0.006),
+    '#b8923e',
+    0,
+    0.0,
+    0,
+    0,
+    { metalness: 0.82, roughness: 0.24 },
+  );
+  addPart(
+    hall,
+    styler,
+    new RoundedBoxGeometry(carpetW, 0.026, carpetD, 2, 0.01),
+    '#731018',
     0,
     0.002,
     0,
     0,
-    { tex: tex.persianCarpet, roughness: 0.88, sheen: 0.35 },
+    { tex: tex.persianCarpet, roughness: 1.0, metalness: 0, clearcoat: 0 },
+  );
+  // Grand Entry Runner linking North Mahogany Double Doors onto the Main Carpet
+  const doorEntryX = CASINO_INTERIOR_BOUNDS.exitDoorX;
+  addPart(
+    hall,
+    styler,
+    new RoundedBoxGeometry(2.04, 0.022, 1.04, 2, 0.008),
+    '#b8923e',
+    doorEntryX,
+    -0.001,
+    -6.36,
+    0,
+    { metalness: 0.80, roughness: 0.26 },
+  );
+  addPart(
+    hall,
+    styler,
+    new RoundedBoxGeometry(1.92, 0.025, 0.96, 2, 0.008),
+    '#731018',
+    doorEntryX,
+    0.002,
+    -6.36,
+    0,
+    { tex: tex.persianCarpet, roughness: 1.0, metalness: 0, clearcoat: 0 },
   );
 
   // 2. Sculpted Fluted Corinthian Pilasters, Paneled Dado, Arched Mirrors & 3-Arm Sconces (screen_61ebacc8.png)
@@ -1422,36 +1616,43 @@ export function buildCasinoSingleStoryCutawayHall(
     const pg = new THREE.Group();
     pg.position.set(px, 0, pz);
     pg.rotation.y = rotY;
-    // Wall Pilaster Respond Backing Strip
-    addPart(pg, styler, pilasterRespondGeo, '#efe4cc', 0, 2.22, -0.01, 0.003, {
+    // Dark Walnut-Burgundy Wall Pilaster Respond Backing Strip
+    addPart(pg, styler, pilasterRespondGeo, '#2e1116', 0, 2.22, -0.01, 0.002, {
       tex: tex.wallPlaster,
-      roughness: 0.58,
+      tintTex: true,
+      roughness: 0.60,
     });
-    // Stepped Marble Pedestal w/ Framed Front Inset & Molded Cap
-    addPart(pg, styler, pedestalBaseGeo, '#dfd4be', 0, 0.07, 0.06, 0.003, {
-      tex: tex.carraraMarble,
-      roughness: 0.30,
-    });
-    addPart(pg, styler, pedestalBodyGeo, '#f2ede3', 0, 0.54, 0.06, 0.004, {
-      tex: tex.carraraMarble,
-      roughness: 0.26,
+    // Stepped Nero-Marquina & Walnut Marble Pedestal w/ Framed Front Inset & Molded Cap
+    addPart(pg, styler, pedestalBaseGeo, '#1b161a', 0, 0.07, 0.06, 0.002, {
+      roughness: 0.28,
       clearcoat: 0.35,
     });
-    addPart(pg, styler, pedestalInsetGeo, '#e5ded0', 0, 0.54, 0.205, 0.002, {
+    addPart(pg, styler, pedestalBodyGeo, '#3f221d', 0, 0.54, 0.06, 0.002, {
       tex: tex.carraraMarble,
-      roughness: 0.22,
+      tintTex: true,
+      roughness: 0.28,
+      clearcoat: 0.35,
     });
-    addPart(pg, styler, pedestalCapGeo, '#e2d5bc', 0, 1.01, 0.06, 0.003, { roughness: 0.38 });
-    // Attic Base & Fluted Shaft
-    addPart(pg, styler, pilasterBaseGeo, '#eadfc6', 0, 1.06, 0.09, 0.003, { roughness: 0.42 });
-    addPart(pg, styler, pilasterShaftGeo, '#f6efe0', 0, 2.575, 0.09, 0.004, { roughness: 0.44 });
-    // Gilded Collar & Carved Corinthian Capital w/ Tiered Acanthus Leaves + Corner Volutes + Abacus
-    const collar = addPart(pg, styler, pilasterCollarGeo, '#d4af37', 0, 3.95, 0.09, 0, {
+    addPart(pg, styler, pedestalInsetGeo, '#4e2920', 0, 0.54, 0.205, 0, {
+      tex: tex.carraraMarble,
+      tintTex: true,
+      roughness: 0.24,
+    });
+    addPart(pg, styler, pedestalCapGeo, '#4f2a1d', 0, 1.01, 0.06, 0.002, { roughness: 0.38 });
+    // Attic Base & Fluted Rich Walnut-Mahogany Shaft (warm architectural contrast against burgundy velvet)
+    addPart(pg, styler, pilasterBaseGeo, '#592d1c', 0, 1.06, 0.09, 0.002, { roughness: 0.42 });
+    addPart(pg, styler, pilasterShaftGeo, '#64331f', 0, 2.575, 0.09, 0.002, {
+      tex: tex.mahoganyWood,
+      tintTex: true,
+      roughness: 0.40,
+    });
+    // Burnished Antique-Gold Collar & Carved Corinthian Capital
+    const collar = addPart(pg, styler, pilasterCollarGeo, '#b38b34', 0, 3.95, 0.09, 0, {
       metalness: 0.86,
-      roughness: 0.22,
+      roughness: 0.24,
     });
     collar.rotation.x = Math.PI * 0.5;
-    addPart(pg, styler, capitalBellGeo, '#c9a134', 0, 3.96, 0.09, 0.003, {
+    addPart(pg, styler, capitalBellGeo, '#a47e2d', 0, 3.96, 0.09, 0, {
       roughness: 0.26,
       metalness: 0.80,
     });
@@ -1461,7 +1662,7 @@ export function buildCasinoSingleStoryCutawayHall(
         pg,
         styler,
         acanthusLeafGeo,
-        '#e7c667',
+        '#c2993e',
         Math.sin(a) * 0.165,
         4.04,
         0.09 + Math.cos(a) * 0.165,
@@ -1478,14 +1679,14 @@ export function buildCasinoSingleStoryCutawayHall(
       [-0.19, -0.05, -0.45],
       [0.19, -0.05, 0.45],
     ] as [number, number, number][]) {
-      const vc = addPart(pg, styler, voluteCurlGeo, '#f0d278', vx, 4.22, vz, 0.001, {
+      const vc = addPart(pg, styler, voluteCurlGeo, '#cca54b', vx, 4.22, vz, 0, {
         metalness: 0.88,
-        roughness: 0.20,
+        roughness: 0.22,
       });
       vc.rotation.y = ry;
     }
-    addPart(pg, styler, abacusSlabGeo, '#e6d8b8', 0, 4.29, 0.09, 0.003, { roughness: 0.36 });
-    addPart(pg, styler, abacusBossGeo, '#e7c667', 0, 4.29, 0.31, 0, {
+    addPart(pg, styler, abacusSlabGeo, '#4e271a', 0, 4.29, 0.09, 0.002, { roughness: 0.36 });
+    addPart(pg, styler, abacusBossGeo, '#c2993e', 0, 4.29, 0.31, 0, {
       metalness: 0.86,
       roughness: 0.22,
     });
@@ -1531,38 +1732,38 @@ export function buildCasinoSingleStoryCutawayHall(
     const sg = new THREE.Group();
     sg.position.set(sx, sy, sz);
     sg.rotation.y = rotY;
-    const back = addPart(sg, styler, sconceBackGeo, '#c89d3c', 0, -0.06, 0.01, 0.002, {
+    const back = addPart(sg, styler, sconceBackGeo, '#c2993b', 0, -0.06, 0.01, 0, {
       metalness: 0.82,
       roughness: 0.24,
     });
     back.rotation.x = Math.PI * 0.5;
 
-    addPart(sg, styler, sconceArmGeo, '#d4af37', 0, 0, 0, 0, {
+    addPart(sg, styler, sconceArmGeo, '#c9a144', 0, 0, 0, 0, {
       metalness: 0.85,
       roughness: 0.22,
     });
-    const leftArm = addPart(sg, styler, sconceArmGeo, '#d4af37', 0, 0, 0, 0, {
+    const leftArm = addPart(sg, styler, sconceArmGeo, '#c9a144', 0, 0, 0, 0, {
       metalness: 0.85,
       roughness: 0.22,
     });
     leftArm.scale.x = -1;
-    addPart(sg, styler, sconceMidArmGeo, '#d4af37', 0, 0, 0, 0, {
+    addPart(sg, styler, sconceMidArmGeo, '#c9a144', 0, 0, 0, 0, {
       metalness: 0.85,
       roughness: 0.22,
     });
 
     for (const [bx, by, bz] of [[-0.12, 0.11, 0.11], [0, 0.10, 0.13], [0.12, 0.11, 0.11]] as [number, number, number][]) {
-      addPart(sg, styler, sconceCandleGeo, '#fffdf5', bx, by, bz, 0);
-      addPart(sg, styler, sconceFlameGeo, '#fff5cc', bx, by + 0.055, bz, 0, {
-        emissiveHex: '#ffd166',
-        emissiveIntensity: 1.65,
-        roughness: 0.18,
+      addPart(sg, styler, sconceCandleGeo, '#f7efd8', bx, by, bz, 0);
+      addPart(sg, styler, sconceFlameGeo, '#ffe9a3', bx, by + 0.055, bz, 0, {
+        emissiveHex: '#ffc64d',
+        emissiveIntensity: 1.48,
+        roughness: 0.16,
       });
     }
     hall.add(sg);
   };
 
-  // Sculpted Beaux-Arts Upper Wall Panel Bay & Marble Dado Bay Panel (1:1 screen_61ebacc8.png)
+  // Sculpted Beaux-Arts Upper Velvet-Burgundy Boiserie Panel Bay & Dark Smoked Marble Dado Panel
   const buildWallBayPanel = (
     bx: number,
     bz: number,
@@ -1573,36 +1774,36 @@ export function buildCasinoSingleStoryCutawayHall(
     const bg = new THREE.Group();
     bg.position.set(bx, 0, bz);
     bg.rotation.y = rotY;
-    // Upper Cream Panel w/ Gilt Molding Trim (y = 1.24 .. 4.18)
+    // Upper Burgundy Velvet Boiserie Panel w/ Antique Bronze Molding Trim (y = 1.24 .. 4.18)
     addPart(
       bg,
       styler,
       new RoundedBoxGeometry(panelW, 2.86, 0.036, 2, 0.01),
-      '#f4ecda',
+      '#ffffff',
       0,
       2.68,
       0.016,
       0.002,
-      { tex: tex.creamPanelWall, roughness: 0.56 },
+      { tex: tex.creamPanelWall, roughness: 0.62 },
     );
     if (withDadoPanel && panelW >= 0.55) {
-      // Raised Beveled Carrara Marble Dado Panel Frame (y = 0.22 .. 0.90)
+      // Dark Smoked-Burgundy Marble Dado Panel Frame (y = 0.22 .. 0.90)
       addPart(
         bg,
         styler,
         new RoundedBoxGeometry(panelW * 0.88, 0.66, 0.042, 2, 0.012),
-        '#f2ede3',
+        '#472524',
         0,
         0.56,
         0.048,
         0.002,
-        { tex: tex.carraraMarble, roughness: 0.26, clearcoat: 0.36 },
+        { tex: tex.carraraMarble, tintTex: true, roughness: 0.28, clearcoat: 0.36 },
       );
     }
     hall.add(bg);
   };
 
-  // True Arched Mirror Bays w/ Flanking Colonnettes, Stepped Archivolte & Scroll Crest (screen_61ebacc8.png)
+  // True Arched Window/Mirror Bays w/ Walnut Flanking Colonnettes, Archivolte & Scroll Crest (Twilight Harbor Glass)
   const mirrorOuterArchGeo = makeArchedRibbonExtrudeGeo(1.76, 0.88, 2.02, 0.11, 0.09, 0.016);
   const mirrorInnerGiltGeo = makeArchedRibbonExtrudeGeo(1.48, 0.74, 1.98, 0.08, 0.075, 0.012);
   const mirrorPaneGeo = makeHalfArchGeo(1.32, 0.66, 1.98, 24);
@@ -1617,50 +1818,53 @@ export function buildCasinoSingleStoryCutawayHall(
     const mg = new THREE.Group();
     mg.position.set(bx, 0, bz);
     mg.rotation.y = rotY;
-    // Surrounding Cream & Gilt Architectural Wall Bay Backing + Dado Panel
-    addPart(mg, styler, new RoundedBoxGeometry(2.08, 3.04, 0.032, 2, 0.01), '#f4ecda', 0, 2.72, 0.014, 0.002, {
+    // Surrounding Burgundy Velvet Boiserie Wall Bay Backing + Dark Walnut Dado Panel
+    addPart(mg, styler, new RoundedBoxGeometry(2.08, 3.04, 0.032, 2, 0.01), '#ffffff', 0, 2.72, 0.014, 0.002, {
       tex: tex.creamPanelWall,
-      roughness: 0.56,
+      roughness: 0.62,
     });
-    addPart(mg, styler, new RoundedBoxGeometry(1.82, 0.68, 0.045, 2, 0.012), '#f2ede3', 0, 0.56, 0.048, 0.002, {
+    addPart(mg, styler, new RoundedBoxGeometry(1.82, 0.68, 0.045, 2, 0.012), '#472524', 0, 0.56, 0.048, 0.002, {
       tex: tex.carraraMarble,
-      roughness: 0.26,
+      tintTex: true,
+      roughness: 0.28,
       clearcoat: 0.36,
     });
-    // Molded Stone Sill + Flanking Fluted Engaged Colonnettes
-    addPart(mg, styler, mirrorSillGeo, '#dfd2b8', 0, 1.22, 0.055, 0.003, { roughness: 0.38 });
+    // Molded Walnut Sill + Flanking Fluted Colonnettes
+    addPart(mg, styler, mirrorSillGeo, '#4c2618', 0, 1.22, 0.055, 0.002, { roughness: 0.38 });
     for (const jx of [-0.82, 0.82]) {
-      addPart(mg, styler, mirrorJambShaftGeo, '#efe4cc', jx, 2.24, 0.065, 0.002, { roughness: 0.44 });
-      addPart(mg, styler, mirrorJambCapGeo, '#d4af37', jx, 3.24, 0.065, 0.002, {
+      addPart(mg, styler, mirrorJambShaftGeo, '#5c2d1b', jx, 2.24, 0.065, 0.002, { roughness: 0.42 });
+      addPart(mg, styler, mirrorJambCapGeo, '#a88130', jx, 3.24, 0.065, 0, {
         metalness: 0.82,
         roughness: 0.24,
       });
     }
-    // Outer Cream-Stone Molded Archivolte + Inner Gilt Glazing Frame + Venetian Mirror Glass
-    addPart(mg, styler, mirrorOuterArchGeo, '#e6d9be', 0, 1.27, 0.045, 0.003, { roughness: 0.40 });
-    addPart(mg, styler, mirrorInnerGiltGeo, '#c89d3c', 0, 1.27, 0.055, 0.003, {
-      metalness: 0.80,
+    // Outer Walnut-Bronze Molded Archivolte + Inner Antique-Gilt Glazing Frame + Deep Twilight Glass
+    addPart(mg, styler, mirrorOuterArchGeo, '#562a1a', 0, 1.27, 0.045, 0.002, { roughness: 0.40 });
+    addPart(mg, styler, mirrorInnerGiltGeo, '#9e792c', 0, 1.27, 0.055, 0, {
+      metalness: 0.82,
       roughness: 0.24,
     });
     addPart(mg, styler, mirrorPaneGeo, '#ffffff', 0, 1.27, 0.062, 0, {
       tex: tex.archedMirrorGlass,
-      roughness: 0.06,
-      metalness: 0.52,
-      clearcoat: 0.94,
+      roughness: 0.08,
+      metalness: 0.48,
+      clearcoat: 0.90,
+      emissiveHex: '#1f3252',
+      emissiveIntensity: 0.22,
     });
     // Carved Gilded Baroque Arch Crown: Shell Crest + Keystone + Paired Scroll Volutes
-    addPart(mg, styler, mirrorCrestShellGeo, '#e7c667', 0, 4.08, 0.068, 0.002, {
+    addPart(mg, styler, mirrorCrestShellGeo, '#b38c38', 0, 4.08, 0.068, 0, {
       metalness: 0.86,
-      roughness: 0.22,
+      roughness: 0.24,
     });
-    addPart(mg, styler, mirrorKeystoneGeo, '#d4af37', 0, 4.09, 0.064, 0.002, {
+    addPart(mg, styler, mirrorKeystoneGeo, '#a37d2f', 0, 4.09, 0.064, 0, {
       metalness: 0.84,
       roughness: 0.24,
     });
     for (const sx of [-0.22, 0.22]) {
-      const sc = addPart(mg, styler, mirrorCrestScrollGeo, '#e7c667', sx, 4.10, 0.068, 0, {
+      const sc = addPart(mg, styler, mirrorCrestScrollGeo, '#b38c38', sx, 4.10, 0.068, 0, {
         metalness: 0.86,
-        roughness: 0.22,
+        roughness: 0.24,
       });
       sc.rotation.z = sx < 0 ? 0.5 : -2.6;
     }
@@ -1811,7 +2015,7 @@ export function buildCasinoSingleStoryCutawayHall(
         const segX = isZWall ? seg.alongCoord : innerFaceX;
         const segZ = isZWall ? innerFaceZ : seg.alongCoord;
 
-        // Stepped Dark Marble Baseboard Skirting (0..0.14m) + Carrara Dado Backing (0.14..0.98m)
+        // Stepped Dark Nero-Marquina Baseboard Skirting (0..0.14m) + Dark Smoked Dado Backing (0.14..0.98m)
         addPart(
           hall,
           styler,
@@ -1822,12 +2026,12 @@ export function buildCasinoSingleStoryCutawayHall(
             2,
             0.02,
           ),
-          '#d7cfc0',
+          '#1b171b',
           segX,
           0.07,
           segZ,
-          0.002,
-          { tex: tex.carraraMarble, roughness: 0.30 },
+          0,
+          { roughness: 0.26, clearcoat: 0.42 },
         );
         addPart(
           hall,
@@ -1839,30 +2043,30 @@ export function buildCasinoSingleStoryCutawayHall(
             2,
             0.016,
           ),
-          '#f2ede2',
+          '#3e201d',
           segX,
           0.57,
           segZ,
-          0.003,
-          { tex: tex.carraraMarble, roughness: 0.26, clearcoat: 0.36 },
+          0.002,
+          { tex: tex.carraraMarble, tintTex: true, roughness: 0.28, clearcoat: 0.36 },
         );
 
-        // Extruded Profiled Molded Marble Dado Chair-Rail (0.98..1.115m)
+        // Extruded Profiled Dark Walnut Dado Chair-Rail (0.98..1.115m)
         const rail = addPart(
           hall,
           styler,
           makeWallMoldingProfileGeo(dadoRailProfile, seg.len),
-          '#e0d3b8',
+          '#4c2618',
           segX,
           0.98,
           segZ,
           0.002,
-          { roughness: 0.38 },
+          { roughness: 0.36 },
         );
         rail.rotation.y = wallRotY;
       }
 
-      // Stepped Classical Architrave Band (4.33..4.42m)
+      // Stepped Dark Walnut Architrave Band (4.33..4.42m)
       addPart(
         hall,
         styler,
@@ -1873,7 +2077,7 @@ export function buildCasinoSingleStoryCutawayHall(
           2,
           0.018,
         ),
-        '#e8dcbe',
+        '#4c2719',
         innerFaceX,
         4.375,
         innerFaceZ,
@@ -1881,7 +2085,7 @@ export function buildCasinoSingleStoryCutawayHall(
         { roughness: 0.42 },
       );
 
-      // Gilded Baroque Acanthus Frieze segmented cleanly in ~4m bays so filigree never stretches
+      // Gilded Baroque Acanthus Frieze segmented cleanly in ~4m bays
       const friezeSegs = isZWall ? 5 : 4;
       const segLen = wallSpan / friezeSegs;
       for (let si = 0; si < friezeSegs; si++) {
@@ -1896,16 +2100,16 @@ export function buildCasinoSingleStoryCutawayHall(
             2,
             0.02,
           ),
-          '#d4af37',
+          '#9c782d',
           isZWall ? offset : innerFaceX,
           4.545,
           isZWall ? innerFaceZ : offset,
-          0.003,
-          { tex: friezeCenterTex, roughness: 0.28, metalness: 0.72 },
+          0,
+          { tex: friezeCenterTex, roughness: 0.30, metalness: 0.72 },
         );
       }
 
-      // Classical Dentil Molding Course underneath Overhanging Cornice (4.69m)
+      // Classical Dentil Molding Course underneath Overhanging Walnut Cornice (4.69m)
       const dentilCount = Math.floor(wallSpan / 0.26);
       for (let di = 0; di < dentilCount; di++) {
         const dOff = -wallSpan * 0.5 + (di + 0.5) * (wallSpan / dentilCount);
@@ -1913,7 +2117,7 @@ export function buildCasinoSingleStoryCutawayHall(
           hall,
           styler,
           dentilGeo,
-          '#eadcc0',
+          '#5b2e1c',
           isZWall ? dOff : wSpec.x < 0 ? -9.80 : 9.80,
           4.69,
           isZWall ? (wSpec.z < 0 ? -6.80 : 6.80) : dOff,
@@ -1923,23 +2127,23 @@ export function buildCasinoSingleStoryCutawayHall(
         dent.rotation.y = wallRotY;
       }
 
-      // Extruded Overhanging Cyma-Recta Cornice Profile (4.72..4.94m)
+      // Extruded Overhanging Cyma-Recta Walnut Cornice Profile (4.72..4.94m)
       const cornice = addPart(
         hall,
         styler,
         makeWallMoldingProfileGeo(corniceProfile, wallSpan + 0.16),
-        '#f4ead4',
+        '#4c2517',
         innerFaceX,
         4.72,
         innerFaceZ,
-        0.003,
+        0.002,
         { roughness: 0.40 },
       );
       cornice.rotation.y = wallRotY;
     }
   }
 
-  // North Wall Architectural Rhythm (Pilasters, Arched Mirror Bays, Framed Bar Wing Panel, Exit Door)
+  // North Wall Architectural Rhythm (Pilasters, Arched Twilight Window/Mirror Bays, Framed Bar Wing Panel, Exit Door)
   for (const px of [-9.65, -6.95, -4.25, -1.45, 1.35, 3.95, 8.35, 9.65]) {
     buildPilaster(px, -6.86, 0);
   }
@@ -1949,7 +2153,76 @@ export function buildCasinoSingleStoryCutawayHall(
   buildWallBayPanel(9.00, -6.88, 0, 0.80, true);
   buildWallSconce(9.00, 2.78, -6.83, 0);
 
-  // South Wall Architectural Rhythm (Symmetrical 7-Bay Beaux-Arts Grand Salon: 8 Corinthian Pilasters, 3 Arched Venetian Mirrors, 4 Boiserie Sconce Bays)
+  // Subtle North Wall Neon Accents (`7 7 7` above West Slot Bank + `JACKPOT` above East Slot Bank, baked at +0 draw calls)
+  const addWallNeonSign = (
+    cx: number,
+    cy: number,
+    cz: number,
+    glyphs: ReadonlyArray<'7' | 'J' | 'A' | 'C' | 'K' | 'P' | 'O' | 'T'>,
+    neonHex: string,
+    emissiveHex: string,
+    stepX: number,
+  ) => {
+    const signG = new THREE.Group();
+    signG.position.set(cx, cy, cz);
+    const barMat = { emissiveHex, emissiveIntensity: 0.96, roughness: 0.16 };
+    const startX = -((glyphs.length - 1) * stepX) * 0.5;
+    glyphs.forEach((ch, idx) => {
+      const gx = startX + idx * stepX;
+      const stroke = (x: number, y: number, w: number, h: number, rotZ = 0) => {
+        const m = addPart(
+          signG,
+          styler,
+          new RoundedBoxGeometry(w, h, 0.035, 2, 0.012),
+          neonHex,
+          gx + x,
+          y,
+          0,
+          0,
+          barMat,
+        );
+        if (rotZ !== 0) m.rotation.z = rotZ;
+      };
+      if (ch === '7') {
+        stroke(0, 0.14, 0.22, 0.042);
+        stroke(0.02, 0, 0.042, 0.30, -0.34);
+      } else if (ch === 'J') {
+        stroke(0.05, 0.02, 0.036, 0.26);
+        stroke(0, -0.10, 0.14, 0.036);
+        stroke(-0.06, -0.06, 0.036, 0.09);
+      } else if (ch === 'A') {
+        stroke(-0.05, 0, 0.036, 0.28, -0.20);
+        stroke(0.05, 0, 0.036, 0.28, 0.20);
+        stroke(0, -0.02, 0.12, 0.034);
+      } else if (ch === 'C') {
+        stroke(-0.06, 0, 0.036, 0.26);
+        stroke(0, 0.12, 0.15, 0.036);
+        stroke(0, -0.12, 0.15, 0.036);
+      } else if (ch === 'K') {
+        stroke(-0.06, 0, 0.036, 0.28);
+        stroke(0.01, 0.05, 0.036, 0.16, -0.68);
+        stroke(0.01, -0.05, 0.036, 0.16, 0.68);
+      } else if (ch === 'P') {
+        stroke(-0.06, 0, 0.036, 0.28);
+        stroke(0, 0.12, 0.14, 0.036);
+        stroke(0, 0.01, 0.14, 0.036);
+        stroke(0.06, 0.065, 0.036, 0.13);
+      } else if (ch === 'O') {
+        stroke(-0.06, 0, 0.036, 0.26);
+        stroke(0.06, 0, 0.036, 0.26);
+        stroke(0, 0.12, 0.14, 0.036);
+        stroke(0, -0.12, 0.14, 0.036);
+      } else if (ch === 'T') {
+        stroke(0, 0.12, 0.18, 0.038);
+        stroke(0, -0.01, 0.036, 0.26);
+      }
+    });
+    hall.add(signG);
+  };
+  addWallNeonSign(-6.95, 4.18, -6.78, ['7', '7', '7'], '#fecdd3', '#f43f5e', 0.42);
+  addWallNeonSign(2.65, 4.18, -6.78, ['J', 'A', 'C', 'K', 'P', 'O', 'T'], '#fbcfe8', '#e879f9', 0.28);
+
+  // South Wall Architectural Rhythm (Symmetrical 7-Bay Beaux-Arts Grand Salon: 8 Corinthian Pilasters, 3 Arched Twilight Bays, 4 Boiserie Sconce Bays)
   for (const px of [-9.65, -6.89, -4.13, -1.38, 1.38, 4.13, 6.89, 9.65]) {
     buildPilaster(px, 6.86, Math.PI);
   }
@@ -1961,26 +2234,26 @@ export function buildCasinoSingleStoryCutawayHall(
     buildWallSconce(bx, 2.78, 6.83, Math.PI);
   }
 
-  // Grand Mahogany Double Exit Door w/ True Arched Golden Sunburst Tympanum (screen_61ebacc8.png)
+  // Grand Mahogany Double Exit Door w/ True Arched Golden Sunburst Tympanum
   const doorG = new THREE.Group();
   doorG.position.set(CASINO_INTERIOR_BOUNDS.exitDoorX, 0, -6.83);
-  // Recessed stone shadow backing separated cleanly behind door leaves (`-0.06` vs leaf back `+0.005`)
-  addPart(doorG, styler, new RoundedBoxGeometry(2.08, 2.66, 0.04, 2, 0.014), '#bcae92', 0, 1.33, -0.06, 0.002);
-  // Flanking stone jambs (y = 0.03..2.59), transom lintel (y = 2.59..2.66) & threshold sill (y = 0..0.03)
+  // Recessed dark bronze-walnut shadow backing separated cleanly behind door leaves
+  addPart(doorG, styler, new RoundedBoxGeometry(2.08, 2.66, 0.04, 2, 0.014), '#3d1c14', 0, 1.33, -0.06, 0.002);
+  // Flanking dark walnut jambs (y = 0.03..2.59), transom lintel (y = 2.59..2.66) & threshold sill (y = 0..0.03)
   for (const jx of [-0.98, 0.98]) {
-    addPart(doorG, styler, new RoundedBoxGeometry(0.18, 2.56, 0.20, 3, 0.025), '#dfd2b8', jx, 1.31, 0.02, 0.004);
+    addPart(doorG, styler, new RoundedBoxGeometry(0.18, 2.56, 0.20, 3, 0.025), '#522618', jx, 1.31, 0.02, 0.002);
   }
-  addPart(doorG, styler, new RoundedBoxGeometry(2.20, 0.07, 0.22, 2, 0.016), '#dfd2b8', 0, 2.625, 0.03, 0.004);
-  addPart(doorG, styler, new RoundedBoxGeometry(2.16, 0.03, 0.22, 2, 0.01), '#e5ded0', 0, 0.015, 0.03, 0.002);
+  addPart(doorG, styler, new RoundedBoxGeometry(2.20, 0.07, 0.22, 2, 0.016), '#522618', 0, 2.625, 0.03, 0.002);
+  addPart(doorG, styler, new RoundedBoxGeometry(2.16, 0.03, 0.22, 2, 0.01), '#383034', 0, 0.015, 0.03, 0.002);
   addPart(
     doorG,
     styler,
     makeArchedRibbonExtrudeGeo(2.20, 0.94, 0.04, 0.24, 0.20, 0.02),
-    '#dfd2b8',
+    '#522618',
     0,
     2.66,
     0.02,
-    0.004,
+    0.002,
   );
   const doorLeafGeo = new RoundedBoxGeometry(0.84, 2.54, 0.10, 3, 0.018);
   const doorPanelInsetGeo = new RoundedBoxGeometry(0.60, 0.96, 0.04, 3, 0.012);
@@ -2063,23 +2336,23 @@ export function buildCasinoSingleStoryCutawayHall(
   buildWallBayPanel(-9.88, 6.18, Math.PI * 0.5, 0.96, true);
   buildWallBayPanel(9.88, 6.18, -Math.PI * 0.5, 0.96, true);
 
-  // 3. Ornate Coffered Ceiling (`y = 5.18m`) + Beveled Coffer Beams + Slate Mansard Rim (screen_07df789a.png)
+  // 3. Deep Mahogany Coffered Ceiling (`y = 5.18m`) + Beveled Dark Beams + Slate Mansard Rim
   addPart(
     hall,
     styler,
     new RoundedBoxGeometry(W + 0.4, 0.22, D + 0.4, 2, 0.02),
-    '#eee4cc',
+    '#ffffff',
     0,
     ceilY,
     0,
-    0.005,
-    { tex: tex.cofferedCeiling, roughness: 0.52 },
+    0.003,
+    { tex: tex.cofferedCeiling, roughness: 0.56 },
   );
   for (const bx of [-5.0, 0.0, 5.0]) {
-    addPart(hall, styler, new RoundedBoxGeometry(0.30, 0.14, D - 0.4, 2, 0.03), '#e2d1aa', bx, ceilY - 0.13, 0, 0.003);
+    addPart(hall, styler, new RoundedBoxGeometry(0.30, 0.14, D - 0.4, 2, 0.03), '#321412', bx, ceilY - 0.13, 0, 0.002);
   }
   for (const bz of [-3.5, 0.0, 3.5]) {
-    addPart(hall, styler, new RoundedBoxGeometry(W - 0.4, 0.14, 0.30, 2, 0.03), '#e2d1aa', 0, ceilY - 0.13, bz, 0.003);
+    addPart(hall, styler, new RoundedBoxGeometry(W - 0.4, 0.14, 0.30, 2, 0.03), '#321412', 0, ceilY - 0.13, bz, 0.002);
   }
 
   const mansardSpecs: Array<{ x: number; y: number; z: number; w: number; h: number; d: number; rx?: number; rz?: number }> = [
@@ -2147,27 +2420,31 @@ export function createChandelierGeoPack(): ChandelierGeoPack {
   const crownRingGeo = new THREE.TorusGeometry(0.24, 0.028, 10, 24);
   const balusterStemGeo = new THREE.LatheGeometry(
     [
-      new THREE.Vector2(0, 0),
-      new THREE.Vector2(0.055, -0.02),
-      new THREE.Vector2(0.115, -0.09),
-      new THREE.Vector2(0.062, -0.19),
-      new THREE.Vector2(0.145, -0.34),
-      new THREE.Vector2(0.135, -0.46),
-      new THREE.Vector2(0.072, -0.58),
-      new THREE.Vector2(0.160, -0.70),
       new THREE.Vector2(0, -0.74),
+      new THREE.Vector2(0.160, -0.70),
+      new THREE.Vector2(0.072, -0.58),
+      new THREE.Vector2(0.135, -0.46),
+      new THREE.Vector2(0.145, -0.34),
+      new THREE.Vector2(0.062, -0.19),
+      new THREE.Vector2(0.115, -0.09),
+      new THREE.Vector2(0.055, -0.02),
+      new THREE.Vector2(0, 0),
     ],
     20,
   );
   const mainRingGeo = new THREE.TorusGeometry(0.68, 0.034, 10, 32);
+  // Closed solid bottom-to-top Lathe profile so outer crystal basin & inner rim both have strictly outward normals
   const crystalBasinGeo = new THREE.LatheGeometry(
     [
-      new THREE.Vector2(0.64, 0),
-      new THREE.Vector2(0.56, -0.08),
-      new THREE.Vector2(0.40, -0.17),
-      new THREE.Vector2(0.20, -0.24),
-      new THREE.Vector2(0.09, -0.27),
       new THREE.Vector2(0, -0.28),
+      new THREE.Vector2(0.09, -0.27),
+      new THREE.Vector2(0.20, -0.24),
+      new THREE.Vector2(0.40, -0.17),
+      new THREE.Vector2(0.56, -0.08),
+      new THREE.Vector2(0.64, 0),
+      new THREE.Vector2(0.58, 0.015),
+      new THREE.Vector2(0.38, -0.12),
+      new THREE.Vector2(0, -0.21),
     ],
     24,
   );
@@ -2210,18 +2487,18 @@ export function createChandelierGeoPack(): ChandelierGeoPack {
   ]);
   const swagArcGeo = new THREE.TubeGeometry(swagCurve, 16, 0.011, 6, false);
 
-  // Faceted Crystal Pendeloque Teardrop
+  // Faceted Crystal Pendeloque Teardrop (bottom-to-top for outward normals)
   const pendeloqueGeo = new THREE.LatheGeometry(
     [
-      new THREE.Vector2(0, 0),
-      new THREE.Vector2(0.014, -0.02),
-      new THREE.Vector2(0.036, -0.06),
-      new THREE.Vector2(0.028, -0.10),
       new THREE.Vector2(0, -0.125),
+      new THREE.Vector2(0.028, -0.10),
+      new THREE.Vector2(0.036, -0.06),
+      new THREE.Vector2(0.014, -0.02),
+      new THREE.Vector2(0, 0),
     ],
     8,
   );
-  const finialBallGeo = new THREE.SphereGeometry(0.105, 16, 12);
+  const finialBallGeo = new THREE.SphereGeometry(0.095, 16, 12);
 
   return {
     rosetteGeo,
@@ -2249,39 +2526,39 @@ export function buildGrandOrnateChandelier(
   ch.name = 'GrandOrnateCrystalChandelier';
   const geo = sharedPack ?? createChandelierGeoPack();
 
-  addPart(ch, styler, geo.rosetteGeo, '#e7c667', 0, 0.02, 0, 0.003, {
-    roughness: 0.32,
-    metalness: 0.68,
+  addPart(ch, styler, geo.rosetteGeo, '#d4af52', 0, 0.02, 0, 0, {
+    roughness: 0.30,
+    metalness: 0.72,
   });
   // Interlocking Brass Chain Links from Rosette -> Crown Tier
   for (let li = 0; li < 6; li++) {
-    const link = addPart(ch, styler, geo.chainLinkGeo, '#c89d3c', 0, -0.11 - li * 0.055, 0, 0, {
+    const link = addPart(ch, styler, geo.chainLinkGeo, '#bf963c', 0, -0.11 - li * 0.055, 0, 0, {
       metalness: 0.86,
       roughness: 0.22,
     });
     if (li % 2 === 1) link.rotation.y = Math.PI * 0.5;
   }
 
-  addPart(ch, styler, geo.crownRingGeo, '#d4af37', 0, -0.44, 0, 0.002, {
+  addPart(ch, styler, geo.crownRingGeo, '#c9a144', 0, -0.44, 0, 0, {
     metalness: 0.86,
     roughness: 0.22,
   }).rotation.x = Math.PI * 0.5;
-  addPart(ch, styler, geo.balusterStemGeo, '#eef7ff', 0, -0.44, 0, 0.002, {
+  addPart(ch, styler, geo.balusterStemGeo, '#fff6dc', 0, -0.44, 0, 0, {
     roughness: 0.12,
     clearcoat: 0.92,
-    emissiveHex: '#fff4d6',
-    emissiveIntensity: 0.34,
+    emissiveHex: '#ffe39e',
+    emissiveIntensity: 0.42,
   });
 
-  addPart(ch, styler, geo.mainRingGeo, '#d4af37', 0, -1.18, 0, 0.002, {
+  addPart(ch, styler, geo.mainRingGeo, '#c9a144', 0, -1.18, 0, 0, {
     metalness: 0.88,
     roughness: 0.20,
   }).rotation.x = Math.PI * 0.5;
-  addPart(ch, styler, geo.crystalBasinGeo, '#fff8e7', 0, -1.18, 0, 0.002, {
+  addPart(ch, styler, geo.crystalBasinGeo, '#fff4d6', 0, -1.18, 0, 0, {
     roughness: 0.14,
-    clearcoat: 0.90,
-    emissiveHex: '#ffe7a6',
-    emissiveIntensity: 0.45,
+    clearcoat: 0.92,
+    emissiveHex: '#ffd984',
+    emissiveIntensity: 0.48,
   });
 
   const armCount = 12;
@@ -2290,36 +2567,36 @@ export function buildGrandOrnateChandelier(
     const armGrp = new THREE.Group();
     armGrp.rotation.y = a;
 
-    addPart(armGrp, styler, geo.armGeo, '#d4af37', 0, 0, 0, 0.001, {
+    addPart(armGrp, styler, geo.armGeo, '#c9a144', 0, 0, 0, 0, {
       metalness: 0.86,
       roughness: 0.22,
     });
-    addPart(armGrp, styler, geo.bobecheGeo, '#e7c667', 0, -1.12, 0.74, 0, {
+    addPart(armGrp, styler, geo.bobecheGeo, '#d7b256', 0, -1.12, 0.74, 0, {
       metalness: 0.86,
       roughness: 0.22,
     });
-    addPart(armGrp, styler, geo.candleGeo, '#fffdf5', 0, -1.03, 0.74, 0);
-    addPart(armGrp, styler, geo.flameGeo, '#fff5cc', 0, -0.96, 0.74, 0, {
-      emissiveHex: '#ffd166',
-      emissiveIntensity: 1.65,
+    addPart(armGrp, styler, geo.candleGeo, '#faf2dc', 0, -1.03, 0.74, 0);
+    addPart(armGrp, styler, geo.flameGeo, '#ffe18c', 0, -0.96, 0.74, 0, {
+      emissiveHex: '#ffc54d',
+      emissiveIntensity: 1.25,
       roughness: 0.18,
     });
-    addPart(armGrp, styler, geo.swagArcGeo, '#f8fcff', 0, 0, 0, 0, {
-      emissiveHex: '#fff5d6',
-      emissiveIntensity: 0.38,
+    addPart(armGrp, styler, geo.swagArcGeo, '#fff7e2', 0, 0, 0, 0, {
+      emissiveHex: '#ffe7a6',
+      emissiveIntensity: 0.42,
       roughness: 0.12,
     });
-    addPart(armGrp, styler, geo.pendeloqueGeo, '#ffffff', 0, -1.14, 0.74, 0, {
-      emissiveHex: '#ffe9b8',
-      emissiveIntensity: 0.45,
+    addPart(armGrp, styler, geo.pendeloqueGeo, '#fff8e8', 0, -1.14, 0.74, 0, {
+      emissiveHex: '#ffe29c',
+      emissiveIntensity: 0.48,
       roughness: 0.1,
     });
     ch.add(armGrp);
   }
 
-  addPart(ch, styler, geo.finialBallGeo, '#ffffff', 0, -1.54, 0, 0.002, {
-    emissiveHex: '#fff0c2',
-    emissiveIntensity: 0.50,
+  addPart(ch, styler, geo.finialBallGeo, '#fff5dc', 0, -1.53, 0, 0, {
+    emissiveHex: '#ffd984',
+    emissiveIntensity: 0.48,
     roughness: 0.1,
   });
 
@@ -3430,19 +3707,19 @@ export function buildElectronicSlotMachineAndStool(
     roughness: 0.62,
     metalness: 0.2,
   });
-  addPart(g, styler, geo.baseTrimStripGeo, '#d4af37', 0, 0.405, 0.220, 0, {
+  addPart(g, styler, geo.baseTrimStripGeo, '#c29b42', 0, 0.405, 0.220, 0, {
     metalness: 0.85,
     roughness: 0.22,
   });
 
   // 2. Sculpted Rounded Sloping Cabinet Body & Side Cheeks (0.45 .. 1.63m)
-  addPart(g, styler, geo.coreCabinetGeo, cabinetTheme.coreBodyHex, 0, 0, 0, 0.004, {
+  addPart(g, styler, geo.coreCabinetGeo, cabinetTheme.coreBodyHex, 0, 0, 0, 0.003, {
     roughness: 0.44,
     metalness: 0.26,
     clearcoat: 0.25,
   });
   for (const side of [-1, 1]) {
-    addPart(g, styler, geo.sideCheekGeo, cabinetTheme.sideCheekHex, side * 0.278, 0, 0, 0.004, {
+    addPart(g, styler, geo.sideCheekGeo, cabinetTheme.sideCheekHex, side * 0.278, 0, 0, 0.003, {
       roughness: 0.42,
       metalness: 0.28,
       clearcoat: 0.3,
@@ -3450,15 +3727,15 @@ export function buildElectronicSlotMachineAndStool(
     // Glowing Bank-Colored Neon Cheek Frame
     addPart(g, styler, geo.cheekNeonTrimGeo, cabinetTheme.neonTrimHex, side * 0.263, 0, 0, 0, {
       emissiveHex: cabinetTheme.neonEmissiveHex,
-      emissiveIntensity: 0.68,
+      emissiveIntensity: 0.54,
       roughness: 0.2,
     });
     // Gold Filigree Side Molding Rail & Rosette Medallion
-    addPart(g, styler, geo.cheekGoldTrimGeo, '#d4af37', side * 0.304, 0, 0, 0, {
+    addPart(g, styler, geo.cheekGoldTrimGeo, '#c29b42', side * 0.304, 0, 0, 0, {
       metalness: 0.86,
       roughness: 0.22,
     });
-    const rosette = addPart(g, styler, geo.rosetteDiscGeo, '#d4af37', side * 0.304, 0.78, 0.04, 0.002, {
+    const rosette = addPart(g, styler, geo.rosetteDiscGeo, '#c29b42', side * 0.304, 0.78, 0.04, 0, {
       metalness: 0.88,
       roughness: 0.20,
     });
@@ -3470,41 +3747,41 @@ export function buildElectronicSlotMachineAndStool(
   upperBay.position.set(0, 1.375, 0.162);
   upperBay.rotation.x = -0.105;
   g.add(upperBay);
-  addPart(upperBay, styler, geo.upperScreenFrameGeo, cabinetTheme.frameHex, 0, 0, -0.006, 0.003, {
+  addPart(upperBay, styler, geo.upperScreenFrameGeo, cabinetTheme.frameHex, 0, 0, -0.006, 0.002, {
     roughness: 0.34,
     metalness: 0.25,
     emissiveHex: cabinetTheme.frameEmissiveHex,
-    emissiveIntensity: 0.24,
+    emissiveIntensity: 0.16,
   });
-  addPart(upperBay, styler, geo.upperScreenBezelGeo, '#181424', 0, 0, 0.005, 0.002, {
+  addPart(upperBay, styler, geo.upperScreenBezelGeo, '#181424', 0, 0, 0.005, 0, {
     roughness: 0.32,
   });
   addPart(upperBay, styler, geo.upperScreenFaceGeo, '#ffffff', 0, 0, 0.0255, 0, {
     tex: tex.slotUpperBonus,
     emissiveHex: cabinetTheme.frameEmissiveHex,
-    emissiveIntensity: 0.36,
+    emissiveIntensity: 0.28,
     roughness: 0.18,
     clearcoat: 0.72,
   });
 
   // 4. Convex Curved 3-Reel Showcase Drum + Gilt Dividers + Top/Bottom Rounded Hoods (y = 0.85 .. 1.15m)
-  addPart(g, styler, geo.reelHoodBarGeo, '#262136', 0, 1.162, 0.194, 0.003, {
+  addPart(g, styler, geo.reelHoodBarGeo, '#262136', 0, 1.162, 0.194, 0.002, {
     metalness: 0.38,
     roughness: 0.34,
   });
-  addPart(g, styler, geo.reelHoodBarGeo, '#262136', 0, 0.848, 0.196, 0.003, {
+  addPart(g, styler, geo.reelHoodBarGeo, '#262136', 0, 0.848, 0.196, 0.002, {
     metalness: 0.38,
     roughness: 0.34,
   });
   addPart(g, styler, geo.reelDrumScreenGeo, '#ffffff', 0, 1.005, 0.198, 0, {
     tex: tex.slotLowerReels,
     emissiveHex: '#fde047',
-    emissiveIntensity: 0.30,
+    emissiveIntensity: 0.24,
     roughness: 0.14,
     clearcoat: 0.85,
   });
   for (const dx of [-0.224, -0.075, 0.075, 0.224]) {
-    addPart(g, styler, geo.reelDividerGeo, '#d4af37', dx, 1.005, 0.199, 0, {
+    addPart(g, styler, geo.reelDividerGeo, '#c29b42', dx, 1.005, 0.199, 0, {
       metalness: 0.88,
       roughness: 0.2,
     });
@@ -3515,26 +3792,26 @@ export function buildElectronicSlotMachineAndStool(
   deckGrp.position.set(0, 0.738, 0.252);
   deckGrp.rotation.x = 0.19;
   g.add(deckGrp);
-  addPart(deckGrp, styler, geo.buttonDeckBolsterGeo, cabinetTheme.deckBolsterHex, 0, -0.008, 0.005, 0.003, {
+  addPart(deckGrp, styler, geo.buttonDeckBolsterGeo, cabinetTheme.deckBolsterHex, 0, -0.008, 0.005, 0.002, {
     roughness: 0.38,
     metalness: 0.18,
     clearcoat: 0.45,
     emissiveHex: cabinetTheme.deckEmissiveHex,
-    emissiveIntensity: 0.20,
+    emissiveIntensity: 0.14,
   });
-  addPart(deckGrp, styler, geo.buttonDeckPlateGeo, '#231934', 0, 0.025, -0.004, 0.002, {
+  addPart(deckGrp, styler, geo.buttonDeckPlateGeo, '#231934', 0, 0.025, -0.004, 0, {
     roughness: 0.30,
     metalness: 0.25,
   });
   for (const side of [-1, 1]) {
-    addPart(deckGrp, styler, geo.buttonDeckFiligreeGeo, '#d4af37', side * 0.242, 0.016, 0.012, 0.002, {
+    addPart(deckGrp, styler, geo.buttonDeckFiligreeGeo, '#c29b42', side * 0.242, 0.016, 0.012, 0, {
       metalness: 0.88,
       roughness: 0.22,
     });
   }
   addPart(deckGrp, styler, geo.buttonLedStripGeo, '#fbbf24', 0, 0.044, -0.056, 0, {
     emissiveHex: '#f59e0b',
-    emissiveIntensity: 0.75,
+    emissiveIntensity: 0.62,
   });
   const btnSpec: Array<[number, number, string]> = [
     [-0.165, 0.026, '#38bdf8'],
@@ -3548,7 +3825,7 @@ export function buildElectronicSlotMachineAndStool(
     addPart(deckGrp, styler, geo.buttonCollarGeo, '#18181b', bx, 0.048, bz, 0);
     addPart(deckGrp, styler, geo.buttonCapGeo, colHex, bx, 0.055, bz, 0, {
       emissiveHex: colHex,
-      emissiveIntensity: 0.78,
+      emissiveIntensity: 0.64,
       roughness: 0.2,
     });
   }
@@ -3556,56 +3833,56 @@ export function buildElectronicSlotMachineAndStool(
   // 6. Recessed Knee Cove Glow & Rounded Chrome Coin Payout Tray (y = 0.46 .. 0.67m)
   addPart(g, styler, geo.underDeckGlowGeo, cabinetTheme.underGlowHex, 0, 0.652, 0.162, 0, {
     emissiveHex: cabinetTheme.underGlowHex,
-    emissiveIntensity: 0.72,
+    emissiveIntensity: 0.56,
     roughness: 0.2,
   });
-  addPart(g, styler, geo.payoutHoodGeo, '#262733', 0, 0.562, 0.158, 0.003, {
+  addPart(g, styler, geo.payoutHoodGeo, '#262733', 0, 0.562, 0.158, 0.002, {
     roughness: 0.48,
     metalness: 0.35,
   });
-  addPart(g, styler, geo.payoutBowlGeo, '#cbd5e1', 0, 0.482, 0.205, 0.002, {
+  addPart(g, styler, geo.payoutBowlGeo, '#cbd5e1', 0, 0.482, 0.205, 0, {
     metalness: 0.86,
     roughness: 0.22,
   });
-  addPart(g, styler, geo.payoutLipGeo, '#e2e8f0', 0, 0.495, 0.252, 0.002, {
+  addPart(g, styler, geo.payoutLipGeo, '#e2e8f0', 0, 0.495, 0.252, 0, {
     metalness: 0.90,
     roughness: 0.18,
   });
 
   // 7. Rounded Stadium JACKPOT Crown Marquee + Brass Neck + Top Beacon Finial (reaches 1.90m H)
-  addPart(g, styler, geo.marqueeNeckGeo, '#d4af37', 0, 1.578, -0.025, 0.002, {
+  addPart(g, styler, geo.marqueeNeckGeo, '#c29b42', 0, 1.578, -0.025, 0, {
     metalness: 0.86,
     roughness: 0.22,
   });
-  addPart(g, styler, geo.marqueeShellGeo, cabinetTheme.frameHex, 0, 1.750, -0.025, 0.003, {
+  addPart(g, styler, geo.marqueeShellGeo, cabinetTheme.frameHex, 0, 1.750, -0.025, 0.002, {
     roughness: 0.34,
     metalness: 0.25,
     clearcoat: 0.4,
   });
-  addPart(g, styler, geo.marqueeInnerRimGeo, '#d4af37', 0, 1.750, -0.025, 0.002, {
+  addPart(g, styler, geo.marqueeInnerRimGeo, '#c29b42', 0, 1.750, -0.025, 0, {
     metalness: 0.88,
     roughness: 0.20,
   });
   addPart(g, styler, geo.marqueeFaceGeo, '#ffffff', 0, 1.750, 0.042, 0, {
     tex: tex.slotMarquee,
     emissiveHex: '#facc15',
-    emissiveIntensity: 0.46,
+    emissiveIntensity: 0.34,
     roughness: 0.18,
     clearcoat: 0.75,
   });
   const backMarquee = addPart(g, styler, geo.marqueeFaceGeo, '#ffffff', 0, 1.750, -0.092, 0, {
     tex: tex.slotMarquee,
     emissiveHex: '#facc15',
-    emissiveIntensity: 0.46,
+    emissiveIntensity: 0.34,
     roughness: 0.18,
     clearcoat: 0.75,
   });
   backMarquee.rotation.y = Math.PI;
-  addPart(g, styler, geo.marqueeTopBeaconGeo, cabinetTheme.neonTrimHex, 0, 1.842, -0.025, 0.002, {
+  addPart(g, styler, geo.marqueeTopBeaconGeo, cabinetTheme.neonTrimHex, 0, 1.842, -0.025, 0, {
     metalness: 0.84,
     roughness: 0.20,
     emissiveHex: cabinetTheme.neonEmissiveHex,
-    emissiveIntensity: 0.62,
+    emissiveIntensity: 0.48,
   });
 
   // 8. Sculpted Right-Side Pull Lever (Hub + Swept Chrome Tube + Turned Grip Knob)
@@ -3655,17 +3932,17 @@ export function buildElectronicSlotMachineAndStool(
   addPart(g, styler, geo.cablePortGeo, '#18181f', -0.296, 0.70, -0.10, 0.001).rotation.z = Math.PI * 0.5;
   addPart(g, styler, geo.cableCordGeo, '#18181f', -0.305, 0.70, -0.10, 0);
 
-  // 10. Adjustable Height Swivel Stool (Trumpet Brass Base, 4-Spoke Footrest, Crowned Cushion & Curved Shield Backrest)
+  // 10. Adjustable Height Swivel Stool (Brushed Chrome Base, 4-Spoke Footrest, Crimson Ruby Leather Cushion & Shield Backrest)
   const stool = new THREE.Group();
   stool.position.set(0, 0, stoolOffsetZ);
 
-  addPart(stool, styler, geo.stoolPedestalGeo, '#d4af37', 0, 0, 0, 0.003, {
-    metalness: 0.86,
-    roughness: 0.22,
-  });
-  addPart(stool, styler, geo.stoolFootrestRingGeo, '#d4af37', 0, 0.20, 0, 0.002, {
+  addPart(stool, styler, geo.stoolPedestalGeo, '#cbd5e1', 0, 0, 0, 0, {
     metalness: 0.88,
     roughness: 0.20,
+  });
+  addPart(stool, styler, geo.stoolFootrestRingGeo, '#cbd5e1', 0, 0.20, 0, 0, {
+    metalness: 0.88,
+    roughness: 0.18,
   }).rotation.x = Math.PI * 0.5;
   for (let si = 0; si < 4; si++) {
     const a = (si / 4) * Math.PI * 2 + Math.PI * 0.25;
@@ -3673,12 +3950,12 @@ export function buildElectronicSlotMachineAndStool(
       stool,
       styler,
       geo.stoolFootrestSpokeGeo,
-      '#c89d3c',
+      '#94a3b8',
       Math.cos(a) * 0.098,
       0.185,
       Math.sin(a) * 0.098,
       0,
-      { metalness: 0.85, roughness: 0.24 },
+      { metalness: 0.86, roughness: 0.22 },
     );
     spoke.rotation.order = 'YXZ';
     spoke.rotation.y = -a;
@@ -3690,36 +3967,36 @@ export function buildElectronicSlotMachineAndStool(
     metalness: 0.85,
   });
   lever.rotation.z = Math.PI * 0.5 - 0.12;
-  addPart(stool, styler, geo.stoolAdjustKnobGeo, '#18181b', 0.155, 0.405, 0.03, 0.001);
+  addPart(stool, styler, geo.stoolAdjustKnobGeo, '#18181b', 0.155, 0.405, 0.03, 0);
 
-  // Contoured Circular Upholstered Charcoal Leather Cushion (45cm seat base) + Gold Filigree Trim Rings
-  addPart(stool, styler, geo.stoolCushionSkirtGeo, '#26252d', 0, 0.445, 0, 0.003, {
-    roughness: 0.60,
-    sheen: 0.25,
-  });
-  addPart(stool, styler, geo.stoolCushionTopGeo, '#33313b', 0, 0.505, 0, 0.003, {
-    roughness: 0.54,
+  // Contoured Circular Upholstered Crimson-Ruby Leather Cushion + Brushed Chrome Piping
+  addPart(stool, styler, geo.stoolCushionSkirtGeo, '#700f1c', 0, 0.445, 0, 0.002, {
+    roughness: 0.52,
     sheen: 0.35,
   });
-  addPart(stool, styler, geo.stoolPipingRingGeo, '#c89d3c', 0, 0.458, 0, 0, {
-    metalness: 0.78,
-    roughness: 0.28,
+  addPart(stool, styler, geo.stoolCushionTopGeo, '#941628', 0, 0.505, 0, 0.002, {
+    roughness: 0.44,
+    sheen: 0.42,
+  });
+  addPart(stool, styler, geo.stoolPipingRingGeo, '#cbd5e1', 0, 0.458, 0, 0, {
+    metalness: 0.84,
+    roughness: 0.22,
   }).rotation.x = Math.PI * 0.5;
-  addPart(stool, styler, geo.stoolPipingRingGeo, '#d4af37', 0, 0.506, 0, 0, {
+  addPart(stool, styler, geo.stoolPipingRingGeo, '#b38b38', 0, 0.506, 0, 0, {
     metalness: 0.82,
     roughness: 0.25,
   }).rotation.x = Math.PI * 0.5;
 
-  // Curved Brass/Dark Spine Bar + Wrap-Around Contoured Shield Leather Backrest
-  addPart(stool, styler, geo.stoolBackSpineGeo, '#c89d3c', 0, 0, 0, 0.002, {
-    metalness: 0.84,
-    roughness: 0.24,
+  // Curved Chrome Spine Bar + Wrap-Around Contoured Shield Crimson Leather Backrest
+  addPart(stool, styler, geo.stoolBackSpineGeo, '#cbd5e1', 0, 0, 0, 0, {
+    metalness: 0.88,
+    roughness: 0.20,
   });
-  addPart(stool, styler, geo.stoolBackrestGeo, '#312f39', 0, 0.585, 0.155, 0.003, {
-    roughness: 0.54,
-    sheen: 0.32,
+  addPart(stool, styler, geo.stoolBackrestGeo, '#941628', 0, 0.585, 0.155, 0.002, {
+    roughness: 0.44,
+    sheen: 0.38,
   });
-  addPart(stool, styler, geo.stoolBackrestWeltGeo, '#c89d3c', 0, 0.585, 0.155, 0, {
+  addPart(stool, styler, geo.stoolBackrestWeltGeo, '#b38b38', 0, 0.585, 0.155, 0, {
     metalness: 0.72,
     roughness: 0.30,
   });
@@ -3872,23 +4149,23 @@ export function buildBlackjackBaccaratTable(
     const chair = new THREE.Group();
     chair.position.set(cx, 0, cz);
     chair.rotation.y = ang + Math.PI;
-    addPart(chair, styler, chairBaseGeo, '#d4af37', 0, 0, 0, 0.002, {
-      metalness: 0.85,
-      roughness: 0.22,
+    addPart(chair, styler, chairBaseGeo, '#cbd5e1', 0, 0, 0, 0, {
+      metalness: 0.88,
+      roughness: 0.20,
     });
-    addPart(chair, styler, chairSeatGeo, '#332f38', 0, 0.48, 0, 0.003, {
+    addPart(chair, styler, chairSeatGeo, '#a41629', 0, 0.48, 0, 0.002, {
       tex: tex.leatherTufted,
-      roughness: 0.54,
-      sheen: 0.3,
+      roughness: 0.46,
+      sheen: 0.38,
     });
-    const back = addPart(chair, styler, chairBackGeo, '#332f38', 0, 0.51, -0.19, 0.003, {
+    const back = addPart(chair, styler, chairBackGeo, '#a41629', 0, 0.51, -0.19, 0.002, {
       tex: tex.leatherTufted,
-      roughness: 0.54,
-      sheen: 0.3,
+      roughness: 0.46,
+      sheen: 0.38,
     });
     back.rotation.y = Math.PI;
-    addPart(chair, styler, chairArmGeo, '#2a262e', 0, 0, 0, 0.002, { roughness: 0.48 });
-    const leftArm = addPart(chair, styler, chairArmGeo, '#2a262e', 0, 0, 0, 0.002, { roughness: 0.48 });
+    addPart(chair, styler, chairArmGeo, '#78101e', 0, 0, 0, 0, { roughness: 0.44 });
+    const leftArm = addPart(chair, styler, chairArmGeo, '#78101e', 0, 0, 0, 0, { roughness: 0.44 });
     leftArm.scale.x = -1;
     g.add(chair);
   }
@@ -4139,28 +4416,28 @@ export function buildLuxuryRouletteTable(
     const stool = new THREE.Group();
     stool.position.set(rx, 0, 1.04);
     stool.rotation.y = Math.PI;
-    addPart(stool, styler, rStoolBaseGeo, '#d4af37', 0, 0, 0, 0.002, {
-      metalness: 0.85,
-      roughness: 0.22,
+    addPart(stool, styler, rStoolBaseGeo, '#cbd5e1', 0, 0, 0, 0, {
+      metalness: 0.88,
+      roughness: 0.20,
     });
-    addPart(stool, styler, rStoolSpineGeo, '#d4af37', 0, 0, 0, 0.002, {
-      metalness: 0.85,
-      roughness: 0.22,
+    addPart(stool, styler, rStoolSpineGeo, '#cbd5e1', 0, 0, 0, 0, {
+      metalness: 0.88,
+      roughness: 0.20,
     });
-    const footRing = addPart(stool, styler, rStoolRingGeo, '#d4af37', 0, 0.20, 0, 0, {
-      metalness: 0.85,
-      roughness: 0.22,
+    const footRing = addPart(stool, styler, rStoolRingGeo, '#cbd5e1', 0, 0.20, 0, 0, {
+      metalness: 0.88,
+      roughness: 0.20,
     });
     footRing.rotation.x = Math.PI * 0.5;
-    addPart(stool, styler, rStoolSeatGeo, '#332f38', 0, 0.49, 0, 0.003, {
+    addPart(stool, styler, rStoolSeatGeo, '#a41629', 0, 0.49, 0, 0.002, {
       tex: tex.leatherTufted,
-      roughness: 0.54,
-      sheen: 0.3,
+      roughness: 0.46,
+      sheen: 0.38,
     });
-    const sBack = addPart(stool, styler, rStoolBackGeo, '#332f38', 0, 0.52, -0.18, 0.003, {
+    const sBack = addPart(stool, styler, rStoolBackGeo, '#a41629', 0, 0.52, -0.18, 0.002, {
       tex: tex.leatherTufted,
-      roughness: 0.54,
-      sheen: 0.3,
+      roughness: 0.46,
+      sheen: 0.38,
     });
     sBack.rotation.y = Math.PI;
     g.add(stool);
@@ -4183,20 +4460,12 @@ export function populateCasinoInteriorProps(
   // 1. Grand Hall Architectural Shell (Floor, Walls, Pilasters, Mirrors, Doors, Coffered Ceiling, Mansard Cutaway)
   buildCasinoSingleStoryCutawayHall(staticParent, styler, tex);
 
-  // 2. Ceiling Chandeliers (`screen_305d9272.png`: 1 giant centerpiece + 3 wing chandeliers sharing geometry pack)
+  // 2. Ceiling Chandeliers (rebalanced centerpiece + 3 wing chandeliers so Cashier & Doorway stay visually clear)
   const sharedChandelierPack = createChandelierGeoPack();
-  const centerChandelier = buildGrandOrnateChandelier(styler, 1.38, sharedChandelierPack);
-  centerChandelier.position.set(0.0, 5.05, 0.15);
-  staticParent.add(centerChandelier);
-
-  for (const [cx, cz, cs] of [
-    [-5.65, -0.5, 0.94],
-    [5.65, -0.5, 0.94],
-    [0.0, -4.4, 0.82],
-  ] as [number, number, number][]) {
-    const wc = buildGrandOrnateChandelier(styler, cs, sharedChandelierPack);
-    wc.position.set(cx, 5.05, cz);
-    staticParent.add(wc);
+  for (const chSpec of CASINO_CHANDELIER_SPECS) {
+    const ch = buildGrandOrnateChandelier(styler, chSpec.scale, sharedChandelierPack);
+    ch.position.set(chSpec.x, chSpec.y, chSpec.z);
+    staticParent.add(ch);
   }
 
   // 3. Cashier Cage & Chip Exchange Booth (`screen_ba437caf.png`)

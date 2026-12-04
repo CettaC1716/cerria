@@ -398,3 +398,30 @@ export interface HudBackdropBlurPolicyInput {
 export function shouldEnableHudBackdropBlur(_input: HudBackdropBlurPolicyInput): boolean {
   return false;
 }
+
+export interface AdaptiveTextureScaleInput {
+  isSoftwareGl: boolean;
+  deviceMemoryGb?: number;
+  hardwareConcurrency?: number;
+}
+
+/**
+ * Returns `0.5` for constrained low-spec browsers (<= 4 GB RAM, <= 4 CPU cores, or software WebGL)
+ * so tiling non-text procedural canvases use 4x less VRAM, and `1.0` on standard/high-spec GPUs.
+ */
+export function resolveAdaptiveProceduralTextureScale(
+  input: AdaptiveTextureScaleInput,
+): 0.5 | 1.0 {
+  if (input.isSoftwareGl) return 0.5;
+  if (typeof input.deviceMemoryGb === 'number' && input.deviceMemoryGb > 0 && input.deviceMemoryGb <= 4) {
+    return 0.5;
+  }
+  if (
+    typeof input.hardwareConcurrency === 'number' &&
+    input.hardwareConcurrency > 0 &&
+    input.hardwareConcurrency <= 4
+  ) {
+    return 0.5;
+  }
+  return 1.0;
+}

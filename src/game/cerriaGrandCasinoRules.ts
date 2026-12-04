@@ -551,7 +551,8 @@ export type CasinoStationInteractionKind =
   | 'blackjack_table'
   | 'slot_machine'
   | 'cashier_cage'
-  | 'luxury_bar';
+  | 'luxury_bar'
+  | 'transit_kiosk';
 
 export interface CasinoInteriorObbCollider {
   id: string;
@@ -647,6 +648,16 @@ export const CASINO_LUXURY_BAR = {
   rotY: 0.0,
 } as const;
 
+export const CASINO_TRANSIT_KIOSK = {
+  id: 'casino_transit_kiosk',
+  x: 3.28,
+  z: -6.05,
+  rotY: 0.0,
+  scale: 0.56,
+  interactX: 3.28,
+  interactZ: -5.05,
+} as const;
+
 export interface CasinoStaffNpcPlacement {
   id: string;
   role: 'cashier' | 'bartender' | 'blackjack_dealer' | 'roulette_croupier';
@@ -708,6 +719,13 @@ export const CASINO_STATION_TARGETS = {
   exitDoor: { x: CASINO_INTERIOR_BOUNDS.exitDoorX, markerY: 0.65, z: CASINO_INTERIOR_BOUNDS.exitDoorZ },
   cashierCage: { x: CASINO_CASHIER_BOOTH.x, markerY: 2.38, z: -3.55, interactX: CASINO_CASHIER_BOOTH.x, interactZ: -2.35 },
   luxuryBar: { x: CASINO_LUXURY_BAR.x, markerY: 1.82, z: -4.05, interactX: CASINO_LUXURY_BAR.x, interactZ: -3.15 },
+  transitKiosk: {
+    x: CASINO_TRANSIT_KIOSK.x,
+    markerY: 2.18,
+    z: CASINO_TRANSIT_KIOSK.z,
+    interactX: CASINO_TRANSIT_KIOSK.interactX,
+    interactZ: CASINO_TRANSIT_KIOSK.interactZ,
+  },
   rouletteTable: { x: CASINO_ROULETTE_TABLE.x, markerY: 1.98, z: CASINO_ROULETTE_TABLE.z },
   blackjackCenter: { x: CASINO_BLACKJACK_TABLES[0].x, markerY: 1.92, z: CASINO_BLACKJACK_TABLES[0].z },
   blackjackMidRight: { x: CASINO_BLACKJACK_TABLES[1].x, markerY: 1.92, z: CASINO_BLACKJACK_TABLES[1].z },
@@ -812,6 +830,8 @@ export const CASINO_INTERIOR_COLLIDERS: ReadonlyArray<CasinoInteriorObbCollider>
   { id: 'casino_slot_bank_west', x: -9.18, z: 0.05, hw: 0.34, hd: 1.62, ry: 0 },
   { id: 'casino_slot_bank_north', x: 0.95, z: -6.05, hw: 1.58, hd: 0.34, ry: 0 },
   { id: 'casino_slot_bank_east', x: 9.18, z: 1.45, hw: 0.34, hd: 1.62, ry: 0 },
+  // Indoor Black City Transit Kiosk (North-Wall promenade between Sapphire Slot Bank and Luxury Bar)
+  { id: CASINO_TRANSIT_KIOSK.id, x: CASINO_TRANSIT_KIOSK.x, z: CASINO_TRANSIT_KIOSK.z, hw: 0.36, hd: 0.38, ry: CASINO_TRANSIT_KIOSK.rotY },
   // Grand Roulette Table & Mahogany Turret
   { id: 'casino_roulette_table', x: CASINO_ROULETTE_TABLE.x, z: CASINO_ROULETTE_TABLE.z, hw: 1.42, hd: 0.72, ry: CASINO_ROULETTE_TABLE.rotY },
   // Three Blackjack & Baccarat Tables
@@ -1103,6 +1123,18 @@ export function detectNearestCasinoStation(
         0.95,
       ),
       maxDist: 1.85,
+    },
+    {
+      kind: 'transit_kiosk',
+      dist: distanceToCasinoAabb2d(
+        px,
+        pz,
+        CASINO_TRANSIT_KIOSK.x,
+        CASINO_TRANSIT_KIOSK.z + 0.2,
+        0.42,
+        0.55,
+      ),
+      maxDist: 1.35,
     },
     ...(includeGames
       ? [

@@ -8,34 +8,12 @@
  */
 
 export const CRITICAL_UI_IMAGE_URLS: readonly string[] = [
-  '/assets/kiosk/af9_plane.webp',
-  '/assets/kiosk/ar99_rifle.webp',
-  '/assets/kiosk/cb24_cluster.webp',
-  '/assets/kiosk/hg04_grenade.webp',
-  '/assets/kiosk/hq_super_command.webp',
-  '/assets/kiosk/hq_tactical_comms.webp',
-  '/assets/kiosk/ht88_dump_truck.webp',
-  '/assets/kiosk/lg88_laser_rifle.webp',
-  '/assets/kiosk/nuclear_launcher.webp',
-  '/assets/kiosk/p12_handgun.webp',
-  '/assets/kiosk/radar_arena_map.webp',
   '/assets/kiosk/city_minimap.webp',
-  '/assets/kiosk/skyshield_turret.webp',
-  '/assets/kiosk/st01_minitank.webp',
   '/assets/kiosk/family_member_female.jpg',
   '/assets/kiosk/family_member_male.jpg',
   '/assets/kiosk/glass_modern_exterior.jpg',
   '/assets/kiosk/glass_modern_interior.jpg',
   '/assets/kiosk/house_interior.jpg',
-  '/assets/kiosk/titan6_gatling.webp',
-  '/assets/kiosk/tm89_mine.webp',
-  '/assets/kiosk/vx20_bazooka.webp',
-  '/docs/hero-1-beach-pier.jpg',
-  '/docs/hero-2-tram-station.jpg',
-  '/docs/hero-4-hana-exchange.jpg',
-  '/docs/hero-6-oasis-lake.jpg',
-  '/docs/hero-7-crate-stacking-pad.jpg',
-  '/docs/hero-8-weapon-armory.jpg',
 ];
 
 export const CRITICAL_3D_ASSET_COUNT = 40;

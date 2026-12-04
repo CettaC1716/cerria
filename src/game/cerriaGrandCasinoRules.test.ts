@@ -11,6 +11,7 @@ import {
   CASINO_ROULETTE_TABLE,
   CASINO_SLOT_PLACEMENTS,
   CASINO_STATION_TARGETS,
+  CASINO_TRANSIT_KIOSK,
   GRAND_CASINO_DOOR_TRIGGER,
   clampCasinoInteriorPosition,
   computeCasinoSeatStandUpPosition,
@@ -96,6 +97,35 @@ test('detects all 6 interactive casino station zones and arbitrates seats cleanl
     ).kind,
     'luxury_bar',
   );
+
+  assert.equal(
+    detectNearestCasinoStation(
+      CASINO_TRANSIT_KIOSK.interactX,
+      CASINO_TRANSIT_KIOSK.interactZ,
+    ).kind,
+    'transit_kiosk',
+  );
+  const transitWinner = resolveNearestCasinoPromptOrSeat(
+    CASINO_TRANSIT_KIOSK.interactX,
+    CASINO_TRANSIT_KIOSK.interactZ,
+  );
+  assert.equal(transitWinner.target, 'station');
+  assert.equal(transitWinner.stationKind, 'transit_kiosk');
+
+  const kioskCollider = CASINO_INTERIOR_COLLIDERS.find((c) => c.id === CASINO_TRANSIT_KIOSK.id);
+  if (!kioskCollider) {
+    throw new Error('Expected CASINO_INTERIOR_COLLIDERS to include casino_transit_kiosk');
+  }
+  for (const other of CASINO_INTERIOR_COLLIDERS) {
+    if (other.id === CASINO_TRANSIT_KIOSK.id) continue;
+    const overlapX: boolean = Math.abs(kioskCollider.x - other.x) < kioskCollider.hw + other.hw;
+    const overlapZ: boolean = Math.abs(kioskCollider.z - other.z) < kioskCollider.hd + other.hd;
+    assert.equal(
+      overlapX && overlapZ,
+      false,
+      `casino_transit_kiosk must not overlap collider ${other.id}`,
+    );
+  }
 
   // Standing players only reach service stations; game stations are detected
   // in seated mode (includeGames = true), matching the sit-to-play design.
@@ -263,3 +293,122 @@ test('buildGrandCasino3D constructs Beaux-Arts textured limestone, mansard slate
     (globalThis as { document?: unknown }).document = origDocument;
   }
 });
+
+test('chandelier Lathe geometries preserve outward-facing normals so bowls and crystals never render black', async () => {
+  const THREE = await import('three');
+  const { createChandelierGeoPack } = await import('./cerriaGrandCasinoInteriorAssets');
+
+  const pack = createChandelierGeoPack();
+  const checkOutwardRadialNormals = (
+    geo: InstanceType<typeof THREE.BufferGeometry>,
+    label: string,
+    minY = -Infinity,
+    maxY = Infinity,
+  ) => {
+    const pos = geo.getAttribute('position');
+    assert.ok(pos instanceof THREE.BufferAttribute, `${label} must use BufferAttribute positions`);
+    const idx = geo.getIndex();
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const c = new THREE.Vector3();
+    const ab = new THREE.Vector3();
+    const ac = new THREE.Vector3();
+    const n = new THREE.Vector3();
+    const centroid = new THREE.Vector3();
+    let outwardCount = 0;
+    let inwardCount = 0;
+    const triCount = idx ? idx.count / 3 : pos.count / 3;
+    for (let t = 0; t < triCount; t++) {
+      const i0 = idx ? idx.getX(t * 3) : t * 3;
+      const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+      const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+      a.fromBufferAttribute(pos, i0);
+      b.fromBufferAttribute(pos, i1);
+      c.fromBufferAttribute(pos, i2);
+      ab.subVectors(b, a);
+      ac.subVectors(c, a);
+      n.crossVectors(ab, ac);
+      if (n.lengthSq() < 1e-10) continue;
+      centroid.copy(a).add(b).add(c).multiplyScalar(1 / 3);
+      if (centroid.y < minY || centroid.y > maxY) continue;
+      const radialDot = centroid.x * n.x + centroid.z * n.z;
+      if (radialDot > 1e-6) outwardCount++;
+      else if (radialDot < -1e-6) inwardCount++;
+    }
+    assert.ok(
+      outwardCount > 0 && outwardCount >= inwardCount,
+      `${label} must have outward-facing triangle winding (outward=${outwardCount}, inward=${inwardCount})`,
+    );
+  };
+
+  // Bottom outer shell of crystalBasinGeo, balusterStemGeo, pendeloqueGeo, and flameGeo must face outward
+  checkOutwardRadialNormals(pack.crystalBasinGeo, 'crystalBasinGeo outer bowl', -0.28, -0.13);
+  checkOutwardRadialNormals(pack.balusterStemGeo, 'balusterStemGeo');
+  checkOutwardRadialNormals(pack.pendeloqueGeo, 'pendeloqueGeo');
+  checkOutwardRadialNormals(pack.flameGeo, 'flameGeo');
+
+  Object.values(pack).forEach((g) => g.dispose());
+});
+
+test('buildGrandCasinoInterior constructs single-atlas baked hall, evening skyDome, and 32 seat indicators cleanly', async () => {
+  const THREE = await import('three');
+  const { buildGrandCasinoInterior } = await import('./cerriaGrandCasinoInteriorBuilder');
+
+  const origDocument = (globalThis as { document?: unknown }).document;
+  const noop = () => {};
+  const stubCtx = new Proxy(
+    {
+      createLinearGradient: () => ({ addColorStop: noop }),
+      createRadialGradient: () => ({ addColorStop: noop }),
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+      measureText: () => ({ width: 100 }),
+    },
+    {
+      get(target, prop) {
+        if (prop in target) return (target as Record<string | symbol, unknown>)[prop];
+        return noop;
+      },
+      set() {
+        return true;
+      },
+    },
+  );
+  (globalThis as { document?: unknown }).document = {
+    createElement: () => ({ width: 256, height: 256, getContext: () => stubCtx }),
+  };
+
+  try {
+    const interior = buildGrandCasinoInterior({ isSoftwareGl: false });
+    assert.equal(interior.root.name, 'GrandCasinoLuxuryInterior3D');
+    assert.equal(interior.floorSpotIndicators.length, 32);
+
+    const bakedOpaque = interior.root.getObjectByName('GrandCasinoStaticBakedGroup_BakedOpaque') as
+      | InstanceType<typeof THREE.Mesh>
+      | undefined;
+    assert.ok(bakedOpaque, 'Expected baked static casino mesh GrandCasinoStaticBakedGroup_BakedOpaque');
+
+    let meshCount = 0;
+    let foundEveningSkyDome = false;
+    interior.root.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        meshCount++;
+        const mat = o.material;
+        if (
+          mat instanceof THREE.MeshBasicMaterial &&
+          mat.side === THREE.BackSide &&
+          mat.color.getHexString() === '181b26'
+        ) {
+          foundEveningSkyDome = true;
+        }
+      }
+    });
+    assert.ok(foundEveningSkyDome, 'Expected deep twilight slate skyDome (#181b26) behind cutaway walls');
+    assert.ok(meshCount <= 28, `Expected batched casino interior draw calls, got ${meshCount} meshes`);
+
+    interior.updateVisuals(1.25, 'cashier_cage', -6.5, -3.5);
+    interior.dispose();
+  } finally {
+    (globalThis as { document?: unknown }).document = origDocument;
+  }
+});
+

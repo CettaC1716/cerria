@@ -1511,12 +1511,15 @@ export function buildDynamicWeatherSystem3D(params: {
         ) {
           return 0.295;
         }
-        // Central Urban Plaza Island (+0.042m terrazzo, Beauty Salon Roof/Terrace, Fountain & Lily Pond)
+        // Relocated Wisteria Pergola & Water Lily Pond behind North Halte (-1.0, -30.0)
+        if (length(p - vec2(-1.0, -30.0)) <= 3.45) {
+          return 0.27;
+        }
+        // Central Urban Plaza Island (+0.042m terrazzo, Beauty Salon Roof/Terrace & Centered Fountain)
         if (p.x >= -9.6 && p.x <= 57.4 && abs(p.y) <= 21.8) {
-          float rFtn = length(p - vec2(29.5, 0.0));
+          float rFtn = length(p - vec2(26.3, -2.4));
           if (rFtn <= 3.12) return 0.81;
           if (rFtn <= 4.95) return 0.34;
-          if (length(p - vec2(29.5, -14.8)) <= 3.45) return 0.27;
           if (abs(p.x - 29.5) <= 3.55 && abs(p.y - 14.0) <= 2.4) return 8.46;
           if (abs(p.x - 29.5) <= 4.5 && abs(p.y - 14.0) <= 3.5) return 4.98;
           return 0.095;

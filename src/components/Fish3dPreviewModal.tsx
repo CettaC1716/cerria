@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import * as THREE from 'three';
 import { RotateCcw, X } from 'lucide-react';
 import { FISH_SPECIES_CATALOG, computeLengthCmFromWeightKg } from '../game/cerriaFishingMarket';
+import { createCerriaFishKitActorAsync } from '../game/cerriaFishKitBridge';
 import { soundEngine } from '../game/audio';
 import {
   buildShorelineProceduralFishGroup,
@@ -197,41 +199,90 @@ export const Fish3dPreviewModal: React.FC<Fish3dPreviewModalProps> = ({ fish, on
 
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx2d = canvas.getContext('2d');
-    if (!ctx2d) return;
-
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const logicalW = 680;
     const logicalH = 340;
-    canvas.width = Math.round(logicalW * dpr);
-    canvas.height = Math.round(logicalH * dpr);
-    ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const resolvedColor = resolveSpeciesColorHex(activeSpeciesId, activeColorHex);
-    const fishModel = buildShorelineProceduralFishGroup(activeSpeciesId, resolvedColor);
-
+    let disposed = false;
     let rafId = 0;
-    const startMs = performance.now();
-    const animate = (nowMs: number) => {
-      if (typeof document === 'undefined' || !document.hidden) {
-        const t = (nowMs - startMs) * 0.001;
-        fishModel.updateSwimAnimation(t);
+    let renderer: THREE.WebGLRenderer | null = null;
+    let activeActor: { object: THREE.Group; update(dt: number): void; dispose?: () => void } | null = null;
 
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+      renderer.setPixelRatio(dpr);
+      renderer.setSize(logicalW, logicalH, false);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+    } catch {
+      renderer = null;
+    }
+
+    if (!renderer) {
+      const ctx2d = canvas.getContext('2d');
+      if (!ctx2d) return;
+      canvas.width = Math.round(logicalW * dpr);
+      canvas.height = Math.round(logicalH * dpr);
+      ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const resolvedColor = resolveSpeciesColorHex(activeSpeciesId, activeColorHex);
+      const fishModel = buildShorelineProceduralFishGroup(activeSpeciesId, resolvedColor);
+      const startMs = performance.now();
+      const animate2d = (nowMs: number) => {
+        if (typeof document === 'undefined' || !document.hidden) {
+          const t = (nowMs - startMs) * 0.001;
+          fishModel.updateSwimAnimation(t);
+          if (!dragStateRef.current.dragging) dragStateRef.current.yaw += 0.0045;
+          fishModel.group.rotation.y = dragStateRef.current.yaw;
+          fishModel.group.rotation.x = dragStateRef.current.pitch;
+          fishModel.group.rotation.z = Math.sin(t * 1.6) * 0.025;
+          renderFishGroupTo2dCanvas(ctx2d, fishModel.group, logicalW, logicalH, dragStateRef.current.zoom, 24);
+        }
+        rafId = window.requestAnimationFrame(animate2d);
+      };
+      rafId = window.requestAnimationFrame(animate2d);
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        fishModel.dispose();
+      };
+    }
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(34, logicalW / logicalH, 0.05, 50);
+    camera.position.set(0, 0.12, 1.35);
+    scene.add(new THREE.HemisphereLight(0xeef6ff, 0x1b3554, 1.45));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.6);
+    keyLight.position.set(1.6, 2.2, 2.4);
+    scene.add(keyLight);
+
+    const pivot = new THREE.Group();
+    scene.add(pivot);
+
+    void createCerriaFishKitActorAsync(activeSpeciesId, 42, { motion: 'swim' })
+      .then((actor) => {
+        if (disposed) {
+          actor.dispose?.();
+          return;
+        }
+        activeActor = actor;
+        pivot.add(actor.object);
+      })
+      .catch(() => {
+        // Keep empty pivot cleanly if asset fails to load
+      });
+
+    let lastMs = performance.now();
+    const animate = (nowMs: number) => {
+      if (disposed) return;
+      const dt = Math.min(0.05, (nowMs - lastMs) * 0.001);
+      lastMs = nowMs;
+      if (typeof document === 'undefined' || !document.hidden) {
+        activeActor?.update(dt);
         if (!dragStateRef.current.dragging) {
           dragStateRef.current.yaw += 0.0045;
         }
-        fishModel.group.rotation.y = dragStateRef.current.yaw;
-        fishModel.group.rotation.x = dragStateRef.current.pitch;
-        fishModel.group.rotation.z = Math.sin(t * 1.6) * 0.025;
-
-        renderFishGroupTo2dCanvas(
-          ctx2d,
-          fishModel.group,
-          logicalW,
-          logicalH,
-          dragStateRef.current.zoom,
-          24,
-        );
+        pivot.rotation.y = dragStateRef.current.yaw;
+        pivot.rotation.x = dragStateRef.current.pitch;
+        const zoomScale = Math.max(0.45, Math.min(2.2, dragStateRef.current.zoom * 0.45));
+        pivot.scale.setScalar(zoomScale);
+        renderer!.render(scene, camera);
       }
       rafId = window.requestAnimationFrame(animate);
     };
@@ -245,9 +296,11 @@ export const Fish3dPreviewModal: React.FC<Fish3dPreviewModalProps> = ({ fish, on
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
+      disposed = true;
       window.removeEventListener('keydown', onKeyDown);
       window.cancelAnimationFrame(rafId);
-      fishModel.dispose();
+      activeActor?.dispose?.();
+      renderer?.dispose();
     };
   }, [isOpen, activeSpeciesId, activeColorHex]);
 

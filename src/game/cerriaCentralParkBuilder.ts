@@ -2599,11 +2599,11 @@ export function buildCentralBotanicalPark3D(
   addGoldInlay(
     sampleGoldCurveRibbon(
       [
-        [18.5, -18.8],
-        [19.2, -9.2],
-        [21.1, 0.0],
-        [19.2, 9.2],
-        [18.5, 18.8],
+        [18.6, -18.6],
+        [17.2, -10.8],
+        [ftn.x - 8.4, ftn.z],
+        [17.6, 6.4],
+        [19.0, 18.6],
       ],
       0.085,
       0.043,
@@ -2614,11 +2614,11 @@ export function buildCentralBotanicalPark3D(
   addGoldInlay(
     sampleGoldCurveRibbon(
       [
-        [40.5, -18.8],
-        [39.6, -9.2],
-        [37.9, 0.0],
-        [39.6, 9.2],
-        [40.5, 18.8],
+        [37.4, -18.6],
+        [36.0, -10.8],
+        [ftn.x + 8.4, ftn.z],
+        [36.0, 6.4],
+        [37.4, 18.6],
       ],
       0.085,
       0.043,

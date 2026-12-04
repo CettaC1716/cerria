@@ -14502,6 +14502,8 @@ export interface CityTransitDestinationSpec {
   shelterRotY?: number;
   /** Reference distance along the closed-loop City Tram track for the 3D Tram Ride cutscene */
   tramTrackDistance: number;
+  /** True when the physical Transit Kiosk sits inside a building interior instead of outdoors */
+  kioskIndoorOnly?: boolean;
 }
 
 export const CITY_TRANSIT_KIOSK_MAX_INTERACT_RADIUS = 3.5;
@@ -14529,8 +14531,8 @@ export const CITY_TRANSIT_DESTINATIONS: readonly CityTransitDestinationSpec[] = 
     targetWorldMode: 'lobby',
     description:
       'Main elevated civic promenade featuring Hana Commercial Hub, Glasshouse Cafe, and the West Plaza tram stop.',
-    heroImageUrl: '/docs/hero-2-tram-station.jpg',
-    thumbnailUrl: '/docs/hero-2-tram-station.jpg',
+    heroImageUrl: '',
+    thumbnailUrl: '',
     kioskX: -59.18,
     kioskY: 0.26,
     kioskZ: 4.6,
@@ -14555,8 +14557,8 @@ export const CITY_TRANSIT_DESTINATIONS: readonly CityTransitDestinationSpec[] = 
     targetWorldMode: 'safezone',
     description:
       'Lush central urban plaza island featuring the Civic Cascade Fountain, Wisteria Pergola Pond, Cerria Bites & Sips, and Glow Studio Salon.',
-    heroImageUrl: '/docs/hero-2-tram-station.jpg',
-    thumbnailUrl: '/docs/hero-2-tram-station.jpg',
+    heroImageUrl: '',
+    thumbnailUrl: '',
     kioskX: CENTRAL_PARK_TRANSIT_KIOSK_SPEC.kioskX,
     kioskY: CENTRAL_PARK_TRANSIT_KIOSK_SPEC.kioskY,
     kioskZ: CENTRAL_PARK_TRANSIT_KIOSK_SPEC.kioskZ,
@@ -14578,8 +14580,8 @@ export const CITY_TRANSIT_DESTINATIONS: readonly CityTransitDestinationSpec[] = 
     targetWorldMode: 'lobby',
     description:
       'Sunlit botanical cafe on West Plaza where Tari serves espresso, iced lattes, pastries, and Barista work shifts.',
-    heroImageUrl: '/docs/hero-2-tram-station.jpg',
-    thumbnailUrl: '/docs/hero-2-tram-station.jpg',
+    heroImageUrl: '',
+    thumbnailUrl: '',
     kioskX: -86.6,
     kioskY: 2.5,
     kioskZ: 22.15,
@@ -14601,8 +14603,8 @@ export const CITY_TRANSIT_DESTINATIONS: readonly CityTransitDestinationSpec[] = 
     targetWorldMode: 'safezone',
     description:
       'Cerria Grand Casino foyer and illuminated promenade featuring Blackjack, Slot Reels, Roulette, and Crash tables.',
-    heroImageUrl: '/docs/hero-2-tram-station.jpg',
-    thumbnailUrl: '/docs/hero-2-tram-station.jpg',
+    heroImageUrl: '',
+    thumbnailUrl: '',
     kioskX: -75.8,
     kioskY: 0.02,
     kioskZ: -68.5,
@@ -14612,6 +14614,7 @@ export const CITY_TRANSIT_DESTINATIONS: readonly CityTransitDestinationSpec[] = 
     spawnYaw: Math.PI,
     hasHalteShelter: false,
     tramTrackDistance: 92.0,
+    kioskIndoorOnly: true,
   },
   {
     id: 'beach_club',
@@ -14624,8 +14627,8 @@ export const CITY_TRANSIT_DESTINATIONS: readonly CityTransitDestinationSpec[] = 
     targetWorldMode: 'safezone',
     description:
       'Vibrant eastern oceanfront palm promenade and dance deck where Mira and Raka hang out by the surf.',
-    heroImageUrl: '/docs/hero-1-beach-pier.jpg',
-    thumbnailUrl: '/docs/hero-1-beach-pier.jpg',
+    heroImageUrl: '',
+    thumbnailUrl: '',
     kioskX: 84.85,
     kioskY: 0.02,
     kioskZ: -14.0,
@@ -14647,8 +14650,8 @@ export const CITY_TRANSIT_DESTINATIONS: readonly CityTransitDestinationSpec[] = 
     targetWorldMode: 'safezone',
     description:
       'Sunlit coastal timber boardwalk, Kai Fish Market, surfboard rentals, and deep-sea fishing pier.',
-    heroImageUrl: '/docs/hero-1-beach-pier.jpg',
-    thumbnailUrl: '/docs/hero-1-beach-pier.jpg',
+    heroImageUrl: '',
+    thumbnailUrl: '',
     kioskX: 59.18,
     kioskY: 0.26,
     kioskZ: 28.6,
@@ -14673,8 +14676,8 @@ export const CITY_TRANSIT_DESTINATIONS: readonly CityTransitDestinationSpec[] = 
     targetWorldMode: 'safezone',
     description:
       'The eastern boardwalk of Kai, fisherman and beach keeper: sell your catch, trade fish, and ride the transit straight to his kiosk.',
-    heroImageUrl: '/docs/hero-1-beach-pier.jpg',
-    thumbnailUrl: '/docs/hero-1-beach-pier.jpg',
+    heroImageUrl: '',
+    thumbnailUrl: '',
     kioskX: 84.85,
     kioskY: 0.82,
     kioskZ: 65.65,
@@ -14696,8 +14699,8 @@ export const CITY_TRANSIT_DESTINATIONS: readonly CityTransitDestinationSpec[] = 
     targetWorldMode: 'safezone',
     description:
       'Tranquil turquoise oasis basin stocked with freshwater catch. Cast your fishing rod from the grassy shoreline.',
-    heroImageUrl: '/docs/hero-6-oasis-lake.jpg',
-    thumbnailUrl: '/docs/hero-6-oasis-lake.jpg',
+    heroImageUrl: '',
+    thumbnailUrl: '',
     kioskX: -44.5,
     kioskY: 0.0,
     kioskZ: -6.5,
@@ -14745,8 +14748,8 @@ export const CITY_TRANSIT_DESTINATIONS: readonly CityTransitDestinationSpec[] = 
     targetWorldMode: 'safezone',
     description:
       'Southern residential avenue featuring the Model Estate showcase and 4 customizable citizen House Plots.',
-    heroImageUrl: '/docs/hero-7-crate-stacking-pad.jpg',
-    thumbnailUrl: '/docs/hero-7-crate-stacking-pad.jpg',
+    heroImageUrl: '/assets/kiosk/house_exterior.jpg',
+    thumbnailUrl: '/assets/kiosk/house_exterior.jpg',
     kioskX: -36.5,
     kioskY: 0.26,
     kioskZ: 41.15,
@@ -14771,8 +14774,8 @@ export const CITY_TRANSIT_DESTINATIONS: readonly CityTransitDestinationSpec[] = 
     targetWorldMode: 'warzone',
     description:
       'Optional Red vs Blue tactical combat mini-game with crate stacking pads, vehicles, and live multiplayer squads.',
-    heroImageUrl: '/docs/hero-8-weapon-armory.jpg',
-    thumbnailUrl: '/docs/hero-8-weapon-armory.jpg',
+    heroImageUrl: '',
+    thumbnailUrl: '',
     kioskX: -57.78,
     kioskY: 0.26,
     kioskZ: 2.8,
@@ -14862,7 +14865,9 @@ export function evaluateNearestCityTransitKioskProximity(
   const candidates =
     worldMode === 'warzone'
       ? CITY_TRANSIT_DESTINATIONS.filter((d) => d.id === 'warzone_arena')
-      : CITY_TRANSIT_DESTINATIONS.filter((d) => d.category === 'district');
+      : CITY_TRANSIT_DESTINATIONS.filter(
+          (d) => d.category === 'district' && !d.kioskIndoorOnly,
+        );
 
   let bestStation: CityTransitDestinationSpec | null = null;
   let bestDist = 9999;
@@ -14929,10 +14934,17 @@ export function easeInOutCubic(t: number): number {
     : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
 }
 
+export type TramRideCutscenePhase = 'boarding' | 'departing';
+
 export interface TramRideTransitionFrame {
   progress01: number;
   eased01: number;
   easedProgress: number;
+  motionProgress01: number;
+  phase: TramRideCutscenePhase;
+  tramSpeedMps: number;
+  fovOffsetDeg: number;
+  fadeOutAlpha: number;
   progressPercent: number;
   isComplete: boolean;
   leadDistance: number;
@@ -14948,13 +14960,43 @@ export interface TramRideTransitionFrame {
 }
 
 /**
- * Evaluates a single frame of the ~2.5s 3D "Tram Ride" transition cutscene:
- * - Smoothly glides the 2-Car City Tram along the rail loop using `easeInOutCubic`
- * - Computes a dynamic tracking camera angle alongside and slightly ahead of Car 1
+ * Maps every City Transit station to the exact rail track distance where Tram Car 1
+ * is parked cleanly right beside its nearest architectural Halte Shelter.
+ */
+export function resolveTramCutsceneOriginHalteDistance(
+  originStationId?: CityTransitStationId,
+): number {
+  switch (originStationId) {
+    case 'north_residence':
+    case 'grand_casino':
+    case 'central_park':
+      return 149.7; // North Residence Halte Shelter (3.5, -43.0)
+    case 'beachfront_harbor':
+    case 'beach_club':
+    case 'kai_fish_market':
+      return 282.9; // Beachfront Harbor Halte Shelter (61.03, 28.6)
+    case 'south_residence':
+      return 398.8; // South Residence Halte Shelter (-36.5, 43.0)
+    case 'central_plaza':
+    case 'glasshouse_cafe':
+    case 'nw_fishing_lake':
+    case 'warzone_arena':
+    default:
+      return 33.6; // West Plaza Halte Shelter (-61.03, 4.6)
+  }
+}
+
+/**
+ * Evaluates a single frame of the cinematic 3D "Tram Ride" transition cutscene:
+ * - Phase 1 (`boarding`, ~0..34%): Tram stays completely parked at the Halte while
+ *   the camera holds the front-quarter halte angle with a subtle cinematic dolly push-in.
+ * - Phase 2 (`departing`, ~34..100%): Tram smoothly breaks inertia from 0 m/s and
+ *   accelerates forward along the rails while the camera tracks smoothly alongside Car 1.
  */
 export function evaluateTramRideTransitionStep(params: {
   elapsedSec: number;
   durationSec?: number;
+  dwellFraction?: number;
   startLeadDistance?: number;
   travelSpanMeters?: number;
   originStationId?: CityTransitStationId;
@@ -14965,24 +15007,59 @@ export function evaluateTramRideTransitionStep(params: {
   tramYaw?: number;
   tramLeadYaw?: number;
 }): TramRideTransitionFrame {
-  const duration = Math.max(0.25, params.durationSec ?? 2.5);
-  const span = params.travelSpanMeters ?? 38.0;
+  const duration = Math.max(0.25, params.durationSec ?? 3.5);
+  const dwellFraction = Math.max(0, Math.min(0.65, params.dwellFraction ?? 0.34));
+  const span = params.travelSpanMeters ?? 34.0;
   const progress01 = Math.max(0, Math.min(1, params.elapsedSec / duration));
   const easedProgress = easeInOutCubic(progress01);
-  const originDist = params.originStationId
-    ? getCityTransitDestinationById(params.originStationId).tramTrackDistance
-    : 44.0;
+  const originDist = resolveTramCutsceneOriginHalteDistance(params.originStationId);
   const startLead = params.startLeadDistance ?? originDist;
-  const leadDistance = startLead + easedProgress * span;
+
+  const isBoarding = progress01 < dwellFraction && dwellFraction > 0.001;
+  const phase: TramRideCutscenePhase = isBoarding ? 'boarding' : 'departing';
+
+  let motionProgress01 = 0;
+  let tramSpeedMps = 0;
+  let forwardOffset = 8.5;
+  let lateralOffset = 7.8;
+  let camY = 5.4;
+  let lookForwardOffset = -1.5;
+  let fovOffsetDeg = 0;
+
+  if (isBoarding) {
+    // Tram sits completely stationary at the Halte; subtle cinematic camera dolly-in breath
+    const dwellT = easeInOutCubic(progress01 / dwellFraction);
+    motionProgress01 = 0;
+    tramSpeedMps = 0;
+    forwardOffset = 9.25 - dwellT * 0.85;
+    lateralOffset = 8.15 - dwellT * 0.35;
+    camY = 5.58 - dwellT * 0.20;
+    lookForwardOffset = -1.85 + dwellT * 0.35;
+    fovOffsetDeg = -0.6 + dwellT * 0.6;
+  } else {
+    // Smooth heavy-rail acceleration out of the Halte (zero initial jerk, sustained forward momentum)
+    const moveDuration = Math.max(0.1, duration * (1 - dwellFraction));
+    const moveT = Math.max(
+      0,
+      Math.min(1, (progress01 - dwellFraction) / Math.max(0.001, 1 - dwellFraction)),
+    );
+    motionProgress01 = moveT * moveT * (1.65 - 0.65 * moveT);
+    const dMotionDMoveT = 3.3 * moveT - 1.95 * moveT * moveT;
+    tramSpeedMps = (dMotionDMoveT * span) / moveDuration;
+
+    const camTrackEase = easeInOutCubic(moveT);
+    forwardOffset = 8.40 - camTrackEase * 5.45;
+    lateralOffset = 7.80 + Math.sin(camTrackEase * Math.PI) * 1.45;
+    camY = 5.38 + Math.sin(camTrackEase * Math.PI) * 0.82;
+    lookForwardOffset = -1.50 + camTrackEase * 0.75;
+    fovOffsetDeg = camTrackEase * 2.4;
+  }
+
+  const leadDistance = startLead + motionProgress01 * span;
   const tramState = evaluateCityTramConsistState(leadDistance);
   const car1 = tramState.car1;
   const rightX = -car1.forwardZ;
   const rightZ = car1.forwardX;
-
-  // Smoothly sweep camera from front-quarter boarding angle to tracking angle alongside Car 1
-  const forwardOffset = 8.5 - easedProgress * 5.2;
-  const lateralOffset = 7.8 + Math.sin(easedProgress * Math.PI) * 1.4;
-  const camY = 5.4 + Math.sin(easedProgress * Math.PI) * 0.8;
 
   const cameraPos: Vec3 = {
     x: car1.x + car1.forwardX * forwardOffset + rightX * lateralOffset,
@@ -14991,16 +15068,24 @@ export function evaluateTramRideTransitionStep(params: {
   };
 
   const cameraLookAt: Vec3 = {
-    x: car1.x - car1.forwardX * 1.5,
+    x: car1.x + car1.forwardX * lookForwardOffset,
     y: 2.3,
-    z: car1.z - car1.forwardZ * 1.5,
+    z: car1.z + car1.forwardZ * lookForwardOffset,
   };
+
+  const fadeOutAlpha =
+    progress01 <= 0.86 ? 0 : easeInOutCubic((progress01 - 0.86) / 0.14);
 
   return {
     progress01,
     eased01: easedProgress,
     easedProgress,
-    progressPercent: Math.round(easedProgress * 100),
+    motionProgress01,
+    phase,
+    tramSpeedMps,
+    fovOffsetDeg,
+    fadeOutAlpha,
+    progressPercent: Math.round(progress01 * 100),
     isComplete: progress01 >= 1,
     leadDistance,
     tramState,
@@ -15534,7 +15619,7 @@ export const CITY_AMBIENT_NPC_PRESETS: readonly CityAmbientNpcPreset[] = [
       { x: 84.5, z: 22.0, yaw: Math.PI / 2, moveMode: 'walk', activity: 'walk_patrol', label: 'BEACH CLUB ENTRANCE WATCH', durationSec: 18.0 },
       { x: 86.0, z: 6.0, yaw: Math.PI / 2, moveMode: 'walk', activity: 'walk_patrol', label: 'LOUNGE DECK PATROL', durationSec: 18.0 },
       { x: 60.0, z: 1.5, yaw: 0.0, moveMode: 'walk', activity: 'walk_patrol', label: 'EAST HARBOR CROSSING CHECK', durationSec: 14.0 },
-      { x: 84.5, z: -14.0, yaw: Math.PI / 2, moveMode: 'walk', activity: 'sightseeing', label: 'CENTER BOARDWALK WATCH', durationSec: 16.0 },
+      { x: 84.5, z: -11.2, yaw: Math.PI / 2, moveMode: 'walk', activity: 'sightseeing', label: 'CENTER BOARDWALK WATCH', durationSec: 16.0 },
       { x: 84.5, z: -64.0, yaw: Math.PI / 2, moveMode: 'walk', activity: 'walk_patrol', label: 'NORTH BEACH PERIMETER', durationSec: 18.0 },
     ],
   },
@@ -15585,7 +15670,7 @@ export const CITY_AMBIENT_NPC_PRESETS: readonly CityAmbientNpcPreset[] = [
       { x: 84.5, z: 22.0, yaw: Math.PI / 2, moveMode: 'walk', activity: 'sightseeing', label: 'BEACH CLUB WARMUP', durationSec: 16.0 },
       { x: 86.0, z: 6.0, yaw: Math.PI / 2, moveMode: 'walk', activity: 'walk_patrol', label: 'BEACH CLUB DANCE REHEARSAL', durationSec: 18.0 },
       { x: 60.0, z: -1.5, yaw: -Math.PI / 2, moveMode: 'walk', activity: 'sightseeing', label: 'EAST HARBOR CROSSING DANCE PROMO', durationSec: 16.0 },
-      { x: 84.5, z: -14.0, yaw: Math.PI / 2, moveMode: 'walk', activity: 'sightseeing', label: 'SUNSET DANCE SET', durationSec: 18.0 },
+      { x: 84.5, z: -11.2, yaw: Math.PI / 2, moveMode: 'walk', activity: 'sightseeing', label: 'SUNSET DANCE SET', durationSec: 18.0 },
       { x: 84.5, z: -64.0, yaw: Math.PI / 2, moveMode: 'walk', activity: 'sightseeing', label: 'NORTH PALM STROLL', durationSec: 16.0 },
     ],
   },

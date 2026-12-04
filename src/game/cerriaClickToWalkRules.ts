@@ -40,7 +40,7 @@ import {
 } from './cerriaCafeRules';
 import {
   CAFE_INTERIOR_COLLIDERS,
-} from './cerriaCafeInteriorBuilder';
+} from './cerriaIndoorMarkers';
 import {
   CASINO_INTERIOR_BOUNDS,
   CASINO_INTERIOR_COLLIDERS,
@@ -2563,11 +2563,11 @@ export function createClickToWalkIndicator3D(
   root.visible = false;
   scene.add(root);
 
-  // 1. Crisp Cel-Outlined Ground Target Ring
+  // 1. Crisp Cel-Outlined Ground Target Ring (compact ~1.0m outer diameter)
   const destGroup = new THREE.Group();
   root.add(destGroup);
 
-  const outlineRingGeo = new THREE.RingGeometry(0.62, 0.98, 32);
+  const outlineRingGeo = new THREE.RingGeometry(0.32, 0.50, 32);
   outlineRingGeo.rotateX(-Math.PI / 2);
   const outlineRingMat = new THREE.MeshBasicMaterial({
     color: '#14161d',
@@ -2581,7 +2581,7 @@ export function createClickToWalkIndicator3D(
   outlineRingMesh.raycast = () => {};
   destGroup.add(outlineRingMesh);
 
-  const coreRingGeo = new THREE.RingGeometry(0.68, 0.92, 32);
+  const coreRingGeo = new THREE.RingGeometry(0.35, 0.47, 32);
   coreRingGeo.rotateX(-Math.PI / 2);
   const coreRingMat = new THREE.MeshBasicMaterial({
     color: '#b8ff3c',
@@ -2596,7 +2596,7 @@ export function createClickToWalkIndicator3D(
   coreRingMesh.raycast = () => {};
   destGroup.add(coreRingMesh);
 
-  const pulseWaveGeo = new THREE.RingGeometry(0.55, 0.72, 32);
+  const pulseWaveGeo = new THREE.RingGeometry(0.28, 0.37, 32);
   pulseWaveGeo.rotateX(-Math.PI / 2);
   const pulseWaveMat = new THREE.MeshBasicMaterial({
     color: '#38bdf8',
@@ -2611,7 +2611,7 @@ export function createClickToWalkIndicator3D(
   pulseWaveMesh.raycast = () => {};
   destGroup.add(pulseWaveMesh);
 
-  const centerBeaconGeo = new THREE.CircleGeometry(0.24, 16);
+  const centerBeaconGeo = new THREE.CircleGeometry(0.11, 16);
   centerBeaconGeo.rotateX(-Math.PI / 2);
   const centerBeaconMat = new THREE.MeshBasicMaterial({
     color: '#ffffff',
@@ -2628,12 +2628,12 @@ export function createClickToWalkIndicator3D(
 
   // 2. Breadcrumb Chevrons Pool
   const chevShape = new THREE.Shape();
-  chevShape.moveTo(0, 0.34);
-  chevShape.lineTo(0.34, -0.18);
-  chevShape.lineTo(0.18, -0.28);
-  chevShape.lineTo(0, 0.02);
-  chevShape.lineTo(-0.18, -0.28);
-  chevShape.lineTo(-0.34, -0.18);
+  chevShape.moveTo(0, 0.24);
+  chevShape.lineTo(0.24, -0.13);
+  chevShape.lineTo(0.13, -0.20);
+  chevShape.lineTo(0, 0.015);
+  chevShape.lineTo(-0.13, -0.20);
+  chevShape.lineTo(-0.24, -0.13);
   chevShape.closePath();
   const chevronGeo = new THREE.ShapeGeometry(chevShape);
   chevronGeo.rotateX(-Math.PI / 2);

@@ -893,7 +893,10 @@ export function InlineTeleportPlacesPanel({
       }
     };
     syncThumbnails();
-    if (!Object.keys(kioskThumbnails).length) {
+    const winStore = window as unknown as {
+      __CERRIA_KIOSK_THUMBNAILS__?: Record<string, string>;
+    };
+    if (winStore.__CERRIA_KIOSK_THUMBNAILS__?._version !== '2026_12_v5_cinematic_hd') {
       window.dispatchEvent(new CustomEvent('request-kiosk-thumbnails'));
     }
     window.addEventListener('kiosk-thumbnails-ready', syncThumbnails);
@@ -942,11 +945,15 @@ export function InlineTeleportPlacesPanel({
                 data-chat-teleport-confirm={dest.id}
                 className="w-full p-2.5 rounded-xl bg-sky-50 border border-sky-300 shadow-sm flex items-center gap-2.5 transition-all duration-150"
               >
-                <img
-                  src={thumbSrc}
-                  alt={dest.shortTitle}
-                  className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
-                />
+                {thumbSrc ? (
+                  <img
+                    src={thumbSrc}
+                    alt={dest.shortTitle}
+                    className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
+                  />
+                ) : (
+                  <div className="w-11 h-11 rounded-lg border border-slate-200 shrink-0 bg-slate-200/80 animate-pulse" />
+                )}
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-semibold text-slate-900 leading-tight truncate">
                     {isHere
@@ -998,11 +1005,15 @@ export function InlineTeleportPlacesPanel({
                   : 'bg-white hover:bg-sky-50/60 border-slate-200/80 hover:border-sky-200'
               }`}
             >
-              <img
-                src={thumbSrc}
-                alt={dest.shortTitle}
-                className="w-11 h-11 rounded-lg object-cover border border-slate-200/80 shrink-0 bg-slate-100"
-              />
+              {thumbSrc ? (
+                <img
+                  src={thumbSrc}
+                  alt={dest.shortTitle}
+                  className="w-11 h-11 rounded-lg object-cover border border-slate-200/80 shrink-0 bg-slate-100"
+                />
+              ) : (
+                <div className="w-11 h-11 rounded-lg border border-slate-200/80 shrink-0 bg-slate-200/80 animate-pulse" />
+              )}
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-semibold text-slate-900 truncate">
                   {dest.title}
@@ -1013,13 +1024,7 @@ export function InlineTeleportPlacesPanel({
                       Here
                     </span>
                   ) : (
-                    <span
-                      className={`px-2 py-0.5 rounded-full border text-[9.5px] font-semibold ${
-                        dest.id === 'warzone_arena'
-                          ? 'bg-rose-100 text-rose-700 border-rose-200/80'
-                          : 'bg-sky-100 text-sky-700 border-sky-200/80'
-                      }`}
-                    >
+                    <span className="px-2 py-0.5 rounded-full border text-[9.5px] font-semibold bg-sky-100 text-sky-700 border-sky-200/80">
                       {dest.tag}
                     </span>
                   )}

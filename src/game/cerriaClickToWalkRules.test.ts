@@ -116,12 +116,14 @@ test('buildCityNavGrid covers [-125, +140] and snaps clicks inside OBBs, fountai
   assert.equal(nav.grid.minZ, CITY_NAV_MIN_COORD);
   assert.equal(nav.grid.maxZ, CITY_NAV_MAX_COORD);
 
-  // 1. Inside Central Fountain (29.5, 0.0)
-  assert.equal(isWorldPointStrictlyWalkable(nav, 29.5, 0.0), false);
-  const snapFountain = snapWorldPointToWalkable(nav, 29.5, 0.0);
+  // 1. Inside Central Fountain (centered at CENTRAL_PARK_MASTERPLAN.fountainPlaza)
+  const ftnX = CENTRAL_PARK_MASTERPLAN.fountainPlaza.x;
+  const ftnZ = CENTRAL_PARK_MASTERPLAN.fountainPlaza.z;
+  assert.equal(isWorldPointStrictlyWalkable(nav, ftnX, ftnZ), false);
+  const snapFountain = snapWorldPointToWalkable(nav, ftnX, ftnZ);
   assert.equal(snapFountain.snapped, true);
   assert.ok(
-    Math.hypot(snapFountain.x - 29.5, snapFountain.z - 0.0) >= 3.7,
+    Math.hypot(snapFountain.x - ftnX, snapFountain.z - ftnZ) >= 3.7,
     `Expected fountain snap outside r=3.7m basin, got (${snapFountain.x}, ${snapFountain.z})`,
   );
   assert.equal(isWorldPointStrictlyWalkable(nav, snapFountain.x, snapFountain.z), true);

@@ -1,22 +1,27 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
+  buildBlackCityTransitKioskMesh,
   createBlitzStrokeMesh,
   makeDoubleSidedFrontGeometry,
+  type BlitzWindUniforms,
 } from './cerriaShadersAndAssets';
 import { CAFE_GLOBAL_SCALE_SPEC } from './cerriaCafeRules';
 import {
   type CompactInteractiveChevronMarker,
   buildGlowingDoorFloorArrowPad,
-} from './cerriaCafeInteriorBuilder';
+} from './cerriaIndoorMarkers';
 import { type CafeAssetStyler } from './cerriaLShapedCafeAssets';
 import {
   CASINO_INTERIOR_SEAT_SPOTS,
   CASINO_ORIGIN_Y,
   CASINO_STATION_TARGETS,
+  CASINO_TRANSIT_KIOSK,
   type CasinoStationInteractionKind,
 } from './cerriaGrandCasinoRules';
 import {
+  CASINO_CHANDELIER_SPECS,
+  CASINO_WALL_SCONCE_SPECS,
   type CasinoTextureAtlas,
   createCasinoTextureAtlas,
   createCasinoTexturePack,
@@ -26,6 +31,7 @@ import { computeInstancedBoundingVolumes } from './cerriaHubRenderOptimizer';
 
 export interface CasinoInteriorSceneHandle {
   root: THREE.Group;
+  transitKioskGroup: THREE.Group;
   floorSpotIndicators: Array<{
     coinRoot: THREE.Group;
     blueCoin: THREE.Object3D;
@@ -34,6 +40,7 @@ export interface CasinoInteriorSceneHandle {
   interactiveMarkers: {
     cashierCage: CompactInteractiveChevronMarker;
     luxuryBar: CompactInteractiveChevronMarker;
+    transitKiosk: CompactInteractiveChevronMarker;
     rouletteTable: CompactInteractiveChevronMarker;
     blackjackCenter: CompactInteractiveChevronMarker;
     blackjackMidRight: CompactInteractiveChevronMarker;
@@ -92,10 +99,50 @@ function flipNonIndexedWinding(geo: THREE.BufferGeometry): void {
   }
 }
 
+const CASINO_SCONCE_POINT_LIGHT_COUNT = CASINO_WALL_SCONCE_SPECS.length;
+const CASINO_CARPET_POINT_LIGHT_COUNT = 8;
+
+function createCasinoCandleHaloTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(32, 32, 1, 32, 32, 32);
+    grad.addColorStop(0.0, 'rgba(255, 248, 212, 0.95)');
+    grad.addColorStop(0.24, 'rgba(255, 212, 118, 0.58)');
+    grad.addColorStop(0.58, 'rgba(255, 168, 66, 0.16)');
+    grad.addColorStop(1.0, 'rgba(255, 140, 40, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createCasinoPlazaBakedMaterial(atlasTexture: THREE.Texture): THREE.ShaderMaterial {
+  const wallSconcePositions = CASINO_WALL_SCONCE_SPECS.map(
+    (s) => new THREE.Vector3(s.x + s.nx * 0.28, s.y + 0.16, s.z + s.nz * 0.28),
+  );
+  const carpetPointPositions = [
+    // 4 chandelier overhead pools casting warm amber light directly onto the velvet carpet & tables
+    new THREE.Vector3(0.0, 3.38, 0.15),
+    new THREE.Vector3(-5.65, 3.38, -0.5),
+    new THREE.Vector3(5.65, 3.38, -0.5),
+    new THREE.Vector3(0.0, 3.38, -4.4),
+    // Foreground south carpet table pools + North Cashier & Bar focal pools
+    new THREE.Vector3(-3.9, 2.95, 3.35),
+    new THREE.Vector3(3.9, 2.95, 3.35),
+    new THREE.Vector3(-6.55, 2.38, -4.4),
+    new THREE.Vector3(6.15, 2.38, -4.7),
+  ];
+
   return new THREE.ShaderMaterial({
     uniforms: {
       uAtlasMap: { value: atlasTexture },
+      uWallSconceLights: { value: wallSconcePositions },
+      uCarpetPointLights: { value: carpetPointPositions },
     },
     vertexShader: /* glsl */ `
       attribute vec4 aColorAndEmissive;
@@ -125,6 +172,8 @@ function createCasinoPlazaBakedMaterial(atlasTexture: THREE.Texture): THREE.Shad
     `,
     fragmentShader: /* glsl */ `
       uniform sampler2D uAtlasMap;
+      uniform vec3 uWallSconceLights[${CASINO_SCONCE_POINT_LIGHT_COUNT}];
+      uniform vec3 uCarpetPointLights[${CASINO_CARPET_POINT_LIGHT_COUNT}];
 
       varying vec2 vUv;
       varying vec3 vWorldNormal;
@@ -133,6 +182,40 @@ function createCasinoPlazaBakedMaterial(atlasTexture: THREE.Texture): THREE.Shad
       varying vec2 vSurfaceSpec;
       varying vec4 vAtlasRect;
       varying vec2 vTexRepeat;
+
+      void evalCasinoPointLight(
+        vec3 p,
+        vec3 N,
+        vec3 V,
+        vec3 lPos,
+        vec3 lightCol,
+        float intensity,
+        float radiusSq,
+        float invRadius,
+        float specMask,
+        float specStrength,
+        inout vec3 diffAccum,
+        inout vec3 specAccum
+      ) {
+        vec3 toL = lPos - p;
+        float distSq = dot(toL, toL);
+        if (distSq >= radiusSq) return;
+        float invDist = inversesqrt(max(distSq, 0.000001));
+        float dist = distSq * invDist;
+        float falloff = 1.0 - dist * invRadius;
+        float atten = (falloff * falloff) / (1.0 + 0.16 * distSq);
+        vec3 Ldir = toL * invDist;
+        float rawNdl = dot(N, Ldir);
+        float ndl = max(rawNdl, 0.0);
+        float wrapNdl = clamp((rawNdl + 0.24) * 0.8064516, 0.0, 1.0);
+        float diff = mix(wrapNdl, ndl, 0.58);
+        diffAccum += lightCol * (intensity * atten * diff);
+        if (specMask > 0.5 && atten > 0.012) {
+          vec3 H = normalize(Ldir + V);
+          float sp = smoothstep(0.84, 0.96, max(dot(N, H), 0.0));
+          specAccum += lightCol * (sp * atten * intensity * specStrength * 0.45);
+        }
+      }
 
       void main() {
         vec3 albedo = vColorAndEmissive.rgb;
@@ -147,38 +230,74 @@ function createCasinoPlazaBakedMaterial(atlasTexture: THREE.Texture): THREE.Shad
           albedo *= texture2D(uAtlasMap, sampleUv).rgb;
         }
 
-        // Plaza-style fast cel shading + analytical warm chandelier pools (zero PointLight cost)
+        // Monte Carlo evening chiaroscuro base + squared-distance culled 3D PointLights on carpet & wall sconces
         vec3 N = normalize(vWorldNormal);
-        vec3 L = normalize(vec3(0.36, 0.85, 0.42));
+        vec3 L = normalize(vec3(0.32, 0.86, 0.38));
         float ndl = dot(N, L);
-        float litFactor = clamp((ndl - 0.12) / 0.48, 0.0, 1.0);
+        float litFactor = smoothstep(-0.08, 0.56, ndl);
         float shadowFactor = 1.0 - litFactor;
 
-        vec2 localXZ = vWorldPos.xz;
-        float dCenter = length(localXZ - vec2(0.0, 0.15));
-        float dLeft = length(localXZ - vec2(-5.65, -0.5));
-        float dRight = length(localXZ - vec2(5.65, -0.5));
-        float dSouth = length(localXZ - vec2(0.0, 4.65));
-        float chandelierWarmth =
-          exp(-dCenter * dCenter * 0.032) * 0.18 +
-          exp(-dLeft * dLeft * 0.045) * 0.11 +
-          exp(-dRight * dRight * 0.045) * 0.11 +
-          exp(-dSouth * dSouth * 0.036) * 0.14;
+        float localY = vWorldPos.y - ${CASINO_ORIGIN_Y.toFixed(1)};
+        vec3 localPos = vec3(vWorldPos.x, localY, vWorldPos.z);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float specStrength = vSurfaceSpec.x * 0.56 + vSurfaceSpec.y * 0.24;
+        float specMask = step(0.005, vSurfaceSpec.x + vSurfaceSpec.y);
+
+        vec3 pointLightAccum = vec3(0.0);
+        vec3 specAccum = vec3(0.0);
+
+        // Chandelier & Carpet Pool PointLights (precomputed radiusSq & invRadius for zero-sqrt early-out)
+        evalCasinoPointLight(localPos, N, V, uCarpetPointLights[0], vec3(1.0, 0.85, 0.56), 2.15, 84.64, 0.1086957, specMask, specStrength, pointLightAccum, specAccum);
+        evalCasinoPointLight(localPos, N, V, uCarpetPointLights[1], vec3(1.0, 0.83, 0.54), 1.55, 54.76, 0.1351351, specMask, specStrength, pointLightAccum, specAccum);
+        evalCasinoPointLight(localPos, N, V, uCarpetPointLights[2], vec3(1.0, 0.83, 0.54), 1.55, 54.76, 0.1351351, specMask, specStrength, pointLightAccum, specAccum);
+        evalCasinoPointLight(localPos, N, V, uCarpetPointLights[3], vec3(1.0, 0.83, 0.54), 1.40, 46.24, 0.1470588, specMask, specStrength, pointLightAccum, specAccum);
+        evalCasinoPointLight(localPos, N, V, uCarpetPointLights[4], vec3(1.0, 0.82, 0.52), 1.22, 38.44, 0.1612903, specMask, specStrength, pointLightAccum, specAccum);
+        evalCasinoPointLight(localPos, N, V, uCarpetPointLights[5], vec3(1.0, 0.82, 0.52), 1.22, 38.44, 0.1612903, specMask, specStrength, pointLightAccum, specAccum);
+        evalCasinoPointLight(localPos, N, V, uCarpetPointLights[6], vec3(1.0, 0.86, 0.62), 1.20, 27.04, 0.1923077, specMask, specStrength, pointLightAccum, specAccum);
+        evalCasinoPointLight(localPos, N, V, uCarpetPointLights[7], vec3(1.0, 0.80, 0.50), 1.32, 29.16, 0.1851852, specMask, specStrength, pointLightAccum, specAccum);
+
+        // 17 Warm Candle Wall Sconce PointLights (all mounted on perimeter |x|=9.83 or |z|=6.83, radius=3.85m;
+        // exact perimeter guard skips all 17 iterations across the entire center gaming floor with 100% identical output!)
+        if (abs(localPos.x) > 5.65 || abs(localPos.z) > 2.65) {
+          for (int i = 0; i < ${CASINO_SCONCE_POINT_LIGHT_COUNT}; i++) {
+            evalCasinoPointLight(
+              localPos,
+              N,
+              V,
+              uWallSconceLights[i],
+              vec3(1.0, 0.78, 0.42),
+              1.88,
+              14.8225,
+              0.2597403,
+              specMask,
+              specStrength,
+              pointLightAccum,
+              specAccum
+            );
+          }
+        }
+
+        // Subtle floor-wall & cornice crevice AO (keep floor velvet luminous under chandelier point lights)
+        float clampedLocalY = max(localY, 0.0);
+        float floorAo = mix(0.90, 1.0, smoothstep(0.0, 0.42, clampedLocalY));
+        float upperMoodDim = mix(1.0, 0.84, smoothstep(2.6, 5.1, clampedLocalY));
+        float corniceAo = mix(1.0, 0.86, smoothstep(4.55, 5.12, clampedLocalY) * smoothstep(-0.3, 0.6, -N.y));
+        float creviceAo = floorAo * corniceAo * upperMoodDim;
 
         float downFacing = smoothstep(-0.2, 0.85, -N.y);
-        float heightAtten = clamp(1.0 - max(vWorldPos.y - ${CASINO_ORIGIN_Y.toFixed(1)}, 0.0) / 2.2, 0.0, 1.0);
-        vec3 bounceCol = mix(albedo, vec3(0.55, 0.18, 0.16), downFacing * heightAtten * 0.18);
+        float heightAtten = clamp(1.0 - clampedLocalY / 2.2, 0.0, 1.0);
+        vec3 bounceCol = mix(albedo, vec3(0.32, 0.08, 0.10), downFacing * heightAtten * 0.22);
 
-        vec3 litColor = bounceCol * vec3(1.06, 1.01, 0.93) * (0.94 + 0.14 * litFactor + chandelierWarmth);
-        vec3 shadedColor = bounceCol * (vec3(0.68, 0.63, 0.62) + chandelierWarmth * vec3(0.32, 0.25, 0.14));
+        vec3 litColor = bounceCol * vec3(1.02, 0.94, 0.86) * (0.48 + 0.14 * litFactor);
+        vec3 shadedColor = bounceCol * vec3(0.32, 0.26, 0.30);
 
-        vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 H = normalize(L + V);
-        float specBand = smoothstep(0.86, 0.94, max(dot(N, H), 0.0)) * (vSurfaceSpec.x * 0.42 + vSurfaceSpec.y * 0.18);
+        float specBand = smoothstep(0.84, 0.95, max(dot(N, H), 0.0)) * specStrength * specMask;
+        specAccum += vec3(1.0, 0.89, 0.66) * specBand;
 
-        vec3 baseShaded = mix(litColor, shadedColor, shadowFactor * 0.52) + vec3(1.0, 0.92, 0.72) * specBand;
+        vec3 baseShaded = (mix(litColor, shadedColor, shadowFactor * 0.62) + bounceCol * pointLightAccum) * creviceAo + specAccum;
         float emissiveAmt = clamp(vColorAndEmissive.a, 0.0, 1.0);
-        vec3 finalRgb = mix(baseShaded, albedo * (1.05 + emissiveAmt * 0.35), emissiveAmt);
+        vec3 finalRgb = mix(baseShaded, albedo * (1.02 + emissiveAmt * 0.34), emissiveAmt);
 
         gl_FragColor = vec4(finalRgb, 1.0);
         #include <tonemapping_fragment>
@@ -236,10 +355,10 @@ function createPlazaCasinoStyler(
         }
       }
 
-      const metal = Math.min(1, Math.max(0, opts?.metalness ?? 0.05));
-      const rough = Math.min(1, Math.max(0.05, opts?.roughness ?? 0.58));
-      const clearcoat = Math.min(1, Math.max(0, opts?.clearcoat ?? 0.25));
-      const gloss = Math.min(0.65, Math.max(0, clearcoat * 0.45 + (1 - rough) * 0.25));
+      const metal = Math.min(1, Math.max(0, opts?.metalness ?? 0));
+      const rough = Math.min(1, Math.max(0.05, opts?.roughness ?? 0.65));
+      const clearcoat = Math.min(1, Math.max(0, opts?.clearcoat ?? 0));
+      const gloss = Math.min(0.65, Math.max(0, clearcoat * 0.45 + Math.max(0, 0.56 - rough) * 0.35));
 
       const spec: CasinoBakeSpec = {
         r: tmpColor.r,
@@ -262,7 +381,7 @@ function createPlazaCasinoStyler(
       mesh.raycast = () => {};
 
       if (strokeW > 0 && !opts?.doubleSided) {
-        const stroke = createBlitzStrokeMesh(geo, Math.min(strokeW, 0.008), '#12121e');
+        const stroke = createBlitzStrokeMesh(geo, Math.min(strokeW, 0.0038), '#2a1c16');
         if (stroke) {
           stroke.raycast = () => {};
           mesh.add(stroke);
@@ -453,7 +572,6 @@ function bakeCasinoGroup(
       bakedMesh.castShadow = false;
       bakedMesh.receiveShadow = false;
       bakedMesh.frustumCulled = true;
-      bakedMesh.raycast = () => {};
       group.add(bakedMesh);
     }
   }
@@ -494,28 +612,44 @@ function bakeCasinoGroup(
   }
 }
 
-export function buildGrandCasinoInterior(): CasinoInteriorSceneHandle {
+export function buildGrandCasinoInterior(options?: {
+  windUniforms?: BlitzWindUniforms;
+  isSoftwareGl?: boolean;
+}): CasinoInteriorSceneHandle {
   const root = new THREE.Group();
   root.name = 'GrandCasinoLuxuryInterior3D';
   root.position.set(0, CASINO_ORIGIN_Y, 0);
   root.visible = false;
+
+  const fallbackWindUniforms: BlitzWindUniforms = {
+    uTime: { value: 0 },
+    uWindPhase: { value: 0 },
+    uWindDirection: { value: new THREE.Vector2(0.7071, 0.7071) },
+    uWindStrength: { value: 0 },
+    uWindGust: { value: 0 },
+    uLightDirection: { value: new THREE.Vector3(0.36, 0.85, 0.42).normalize() },
+    uLightColor: { value: new THREE.Color('#fff5db') },
+    uShadowColor: { value: new THREE.Color('#5a322d') },
+  };
+  const resolvedWindUniforms = options?.windUniforms ?? fallbackWindUniforms;
+  const resolvedIsSoftwareGl = Boolean(options?.isSoftwareGl);
 
   // 1. Single 2048x2048 Texture Atlas + Single Plaza-Style Cel Shader Material
   const tex = createCasinoTexturePack();
   const atlas = createCasinoTextureAtlas(tex);
   const casinoBakedMaterial = createCasinoPlazaBakedMaterial(atlas.atlasTexture);
   const casinoStrokeMaterial = new THREE.MeshBasicMaterial({
-    color: 0x12121e,
+    color: 0x2a1c16,
     side: THREE.BackSide,
     fog: false,
   });
   const styler = createPlazaCasinoStyler(atlas, casinoBakedMaterial);
 
-  // 2. Clean Beaux-Arts Warm Cream Cutaway Sky Backdrop (matching screen_07df789a.png)
+  // 2. Deep Evening Monte Carlo Cutaway Backdrop so warm champagne walls & mansard silhouette pop cleanly
   const skyDome = new THREE.Mesh(
     new THREE.SphereGeometry(68, 20, 14),
     new THREE.MeshBasicMaterial({
-      color: '#f2ead8',
+      color: '#181b26',
       side: THREE.BackSide,
       fog: false,
     }),
@@ -523,14 +657,26 @@ export function buildGrandCasinoInterior(): CasinoInteriorSceneHandle {
   skyDome.raycast = () => {};
   root.add(skyDome);
 
-  // 3. Lightweight Fill Lights for Dynamic Player Avatar Only (Static Casino Uses Zero-Light Cel Shader!)
-  const hemiLight = new THREE.HemisphereLight('#fff5db', '#6e2022', 1.32);
+  // 3. Balanced Warm Evening Lounge Fill Lights + 2 Real PointLights for Player Avatar, Dealers & Carpet Focus
+  const hemiLight = new THREE.HemisphereLight('#ffe0b5', '#3d1016', 0.48);
   hemiLight.position.set(0, 10, 0);
   root.add(hemiLight);
 
-  const keyDirLight = new THREE.DirectionalLight('#fff1cc', 1.1);
-  keyDirLight.position.set(5, 11, 8);
+  const keyDirLight = new THREE.DirectionalLight('#ffd399', 0.42);
+  keyDirLight.position.set(4, 10, 7);
   root.add(keyDirLight);
+
+  const centerCarpetPointLight = new THREE.PointLight('#ffd691', 1.65, 16.0, 1.4);
+  centerCarpetPointLight.name = 'CasinoCenterCarpetPointLight';
+  centerCarpetPointLight.position.set(0.0, 3.45, 0.15);
+  centerCarpetPointLight.castShadow = false;
+  root.add(centerCarpetPointLight);
+
+  const gamingFloorPointLight = new THREE.PointLight('#ffce82', 1.25, 14.5, 1.45);
+  gamingFloorPointLight.name = 'CasinoGamingFloorPointLight';
+  gamingFloorPointLight.position.set(0.0, 3.45, -3.55);
+  gamingFloorPointLight.castShadow = false;
+  root.add(gamingFloorPointLight);
 
   // 4. Static Architecture + 1:1 Reference Assets + Dynamic Roulette Wheel Rotor
   const staticIndoorGroup = new THREE.Group();
@@ -553,6 +699,49 @@ export function buildGrandCasinoInterior(): CasinoInteriorSceneHandle {
   bakeCasinoGroup(staticIndoorGroup, casinoBakedMaterial, casinoStrokeMaterial);
   bakeCasinoGroup(rouletteRotor, casinoBakedMaterial, casinoStrokeMaterial);
 
+  // 4B. Soft Warm Incandescent Candle Halos on all 17 Wall Sconces & 4 Chandeliers (1 GPU Points call)
+  const haloCoords: number[] = [];
+  const sconceCandleOffsets: ReadonlyArray<readonly [number, number, number]> = [
+    [-0.12, 0.165, 0.11],
+    [0.0, 0.155, 0.13],
+    [0.12, 0.165, 0.11],
+  ];
+  for (const s of CASINO_WALL_SCONCE_SPECS) {
+    const c = Math.cos(s.rotY);
+    const sn = Math.sin(s.rotY);
+    for (const [lx, ly, lz] of sconceCandleOffsets) {
+      haloCoords.push(s.x + lx * c + lz * sn, s.y + ly, s.z - lx * sn + lz * c);
+    }
+  }
+  for (const ch of CASINO_CHANDELIER_SPECS) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      haloCoords.push(
+        ch.x + Math.sin(a) * 0.74 * ch.scale,
+        ch.y - 0.92 * ch.scale,
+        ch.z + Math.cos(a) * 0.74 * ch.scale,
+      );
+    }
+  }
+  const candleHaloTex = createCasinoCandleHaloTexture();
+  const candleHaloGeo = new THREE.BufferGeometry();
+  candleHaloGeo.setAttribute('position', new THREE.Float32BufferAttribute(haloCoords, 3));
+  const candleHaloMat = new THREE.PointsMaterial({
+    map: candleHaloTex,
+    color: '#ffe29c',
+    size: 0.36,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.44,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    fog: false,
+  });
+  const candleHaloPoints = new THREE.Points(candleHaloGeo, candleHaloMat);
+  candleHaloPoints.name = 'CasinoCandleHaloPoints';
+  candleHaloPoints.raycast = () => {};
+  root.add(candleHaloPoints);
+
   // 5. Exit Door Glowing Floor Pad at North Mahogany Double Doors
   const exitPad = buildGlowingDoorFloorArrowPad();
   exitPad.group.position.set(
@@ -562,7 +751,28 @@ export function buildGrandCasinoInterior(): CasinoInteriorSceneHandle {
   );
   root.add(exitPad.group);
 
-  // 6. GPU-Instanced Interactive Station Chevrons (10 Chevrons -> 2 Draw Calls!)
+  // 5B. Indoor Black City Transit Kiosk (North Wall promenade beside Sapphire Slot Bank)
+  const casinoTransitKiosk = buildBlackCityTransitKioskMesh(
+    resolvedWindUniforms,
+    resolvedIsSoftwareGl,
+  );
+  casinoTransitKiosk.name = 'CityTransitKiosk3D_grand_casino_interior';
+  casinoTransitKiosk.position.set(CASINO_TRANSIT_KIOSK.x, 0.015, CASINO_TRANSIT_KIOSK.z);
+  casinoTransitKiosk.rotation.y = CASINO_TRANSIT_KIOSK.rotY;
+  casinoTransitKiosk.scale.setScalar(CASINO_TRANSIT_KIOSK.scale);
+  casinoTransitKiosk.userData.isTeleportKiosk = true;
+  casinoTransitKiosk.userData.isCityTransitKiosk = true;
+  casinoTransitKiosk.userData.stationId = 'grand_casino';
+  casinoTransitKiosk.userData.teleportKind = 'city_transit_grand_casino';
+  casinoTransitKiosk.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.castShadow = false;
+      obj.receiveShadow = false;
+    }
+  });
+  root.add(casinoTransitKiosk);
+
+  // 6. GPU-Instanced Interactive Station Chevrons (11 Chevrons -> 2 Draw Calls!)
   const markerSpecs: Array<{
     key: keyof CasinoInteriorSceneHandle['interactiveMarkers'];
     target: { x: number; z: number; markerY: number };
@@ -571,6 +781,7 @@ export function buildGrandCasinoInterior(): CasinoInteriorSceneHandle {
   }> = [
     { key: 'cashierCage', target: CASINO_STATION_TARGETS.cashierCage, scaleMult: 1.1, idleColor: '#38bdf8' },
     { key: 'luxuryBar', target: CASINO_STATION_TARGETS.luxuryBar, scaleMult: 1.1, idleColor: '#38bdf8' },
+    { key: 'transitKiosk', target: CASINO_STATION_TARGETS.transitKiosk, scaleMult: 1.05, idleColor: '#38bdf8' },
     { key: 'rouletteTable', target: CASINO_STATION_TARGETS.rouletteTable, scaleMult: 1.1, idleColor: '#38bdf8' },
     { key: 'blackjackCenter', target: CASINO_STATION_TARGETS.blackjackCenter, scaleMult: 1.0, idleColor: '#38bdf8' },
     { key: 'blackjackMidRight', target: CASINO_STATION_TARGETS.blackjackMidRight, scaleMult: 1.0, idleColor: '#38bdf8' },
@@ -618,6 +829,7 @@ export function buildGrandCasinoInterior(): CasinoInteriorSceneHandle {
   const interactiveMarkers = {
     cashierCage: makeProxyMarker(CASINO_STATION_TARGETS.cashierCage, '#38bdf8'),
     luxuryBar: makeProxyMarker(CASINO_STATION_TARGETS.luxuryBar, '#38bdf8'),
+    transitKiosk: makeProxyMarker(CASINO_STATION_TARGETS.transitKiosk, '#38bdf8'),
     rouletteTable: makeProxyMarker(CASINO_STATION_TARGETS.rouletteTable, '#38bdf8'),
     blackjackCenter: makeProxyMarker(CASINO_STATION_TARGETS.blackjackCenter, '#38bdf8'),
     blackjackMidRight: makeProxyMarker(CASINO_STATION_TARGETS.blackjackMidRight, '#38bdf8'),
@@ -725,6 +937,7 @@ export function buildGrandCasinoInterior(): CasinoInteriorSceneHandle {
     const activeFlags = [
       activeStationKind === 'cashier_cage',
       activeStationKind === 'luxury_bar',
+      activeStationKind === 'transit_kiosk',
       activeStationKind === 'roulette_table',
       nearestBjIdx === 0,
       nearestBjIdx === 1,
@@ -865,6 +1078,9 @@ export function buildGrandCasinoInterior(): CasinoInteriorSceneHandle {
       marker.chevronMat.dispose();
     }
     atlas.atlasTexture.dispose();
+    candleHaloTex.dispose();
+    candleHaloGeo.dispose();
+    candleHaloMat.dispose();
     for (const t of tex.allTextures) {
       t.dispose();
     }
@@ -872,6 +1088,7 @@ export function buildGrandCasinoInterior(): CasinoInteriorSceneHandle {
 
   return {
     root,
+    transitKioskGroup: casinoTransitKiosk,
     floorSpotIndicators,
     interactiveMarkers,
     updateVisuals,

@@ -1008,7 +1008,7 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
   const valetOuterCurbR = vl.cornerRadius + vl.laneHalfWidth + 0.01; // 7.91m
 
   const casinoOpenCurbPts: [number, number][] = [
-    [-73.93, -38.10], // Flush continuation of Central Plaza East Granite Curb (x = -73.93, z = -38.10)
+    [-73.93, -38.103], // Flush continuation of Central Plaza East Granite Curb (offset 3mm to prevent coplanar seam z-fighting)
     [-73.93, -44.00], // Straight northward along dWest Tram Road
   ];
   const tramArcTheta0 = Math.PI;
@@ -1041,7 +1041,7 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
     [-77.45, -50.20], // South Casino edge framing North side of West green lawn
     [-76.58, -46.80], // Preserves West green lawn (-78, -45) south of Casino
     [-76.58, -42.50], // Begins smooth diagonal flare toward widened Central Plaza sidewalk
-    [-78.83, -38.10], // Terminates flush at Central Plaza Retaining Wall NE corner (zero 2.25m notch!)
+    [-78.83, -38.103], // Terminates flush at Central Plaza Retaining Wall NE corner (offset 3mm to prevent coplanar seam z-fighting)
   );
 
   const plazaMatchedSidewalkTint = `#${new THREE.Color('#bcc3cc')
@@ -1053,7 +1053,7 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
 
   const mainSidewalkSlabGeo = createHorizontalPolygonSlabGeo(
     casinoOpenCurbPts,
-    -0.06,
+    -0.03,
     0.09,
     2.2,
     (wx, wz) => [(wx + 76.58) / 2.2, (-10.0 - wz) / 2.2],
@@ -1073,13 +1073,13 @@ export function buildGrandCasino3D(options: BuildGrandCasinoOptions): GrandCasin
   );
 
   // Open-Ended Continuous Mitred Granite Curb (`closedLoop = false` so NO curb crosses the z = -38.10 Plaza seam!)
-  const mainSidewalkCurbGeo = createMitredStripGeo(casinoOpenCurbPts, 0.20, 0.145, false);
+  const mainSidewalkCurbGeo = createMitredStripGeo(casinoOpenCurbPts, 0.21, 0.155, false);
   disposableGeos.push(mainSidewalkCurbGeo);
   addOpaquePart(
     staticGroup,
     mainSidewalkCurbGeo,
     sharedCurbConcreteTex ? plazaMatchedCurbTint : '#8f96a0',
-    [0, 0.0325, 0],
+    [0, 0.0275, 0],
     [0, 0, 0],
     0.009,
     false,
