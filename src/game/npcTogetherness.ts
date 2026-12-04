@@ -331,7 +331,7 @@ export const CITY_LIFE_ANCHORS: Readonly<Record<string, CityLifeAnchor>> = {
     id: 'beach_club_promenade_mid',
     label: 'Beach Club Palm Promenade (Center)',
     x: 84.5,
-    z: -14.0,
+    z: -11.2,
     yaw: Math.PI / 2,
     activity: 'sightseeing',
     district: 'beachfront_pier',

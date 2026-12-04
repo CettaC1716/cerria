@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Backpack,
   Bike,
@@ -299,6 +299,138 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
     targetEntity &&
       (isTargetInteractionOpen || isPairedModeActive || Boolean(matchingPendingChip)),
   );
+  const targetBarRef = useRef<HTMLDivElement | null>(null);
+  const [tabSelectedActionId, setTabSelectedActionId] = useState<string | null>(null);
+  const [tabSelectedActionTitle, setTabSelectedActionTitle] = useState<string | null>(null);
+  const tabSelectedActionIdRef = useRef<string | null>(null);
+  tabSelectedActionIdRef.current = tabSelectedActionId;
+
+  useEffect(() => {
+    setTabSelectedActionId(null);
+    setTabSelectedActionTitle(null);
+    tabSelectedActionIdRef.current = null;
+  }, [showTargetInteractionBar, isNpcChatSessionActive, targetEntity?.id]);
+
+  useEffect(() => {
+    if (!showTargetInteractionBar || !targetEntity) return;
+
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.getAttribute('data-social-chat-input') === 'true') {
+        tabSelectedActionIdRef.current = null;
+        setTabSelectedActionId(null);
+        setTabSelectedActionTitle(null);
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Do not intercept if floating 3D pin menu is open
+      if (document.querySelector('[data-pin-anchored-menu="true"]')) return;
+
+      const barEl = targetBarRef.current;
+      if (!barEl) return;
+      const buttons = Array.from(
+        barEl.querySelectorAll<HTMLButtonElement>('button[data-target-action]'),
+      );
+      if (buttons.length === 0) return;
+
+      const activeEl = document.activeElement as HTMLElement | null;
+      const isChatInputFocused = activeEl?.getAttribute('data-social-chat-input') === 'true';
+      const isOtherInputFocused =
+        !isChatInputFocused &&
+        Boolean(
+          activeEl &&
+            (activeEl.tagName === 'INPUT' ||
+              activeEl.tagName === 'TEXTAREA' ||
+              activeEl.isContentEditable),
+        );
+      if (isOtherInputFocused) return;
+
+      if (e.code === 'Tab' && (isNpcChatSessionActive || tabSelectedActionIdRef.current !== null)) {
+        e.preventDefault();
+        e.stopPropagation();
+        soundEngine.playUiClick();
+
+        const currIdx = tabSelectedActionIdRef.current
+          ? buttons.findIndex(
+              (b) => b.getAttribute('data-target-action') === tabSelectedActionIdRef.current,
+            )
+          : -1;
+
+        if (!e.shiftKey) {
+          if (currIdx === -1) {
+            if (isChatInputFocused) activeEl?.blur();
+            const firstBtn = buttons[0];
+            const nextId = firstBtn.getAttribute('data-target-action');
+            tabSelectedActionIdRef.current = nextId;
+            setTabSelectedActionId(nextId);
+            setTabSelectedActionTitle(firstBtn.getAttribute('title') || firstBtn.getAttribute('aria-label'));
+          } else if (currIdx + 1 < buttons.length) {
+            const nextBtn = buttons[currIdx + 1];
+            const nextId = nextBtn.getAttribute('data-target-action');
+            tabSelectedActionIdRef.current = nextId;
+            setTabSelectedActionId(nextId);
+            setTabSelectedActionTitle(nextBtn.getAttribute('title') || nextBtn.getAttribute('aria-label'));
+          } else {
+            // Reached end of dock buttons -> loop back to chat input during NPC chat
+            tabSelectedActionIdRef.current = null;
+            setTabSelectedActionId(null);
+            setTabSelectedActionTitle(null);
+            const chatInput = document.querySelector<HTMLInputElement>(
+              '[data-social-chat-input="true"]',
+            );
+            chatInput?.focus();
+          }
+        } else {
+          if (currIdx === -1) {
+            if (isChatInputFocused) activeEl?.blur();
+            const lastBtn = buttons[buttons.length - 1];
+            const nextId = lastBtn.getAttribute('data-target-action');
+            tabSelectedActionIdRef.current = nextId;
+            setTabSelectedActionId(nextId);
+            setTabSelectedActionTitle(lastBtn.getAttribute('title') || lastBtn.getAttribute('aria-label'));
+          } else if (currIdx - 1 >= 0) {
+            const prevBtn = buttons[currIdx - 1];
+            const nextId = prevBtn.getAttribute('data-target-action');
+            tabSelectedActionIdRef.current = nextId;
+            setTabSelectedActionId(nextId);
+            setTabSelectedActionTitle(prevBtn.getAttribute('title') || prevBtn.getAttribute('aria-label'));
+          } else {
+            tabSelectedActionIdRef.current = null;
+            setTabSelectedActionId(null);
+            setTabSelectedActionTitle(null);
+            const chatInput = document.querySelector<HTMLInputElement>(
+              '[data-social-chat-input="true"]',
+            );
+            chatInput?.focus();
+          }
+        }
+        return;
+      }
+
+      if (
+        tabSelectedActionIdRef.current !== null &&
+        !isChatInputFocused &&
+        (e.code === 'Enter' || (e.code === 'KeyE' && !e.repeat))
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        const activeBtn = buttons.find(
+          (b) => b.getAttribute('data-target-action') === tabSelectedActionIdRef.current,
+        );
+        if (activeBtn) {
+          activeBtn.click();
+        }
+      }
+    };
+
+    window.addEventListener('focusin', onFocusIn, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('focusin', onFocusIn, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [showTargetInteractionBar, targetEntity, isNpcChatSessionActive]);
 
   const defaultSelfPortraitUrl = resolveDefaultPlayerPhotoUrl(characterGender, 'avatar');
   const selfPortraitUrl = customCoverUrl || defaultSelfPortraitUrl;
@@ -916,9 +1048,18 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
           {/* BOTTOM TIER: Constant-Width (w-full = 252px) Color-Coded Icon-Only Quick Bar */}
           {showTargetInteractionBar && targetEntity ? (
             <div
+              ref={targetBarRef}
               data-dock-target-interaction-bar="true"
-              className="w-full h-[52px] px-2.5 rounded-2xl bg-[#111622]/86 border border-sky-300/35 shadow-[0_10px_30px_rgba(0,0,0,0.48)] flex items-center justify-between gap-1.5"
+              className="relative w-full h-[52px] px-2.5 rounded-2xl bg-[#111622]/86 border border-sky-300/35 shadow-[0_10px_30px_rgba(0,0,0,0.48)] flex items-center justify-between gap-1.5"
             >
+              {tabSelectedActionTitle && (
+                <div
+                  data-dock-tab-tooltip="true"
+                  className="absolute -top-8 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-slate-950/92 border border-amber-300/75 text-amber-200 text-[10.5px] font-semibold whitespace-nowrap shadow-lg pointer-events-none"
+                >
+                  {tabSelectedActionTitle} · Enter / E
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 {/* 1. View Profile (Sky-Blue Glossy Button) */}
                 <button
@@ -930,7 +1071,11 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
                   }}
                   title={`View ${displayName} Profile`}
                   aria-label={`View ${displayName} Profile`}
-                  className="w-9 h-9 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 hover:brightness-110 border border-sky-200/50 text-white shadow-[0_4px_12px_rgba(56,189,248,0.4)] flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                  className={`w-9 h-9 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 hover:brightness-110 border border-sky-200/50 text-white shadow-[0_4px_12px_rgba(56,189,248,0.4)] flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+                    tabSelectedActionId === 'profile'
+                      ? 'ring-[3px] ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.85)] scale-110 -translate-y-0.5'
+                      : ''
+                  }`}
                 >
                   <User className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
                 </button>
@@ -951,7 +1096,11 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
                         ? `Whisper ${displayName}`
                         : `Talk to ${displayName}`
                     }
-                    className="w-9 h-9 rounded-full bg-gradient-to-br from-emerald-400 to-green-600 hover:brightness-110 border border-emerald-200/50 text-white shadow-[0_4px_12px_rgba(16,185,129,0.4)] flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                    className={`w-9 h-9 rounded-full bg-gradient-to-br from-emerald-400 to-green-600 hover:brightness-110 border border-emerald-200/50 text-white shadow-[0_4px_12px_rgba(16,185,129,0.4)] flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+                      tabSelectedActionId === 'whisper'
+                        ? 'ring-[3px] ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.85)] scale-110 -translate-y-0.5'
+                        : ''
+                    }`}
                   >
                     <MessageCircle className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
                   </button>
@@ -968,7 +1117,11 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
                     }}
                     title={targetMerchantCatalogMeta.label}
                     aria-label={targetMerchantCatalogMeta.label}
-                    className={`w-9 h-9 rounded-full bg-gradient-to-br ${targetMerchantCatalogMeta.gradientClassName} hover:brightness-110 border ${targetMerchantCatalogMeta.desktopBorderShadowClassName} text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer`}
+                    className={`w-9 h-9 rounded-full bg-gradient-to-br ${targetMerchantCatalogMeta.gradientClassName} hover:brightness-110 border ${targetMerchantCatalogMeta.desktopBorderShadowClassName} text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+                      tabSelectedActionId === 'merchant_catalog'
+                        ? 'ring-[3px] ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.85)] scale-110 -translate-y-0.5'
+                        : ''
+                    }`}
                   >
                     <ShoppingBag className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
                   </button>
@@ -985,7 +1138,11 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
                     }}
                     title={`Send Gift to ${displayName}`}
                     aria-label={`Send Gift to ${displayName}`}
-                    className="w-9 h-9 rounded-full bg-gradient-to-br from-pink-400 to-rose-600 hover:brightness-110 border border-pink-200/50 text-white shadow-[0_4px_12px_rgba(244,63,94,0.4)] flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                    className={`w-9 h-9 rounded-full bg-gradient-to-br from-pink-400 to-rose-600 hover:brightness-110 border border-pink-200/50 text-white shadow-[0_4px_12px_rgba(244,63,94,0.4)] flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+                      tabSelectedActionId === 'gift'
+                        ? 'ring-[3px] ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.85)] scale-110 -translate-y-0.5'
+                        : ''
+                    }`}
                   >
                     <Gift className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
                   </button>
@@ -1004,7 +1161,11 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
                       }}
                       title={`Paired Interact with ${displayName}`}
                       aria-label={`Paired Interact with ${displayName}`}
-                      className="w-9 h-9 rounded-full bg-gradient-to-br from-fuchsia-400 to-purple-600 hover:brightness-110 border border-fuchsia-200/50 text-white shadow-[0_4px_12px_rgba(192,38,211,0.4)] flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                      className={`w-9 h-9 rounded-full bg-gradient-to-br from-fuchsia-400 to-purple-600 hover:brightness-110 border border-fuchsia-200/50 text-white shadow-[0_4px_12px_rgba(192,38,211,0.4)] flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+                        tabSelectedActionId === 'paired'
+                          ? 'ring-[3px] ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.85)] scale-110 -translate-y-0.5'
+                          : ''
+                      }`}
                     >
                       <HeartHandshake className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
                     </button>
@@ -1045,6 +1206,10 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
                         isPlayerPillionActive
                           ? 'bg-gradient-to-br from-rose-400 to-red-600 border-rose-200/50 shadow-[0_4px_12px_rgba(244,63,94,0.45)]'
                           : 'bg-gradient-to-br from-amber-400 to-orange-600 border-amber-200/55 shadow-[0_4px_12px_rgba(245,158,11,0.45)]'
+                      } ${
+                        tabSelectedActionId === 'ride_pillion'
+                          ? 'ring-[3px] ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.85)] scale-110 -translate-y-0.5'
+                          : ''
                       }`}
                     >
                       <Bike className="w-4 h-4 stroke-[2.2]" aria-hidden="true" />
@@ -1065,7 +1230,11 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
                     aria-label={TOGETHERNESS_ACTION_LABELS[matchingPendingChip.category]}
                     className={`h-9 ${
                       showPendingChipLabel ? 'px-2.5 gap-1.5' : 'w-9'
-                    } rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 hover:brightness-110 border border-emerald-200/75 text-white shadow-[0_0_16px_rgba(16,185,129,0.55)] ring-1 ring-emerald-200/60 flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer`}
+                    } rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 hover:brightness-110 border border-emerald-200/75 text-white shadow-[0_0_16px_rgba(16,185,129,0.55)] ring-1 ring-emerald-200/60 flex items-center justify-center shrink-0 transition-all active:scale-95 cursor-pointer ${
+                      tabSelectedActionId === 'togetherness_chip'
+                        ? 'ring-[3px] ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.85)] scale-110 -translate-y-0.5'
+                        : ''
+                    }`}
                   >
                     <TogethernessDockIcon kind={matchingPendingChip.category} className="w-4 h-4 shrink-0" />
                     {showPendingChipLabel && (
@@ -1089,7 +1258,11 @@ export const HudBottomAvatarDock: React.FC<HudBottomAvatarDockProps> = ({
                     }}
                     title="Back to Quick Items"
                     aria-label="Back to Quick Items"
-                    className="w-8 h-8 rounded-full bg-rose-500/25 hover:bg-rose-500/45 border border-rose-300/45 text-rose-200 hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+                    className={`w-8 h-8 rounded-full bg-rose-500/25 hover:bg-rose-500/45 border border-rose-300/45 text-rose-200 hover:text-white flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+                      tabSelectedActionId === 'close'
+                        ? 'ring-[3px] ring-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.85)] scale-110 -translate-y-0.5'
+                        : ''
+                    }`}
                   >
                     <X className="w-3.5 h-3.5 stroke-[2.3]" aria-hidden="true" />
                   </button>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Check, Shirt, X } from 'lucide-react';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -2291,8 +2291,11 @@ export const ShopProduct3DTurntable: React.FC<ShopProduct3DTurntableProps> = ({
 // Module-level GLB template cache so switching between Home and Shop tabs is instant (0 re-downloads)
 const dioramaGltfLoader = wireGltfDecoders(new GLTFLoader());
 const dioramaGlbTemplateCache = new Map<string, Promise<THREE.Group | null>>();
+const dioramaGlbResolvedCache = new Map<string, THREE.Group>();
 
 function loadCachedDioramaBuildingGlb(glbPath: string): Promise<THREE.Group | null> {
+  const resolved = dioramaGlbResolvedCache.get(glbPath);
+  if (resolved) return Promise.resolve(resolved);
   const existing = dioramaGlbTemplateCache.get(glbPath);
   if (existing) return existing;
 
@@ -2319,6 +2322,7 @@ function loadCachedDioramaBuildingGlb(glbPath: string): Promise<THREE.Group | nu
         root.position.set(-center.x * normScale, -box.min.y * normScale, -center.z * normScale);
         root.scale.setScalar(normScale);
         wrapper.add(root);
+        dioramaGlbResolvedCache.set(glbPath, wrapper);
         resolve(wrapper);
       },
       undefined,
@@ -2487,8 +2491,10 @@ function getCachedWestPlazaArcadeTemplate(): THREE.Group {
 }
 
 let cachedCentralPlazaTrioPromise: Promise<THREE.Group | null> | null = null;
+let cachedCentralPlazaTrioResolved: THREE.Group | null = null;
 
 function loadCachedCentralPlazaTrioTemplate(): Promise<THREE.Group | null> {
+  if (cachedCentralPlazaTrioResolved) return Promise.resolve(cachedCentralPlazaTrioResolved);
   if (cachedCentralPlazaTrioPromise) return cachedCentralPlazaTrioPromise;
 
   cachedCentralPlazaTrioPromise = Promise.all([
@@ -2559,10 +2565,102 @@ function loadCachedCentralPlazaTrioTemplate(): Promise<THREE.Group | null> {
     trio.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
     normalizedWrapper.updateMatrixWorld(true);
 
+    cachedCentralPlazaTrioResolved = normalizedWrapper;
     return normalizedWrapper;
   });
 
   return cachedCentralPlazaTrioPromise;
+}
+
+// Persistent shared WebGLRenderer for the storefront building diorama so closing & reopening
+// the catalog never recreates a WebGL2 context or recompiles building shaders.
+let sharedDioramaRenderer: THREE.WebGLRenderer | null = null;
+
+function acquireSharedDioramaRenderer(): THREE.WebGLRenderer {
+  if (sharedDioramaRenderer) {
+    const gl = sharedDioramaRenderer.getContext?.();
+    if (gl && !gl.isContextLost?.()) {
+      return sharedDioramaRenderer;
+    }
+    try {
+      sharedDioramaRenderer.dispose();
+    } catch {
+      // ignore disposal error on lost context
+    }
+    sharedDioramaRenderer = null;
+  }
+  const r = new THREE.WebGLRenderer({
+    antialias: !isSoftwareGl,
+    alpha: true,
+    powerPreference: 'high-performance',
+  });
+  registerGltfDecoderRenderer(r);
+  r.outputColorSpace = THREE.SRGBColorSpace;
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.toneMappingExposure = 1.18;
+  r.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  sharedDioramaRenderer = r;
+  return r;
+}
+
+let dioramaIdlePrewarmScheduled = false;
+
+/**
+ * Pre-builds the 3D district diorama templates & pre-compiles their shaders on the shared
+ * diorama WebGLRenderer during browser idle slices so opening Hana/Nadia/Kai's catalog is instant.
+ */
+export function prewarmStorefrontDioramasInIdle(): void {
+  if (dioramaIdlePrewarmScheduled || typeof window === 'undefined' || typeof document === 'undefined') {
+    return;
+  }
+  dioramaIdlePrewarmScheduled = true;
+
+  const runIdle = (fn: () => void, delayMs: number) => {
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void })
+      .requestIdleCallback;
+    window.setTimeout(() => {
+      if (typeof ric === 'function') {
+        ric(fn, { timeout: 2500 });
+      } else {
+        fn();
+      }
+    }, delayMs);
+  };
+
+  // Slice 1: Pre-build Hana's West Plaza 3-bay arcade & pre-compile shaders on sharedDioramaRenderer
+  runIdle(() => {
+    try {
+      const tpl = getCachedWestPlazaArcadeTemplate();
+      const r = acquireSharedDioramaRenderer();
+      const s = new THREE.Scene();
+      s.add(new THREE.HemisphereLight(0xfffaf0, 0xd8cbb8, 1.45));
+      const d = new THREE.DirectionalLight(0xfff4e0, 2.25);
+      d.position.set(3.5, 5.2, 4.0);
+      s.add(d);
+      s.add(tpl);
+      const cam = new THREE.PerspectiveCamera(28, 1.5, 0.1, 40);
+      cam.position.set(0, 1.48, 6.45);
+      cam.lookAt(0, 0.44, 0);
+      r.compile(s, cam);
+      s.remove(tpl);
+    } catch {
+      // Ignore pre-warm errors in headless environments
+    }
+  }, 1200);
+
+  // Slice 2: Pre-build Kai's Beachfront Harbor Bar & start loading Central Plaza Trio GLBs
+  runIdle(() => {
+    try {
+      getCachedBeachfrontHarborBarTemplate();
+      void loadCachedCentralPlazaTrioTemplate();
+    } catch {
+      // Ignore pre-warm errors
+    }
+  }, 2600);
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  prewarmStorefrontDioramasInIdle();
 }
 
 /**
@@ -2596,7 +2694,7 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
   const billboardLogoUrlRef = useRef<string | null>(billboardLogoUrl);
   billboardLogoUrlRef.current = billboardLogoUrl;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
@@ -2624,16 +2722,7 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
       camera.lookAt(0, 0.88, 0);
     }
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      alpha: true,
-      powerPreference: 'high-performance',
-    });
-    registerGltfDecoderRenderer(renderer);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    const renderer = acquireSharedDioramaRenderer();
 
     const updateSize = () => {
       const w = Math.max(180, container.clientWidth || (fullBleed ? 1200 : compact ? 280 : 380));
@@ -2820,6 +2909,7 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
 
     const initialPose = resolveTargetPose(viewPresetRef.current);
     const clonedDisposables: Array<{ dispose: () => void }> = [];
+    let attachedBuildingNode: THREE.Object3D | null = null;
     let currentX = initialPose.x;
     let targetX = initialPose.x;
     let currentY = initialPose.y;
@@ -2933,129 +3023,148 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
     };
     syncPoseTargetRef.current = syncPoseTarget;
 
-    if (isWestPlazaArcade) {
-      const template = getCachedWestPlazaArcadeTemplate();
+    const attachLotGlbTemplate = (template: THREE.Group) => {
+      if (disposed) return;
       const instance = template.clone(true);
-      billboardMatsRef.current = [];
+      const bMats: THREE.MeshStandardMaterial[] = [];
+
+      const defaultBoardTex = createEditorialBillboardTexture(
+        brandName,
+        brandCategory,
+        accentHex,
+        formSpec.id,
+        footerTagline,
+        bannerTheme,
+      );
+      clonedDisposables.push(defaultBoardTex);
+
+      instance.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const rawMat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as
+          | THREE.MeshStandardMaterial
+          | undefined;
+        if (!rawMat) return;
+
+        const meshName = mesh.name || '';
+        const matName = rawMat.name || '';
+        const combined = `${meshName} ${matName}`;
+
+        if (
+          meshName === SHOP_BILLBOARD_MESH_SPEC.meshName ||
+          matName === SHOP_BILLBOARD_MESH_SPEC.materialName
+        ) {
+          if (!customGlbPath) {
+            const rawQuad = SHOP_BILLBOARD_RAW_QUAD_BY_FORM[formSpec.id];
+            const fittedGeo = new THREE.PlaneGeometry(rawQuad.width, rawQuad.height);
+            clonedDisposables.push(fittedGeo);
+            mesh.geometry = fittedGeo;
+            mesh.position.set(rawQuad.centerX, rawQuad.centerY, rawQuad.frontZ);
+          }
+          const boardMat = new THREE.MeshStandardMaterial({
+            color: '#FFFFFF',
+            map: defaultBoardTex,
+            emissive: new THREE.Color('#FFFFFF'),
+            emissiveMap: defaultBoardTex,
+            emissiveIntensity: 0.62,
+            roughness: 0.35,
+            metalness: 0.02,
+          });
+          clonedDisposables.push(boardMat);
+          mesh.material = boardMat;
+          bMats.push(boardMat);
+          return;
+        }
+
+        // Warm golden window interior glow just like the video diorama
+        if (/upper_window_interior|glass_upper_window|glass_window_upper|glass_storefront_clear|clear_glass/i.test(combined)) {
+          const glowMat = rawMat.clone();
+          glowMat.color.set('#FFF3D1');
+          if ('emissive' in glowMat) {
+            glowMat.emissive.set('#FFE4A3');
+            glowMat.emissiveIntensity = 0.55;
+          }
+          glowMat.roughness = 0.2;
+          clonedDisposables.push(glowMat);
+          mesh.material = glowMat;
+        }
+      });
+
+      billboardMatsRef.current = bMats;
+      attachedBuildingNode = instance;
       dioramaRoot.add(instance);
+      applyTransformAndRender();
+
+      // If a custom billboard image/banner was already active before GLB finished loading, apply it immediately
+      const activeLogoUrl = billboardLogoUrlRef.current;
+      if (activeLogoUrl && bMats.length > 0) {
+        const loader = new THREE.TextureLoader();
+        loader.setCrossOrigin('anonymous');
+        loader.load(
+          activeLogoUrl,
+          (tex) => {
+            if (disposed) {
+              tex.dispose();
+              return;
+            }
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.anisotropy = 4;
+            clonedDisposables.push(tex);
+            for (const m of bMats) {
+              m.map = tex;
+              m.emissiveMap = tex;
+              m.needsUpdate = true;
+            }
+            requestRender();
+          },
+          undefined,
+          () => {
+            // Keep editorial canvas billboard on failure
+          },
+        );
+      }
+    };
+
+    if (isWestPlazaArcade) {
+      // Attach cached template directly without deep-cloning 500+ meshes so compiled WebGL buffers/shaders are reused immediately
+      const template = getCachedWestPlazaArcadeTemplate();
+      billboardMatsRef.current = [];
+      attachedBuildingNode = template;
+      dioramaRoot.add(template);
       applyTransformAndRender();
     } else if (isBeachfrontHarborBar) {
       const template = getCachedBeachfrontHarborBarTemplate();
-      const instance = template.clone(true);
       billboardMatsRef.current = [];
-      dioramaRoot.add(instance);
+      attachedBuildingNode = template;
+      dioramaRoot.add(template);
       applyTransformAndRender();
     } else if (isCentralPlazaTrio) {
-      void loadCachedCentralPlazaTrioTemplate().then((template) => {
-        if (disposed || !template) return;
-        const instance = template.clone(true);
+      if (cachedCentralPlazaTrioResolved) {
         billboardMatsRef.current = [];
-        dioramaRoot.add(instance);
+        attachedBuildingNode = cachedCentralPlazaTrioResolved;
+        dioramaRoot.add(cachedCentralPlazaTrioResolved);
         applyTransformAndRender();
-      });
-    } else {
-      // Load cached 3D Shop Building GLB
-      const resolvedGlbPath = customGlbPath || formSpec.glbPath;
-      void loadCachedDioramaBuildingGlb(resolvedGlbPath).then((template) => {
-        if (disposed || !template) return;
-        const instance = template.clone(true);
-        const bMats: THREE.MeshStandardMaterial[] = [];
-
-        const defaultBoardTex = createEditorialBillboardTexture(
-          brandName,
-          brandCategory,
-          accentHex,
-          formSpec.id,
-          footerTagline,
-          bannerTheme,
-        );
-        clonedDisposables.push(defaultBoardTex);
-
-        instance.traverse((obj) => {
-          const mesh = obj as THREE.Mesh;
-          if (!mesh.isMesh) return;
-          const rawMat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as
-            | THREE.MeshStandardMaterial
-            | undefined;
-          if (!rawMat) return;
-
-          const meshName = mesh.name || '';
-          const matName = rawMat.name || '';
-          const combined = `${meshName} ${matName}`;
-
-          if (
-            meshName === SHOP_BILLBOARD_MESH_SPEC.meshName ||
-            matName === SHOP_BILLBOARD_MESH_SPEC.materialName
-          ) {
-            if (!customGlbPath) {
-              const rawQuad = SHOP_BILLBOARD_RAW_QUAD_BY_FORM[formSpec.id];
-              const fittedGeo = new THREE.PlaneGeometry(rawQuad.width, rawQuad.height);
-              clonedDisposables.push(fittedGeo);
-              mesh.geometry = fittedGeo;
-              mesh.position.set(rawQuad.centerX, rawQuad.centerY, rawQuad.frontZ);
-            }
-            const boardMat = new THREE.MeshStandardMaterial({
-              color: '#FFFFFF',
-              map: defaultBoardTex,
-              emissive: new THREE.Color('#FFFFFF'),
-              emissiveMap: defaultBoardTex,
-              emissiveIntensity: 0.62,
-              roughness: 0.35,
-              metalness: 0.02,
-            });
-            clonedDisposables.push(boardMat);
-            mesh.material = boardMat;
-            bMats.push(boardMat);
-            return;
-          }
-
-          // Warm golden window interior glow just like the video diorama
-          if (/upper_window_interior|glass_upper_window|glass_window_upper|glass_storefront_clear|clear_glass/i.test(combined)) {
-            const glowMat = rawMat.clone();
-            glowMat.color.set('#FFF3D1');
-            if ('emissive' in glowMat) {
-              glowMat.emissive.set('#FFE4A3');
-              glowMat.emissiveIntensity = 0.55;
-            }
-            glowMat.roughness = 0.2;
-            clonedDisposables.push(glowMat);
-            mesh.material = glowMat;
-          }
+      } else {
+        void loadCachedCentralPlazaTrioTemplate().then((template) => {
+          if (disposed || !template) return;
+          billboardMatsRef.current = [];
+          attachedBuildingNode = template;
+          dioramaRoot.add(template);
+          applyTransformAndRender();
         });
-
-        billboardMatsRef.current = bMats;
-        dioramaRoot.add(instance);
-        applyTransformAndRender();
-
-        // If a custom billboard image/banner was already active before GLB finished loading, apply it immediately
-        const activeLogoUrl = billboardLogoUrlRef.current;
-        if (activeLogoUrl && bMats.length > 0) {
-          const loader = new THREE.TextureLoader();
-          loader.setCrossOrigin('anonymous');
-          loader.load(
-            activeLogoUrl,
-            (tex) => {
-              if (disposed) {
-                tex.dispose();
-                return;
-              }
-              tex.colorSpace = THREE.SRGBColorSpace;
-              tex.anisotropy = 4;
-              clonedDisposables.push(tex);
-              for (const m of bMats) {
-                m.map = tex;
-                m.emissiveMap = tex;
-                m.needsUpdate = true;
-              }
-              requestRender();
-            },
-            undefined,
-            () => {
-              // Keep editorial canvas billboard on failure
-            },
-          );
-        }
-      });
+      }
+    } else {
+      // Load cached 3D Shop Building GLB (synchronously if already resolved, else async)
+      const resolvedGlbPath = customGlbPath || formSpec.glbPath;
+      const syncGlbTemplate = dioramaGlbResolvedCache.get(resolvedGlbPath);
+      if (syncGlbTemplate) {
+        attachLotGlbTemplate(syncGlbTemplate);
+      } else {
+        void loadCachedDioramaBuildingGlb(resolvedGlbPath).then((template) => {
+          if (disposed || !template) return;
+          attachLotGlbTemplate(template);
+        });
+      }
     }
 
     const onPointerDown = (e: PointerEvent) => {
@@ -3101,6 +3210,10 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
       domEl.removeEventListener('pointermove', onPointerMove);
       domEl.removeEventListener('pointerup', onPointerUp);
       domEl.removeEventListener('pointercancel', onPointerUp);
+      if (attachedBuildingNode) {
+        dioramaRoot.remove(attachedBuildingNode);
+        attachedBuildingNode = null;
+      }
       shadowGeo.dispose();
       shadowMat.dispose();
       shadowTex.dispose();
@@ -3110,8 +3223,9 @@ export const ShopBuilding3DDiorama: React.FC<ShopBuilding3DDioramaProps> = ({
       lampBulbGeo.dispose();
       lampBulbMat.dispose();
       for (const d of clonedDisposables) d.dispose();
-      renderer.forceContextLoss();
-      renderer.dispose();
+      if (domEl.parentNode === container) {
+        container.removeChild(domEl);
+      }
       requestRenderRef.current = null;
       syncPoseTargetRef.current = null;
       billboardMatsRef.current = [];

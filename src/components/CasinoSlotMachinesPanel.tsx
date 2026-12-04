@@ -129,7 +129,8 @@ function formatCerbuckReadout(val: number): string {
 export const CasinoSlotSymbolArtwork: React.FC<{
   id: CasinoSlotSvgKey;
   sizeClass?: string;
-}> = ({ id, sizeClass = 'w-10 h-10' }) => {
+  lightBg?: boolean;
+}> = ({ id, sizeClass = 'w-10 h-10', lightBg = false }) => {
   const uid = useId();
   switch (id) {
     case 'seven':
@@ -145,7 +146,7 @@ export const CasinoSlotSymbolArtwork: React.FC<{
           <path
             d="M16 12h32v10L29 54h-11L35 22H16z"
             fill={`url(#${uid}-s7)`}
-            stroke="#fde047"
+            stroke={lightBg ? '#b45309' : '#fde047'}
             strokeWidth="3"
             strokeLinejoin="round"
           />
@@ -156,20 +157,27 @@ export const CasinoSlotSymbolArtwork: React.FC<{
         <svg viewBox="0 0 64 64" className={sizeClass} aria-hidden="true">
           <defs>
             <linearGradient id={`${uid}-dm`} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#a5f3fc" />
-              <stop offset="50%" stopColor="#22d3ee" />
-              <stop offset="100%" stopColor="#0284c7" />
+              <stop offset="0%" stopColor={lightBg ? '#67e8f9' : '#a5f3fc'} />
+              <stop offset="50%" stopColor={lightBg ? '#06b6d4' : '#22d3ee'} />
+              <stop offset="100%" stopColor={lightBg ? '#0369a1' : '#0284c7'} />
             </linearGradient>
           </defs>
           <polygon
             points="18,12 46,12 56,26 32,54 8,26"
             fill={`url(#${uid}-dm)`}
-            stroke="#ecfeff"
+            stroke={lightBg ? '#0e7490' : '#ecfeff'}
             strokeWidth="2.4"
             strokeLinejoin="round"
           />
-          <polygon points="22,12 42,12 45,26 19,26" fill="#ffffff" opacity="0.6" />
-          <line x1="8" y1="26" x2="56" y2="26" stroke="#ecfeff" strokeWidth="1.8" />
+          <polygon points="22,12 42,12 45,26 19,26" fill="#ffffff" opacity="0.65" />
+          <line
+            x1="8"
+            y1="26"
+            x2="56"
+            y2="26"
+            stroke={lightBg ? '#0e7490' : '#ecfeff'}
+            strokeWidth="1.8"
+          />
         </svg>
       );
     case 'star':
@@ -178,7 +186,7 @@ export const CasinoSlotSymbolArtwork: React.FC<{
           <polygon
             points="32,8 39.5,23 56,25.5 44,37 46.8,53.5 32,45.5 17.2,53.5 20,37 8,25.5 24.5,23"
             fill="#facc15"
-            stroke="#fef9c3"
+            stroke={lightBg ? '#b45309' : '#fef9c3'}
             strokeWidth="2.5"
             strokeLinejoin="round"
           />
@@ -187,12 +195,12 @@ export const CasinoSlotSymbolArtwork: React.FC<{
     case 'bell':
       return (
         <svg viewBox="0 0 64 64" className={sizeClass} aria-hidden="true">
-          <circle cx="32" cy="12" r="4.5" fill="#fbbf24" />
-          <path d="M26 46a6 6 0 0 0 12 0z" fill="#d97706" />
+          <circle cx="32" cy="12" r="4.5" fill={lightBg ? '#d97706' : '#fbbf24'} />
+          <path d="M26 46a6 6 0 0 0 12 0z" fill="#b45309" />
           <path
             d="M18 32c0-10 6-17 14-17s14 7 14 17l5 13H13z"
             fill="#facc15"
-            stroke="#fef08a"
+            stroke={lightBg ? '#b45309' : '#fef08a'}
             strokeWidth="2.4"
             strokeLinejoin="round"
           />
@@ -262,14 +270,19 @@ const GrandRoyaleSymbolTile: React.FC<{
   symbolId: RoyaleSymbolId;
   highlighted?: boolean;
   compact?: boolean;
-}> = ({ symbolId, highlighted = false, compact = false }) => {
+  lightBg?: boolean;
+}> = ({ symbolId, highlighted = false, compact = false, lightBg = false }) => {
   const uid = useId();
   const wrapCls = highlighted ? 'slot-symbol-win-highlight' : '';
 
   if (symbolId === 'WILD') {
     return (
       <div
-        className={`relative w-[92%] max-w-[244px] mx-auto rounded-xl px-3 py-1.5 bg-gradient-to-b from-[#5c3d08] via-[#2b1d07] to-[#170f03] border-2 border-cyan-300 shadow-[0_6px_14px_rgba(0,0,0,0.8),0_0_24px_rgba(250,204,21,0.55),inset_0_2px_3px_rgba(255,255,255,0.45)] flex flex-col items-center justify-center ${wrapCls}`}
+        className={`relative w-[92%] max-w-[244px] mx-auto rounded-xl px-3 py-1.5 bg-gradient-to-b from-[#5c3d08] via-[#2b1d07] to-[#170f03] border-2 ${
+          lightBg
+            ? 'border-amber-500 shadow-[0_4px_10px_rgba(15,23,42,0.28),0_0_14px_rgba(245,158,11,0.35)]'
+            : 'border-cyan-300 shadow-[0_6px_14px_rgba(0,0,0,0.8),0_0_24px_rgba(250,204,21,0.55),inset_0_2px_3px_rgba(255,255,255,0.45)]'
+        } flex flex-col items-center justify-center ${wrapCls}`}
       >
         <div className="flex items-center justify-center">
           <svg viewBox="0 0 110 34" className={compact ? 'w-16 h-5' : 'w-24 h-7'} aria-hidden="true">
@@ -304,7 +317,11 @@ const GrandRoyaleSymbolTile: React.FC<{
   if (symbolId === 'SCATTER') {
     return (
       <div
-        className={`relative w-[92%] max-w-[244px] mx-auto rounded-xl px-3 py-1.5 bg-gradient-to-b from-[#4a1675] via-[#260a42] to-[#120422] border-2 border-fuchsia-300 shadow-[0_6px_14px_rgba(0,0,0,0.8),0_0_24px_rgba(217,70,239,0.6),inset_0_2px_3px_rgba(255,255,255,0.4)] flex flex-col items-center justify-center ${wrapCls}`}
+        className={`relative w-[92%] max-w-[244px] mx-auto rounded-xl px-3 py-1.5 bg-gradient-to-b from-[#4a1675] via-[#260a42] to-[#120422] border-2 ${
+          lightBg
+            ? 'border-fuchsia-500 shadow-[0_4px_10px_rgba(15,23,42,0.28),0_0_14px_rgba(217,70,239,0.35)]'
+            : 'border-fuchsia-300 shadow-[0_6px_14px_rgba(0,0,0,0.8),0_0_24px_rgba(217,70,239,0.6),inset_0_2px_3px_rgba(255,255,255,0.4)]'
+        } flex flex-col items-center justify-center ${wrapCls}`}
       >
         <svg viewBox="0 0 88 32" className={compact ? 'w-14 h-5' : 'w-20 h-7'} aria-hidden="true">
           <defs>
@@ -330,17 +347,28 @@ const GrandRoyaleSymbolTile: React.FC<{
     );
   }
 
-  const iconSize = compact ? 'w-9 h-9' : 'w-14 h-14';
-  const auraCls = compact
-    ? 'hidden'
-    : 'pointer-events-none absolute w-20 h-16 rounded-full blur-md opacity-70 -z-0';
+  const iconSize = compact ? 'w-9 h-9' : 'w-12 h-12 sm:w-13 sm:h-13';
+  const makeRadialHalo = (rgba: string) =>
+    compact || lightBg ? undefined : { background: `radial-gradient(circle, ${rgba} 0%, transparent 72%)` };
+  const haloCls =
+    compact || lightBg
+      ? 'hidden'
+      : 'pointer-events-none absolute -inset-x-5 -inset-y-2 rounded-full -z-0';
 
   switch (symbolId) {
     case 'SEVEN':
       return (
         <div className={`relative flex flex-col items-center justify-center ${wrapCls}`}>
-          <div className={`${auraCls} bg-amber-500/30`} aria-hidden="true" />
-          <svg viewBox="0 0 64 54" className={`relative z-10 ${iconSize} drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)]`} aria-hidden="true">
+          <div className={haloCls} style={makeRadialHalo('rgba(245, 158, 11, 0.28)')} aria-hidden="true" />
+          <svg
+            viewBox="0 0 64 54"
+            className={`relative z-10 ${iconSize} ${
+              lightBg
+                ? 'drop-shadow-[0_3px_4px_rgba(15,23,42,0.22)]'
+                : 'drop-shadow-[0_4px_10px_rgba(239,68,68,0.55)]'
+            }`}
+            aria-hidden="true"
+          >
             <defs>
               <linearGradient id={`${uid}-r7`} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#ff9494" />
@@ -349,12 +377,11 @@ const GrandRoyaleSymbolTile: React.FC<{
                 <stop offset="100%" stopColor="#450a0a" />
               </linearGradient>
               <linearGradient id={`${uid}-r7bevel`} x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#fef9c3" />
-                <stop offset="50%" stopColor="#facc15" />
-                <stop offset="100%" stopColor="#a16207" />
+                <stop offset="0%" stopColor={lightBg ? '#fde047' : '#fef9c3'} />
+                <stop offset="50%" stopColor={lightBg ? '#d97706' : '#facc15'} />
+                <stop offset="100%" stopColor="#92400e" />
               </linearGradient>
             </defs>
-            {/* 3D Extruded Back Depth */}
             <path
               d="M14 9h38v11L31 49H19L36 20H14z"
               fill="#422006"
@@ -369,7 +396,13 @@ const GrandRoyaleSymbolTile: React.FC<{
             />
             <path d="M17 10h31l-2 3H17z" fill="#ffffff" opacity="0.55" />
           </svg>
-          <span className="relative z-10 text-[9.5px] font-extrabold uppercase text-amber-200 font-cinzel tracking-wider -mt-1 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]">
+          <span
+            className={`relative z-10 text-[9px] font-extrabold uppercase font-cinzel tracking-wider -mt-1 ${
+              lightBg
+                ? 'text-red-900'
+                : 'text-amber-200 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]'
+            }`}
+          >
             LUCKY 7
           </span>
         </div>
@@ -377,28 +410,36 @@ const GrandRoyaleSymbolTile: React.FC<{
     case 'GOLDBAG':
       return (
         <div className={`relative flex flex-col items-center justify-center ${wrapCls}`}>
-          <div className={`${auraCls} bg-yellow-500/30`} aria-hidden="true" />
-          <svg viewBox="0 0 64 54" className={`relative z-10 ${iconSize} drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)]`} aria-hidden="true">
+          <div className={haloCls} style={makeRadialHalo('rgba(234, 179, 8, 0.28)')} aria-hidden="true" />
+          <svg
+            viewBox="0 0 64 54"
+            className={`relative z-10 ${iconSize} ${
+              lightBg
+                ? 'drop-shadow-[0_3px_4px_rgba(15,23,42,0.22)]'
+                : 'drop-shadow-[0_4px_10px_rgba(234,179,8,0.5)]'
+            }`}
+            aria-hidden="true"
+          >
             <defs>
               <radialGradient id={`${uid}-gb`} cx="36%" cy="32%" r="68%">
-                <stop offset="0%" stopColor="#ffffff" />
-                <stop offset="22%" stopColor="#fef08a" />
-                <stop offset="60%" stopColor="#eab308" />
+                <stop offset="0%" stopColor={lightBg ? '#fef9c3' : '#ffffff'} />
+                <stop offset="28%" stopColor="#fde047" />
+                <stop offset="68%" stopColor="#d97706" />
                 <stop offset="100%" stopColor="#713f12" />
               </radialGradient>
             </defs>
-            <ellipse cx="32" cy="46" rx="16" ry="4" fill="rgba(0,0,0,0.55)" />
+            <ellipse cx="32" cy="46" rx="16" ry="4" fill={lightBg ? 'rgba(15,23,42,0.2)' : 'rgba(0,0,0,0.55)'} />
             <path
               d="M23 9 L41 9 L36 17 L28 17 Z"
               fill="#facc15"
-              stroke="#fef9c3"
+              stroke={lightBg ? '#92400e' : '#fef9c3'}
               strokeWidth="2"
               strokeLinejoin="round"
             />
             <path
               d="M25 16 C14 21, 11 33, 15 43 C18 47, 46 47, 49 43 C53 33, 50 21, 39 16 Z"
               fill={`url(#${uid}-gb)`}
-              stroke="#fde047"
+              stroke={lightBg ? '#92400e' : '#fde047'}
               strokeWidth="2.4"
             />
             <rect x="24" y="15" width="16" height="3.5" rx="1.5" fill="#b91c1c" stroke="#fef08a" strokeWidth="1" />
@@ -406,7 +447,13 @@ const GrandRoyaleSymbolTile: React.FC<{
               R
             </text>
           </svg>
-          <span className="relative z-10 text-[9.5px] font-extrabold uppercase text-amber-200 font-cinzel tracking-wider -mt-1 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]">
+          <span
+            className={`relative z-10 text-[9px] font-extrabold uppercase font-cinzel tracking-wider -mt-1 ${
+              lightBg
+                ? 'text-amber-900'
+                : 'text-amber-200 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]'
+            }`}
+          >
             GOLD BAG
           </span>
         </div>
@@ -414,8 +461,16 @@ const GrandRoyaleSymbolTile: React.FC<{
     case 'HORSESHOE':
       return (
         <div className={`relative flex flex-col items-center justify-center ${wrapCls}`}>
-          <div className={`${auraCls} bg-amber-400/35`} aria-hidden="true" />
-          <svg viewBox="0 0 64 54" className={`relative z-10 ${iconSize} drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)]`} aria-hidden="true">
+          <div className={haloCls} style={makeRadialHalo('rgba(251, 191, 36, 0.28)')} aria-hidden="true" />
+          <svg
+            viewBox="0 0 64 54"
+            className={`relative z-10 ${iconSize} ${
+              lightBg
+                ? 'drop-shadow-[0_3px_4px_rgba(15,23,42,0.22)]'
+                : 'drop-shadow-[0_4px_10px_rgba(251,191,36,0.5)]'
+            }`}
+            aria-hidden="true"
+          >
             <defs>
               <linearGradient id={`${uid}-hs`} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#ff7b7b" />
@@ -431,14 +486,20 @@ const GrandRoyaleSymbolTile: React.FC<{
             <path
               d="M15 43 V24 C15 10, 49 10, 49 24 V43 H39 V24 C39 17, 25 17, 25 24 V43 Z"
               fill={`url(#${uid}-hs)`}
-              stroke="#fde047"
+              stroke={lightBg ? '#92400e' : '#fde047'}
               strokeWidth="2.8"
               strokeLinejoin="round"
             />
-            <rect x="13.5" y="36" width="12.5" height="8" rx="2" fill="#facc15" stroke="#fef9c3" strokeWidth="1.5" />
-            <rect x="38" y="36" width="12.5" height="8" rx="2" fill="#facc15" stroke="#fef9c3" strokeWidth="1.5" />
+            <rect x="13.5" y="36" width="12.5" height="8" rx="2" fill="#facc15" stroke={lightBg ? '#92400e' : '#fef9c3'} strokeWidth="1.5" />
+            <rect x="38" y="36" width="12.5" height="8" rx="2" fill="#facc15" stroke={lightBg ? '#92400e' : '#fef9c3'} strokeWidth="1.5" />
           </svg>
-          <span className="relative z-10 text-[9.5px] font-extrabold uppercase text-yellow-200 font-cinzel tracking-wider -mt-1 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]">
+          <span
+            className={`relative z-10 text-[9px] font-extrabold uppercase font-cinzel tracking-wider -mt-1 ${
+              lightBg
+                ? 'text-red-900'
+                : 'text-yellow-200 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]'
+            }`}
+          >
             HORSESHOE
           </span>
         </div>
@@ -446,13 +507,21 @@ const GrandRoyaleSymbolTile: React.FC<{
     case 'CROWN':
       return (
         <div className={`relative flex flex-col items-center justify-center ${wrapCls}`}>
-          <div className={`${auraCls} bg-yellow-400/35`} aria-hidden="true" />
-          <svg viewBox="0 0 64 52" className={`relative z-10 ${iconSize} drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)]`} aria-hidden="true">
+          <div className={haloCls} style={makeRadialHalo('rgba(250, 204, 21, 0.30)')} aria-hidden="true" />
+          <svg
+            viewBox="0 0 64 52"
+            className={`relative z-10 ${iconSize} ${
+              lightBg
+                ? 'drop-shadow-[0_3px_4px_rgba(15,23,42,0.22)]'
+                : 'drop-shadow-[0_4px_10px_rgba(250,204,21,0.55)]'
+            }`}
+            aria-hidden="true"
+          >
             <defs>
               <linearGradient id={`${uid}-crn`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#ffffff" />
-                <stop offset="28%" stopColor="#fef08a" />
-                <stop offset="68%" stopColor="#eab308" />
+                <stop offset="0%" stopColor={lightBg ? '#fef08a' : '#ffffff'} />
+                <stop offset="28%" stopColor="#fde047" />
+                <stop offset="68%" stopColor="#d97706" />
                 <stop offset="100%" stopColor="#854d0e" />
               </linearGradient>
             </defs>
@@ -464,19 +533,25 @@ const GrandRoyaleSymbolTile: React.FC<{
             <path
               d="M9 38 L14 15 L25 26 L32 9 L39 26 L50 15 L55 38 Z"
               fill={`url(#${uid}-crn)`}
-              stroke="#fef9c3"
+              stroke={lightBg ? '#92400e' : '#fef9c3'}
               strokeWidth="2.4"
               strokeLinejoin="round"
             />
-            <rect x="10" y="38" width="44" height="6.5" rx="2.5" fill="#ca8a04" stroke="#fef08a" strokeWidth="1.8" />
+            <rect x="10" y="38" width="44" height="6.5" rx="2.5" fill="#ca8a04" stroke={lightBg ? '#78350f' : '#fef08a'} strokeWidth="1.8" />
             <circle cx="32" cy="29" r="3.8" fill="#f43f5e" stroke="#ffffff" strokeWidth="1.2" />
-            <circle cx="20" cy="31" r="2.8" fill="#00f0ff" stroke="#ffffff" strokeWidth="1" />
-            <circle cx="44" cy="31" r="2.8" fill="#00f0ff" stroke="#ffffff" strokeWidth="1" />
-            <circle cx="14" cy="14" r="2.6" fill="#fef08a" />
-            <circle cx="32" cy="8" r="3" fill="#ffffff" />
-            <circle cx="50" cy="14" r="2.6" fill="#fef08a" />
+            <circle cx="20" cy="31" r="2.8" fill="#06b6d4" stroke="#ffffff" strokeWidth="1" />
+            <circle cx="44" cy="31" r="2.8" fill="#06b6d4" stroke="#ffffff" strokeWidth="1" />
+            <circle cx="14" cy="14" r="2.6" fill={lightBg ? '#d97706' : '#fef08a'} />
+            <circle cx="32" cy="8" r="3" fill={lightBg ? '#f59e0b' : '#ffffff'} />
+            <circle cx="50" cy="14" r="2.6" fill={lightBg ? '#d97706' : '#fef08a'} />
           </svg>
-          <span className="relative z-10 text-[9.5px] font-extrabold uppercase text-yellow-200 font-cinzel tracking-wider -mt-1 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]">
+          <span
+            className={`relative z-10 text-[9px] font-extrabold uppercase font-cinzel tracking-wider -mt-1 ${
+              lightBg
+                ? 'text-amber-900'
+                : 'text-yellow-200 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]'
+            }`}
+          >
             CROWN
           </span>
         </div>
@@ -484,11 +559,23 @@ const GrandRoyaleSymbolTile: React.FC<{
     case 'DIAMOND':
       return (
         <div className={`relative flex flex-col items-center justify-center ${wrapCls}`}>
-          <div className={`${auraCls} bg-cyan-400/35`} aria-hidden="true" />
-          <div className="relative z-10 drop-shadow-[0_4px_10px_rgba(6,182,212,0.55)]">
-            <CasinoSlotSymbolArtwork id="diamond" sizeClass={iconSize} />
+          <div className={haloCls} style={makeRadialHalo('rgba(34, 211, 238, 0.32)')} aria-hidden="true" />
+          <div
+            className={`relative z-10 ${
+              lightBg
+                ? 'drop-shadow-[0_3px_5px_rgba(14,116,144,0.3)]'
+                : 'drop-shadow-[0_4px_12px_rgba(6,182,212,0.65)]'
+            }`}
+          >
+            <CasinoSlotSymbolArtwork id="diamond" sizeClass={iconSize} lightBg={lightBg} />
           </div>
-          <span className="relative z-10 text-[9.5px] font-extrabold uppercase text-cyan-200 font-cinzel tracking-wider -mt-1 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]">
+          <span
+            className={`relative z-10 text-[9px] font-extrabold uppercase font-cinzel tracking-wider -mt-1 ${
+              lightBg
+                ? 'text-cyan-900'
+                : 'text-cyan-200 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]'
+            }`}
+          >
             DIAMOND
           </span>
         </div>
@@ -496,26 +583,40 @@ const GrandRoyaleSymbolTile: React.FC<{
     case 'RUBY':
       return (
         <div className={`relative flex flex-col items-center justify-center ${wrapCls}`}>
-          <div className={`${auraCls} bg-rose-500/35`} aria-hidden="true" />
-          <svg viewBox="0 0 64 54" className={`relative z-10 ${iconSize} drop-shadow-[0_4px_10px_rgba(244,63,94,0.55)]`} aria-hidden="true">
+          <div className={haloCls} style={makeRadialHalo('rgba(244, 63, 94, 0.30)')} aria-hidden="true" />
+          <svg
+            viewBox="0 0 64 54"
+            className={`relative z-10 ${iconSize} ${
+              lightBg
+                ? 'drop-shadow-[0_3px_5px_rgba(159,18,57,0.3)]'
+                : 'drop-shadow-[0_4px_12px_rgba(244,63,94,0.6)]'
+            }`}
+            aria-hidden="true"
+          >
             <defs>
               <linearGradient id={`${uid}-rby`} x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#fda4af" />
-                <stop offset="45%" stopColor="#f43f5e" />
+                <stop offset="0%" stopColor={lightBg ? '#fb7185' : '#fda4af'} />
+                <stop offset="45%" stopColor="#e11d48" />
                 <stop offset="100%" stopColor="#881337" />
               </linearGradient>
             </defs>
             <polygon
               points="32,5 52,26 32,47 12,26"
               fill={`url(#${uid}-rby)`}
-              stroke="#ffe4e6"
+              stroke={lightBg ? '#881337' : '#ffe4e6'}
               strokeWidth="2.6"
               strokeLinejoin="round"
             />
             <polygon points="32,12 44,26 32,40 20,26" fill="#fb7185" opacity="0.78" />
-            <polygon points="32,10 40,26 32,26 24,26" fill="#ffffff" opacity="0.72" />
+            <polygon points="32,10 40,26 32,26 24,26" fill="#ffffff" opacity="0.68" />
           </svg>
-          <span className="relative z-10 text-[9.5px] font-extrabold uppercase text-rose-200 font-cinzel tracking-wider -mt-1 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]">
+          <span
+            className={`relative z-10 text-[9px] font-extrabold uppercase font-cinzel tracking-wider -mt-1 ${
+              lightBg
+                ? 'text-rose-900'
+                : 'text-rose-200 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]'
+            }`}
+          >
             RUBY
           </span>
         </div>
@@ -525,28 +626,57 @@ const GrandRoyaleSymbolTile: React.FC<{
     case 'QUEEN':
     case 'JACK': {
       const letter = symbolId[0];
-      const auraTone =
+      const haloRgba =
         symbolId === 'ACE'
-          ? 'bg-amber-400/30'
+          ? 'rgba(244, 114, 182, 0.28)'
           : symbolId === 'KING'
-            ? 'bg-yellow-500/25'
+            ? 'rgba(250, 204, 21, 0.26)'
             : symbolId === 'QUEEN'
-              ? 'bg-lime-400/25'
-              : 'bg-sky-400/25';
-      const gradStops =
-        symbolId === 'ACE'
+              ? 'rgba(163, 230, 53, 0.25)'
+              : 'rgba(56, 189, 248, 0.28)';
+      const gradStops = lightBg
+        ? symbolId === 'ACE'
+          ? ['#fb7185', '#e11d48', '#881337']
+          : symbolId === 'KING'
+            ? ['#fbbf24', '#d97706', '#78350f']
+            : symbolId === 'QUEEN'
+              ? ['#4ade80', '#16a34a', '#14532d']
+              : ['#38bdf8', '#0284c7', '#1e3a8a']
+        : symbolId === 'ACE'
           ? ['#ffffff', '#fde047', '#d97706']
           : symbolId === 'KING'
             ? ['#fef9c3', '#facc15', '#b45309']
             : symbolId === 'QUEEN'
               ? ['#ecfccb', '#a3e635', '#3f6212']
               : ['#e0f2fe', '#38bdf8', '#0369a1'];
+      const letterStroke = lightBg
+        ? symbolId === 'ACE'
+          ? '#4c0519'
+          : symbolId === 'KING'
+            ? '#451a03'
+            : symbolId === 'QUEEN'
+              ? '#052e16'
+              : '#0c4a6e'
+        : '#fef08a';
+      const labelColor = lightBg
+        ? symbolId === 'ACE'
+          ? 'text-rose-900'
+          : symbolId === 'KING'
+            ? 'text-amber-900'
+            : symbolId === 'QUEEN'
+              ? 'text-emerald-900'
+              : 'text-sky-900'
+        : 'text-slate-200 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]';
       return (
         <div className={`relative flex flex-col items-center justify-center ${wrapCls}`}>
-          <div className={`${auraCls} ${auraTone}`} aria-hidden="true" />
+          <div className={haloCls} style={makeRadialHalo(haloRgba)} aria-hidden="true" />
           <svg
             viewBox="0 0 56 46"
-            className={`relative z-10 ${compact ? 'w-9 h-8' : 'w-13 h-11'} drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)]`}
+            className={`relative z-10 ${compact ? 'w-9 h-8' : 'w-12 h-10'} ${
+              lightBg
+                ? 'drop-shadow-[0_2px_3px_rgba(15,23,42,0.22)]'
+                : 'drop-shadow-[0_4px_8px_rgba(0,0,0,0.85)]'
+            }`}
             aria-hidden="true"
           >
             <defs>
@@ -563,7 +693,7 @@ const GrandRoyaleSymbolTile: React.FC<{
               className="font-playfair"
               fontWeight="900"
               fontSize="38"
-              fill="#1e1b18"
+              fill={lightBg ? 'rgba(15,23,42,0.24)' : '#1e1b18'}
             >
               {letter}
             </text>
@@ -575,13 +705,13 @@ const GrandRoyaleSymbolTile: React.FC<{
               fontWeight="900"
               fontSize="38"
               fill={`url(#${uid}-ltr)`}
-              stroke="#fef08a"
+              stroke={letterStroke}
               strokeWidth="1.2"
             >
               {letter}
             </text>
           </svg>
-          <span className="relative z-10 text-[9.5px] font-extrabold uppercase text-slate-200 font-cinzel tracking-wider -mt-0.5 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]">
+          <span className={`relative z-10 text-[9.5px] font-extrabold uppercase font-cinzel tracking-wider -mt-0.5 ${labelColor}`}>
             {symbolId}
           </span>
         </div>
@@ -612,7 +742,6 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
   onDebitCerbuck,
   onSettleCerbuck,
 }) => {
-  const jackpotGradId = useId();
   const variantMeta = CASINO_SLOT_VARIANT_META[variant];
   const mountedRef = useRef(true);
   const timersRef = useRef<number[]>([]);
@@ -837,7 +966,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
   // ===========================================================================
   const isReelMatrixVariant = variant === 'multi_line_3x3' || variant === 'classic_reels';
   const visibleRows = variant === 'multi_line_3x3' ? 4 : 3;
-  const cellHeightPx = variant === 'multi_line_3x3' ? 84 : 112; // Exact 336px viewport height
+  const cellHeightPx = variant === 'multi_line_3x3' ? 78 : 104; // Exact 312px viewport height
 
   const [reelTapes, setReelTapes] = useState<[RoyaleSymbolId[], RoyaleSymbolId[], RoyaleSymbolId[]]>(
     () =>
@@ -874,7 +1003,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
               { col: 1, row: 1 },
               { col: 2, row: 1 },
             ],
-            colorHex: '#fde047',
+            colorHex: '#00f0ff',
           },
           {
             coords: [
@@ -882,7 +1011,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
               { col: 1, row: 2 },
               { col: 2, row: 3 },
             ],
-            colorHex: '#f472b6',
+            colorHex: '#e879f9',
           },
         ]
       : [],
@@ -906,7 +1035,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
             { col: 1, row: 1 },
             { col: 2, row: 1 },
           ],
-          colorHex: '#fde047',
+          colorHex: '#00f0ff',
         },
         {
           coords: [
@@ -914,7 +1043,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
             { col: 1, row: 2 },
             { col: 2, row: 3 },
           ],
-          colorHex: '#f472b6',
+          colorHex: '#e879f9',
         },
       ]);
     } else if (variant === 'classic_reels') {
@@ -955,16 +1084,22 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
           if (idx === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         });
-        ctx.strokeStyle = beam.colorHex;
-        ctx.lineWidth = 5.5;
-        ctx.shadowColor = beam.colorHex;
-        ctx.shadowBlur = 16;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
+
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.36)';
+        ctx.lineWidth = 7.5;
+        ctx.shadowBlur = 0;
+        ctx.stroke();
+
+        ctx.strokeStyle = beam.colorHex;
+        ctx.lineWidth = 5;
+        ctx.shadowColor = beam.colorHex;
+        ctx.shadowBlur = 12;
         ctx.stroke();
 
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.8;
         ctx.shadowBlur = 0;
         ctx.stroke();
       }
@@ -1640,6 +1775,9 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
           ? 'x777 VAULT CHASE'
           : '8-SECTOR WHEEL';
 
+  const isLowCreditAlert =
+    statusMessage.includes('NEED') || statusMessage.includes('INSUFFICIENT');
+
   return (
     <>
       {/* Full-Viewport Coin & Gem Particle Shower Canvas */}
@@ -1651,512 +1789,524 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
 
       <div
         data-slot-bank={variant}
-        className="w-full max-w-[1140px] mx-auto rounded-[26px] bg-[#0e121b]/88 backdrop-blur-2xl border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.62)] text-white overflow-hidden relative"
+        className="slot-perspective-stage w-full max-w-[1160px] mx-auto flex flex-col items-center text-white relative"
       >
-        {/* TOP JACKPOT HEADER */}
-        <header className="relative px-4 sm:px-6 py-4 bg-white/[0.03] border-b border-white/10">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-300/15 border border-amber-300/30 text-amber-300 text-[10px] font-bold font-cinzel uppercase tracking-widest shrink-0">
-                <Crown className="w-3.5 h-3.5 text-amber-300" />
-                {variantMeta.title}
-              </span>
-              <span className="hidden sm:inline-block text-xs font-medium text-slate-400 truncate">
-                {variantMeta.bankLabel} · {modeSubtitle}
-              </span>
-            </div>
-
-            {onClose && (
-              <button
-                type="button"
-                data-grand-casino-close-btn="true"
-                onClick={() => {
-                  setIsAutoSpin(false);
-                  soundEngine.playUiCancel();
-                  onClose();
-                }}
-                aria-label="Exit Slot Machine"
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4 stroke-[2.5]" />
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center">
-            {/* MAJOR JACKPOT */}
-            <div className="lg:col-span-3 flex items-center justify-between lg:justify-center gap-2 bg-white/[0.05] border border-white/10 px-4 py-2 rounded-2xl">
-              <span className="text-xs font-bold text-amber-300/90 font-cinzel tracking-widest">
-                MAJOR:
-              </span>
-              <span className="font-mono-tabular text-base sm:text-lg font-extrabold text-white tracking-wide">
-                {formatCerbuckReadout(jackpots.major)} CerBucks
-              </span>
-            </div>
-
-            {/* GRAND JACKPOT CENTERPIECE */}
-            <div className="lg:col-span-6 text-center px-4 py-2 rounded-2xl border border-amber-300/35 bg-gradient-to-r from-amber-300/10 via-amber-400/15 to-amber-300/10">
-              <div className="flex items-center justify-center gap-1.5">
-                <Gem className="w-3.5 h-3.5 text-amber-300" />
-                <span className="text-xs font-bold tracking-widest text-amber-200 font-cinzel">
-                  GRAND JACKPOT
-                </span>
-                <Gem className="w-3.5 h-3.5 text-amber-300" />
-              </div>
-
-              <svg
-                viewBox="0 0 460 40"
-                className="w-full max-w-[400px] h-8 sm:h-9 mx-auto overflow-visible"
-                role="img"
-                aria-label={`Grand Jackpot ${formatCerbuckReadout(jackpots.grand)} CerBucks`}
-              >
-                <defs>
-                  <linearGradient id={`${jackpotGradId}-jp`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#ffffff" />
-                    <stop offset="45%" stopColor="#fef08a" />
-                    <stop offset="100%" stopColor="#f59e0b" />
-                  </linearGradient>
-                </defs>
-                <text
-                  x="230"
-                  y="31"
-                  textAnchor="middle"
-                  className="font-mono-tabular"
-                  fontWeight="900"
-                  fontSize="30"
-                  fill={`url(#${jackpotGradId}-jp)`}
-                >
-                  {formatCerbuckReadout(jackpots.grand)} CerBucks
-                </text>
-              </svg>
-            </div>
-
-            {/* MINI JACKPOT */}
-            <div className="lg:col-span-3 flex items-center justify-between lg:justify-center gap-2 bg-white/[0.05] border border-white/10 px-4 py-2 rounded-2xl">
-              <span className="text-xs font-bold text-emerald-400 font-cinzel tracking-widest">
-                MINI:
-              </span>
-              <span className="font-mono-tabular text-base sm:text-lg font-extrabold text-white tracking-wide">
-                {formatCerbuckReadout(jackpots.mini)} CerBucks
-              </span>
-            </div>
-          </div>
-        </header>
-
-        {/* BODY CONTENT */}
-        <div className="p-4 sm:p-5 space-y-3.5">
-          {/* CENTER INTERACTIVE 3-COLUMN STAGE */}
-          <section className="grid grid-cols-12 gap-3 items-stretch relative">
-            {/* LEFT STATUS & UTILITY PANEL */}
-            <aside className="col-span-12 lg:col-span-2 flex lg:flex-col justify-between gap-2.5 rounded-2xl bg-white/[0.05] border border-white/10 p-3">
-              <div className="flex-1 lg:flex-initial text-center bg-amber-300/10 border border-amber-300/30 rounded-xl p-2.5 flex flex-col items-center justify-center">
-                <span className="text-[10px] font-bold text-amber-300 uppercase tracking-widest font-cinzel">
-                  Multiplier
-                </span>
-                <div className="text-2xl sm:text-3xl font-black text-white font-cinzel my-0.5 tracking-tight">
-                  {activeMultiplier}X
+        {/* 3D CURVED METALLIC ARCADE CABINET SCREEN HOUSING */}
+        <div className="w-full slot-cabinet-outer-3d">
+          <div className="w-full slot-cabinet-screen p-2.5 sm:p-3.5 relative">
+            {/* TOP MAGENTA NEON JACKPOT MARQUEE WITH CHASING BULBS */}
+            <header className="relative mb-2.5 slot-marquee-frame rounded-2xl px-3 pt-2 pb-2.5">
+              {/* Top Utility Strip: Bank Title + Exit Button */}
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Crown className="w-3.5 h-3.5 text-yellow-300 shrink-0" />
+                  <span className="text-[10.5px] font-black font-cinzel uppercase tracking-widest text-fuchsia-200 whitespace-nowrap shrink-0">
+                    {variantMeta.title}
+                  </span>
+                  <span className="hidden sm:inline-block text-[10.5px] font-medium text-cyan-200/80 truncate">
+                    · {variantMeta.bankLabel} · {modeSubtitle}
+                  </span>
                 </div>
-                <span className="text-[9px] text-emerald-400 font-bold tracking-wider uppercase whitespace-nowrap">
-                  {freeSpinsLeft > 0 ? 'SUPER BOOST' : 'ACTIVE BOOST'}
-                </span>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  playCabinetClick();
-                  setIsPaytableOpen(true);
-                }}
-                className="flex-1 lg:flex-initial w-full rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 py-2 px-3 flex items-center justify-center gap-1.5 text-[11px] font-bold text-slate-100 uppercase tracking-wider font-cinzel whitespace-nowrap cursor-pointer transition-colors"
-              >
-                <BookOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <span>Paytable</span>
-              </button>
-
-              <button
-                type="button"
-                data-active={soundEnabled}
-                onClick={() => {
-                  const next = !soundEnabled;
-                  setSoundEnabled(next);
-                  if (next) soundEngine.playUiClick();
-                }}
-                className={`flex-1 lg:flex-initial w-full rounded-full border py-2 px-3 flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-wider font-cinzel whitespace-nowrap cursor-pointer transition-colors ${
-                  soundEnabled
-                    ? 'bg-emerald-400/15 border-emerald-400/35 text-emerald-300 hover:bg-emerald-400/25'
-                    : 'bg-white/[0.05] border-white/10 text-slate-400 hover:bg-white/[0.1]'
-                }`}
-              >
-                {soundEnabled ? (
-                  <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                ) : (
-                  <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                {onClose && (
+                  <button
+                    type="button"
+                    data-grand-casino-close-btn="true"
+                    onClick={() => {
+                      setIsAutoSpin(false);
+                      soundEngine.playUiCancel();
+                      onClose();
+                    }}
+                    aria-label="Exit Slot Machine"
+                    className="w-7 h-7 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-cyan-400/60 text-cyan-200 hover:text-white flex items-center justify-center shadow-[0_0_10px_rgba(6,182,212,0.3)] active:scale-95 transition-all cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5 stroke-[2.6]" />
+                  </button>
                 )}
-                <span>{soundEnabled ? 'Sound: On' : 'Sound: Off'}</span>
-              </button>
-
-              <div className="hidden lg:flex flex-col items-center justify-center text-slate-400 pt-2 border-t border-white/10 text-center">
-                <Gem className="w-4 h-4 text-amber-300" />
-                <span className="text-[8.5px] font-bold tracking-widest text-slate-300 mt-1 uppercase font-cinzel">
-                  {variantMeta.bankLabel}
-                </span>
               </div>
-            </aside>
 
-            {/* CENTER VIEWPORT */}
-            <div className="col-span-12 lg:col-span-8 relative rounded-2xl overflow-hidden bg-[#070a12]/90 border border-white/15 shadow-inner h-[336px]">
-              {/* BANK 3 & BANK 2: REEL DRUMS */}
-              {isReelMatrixVariant && (
-                <>
-                  <canvas
-                    ref={paylineCanvasRef}
-                    className="pointer-events-none absolute inset-0 w-full h-full z-30"
+              {/* Chasing Neon Marquee Bulbs */}
+              <div
+                className="flex justify-between items-center px-3 mb-2.5"
+                aria-hidden="true"
+              >
+                {Array.from({ length: 19 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className={`slot-lamp-3d ${idx % 2 === 1 && idx > 11 ? 'hidden sm:block' : ''}`}
                   />
+                ))}
+              </div>
 
-                  {/* Center Payline Illuminated Guide Bar for Classic 3-Reel Bank */}
-                  {variant === 'classic_reels' && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[112px] border-y border-amber-300/45 bg-amber-300/[0.06] z-10"
-                    />
+              {/* 3-Column Progressive Jackpot Display Row */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-center pt-1">
+                {/* MAJOR JACKPOT */}
+                <div className="lg:col-span-3 flex items-center justify-between lg:justify-center gap-1.5 bg-gradient-to-r from-purple-950/90 to-fuchsia-950/85 border-2 border-fuchsia-500/75 px-3 py-1.5 rounded-xl shadow-[0_0_16px_rgba(217,70,239,0.35)]">
+                  <span className="text-[11px] font-black text-fuchsia-300 font-cinzel tracking-widest shrink-0">
+                    MAJOR:
+                  </span>
+                  <span className="font-mono-tabular text-sm sm:text-base font-extrabold text-fuchsia-100 tracking-wide whitespace-nowrap">
+                    {formatCerbuckReadout(jackpots.major)} CerBucks
+                  </span>
+                </div>
+
+                {/* GRAND JACKPOT CENTERPIECE */}
+                <div className="lg:col-span-6 relative text-center px-4 pt-2 pb-1 rounded-2xl border-2 border-fuchsia-400 bg-gradient-to-b from-[#3b0764]/95 via-[#1f0933]/95 to-[#2e1065]/95 shadow-[0_0_28px_rgba(217,70,239,0.65)]">
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 flex items-center justify-center pointer-events-none">
+                    <div className="px-3 py-0.5 bg-gradient-to-b from-fuchsia-400 via-purple-600 to-indigo-900 rounded-full border border-fuchsia-200 shadow-[0_4px_12px_rgba(0,0,0,0.85)] flex items-center gap-1.5 whitespace-nowrap">
+                      <Crown className="w-3 h-3 text-yellow-300 shrink-0" />
+                      <span className="text-[8.5px] font-black tracking-widest text-fuchsia-100 font-cinzel uppercase">
+                        ROYALE JACKPOT
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-center gap-1.5 mt-0.5">
+                    <Gem className="w-3 h-3 text-cyan-300 shrink-0" />
+                    <span className="text-[11px] font-black tracking-widest text-fuchsia-200 font-cinzel">
+                      GRAND JACKPOT
+                    </span>
+                    <Gem className="w-3 h-3 text-cyan-300 shrink-0" />
+                  </div>
+
+                  <div
+                    className="font-mono-tabular text-2xl sm:text-[26px] font-black tracking-wide leading-tight whitespace-nowrap slot-magenta-gradient-text"
+                    role="status"
+                    aria-label={`Grand Jackpot ${formatCerbuckReadout(jackpots.grand)} CerBucks`}
+                  >
+                    {formatCerbuckReadout(jackpots.grand)} CerBucks
+                  </div>
+                </div>
+
+                {/* MINI JACKPOT */}
+                <div className="lg:col-span-3 flex items-center justify-between lg:justify-center gap-1.5 bg-gradient-to-r from-cyan-950/90 to-teal-950/85 border-2 border-cyan-400/75 px-3 py-1.5 rounded-xl shadow-[0_0_16px_rgba(6,182,212,0.35)]">
+                  <span className="text-[11px] font-black text-cyan-300 font-cinzel tracking-widest shrink-0">
+                    MINI:
+                  </span>
+                  <span className="font-mono-tabular text-sm sm:text-base font-extrabold text-cyan-100 tracking-wide whitespace-nowrap">
+                    {formatCerbuckReadout(jackpots.mini)} CerBucks
+                  </span>
+                </div>
+              </div>
+            </header>
+
+            {/* CENTER 3-COLUMN INTERACTIVE STAGE */}
+            <section className="grid grid-cols-12 gap-2.5 items-stretch relative">
+              {/* LEFT STATUS & UTILITY PANEL */}
+              <aside className="col-span-12 lg:col-span-2 flex lg:flex-col justify-between gap-2 slot-gilded-frame rounded-2xl p-2.5">
+                <div className="flex-1 lg:flex-initial text-center bg-gradient-to-b from-[#1e2639] to-[#0f131e] border-2 border-cyan-400/65 rounded-xl p-2.5 shadow-[0_0_15px_rgba(6,182,212,0.24)] flex flex-col items-center justify-center relative overflow-hidden">
+                  <span className="text-[10px] font-bold text-cyan-300 uppercase tracking-widest font-cinzel">
+                    Multiplier
+                  </span>
+                  <div className="text-2xl sm:text-3xl font-black text-cyan-200 font-cinzel my-0.5 tracking-tight drop-shadow-[0_2px_10px_rgba(6,182,212,0.65)]">
+                    {activeMultiplier}X
+                  </div>
+                  <span className="text-[9px] text-fuchsia-300 font-bold tracking-wider uppercase whitespace-nowrap">
+                    {freeSpinsLeft > 0 ? 'SUPER BOOST' : 'ACTIVE BOOST'}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playCabinetClick();
+                    setIsPaytableOpen(true);
+                  }}
+                  className="flex-1 lg:flex-initial w-full slot-tactile-btn slot-btn-steel rounded-xl py-2 px-3 flex items-center justify-center gap-1.5 text-[11px] font-bold text-slate-100 uppercase tracking-wider font-cinzel whitespace-nowrap"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                  <span>Paytable</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-active={soundEnabled}
+                  onClick={() => {
+                    const next = !soundEnabled;
+                    setSoundEnabled(next);
+                    if (next) soundEngine.playUiClick();
+                  }}
+                  className="flex-1 lg:flex-initial w-full slot-tactile-btn slot-btn-steel rounded-xl py-2 px-3 flex items-center justify-center gap-1.5 text-[11px] font-bold text-slate-100 uppercase tracking-wider font-cinzel whitespace-nowrap"
+                >
+                  {soundEnabled ? (
+                    <Volume2 className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                  ) : (
+                    <VolumeX className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   )}
+                  <span>{soundEnabled ? 'SOUND: ON' : 'SOUND: OFF'}</span>
+                </button>
 
-                  <div className="grid grid-cols-3 h-[336px] relative divide-x divide-white/10">
-                    {([0, 1, 2] as const).map((colIdx) => {
-                      const colSpinning = spinningCols[colIdx];
-                      const tape = reelTapes[colIdx];
-                      const rowClass = variant === 'multi_line_3x3' ? 'h-[84px]' : 'h-[112px]';
+                <div className="hidden lg:flex flex-col items-center justify-center text-slate-300 pt-1.5 border-t border-slate-700/60 text-center">
+                  <Gem className="w-4 h-4 text-fuchsia-400 drop-shadow-[0_0_8px_rgba(217,70,239,0.75)]" />
+                  <span className="text-[8.5px] font-bold tracking-widest text-slate-300 mt-1 uppercase font-cinzel">
+                    {variantMeta.bankLabel}
+                  </span>
+                </div>
+              </aside>
 
-                      return (
-                        <div
-                          key={colIdx}
-                          className={`relative overflow-hidden h-[336px] bg-gradient-to-b from-black/35 via-white/[0.02] to-black/35 ${
-                            colSpinning ? 'shadow-[inset_0_0_24px_rgba(252,211,77,0.14)]' : ''
-                          }`}
-                        >
+              {/* CENTER CYLINDRICAL REEL / LUCKY DRAW / WHEEL VIEWPORT */}
+              <div className="col-span-12 lg:col-span-8 relative rounded-2xl overflow-hidden slot-gilded-frame slot-reels-viewport h-[312px]">
+                {/* BANK 3 & BANK 2: REEL DRUMS */}
+                {isReelMatrixVariant && (
+                  <>
+                    <canvas
+                      ref={paylineCanvasRef}
+                      className="pointer-events-none absolute inset-0 w-full h-full z-30"
+                    />
+
+                    {/* Center Payline Illuminated Guide Bar for Classic 3-Reel Bank */}
+                    {variant === 'classic_reels' && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[104px] border-y-2 border-cyan-500/45 bg-cyan-400/[0.08] shadow-[inset_0_0_20px_rgba(6,182,212,0.12)] z-10"
+                      />
+                    )}
+
+                    <div className="grid grid-cols-3 h-[312px] relative divide-x-2 divide-slate-300/85">
+                      {([0, 1, 2] as const).map((colIdx) => {
+                        const colSpinning = spinningCols[colIdx];
+                        const tape = reelTapes[colIdx];
+                        const rowClass = variant === 'multi_line_3x3' ? 'h-[78px]' : 'h-[104px]';
+
+                        return (
                           <div
-                            ref={(el) => {
-                              stripDomRefs.current[colIdx] = el;
-                            }}
-                            className={`will-change-transform absolute top-0 left-0 w-full ${
-                              colSpinning ? 'slot-spinning-blur' : ''
+                            key={colIdx}
+                            className={`relative overflow-hidden h-[312px] slot-reel-drum-3d ${
+                              colSpinning ? 'shadow-[inset_0_0_24px_rgba(6,182,212,0.22)]' : ''
                             }`}
                           >
-                            {tape.map((symId, rowIdx) => {
-                              const isHighlighted =
-                                !colSpinning && winningCellKeys.has(`${colIdx}-${rowIdx}`);
-                              return (
-                                <div
-                                  key={`${colIdx}-${rowIdx}-${symId}`}
-                                  className={`${rowClass} flex items-center justify-center px-2 border-b border-white/[0.04] select-none`}
-                                >
-                                  <GrandRoyaleSymbolTile
-                                    symbolId={symId}
-                                    highlighted={isHighlighted}
-                                  />
-                                </div>
-                              );
-                            })}
+                            <div
+                              ref={(el) => {
+                                stripDomRefs.current[colIdx] = el;
+                              }}
+                              className={`will-change-transform absolute top-0 left-0 w-full ${
+                                colSpinning ? 'slot-spinning-blur' : ''
+                              }`}
+                            >
+                              {tape.map((symId, rowIdx) => {
+                                const isHighlighted =
+                                  !colSpinning && winningCellKeys.has(`${colIdx}-${rowIdx}`);
+                                return (
+                                  <div
+                                    key={`${colIdx}-${rowIdx}-${symId}`}
+                                    className={`${rowClass} border-b border-slate-200/75 flex items-center justify-center px-2 select-none`}
+                                  >
+                                    <GrandRoyaleSymbolTile
+                                      symbolId={symId}
+                                      highlighted={isHighlighted}
+                                      lightBg
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+
+                {/* BANK 1: LUCKY DRAW 4x4 CHASE + x777 CERBUCK VAULT */}
+                {variant === 'lucky_draw' && (
+                  <div className="relative z-20 h-full grid grid-cols-4 grid-rows-4 gap-2 p-2.5 bg-gradient-to-b from-slate-100 via-white to-slate-100">
+                    {Array.from({ length: 16 }).map((_, flatIdx) => {
+                      const r = Math.floor(flatIdx / 4);
+                      const c = flatIdx % 4;
+                      if ((r === 1 || r === 2) && (c === 1 || c === 2)) {
+                        if (r === 1 && c === 1) {
+                          return (
+                            <div
+                              key="vault-core"
+                              className="col-span-2 row-span-2 rounded-2xl border-2 border-fuchsia-500 bg-gradient-to-b from-[#2e1065] via-[#1b0b3a] to-[#0f0624] p-2.5 flex flex-col items-center justify-between shadow-[0_8px_22px_rgba(88,28,135,0.35)]"
+                            >
+                              <div className="w-full flex items-center justify-between text-[10px] font-cinzel font-bold tracking-widest">
+                                <span className="text-fuchsia-200">VAULT REACTOR</span>
+                                <span className="text-cyan-300 font-mono-tabular">x777</span>
+                              </div>
+
+                              <div className="flex flex-col items-center my-0.5">
+                                <CasinoSlotSymbolArtwork id="vault" sizeClass="w-11 h-11" />
+                                <div className="font-mono-tabular text-base font-extrabold text-cyan-200 mt-0.5">
+                                  {(currentBet * 777).toLocaleString()} CerBucks
+                                </div>
+                              </div>
+
+                              <div className="w-full space-y-1">
+                                <div className="flex items-center justify-between text-[9.5px] font-bold">
+                                  <span className="text-slate-300 uppercase font-cinzel">Charge</span>
+                                  <span className="font-mono-tabular text-emerald-400">
+                                    {ldVaultPct}%
+                                  </span>
+                                </div>
+                                <svg
+                                  viewBox="0 0 200 10"
+                                  className="w-full h-2.5 rounded-full overflow-hidden bg-slate-900 border border-cyan-500/35"
+                                  aria-hidden="true"
+                                >
+                                  <rect
+                                    x="0"
+                                    y="0"
+                                    width={Math.max(4, Math.round(ldVaultPct * 2))}
+                                    height="10"
+                                    rx="5"
+                                    fill="#22d3ee"
+                                  />
+                                </svg>
+                              </div>
+                            </div>
+                          );
+                        }
+                        return null;
+                      }
+
+                      const tile = LUCKY_DRAW_TILES.find((t) => t.gridRow === r && t.gridCol === c)!;
+                      const active = ldActiveTileIdx === tile.index;
+                      return (
+                        <div
+                          key={tile.index}
+                          className={`rounded-xl border-2 flex flex-col items-center justify-center px-1.5 py-0.5 transition-all duration-75 ${
+                            active
+                              ? 'bg-cyan-100 border-cyan-500 scale-[1.04] shadow-[0_0_18px_rgba(6,182,212,0.5)] z-10'
+                              : 'bg-white border-slate-300 shadow-sm'
+                          }`}
+                        >
+                          <CasinoSlotSymbolArtwork id={tile.iconKey} sizeClass="w-6 h-6" lightBg />
+                          <span className="font-mono-tabular text-[11px] font-extrabold text-slate-900 leading-tight">
+                            {tile.label}
+                          </span>
+                          <span className="text-[8px] font-cinzel font-bold text-fuchsia-700 tracking-wider uppercase truncate max-w-full">
+                            {tile.sublabel}
+                          </span>
                         </div>
                       );
                     })}
                   </div>
-                </>
-              )}
+                )}
 
-              {/* BANK 1: LUCKY DRAW 4x4 CHASE + x777 CERBUCK VAULT */}
-              {variant === 'lucky_draw' && (
-                <div className="relative z-20 h-full grid grid-cols-4 grid-rows-4 gap-2 p-3 bg-[#090d17]">
-                  {Array.from({ length: 16 }).map((_, flatIdx) => {
-                    const r = Math.floor(flatIdx / 4);
-                    const c = flatIdx % 4;
-                    if ((r === 1 || r === 2) && (c === 1 || c === 2)) {
-                      if (r === 1 && c === 1) {
-                        return (
-                          <div
-                            key="vault-core"
-                            className="col-span-2 row-span-2 rounded-2xl border border-amber-300/45 bg-gradient-to-b from-amber-300/15 via-white/[0.04] to-black/40 p-3 flex flex-col items-center justify-between"
-                          >
-                            <div className="w-full flex items-center justify-between text-[10px] font-cinzel font-bold tracking-widest">
-                              <span className="text-amber-200">VAULT REACTOR</span>
-                              <span className="text-amber-300 font-mono-tabular">x777</span>
-                            </div>
+                {/* BANK 4: EMERALD 50X FORTUNE WHEEL */}
+                {variant === 'fortune_wheel' && (
+                  <div className="relative z-20 h-full flex items-center justify-center bg-gradient-to-b from-slate-100 via-white to-slate-100 px-4">
+                    <div className="hidden sm:flex flex-col gap-2.5 mr-6 text-left">
+                      <div className="px-3.5 py-2.5 rounded-xl bg-white border-2 border-cyan-500/65 shadow-sm">
+                        <div className="text-[9px] font-cinzel font-bold text-cyan-800 uppercase tracking-widest">
+                          Top Wedge Prize
+                        </div>
+                        <div className="font-mono-tabular text-lg font-extrabold text-emerald-700">
+                          {(currentBet * 50 * (activeMultiplier / 3)).toFixed(0)} CerBucks
+                        </div>
+                      </div>
+                      <div className="px-3.5 py-2.5 rounded-xl bg-white border-2 border-fuchsia-500/55 shadow-sm">
+                        <div className="text-[9px] font-cinzel font-bold text-fuchsia-800 uppercase tracking-widest">
+                          50x Wedge Bonus
+                        </div>
+                        <div className="text-xs font-bold text-slate-800">+3 Free Spins</div>
+                      </div>
+                    </div>
 
-                            <div className="flex flex-col items-center my-0.5">
-                              <CasinoSlotSymbolArtwork id="vault" sizeClass="w-12 h-12" />
-                              <div className="font-mono-tabular text-base sm:text-lg font-extrabold text-emerald-300 mt-0.5">
-                                {(currentBet * 777).toLocaleString()} CerBucks
-                              </div>
-                            </div>
+                    <svg
+                      viewBox="0 0 260 272"
+                      className="w-[260px] h-[270px] drop-shadow-[0_10px_20px_rgba(15,23,42,0.28)]"
+                      aria-label="Emerald Fortune Spin Wheel"
+                    >
+                      <circle cx="130" cy="142" r="118" fill="#090d16" stroke="#22d3ee" strokeWidth="3.5" />
+                      <circle cx="130" cy="142" r="111" fill="#0f172a" stroke="#e879f9" strokeWidth="2.5" />
 
-                            <div className="w-full space-y-1">
-                              <div className="flex items-center justify-between text-[9.5px] font-bold">
-                                <span className="text-slate-300 uppercase font-cinzel">Charge</span>
-                                <span className="font-mono-tabular text-emerald-400">
-                                  {ldVaultPct}%
-                                </span>
-                              </div>
-                              <svg
-                                viewBox="0 0 200 10"
-                                className="w-full h-2.5 rounded-full overflow-hidden bg-white/10"
-                                aria-hidden="true"
+                      <g transform={`rotate(${wheelAngleDeg.toFixed(2)} 130 142)`}>
+                        {FORTUNE_WHEEL_SECTORS.map((sec, idx) => {
+                          const sliceAngle = 360 / FORTUNE_WHEEL_SECTORS.length;
+                          const startRad = ((idx * sliceAngle - 90) * Math.PI) / 180;
+                          const endRad = (((idx + 1) * sliceAngle - 90) * Math.PI) / 180;
+                          const r = 104;
+                          const x1 = 130 + r * Math.cos(startRad);
+                          const y1 = 142 + r * Math.sin(startRad);
+                          const x2 = 130 + r * Math.cos(endRad);
+                          const y2 = 142 + r * Math.sin(endRad);
+                          const midDeg = idx * sliceAngle + sliceAngle * 0.5;
+                          const pegX = 130 + 106 * Math.cos(startRad);
+                          const pegY = 142 + 106 * Math.sin(startRad);
+                          const wedgeFill =
+                            sec.multiplier >= 50
+                              ? '#eab308'
+                              : sec.multiplier >= 15
+                                ? '#be123c'
+                                : sec.multiplier >= 8
+                                  ? '#7e22ce'
+                                  : sec.multiplier >= 5
+                                    ? '#047857'
+                                    : sec.multiplier >= 3
+                                      ? '#0369a1'
+                                      : sec.multiplier >= 2
+                                        ? '#0f766e'
+                                        : '#1e293b';
+
+                          return (
+                            <g key={sec.index}>
+                              <path
+                                d={`M130,142 L${x1.toFixed(2)},${y1.toFixed(2)} A${r},${r} 0 0,1 ${x2.toFixed(2)},${y2.toFixed(2)} Z`}
+                                fill={wedgeFill}
+                                stroke="#94a3b8"
+                                strokeWidth="1.2"
+                              />
+                              <text
+                                x="130"
+                                y="62"
+                                textAnchor="middle"
+                                fontWeight="900"
+                                fontSize="12.5"
+                                fill={sec.multiplier >= 50 ? '#0f172a' : '#f8fafc'}
+                                transform={`rotate(${midDeg} 130 142)`}
                               >
-                                <rect
-                                  x="0"
-                                  y="0"
-                                  width={Math.max(4, Math.round(ldVaultPct * 2))}
-                                  height="10"
-                                  rx="5"
-                                  fill="#34d399"
-                                />
-                              </svg>
-                            </div>
-                          </div>
-                        );
-                      }
-                      return null;
-                    }
+                                {sec.label}
+                              </text>
+                              <circle
+                                cx={pegX}
+                                cy={pegY}
+                                r="3.8"
+                                fill="#67e8f9"
+                                stroke="#0f172a"
+                                strokeWidth="1.6"
+                              />
+                            </g>
+                          );
+                        })}
+                        <circle cx="130" cy="142" r="22" fill="#0f172a" stroke="#38bdf8" strokeWidth="3.5" />
+                        <circle cx="130" cy="142" r="9" fill="#34d399" />
+                      </g>
 
-                    const tile = LUCKY_DRAW_TILES.find((t) => t.gridRow === r && t.gridCol === c)!;
-                    const active = ldActiveTileIdx === tile.index;
-                    return (
-                      <div
-                        key={tile.index}
-                        className={`rounded-xl border flex flex-col items-center justify-center px-1.5 py-1 transition-all duration-75 ${
-                          active
-                            ? 'bg-amber-300/25 border-amber-300 scale-[1.04] shadow-[0_0_20px_rgba(252,211,77,0.4)] z-10'
-                            : 'bg-white/[0.05] border-white/10'
-                        }`}
-                      >
-                        <CasinoSlotSymbolArtwork id={tile.iconKey} sizeClass="w-7 h-7" />
-                        <span className="font-mono-tabular text-xs font-extrabold text-white leading-tight">
-                          {tile.label}
-                        </span>
-                        <span className="text-[8.5px] font-cinzel font-bold text-amber-300/90 tracking-wider uppercase truncate max-w-full">
-                          {tile.sublabel}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* BANK 4: EMERALD 50X FORTUNE WHEEL */}
-              {variant === 'fortune_wheel' && (
-                <div className="relative z-20 h-full flex items-center justify-center bg-gradient-to-b from-[#0b1f1c] via-[#091419] to-[#070a12] px-4">
-                  <div className="hidden sm:flex flex-col gap-2.5 mr-6 text-left">
-                    <div className="px-3.5 py-2.5 rounded-2xl bg-white/[0.05] border border-emerald-400/35">
-                      <div className="text-[9px] font-cinzel text-emerald-300 uppercase tracking-widest">
-                        Top Wedge Prize
-                      </div>
-                      <div className="font-mono-tabular text-lg font-extrabold text-amber-300">
-                        {(currentBet * 50 * (activeMultiplier / 3)).toFixed(0)} CerBucks
-                      </div>
-                    </div>
-                    <div className="px-3.5 py-2.5 rounded-2xl bg-white/[0.05] border border-white/10">
-                      <div className="text-[9px] font-cinzel text-slate-300 uppercase tracking-widest">
-                        50x Wedge Bonus
-                      </div>
-                      <div className="text-xs font-bold text-emerald-300">+3 Free Spins</div>
-                    </div>
+                      <g transform={`rotate(${flapperTiltDeg.toFixed(1)} 130 18)`}>
+                        <circle cx="130" cy="18" r="6" fill="#38bdf8" stroke="#0f172a" strokeWidth="2" />
+                        <polygon
+                          points="130,44 119,19 141,19"
+                          fill="#f43f5e"
+                          stroke="#fef08a"
+                          strokeWidth="2"
+                          strokeLinejoin="round"
+                        />
+                      </g>
+                    </svg>
                   </div>
-
-                  <svg
-                    viewBox="0 0 260 272"
-                    className="w-[270px] h-[282px] drop-shadow-[0_10px_25px_rgba(0,0,0,0.75)]"
-                    aria-label="Emerald Fortune Spin Wheel"
-                  >
-                    <circle cx="130" cy="142" r="118" fill="#090d16" stroke="#34d399" strokeWidth="3.5" />
-                    <circle cx="130" cy="142" r="111" fill="#0f172a" stroke="#fcd34d" strokeWidth="2.5" />
-
-                    <g transform={`rotate(${wheelAngleDeg.toFixed(2)} 130 142)`}>
-                      {FORTUNE_WHEEL_SECTORS.map((sec, idx) => {
-                        const sliceAngle = 360 / FORTUNE_WHEEL_SECTORS.length;
-                        const startRad = ((idx * sliceAngle - 90) * Math.PI) / 180;
-                        const endRad = (((idx + 1) * sliceAngle - 90) * Math.PI) / 180;
-                        const r = 104;
-                        const x1 = 130 + r * Math.cos(startRad);
-                        const y1 = 142 + r * Math.sin(startRad);
-                        const x2 = 130 + r * Math.cos(endRad);
-                        const y2 = 142 + r * Math.sin(endRad);
-                        const midDeg = idx * sliceAngle + sliceAngle * 0.5;
-                        const pegX = 130 + 106 * Math.cos(startRad);
-                        const pegY = 142 + 106 * Math.sin(startRad);
-                        const wedgeFill =
-                          sec.multiplier >= 50
-                            ? '#eab308'
-                            : sec.multiplier >= 15
-                              ? '#be123c'
-                              : sec.multiplier >= 8
-                                ? '#7e22ce'
-                                : sec.multiplier >= 5
-                                  ? '#047857'
-                                  : sec.multiplier >= 3
-                                    ? '#0369a1'
-                                    : sec.multiplier >= 2
-                                      ? '#0f766e'
-                                      : '#1e293b';
-
-                        return (
-                          <g key={sec.index}>
-                            <path
-                              d={`M130,142 L${x1.toFixed(2)},${y1.toFixed(2)} A${r},${r} 0 0,1 ${x2.toFixed(2)},${y2.toFixed(2)} Z`}
-                              fill={wedgeFill}
-                              stroke="#94a3b8"
-                              strokeWidth="1.2"
-                            />
-                            <text
-                              x="130"
-                              y="62"
-                              textAnchor="middle"
-                              fontWeight="900"
-                              fontSize="12.5"
-                              fill={sec.multiplier >= 50 ? '#0f172a' : '#f8fafc'}
-                              transform={`rotate(${midDeg} 130 142)`}
-                            >
-                              {sec.label}
-                            </text>
-                            <circle
-                              cx={pegX}
-                              cy={pegY}
-                              r="3.8"
-                              fill="#fef08a"
-                              stroke="#0f172a"
-                              strokeWidth="1.6"
-                            />
-                          </g>
-                        );
-                      })}
-                      <circle cx="130" cy="142" r="22" fill="#0f172a" stroke="#fcd34d" strokeWidth="3.5" />
-                      <circle cx="130" cy="142" r="9" fill="#34d399" />
-                    </g>
-
-                    <g transform={`rotate(${flapperTiltDeg.toFixed(1)} 130 18)`}>
-                      <circle cx="130" cy="18" r="6" fill="#fcd34d" stroke="#0f172a" strokeWidth="2" />
-                      <polygon
-                        points="130,44 119,19 141,19"
-                        fill="#f43f5e"
-                        stroke="#fef08a"
-                        strokeWidth="2"
-                        strokeLinejoin="round"
-                      />
-                    </g>
-                  </svg>
-                </div>
-              )}
-            </div>
-
-            {/* RIGHT STATUS PANEL */}
-            <aside className="col-span-12 lg:col-span-2 flex lg:flex-col justify-between gap-2.5 rounded-2xl bg-white/[0.05] border border-white/10 p-3">
-              <div className="flex-1 lg:flex-initial bg-white/[0.04] border border-white/10 rounded-xl p-2.5">
-                <h4 className="text-[9.5px] font-bold tracking-widest text-amber-300 uppercase text-center border-b border-white/10 pb-1 mb-1.5 font-cinzel">
-                  Recent Winners
-                </h4>
-                <div className="text-[11px] space-y-1 font-mono-tabular text-slate-300 leading-tight">
-                  {recentWinners.map((w, idx) => (
-                    <div key={`${w.initials}-${idx}`} className="flex justify-between gap-1">
-                      <span className={w.initials === 'YOU' ? 'text-amber-300 font-bold' : ''}>
-                        {w.initials}
-                      </span>
-                      <span className="text-emerald-400 font-bold">+{w.amountCerbuck} CerBucks</span>
-                    </div>
-                  ))}
-                </div>
+                )}
               </div>
 
-              <div className="flex-1 lg:flex-initial text-center bg-emerald-400/10 border border-emerald-400/25 rounded-xl p-2.5 flex flex-col items-center justify-center">
-                <span className="text-[10px] font-bold text-emerald-300 uppercase tracking-widest font-cinzel">
-                  Free Spins
-                </span>
-                <div className="flex items-center gap-1 my-0.5">
-                  <Zap className="w-4 h-4 text-amber-300 fill-amber-300" />
-                  <span className="text-2xl sm:text-3xl font-black text-white font-cinzel">
-                    {freeSpinsLeft}
+              {/* RIGHT STATUS PANEL */}
+              <aside className="col-span-12 lg:col-span-2 flex lg:flex-col justify-between gap-2 slot-gilded-frame rounded-2xl p-2.5">
+                <div className="flex-1 lg:flex-initial bg-[#0d111a]/95 border border-slate-700/75 rounded-xl p-2.5 shadow-inner">
+                  <h4 className="text-[9.5px] font-black tracking-widest text-cyan-300 uppercase text-center border-b border-slate-700/70 pb-1 mb-1.5 font-cinzel">
+                    Recent Winners
+                  </h4>
+                  <div className="text-[11px] space-y-1 font-mono-tabular text-slate-200 leading-tight">
+                    {recentWinners.map((w, idx) => (
+                      <div key={`${w.initials}-${idx}`} className="flex justify-between gap-1">
+                        <span className={w.initials === 'YOU' ? 'text-cyan-300 font-bold' : ''}>
+                          {w.initials}
+                        </span>
+                        <span className="text-emerald-400 font-bold whitespace-nowrap">
+                          +{w.amountCerbuck}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex-1 lg:flex-initial text-center bg-gradient-to-b from-[#2e1045] to-[#12071f] border-2 border-fuchsia-500/75 rounded-xl p-2.5 shadow-[0_0_15px_rgba(217,70,239,0.28)] flex flex-col items-center justify-center">
+                  <span className="text-[10px] font-bold text-fuchsia-300 uppercase tracking-widest font-cinzel">
+                    Free Spins
+                  </span>
+                  <div className="flex items-center gap-1 my-0.5">
+                    <Zap className="w-4 h-4 text-yellow-300 fill-yellow-300" />
+                    <span className="text-2xl sm:text-3xl font-black text-fuchsia-100 font-cinzel">
+                      {freeSpinsLeft}
+                    </span>
+                  </div>
+                  <span className="text-[9px] text-cyan-200 font-bold tracking-wider uppercase">
+                    REMAINING
                   </span>
                 </div>
-                <span className="text-[9px] text-slate-300 font-bold tracking-wider uppercase">
-                  Remaining
-                </span>
-              </div>
 
-              <div className="flex-1 lg:flex-initial bg-white/[0.04] border border-white/10 rounded-xl px-2.5 py-2 text-center text-[10.5px] font-bold text-amber-200 font-cinzel flex items-center justify-center leading-tight">
-                {statusMessage}
-              </div>
-            </aside>
-          </section>
+                <div
+                  className={`flex-1 lg:flex-initial bg-slate-900/90 border rounded-xl px-2 py-2 text-center text-[10.5px] font-bold font-cinzel flex items-center justify-center leading-tight ${
+                    isLowCreditAlert
+                      ? 'border-rose-400/65 text-rose-300 shadow-[0_0_12px_rgba(244,63,94,0.25)]'
+                      : lastWinCerbuck > 0
+                        ? 'border-emerald-400/65 text-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.25)]'
+                        : 'border-cyan-500/50 text-cyan-300'
+                  }`}
+                >
+                  {statusMessage}
+                </div>
+              </aside>
+            </section>
 
-          {/* READOUTS: CREDITS & WIN */}
-          <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-white/[0.05] border border-white/10">
-              <div className="flex items-center gap-2">
-                <span className="font-cinzel text-xs sm:text-sm font-bold text-amber-300 tracking-widest uppercase">
+            {/* DIGITAL LED READOUTS: CREDITS & WIN */}
+            <section className="mt-2.5 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div className="flex items-center justify-between gap-2 px-4 py-2 slot-led-box rounded-xl">
+                <span className="font-cinzel text-xs sm:text-sm font-bold text-cyan-400 tracking-widest uppercase">
                   CREDITS:
                 </span>
+                <span className="font-mono-tabular text-xl sm:text-2xl font-black text-cyan-300 tracking-wide whitespace-nowrap">
+                  {formatCerbuckReadout(cerbuckBalance)} CerBucks
+                </span>
               </div>
-              <span className="font-mono-tabular text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-                {formatCerbuckReadout(cerbuckBalance)} CerBucks
-              </span>
-            </div>
 
-            <div className="flex items-center justify-between px-4 py-2.5 rounded-2xl bg-white/[0.05] border border-white/10">
-              <span className="font-cinzel text-xs sm:text-sm font-bold text-emerald-400 tracking-widest uppercase">
-                WIN:
-              </span>
-              <span className="font-mono-tabular text-xl sm:text-2xl font-extrabold text-emerald-400 tracking-tight">
-                {formatCerbuckReadout(lastWinCerbuck)} CerBucks
-              </span>
-            </div>
-          </section>
+              <div className="flex items-center justify-between gap-2 px-4 py-2 slot-led-box rounded-xl">
+                <span className="font-cinzel text-xs sm:text-sm font-bold text-emerald-400 tracking-widest uppercase">
+                  WIN:
+                </span>
+                <span className="font-mono-tabular text-xl sm:text-2xl font-black text-emerald-300 tracking-wide whitespace-nowrap">
+                  {formatCerbuckReadout(lastWinCerbuck)} CerBucks
+                </span>
+              </div>
+            </section>
+          </div>
+        </div>
 
-          {/* BOTTOM CONTROL DECK */}
-          <footer className="w-full rounded-2xl bg-white/[0.05] border border-white/10 px-4 py-3">
+        {/* PHYSICAL MECHANICAL HINGE + 3D SLOPED ERGONOMIC STEEL CONSOLE DECK */}
+        <div className="slot-hinge-neck-3d mx-auto" aria-hidden="true" />
+        <footer className="w-[98%] sm:w-[99%] mx-auto -mt-0.5">
+          <div className="slot-tactile-console-3d px-3 sm:px-5 py-3 sm:py-3.5">
             <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
-              {/* Left Auxiliary Controls: TURBO & AUTO SPIN */}
+              {/* Left Auxiliary Tactile Buttons: TURBO & AUTO SPIN */}
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  data-active={isTurbo}
-                  onClick={() => {
-                    playCabinetClick();
-                    setIsTurbo((prev) => !prev);
-                  }}
-                  className={`px-4 py-2.5 rounded-full border text-xs font-bold font-cinzel tracking-wider flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
-                    isTurbo
-                      ? 'bg-amber-300 border-amber-300 text-slate-950'
-                      : 'bg-white/[0.07] hover:bg-white/[0.14] border-white/15 text-slate-200'
-                  }`}
-                >
-                  <FastForward className="w-3.5 h-3.5 shrink-0" />
-                  <span>Turbo</span>
-                </button>
+                <div className="slot-btn-socket-3d">
+                  <button
+                    type="button"
+                    data-active={isTurbo}
+                    onClick={() => {
+                      playCabinetClick();
+                      setIsTurbo((prev) => !prev);
+                    }}
+                    className="slot-tactile-btn slot-btn-steel px-3.5 py-2 rounded-xl text-xs font-black font-cinzel text-cyan-100 tracking-wider flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <FastForward className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                    <span>TURBO</span>
+                  </button>
+                </div>
 
-                <button
-                  type="button"
-                  data-active={isAutoSpin}
-                  onClick={() => {
-                    playCabinetClick();
-                    const next = !isAutoSpin;
-                    setIsAutoSpin(next);
-                    if (next && !isSpinning) {
-                      executeSpin();
-                    }
-                  }}
-                  className={`px-4 py-2.5 rounded-full border text-xs font-bold font-cinzel tracking-wider flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
-                    isAutoSpin
-                      ? 'bg-emerald-400 border-emerald-400 text-slate-950'
-                      : 'bg-amber-300/15 hover:bg-amber-300/25 border-amber-300/35 text-amber-200'
-                  }`}
-                >
-                  <RotateCw
-                    className={`w-3.5 h-3.5 shrink-0 ${isAutoSpin ? 'animate-spin' : ''}`}
-                  />
-                  <span>{isAutoSpin ? 'Stop Auto' : 'Auto Spin'}</span>
-                </button>
+                <div className="slot-btn-socket-3d">
+                  <button
+                    type="button"
+                    data-active={isAutoSpin}
+                    onClick={() => {
+                      playCabinetClick();
+                      const next = !isAutoSpin;
+                      setIsAutoSpin(next);
+                      if (next && !isSpinning) {
+                        executeSpin();
+                      }
+                    }}
+                    className="slot-tactile-btn slot-btn-gold px-3.5 py-2 rounded-xl text-xs font-black font-cinzel text-amber-950 tracking-wider flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <RotateCw
+                      className={`w-3.5 h-3.5 text-amber-950 shrink-0 ${isAutoSpin ? 'animate-spin' : ''}`}
+                    />
+                    <span>{isAutoSpin ? 'STOP AUTO' : 'AUTO SPIN'}</span>
+                  </button>
+                </div>
               </div>
 
-              {/* Center Bet Rocker */}
-              <div className="flex items-center bg-white/[0.04] border border-white/15 rounded-full px-2 py-1 gap-2">
+              {/* Center Tactile Bet Rocker */}
+              <div className="flex items-center bg-[#090d16] border-2 border-cyan-500/75 rounded-xl p-1 shadow-[0_0_16px_rgba(6,182,212,0.3)] gap-2">
                 <button
                   type="button"
                   disabled={isSpinning || betIndex === 0}
@@ -2165,19 +2315,19 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                     setBetIndex((prev) => Math.max(0, prev - 1));
                   }}
                   aria-label="Decrease Bet"
-                  className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center disabled:opacity-35 cursor-pointer transition-colors"
+                  className="slot-tactile-btn slot-btn-steel w-9 h-9 rounded-lg text-cyan-200 font-extrabold flex items-center justify-center disabled:opacity-40"
                 >
-                  <Minus className="w-4 h-4 stroke-[2.5]" />
+                  <Minus className="w-4 h-4 stroke-[2.6]" />
                 </button>
 
-                <div className="px-3 text-center min-w-[138px]">
-                  <div className="text-[9px] uppercase tracking-widest text-amber-300 font-bold font-cinzel">
+                <div className="px-2.5 text-center min-w-[132px]">
+                  <div className="text-[8.5px] uppercase tracking-widest text-cyan-400 font-bold font-cinzel">
                     TOTAL BET
                   </div>
-                  <div className="font-mono-tabular text-base sm:text-lg font-extrabold text-white leading-tight whitespace-nowrap">
+                  <div className="font-mono-tabular text-sm sm:text-base font-extrabold text-slate-100 leading-tight whitespace-nowrap">
                     {currentBet} CerBucks
                   </div>
-                  <div className="text-[9px] text-slate-400 font-semibold tracking-wider uppercase whitespace-nowrap">
+                  <div className="text-[8.5px] text-fuchsia-300 font-semibold tracking-wider uppercase whitespace-nowrap">
                     {modeSubtitle}
                   </div>
                 </div>
@@ -2190,45 +2340,55 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                     setBetIndex((prev) => Math.min(CERBUCK_SLOT_BET_TIERS.length - 1, prev + 1));
                   }}
                   aria-label="Increase Bet"
-                  className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center disabled:opacity-35 cursor-pointer transition-colors"
+                  className="slot-tactile-btn slot-btn-steel w-9 h-9 rounded-lg text-cyan-200 font-extrabold flex items-center justify-center disabled:opacity-40"
                 >
-                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <Plus className="w-4 h-4 stroke-[2.6]" />
                 </button>
               </div>
 
-              {/* Max Bet Pill */}
-              <button
-                type="button"
-                disabled={isSpinning}
-                onClick={() => {
-                  playCabinetClick();
-                  let bestIdx = 0;
-                  for (let i = 0; i < CERBUCK_SLOT_BET_TIERS.length; i++) {
-                    if (cerbuckBalance >= CERBUCK_SLOT_BET_TIERS[i]) {
-                      bestIdx = i;
+              {/* Max Bet Gold Button */}
+              <div className="slot-btn-socket-3d">
+                <button
+                  type="button"
+                  disabled={isSpinning}
+                  onClick={() => {
+                    playCabinetClick();
+                    let bestIdx = 0;
+                    for (let i = 0; i < CERBUCK_SLOT_BET_TIERS.length; i++) {
+                      if (cerbuckBalance >= CERBUCK_SLOT_BET_TIERS[i]) {
+                        bestIdx = i;
+                      }
                     }
-                  }
-                  setBetIndex(bestIdx);
-                }}
-                className="px-4 py-2.5 rounded-full bg-amber-300/15 hover:bg-amber-300/25 border border-amber-300/35 text-xs font-bold font-cinzel text-amber-200 tracking-wider whitespace-nowrap disabled:opacity-45 cursor-pointer transition-colors"
-              >
-                Max Bet
-              </button>
+                    setBetIndex(bestIdx);
+                  }}
+                  className="slot-tactile-btn slot-btn-gold px-4 py-2 rounded-xl text-xs font-black font-cinzel text-amber-950 tracking-wider whitespace-nowrap disabled:opacity-45"
+                >
+                  MAX BET
+                </button>
+              </div>
 
-              {/* Primary Emerald Pill SPIN Button */}
-              <button
-                type="button"
-                disabled={isSpinning}
-                data-casino-spin-slots-btn="true"
-                onClick={executeSpin}
-                className="flex-1 lg:flex-initial ml-auto min-w-[175px] sm:min-w-[215px] h-12 rounded-full bg-emerald-400 hover:bg-emerald-300 disabled:opacity-45 px-6 flex items-center justify-center gap-2 text-slate-950 font-cinzel font-black text-base sm:text-lg tracking-widest whitespace-nowrap shadow-md active:scale-[0.98] transition-all cursor-pointer"
-              >
-                <span>{isSpinning ? 'SPINNING' : freeSpinsLeft > 0 ? 'FREE SPIN' : 'SPIN'}</span>
-                <Play className="w-4 h-4 fill-current shrink-0" />
-              </button>
+              {/* Primary Glowing Emerald-Green 3D SPIN Button */}
+              <div className="slot-btn-socket-3d flex-1 lg:flex-initial ml-auto">
+                <button
+                  type="button"
+                  disabled={isSpinning}
+                  data-casino-spin-slots-btn="true"
+                  onClick={executeSpin}
+                  className="w-full min-w-[165px] sm:min-w-[205px] h-12 sm:h-13 px-5 slot-tactile-btn slot-btn-spin-emerald rounded-xl flex items-center justify-center gap-2.5 text-white font-cinzel font-black text-xl sm:text-2xl tracking-widest whitespace-nowrap"
+                >
+                  <span>{isSpinning ? 'SPINNING' : freeSpinsLeft > 0 ? 'FREE SPIN' : 'SPIN'}</span>
+                  <Play className="w-4 h-4 text-yellow-200 fill-yellow-200 shrink-0" />
+                </button>
+              </div>
             </div>
-          </footer>
-        </div>
+          </div>
+
+          {/* Extruded Front Bezel Lip with Neon Cyan Light Strip */}
+          <div className="slot-console-front-lip-3d">
+            <div className="slot-console-vent" />
+          </div>
+        </footer>
+        <div className="slot-floor-shadow-3d mx-auto" aria-hidden="true" />
 
         {/* PAYTABLE & BANK RULES OVERLAY MODAL */}
         {isPaytableOpen && (
@@ -2236,17 +2396,17 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
             role="dialog"
             aria-modal="true"
             aria-label={`${variantMeta.title} Paytable`}
-            className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
             onClick={() => setIsPaytableOpen(false)}
           >
             <div
-              className="w-full max-w-2xl rounded-[26px] bg-[#0e121b]/95 backdrop-blur-2xl border border-white/15 p-5 sm:p-6 shadow-[0_24px_70px_rgba(0,0,0,0.62)] text-white"
+              className="w-full max-w-2xl rounded-3xl bg-gradient-to-b from-[#1a202c] via-[#10141d] to-[#07090e] border-2 border-cyan-400 p-5 sm:p-6 shadow-[0_0_50px_rgba(6,182,212,0.45),0_0_28px_rgba(217,70,239,0.28)] text-white"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b border-white/10 pb-3.5 mb-4">
+              <div className="flex items-center justify-between border-b border-cyan-500/40 pb-3.5 mb-4">
                 <div className="flex items-center gap-2.5">
-                  <Crown className="w-5 h-5 text-amber-300" />
-                  <h3 className="font-cinzel text-lg sm:text-xl font-bold text-amber-300">
+                  <Crown className="w-5 h-5 text-fuchsia-400" />
+                  <h3 className="font-cinzel text-lg sm:text-xl font-bold text-cyan-300">
                     {variantMeta.title} · Paytable &amp; Rules
                   </h3>
                 </div>
@@ -2254,7 +2414,7 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                   type="button"
                   onClick={() => setIsPaytableOpen(false)}
                   aria-label="Close Paytable"
-                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-cyan-400/50 text-cyan-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2265,23 +2425,23 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                   {ROYALE_SYMBOLS.slice(0, 8).map((sym) => (
                     <div
                       key={sym.id}
-                      className="bg-white/[0.05] border border-white/10 rounded-2xl p-2.5 flex flex-col items-center text-center"
+                      className="bg-slate-900/90 border border-slate-700/70 rounded-xl p-2.5 flex flex-col items-center text-center"
                     >
                       <GrandRoyaleSymbolTile symbolId={sym.id} compact />
-                      <span className="text-[10.5px] text-amber-200 font-mono-tabular mt-1">
+                      <span className="text-[10.5px] text-cyan-200 font-mono-tabular mt-1">
                         3x Line = {sym.payout3x}x
                       </span>
                     </div>
                   ))}
-                  <div className="col-span-1 sm:col-span-2 bg-white/[0.05] border border-amber-300/35 rounded-2xl p-2.5 flex flex-col items-center justify-center text-center">
+                  <div className="col-span-1 sm:col-span-2 bg-slate-900/90 border border-cyan-400/45 rounded-xl p-2.5 flex flex-col items-center justify-center text-center">
                     <GrandRoyaleSymbolTile symbolId="WILD" compact />
-                    <span className="text-[10.5px] text-amber-200 font-mono-tabular mt-1">
+                    <span className="text-[10.5px] text-yellow-200 font-mono-tabular mt-1">
                       Substitutes All Non-Scatter Symbols
                     </span>
                   </div>
-                  <div className="col-span-1 sm:col-span-2 bg-white/[0.05] border border-emerald-400/35 rounded-2xl p-2.5 flex flex-col items-center justify-center text-center">
+                  <div className="col-span-1 sm:col-span-2 bg-slate-900/90 border border-fuchsia-400/45 rounded-xl p-2.5 flex flex-col items-center justify-center text-center">
                     <GrandRoyaleSymbolTile symbolId="SCATTER" compact />
-                    <span className="text-[10.5px] text-emerald-300 font-mono-tabular mt-1">
+                    <span className="text-[10.5px] text-cyan-200 font-mono-tabular mt-1">
                       2+ Scatters = +2 to +5 Free Spins (5X Boost)
                     </span>
                   </div>
@@ -2290,17 +2450,17 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
 
               {variant === 'lucky_draw' && (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs mb-4">
-                  <div className="bg-white/[0.05] border border-amber-300/35 rounded-2xl p-3 text-center">
-                    <div className="font-cinzel font-bold text-amber-300">x777 Vault</div>
-                    <div className="font-mono-tabular text-slate-200 mt-1">
+                  <div className="bg-slate-900/90 border border-fuchsia-400/45 rounded-xl p-3 text-center">
+                    <div className="font-cinzel font-bold text-fuchsia-300">x777 Vault</div>
+                    <div className="font-mono-tabular text-cyan-200 mt-1">
                       100% Charge = 777x Bet
                     </div>
                   </div>
-                  <div className="bg-white/[0.05] border border-white/10 rounded-2xl p-3 text-center">
-                    <div className="font-cinzel font-bold text-amber-200">Super 7 &amp; Gems</div>
+                  <div className="bg-slate-900/90 border border-slate-700/70 rounded-xl p-3 text-center">
+                    <div className="font-cinzel font-bold text-cyan-200">Super 7 &amp; Gems</div>
                     <div className="font-mono-tabular text-slate-200 mt-1">Up to 10x Instant Win</div>
                   </div>
-                  <div className="bg-white/[0.05] border border-emerald-400/35 rounded-2xl p-3 text-center">
+                  <div className="bg-slate-900/90 border border-emerald-400/45 rounded-xl p-3 text-center">
                     <div className="font-cinzel font-bold text-emerald-300">Free Re-Spin</div>
                     <div className="font-mono-tabular text-slate-200 mt-1">+1 Free Spin &amp; Charge</div>
                   </div>
@@ -2314,10 +2474,10 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                     return (
                       <div
                         key={s.id}
-                        className="bg-white/[0.05] border border-emerald-400/30 rounded-2xl p-3 text-center"
+                        className="bg-slate-900/90 border border-cyan-400/40 rounded-xl p-3 text-center"
                       >
-                        <div className="font-cinzel font-bold text-emerald-300">Wedge #{idx + 1}</div>
-                        <div className="font-mono-tabular text-amber-300 text-sm font-black mt-1">
+                        <div className="font-cinzel font-bold text-cyan-300">Wedge #{idx + 1}</div>
+                        <div className="font-mono-tabular text-emerald-300 text-sm font-black mt-1">
                           {mults[idx]}
                         </div>
                       </div>
@@ -2326,20 +2486,20 @@ export const CasinoSlotMachinesPanel: React.FC<CasinoSlotMachinesPanelProps> = (
                 </div>
               )}
 
-              <div className="bg-white/[0.05] border border-white/10 rounded-2xl p-3.5 text-xs leading-relaxed text-slate-300 space-y-1">
+              <div className="bg-black/70 border border-slate-700/60 rounded-xl p-3.5 text-xs leading-relaxed text-slate-300 space-y-1">
                 <p>
-                  <strong className="text-amber-300 font-cinzel">CerBucks Settlement:</strong> All bets
+                  <strong className="text-cyan-300 font-cinzel">CerBucks Settlement:</strong> All bets
                   and winnings settle directly against your in-game{' '}
                   <span className="text-emerald-300 font-semibold">CerBucks</span> balance.
                 </p>
                 <p>
-                  <strong className="text-amber-300 font-cinzel">Active VIP Multiplier:</strong> Base
-                  spins apply a <span className="text-amber-200 font-semibold">3X</span> multiplier;
+                  <strong className="text-cyan-300 font-cinzel">Active VIP Multiplier:</strong> Base
+                  spins apply a <span className="text-cyan-200 font-semibold">3X</span> multiplier;
                   Free Spins surge to <span className="text-emerald-300 font-semibold">5X</span>!
                 </p>
                 <p>
-                  <strong className="text-amber-300 font-cinzel">Quick Spin:</strong> Press{' '}
-                  <kbd className="px-2 py-0.5 bg-white/10 rounded-md border border-white/15 font-mono-tabular text-amber-300">
+                  <strong className="text-cyan-300 font-cinzel">Quick Spin:</strong> Press{' '}
+                  <kbd className="px-2 py-0.5 bg-slate-800 rounded border border-slate-600 font-mono-tabular text-cyan-300">
                     SPACEBAR
                   </kbd>{' '}
                   anytime to spin.

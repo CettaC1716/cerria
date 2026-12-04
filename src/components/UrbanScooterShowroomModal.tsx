@@ -47,6 +47,32 @@ const DEFAULT_PITCH = 0.22;
 const FIXED_CAMERA_Z = 2.86;
 
 const scooterPortraitCache = new Map<UrbanScooterKind, string>();
+const scooterPortraitPending = new Map<UrbanScooterKind, Promise<string | null>>();
+
+export function getCachedScooterPortraitUrl(kind: UrbanScooterKind): string | null {
+  return scooterPortraitCache.get(kind) ?? null;
+}
+
+export function renderScooterPortraitUrlAsync(kind: UrbanScooterKind): Promise<string | null> {
+  const cached = scooterPortraitCache.get(kind);
+  if (cached) return Promise.resolve(cached);
+  const pending = scooterPortraitPending.get(kind);
+  if (pending) return pending;
+
+  const promise = new Promise<string | null>((resolve) => {
+    if (typeof window === 'undefined') {
+      resolve(null);
+      return;
+    }
+    window.setTimeout(() => {
+      const url = getOrRenderScooterPortraitUrl(kind);
+      scooterPortraitPending.delete(kind);
+      resolve(url || null);
+    }, 16);
+  });
+  scooterPortraitPending.set(kind, promise);
+  return promise;
+}
 
 export function getOrRenderScooterPortraitUrl(kind: UrbanScooterKind): string {
   const existing = scooterPortraitCache.get(kind);

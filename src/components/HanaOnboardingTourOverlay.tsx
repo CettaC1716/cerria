@@ -1,14 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { soundEngine } from '../game/audio';
 
-export type HanaOnboardingTourPhase = 'none' | 'smartphone' | 'bottom_dock';
+export type HanaOnboardingTourPhase = 'none' | 'welcome' | 'smartphone' | 'bottom_dock';
 
+export type HanaTourWelcomeTargetId = 'welcome_greeting' | 'game_overview';
 export type HanaTourSmartphoneTargetId = 'my_things' | 'wallet' | 'missions' | 'contacts';
 export type HanaTourBottomDockTargetId =
   | 'chat_bar'
   | 'action_buttons'
   | 'avatar_dock'
   | 'clock_weather';
+
+export interface HanaWelcomeTourStep {
+  targetId: HanaTourWelcomeTargetId;
+  title: string;
+  body: string;
+}
 
 export interface HanaSmartphoneTourStep {
   targetId: HanaTourSmartphoneTargetId;
@@ -25,26 +32,39 @@ export interface HanaBottomDockTourStep {
 
 export const HANA_CORAL_GUIDE_PORTRAIT_URL = '/assets/portraits/hana-coral-guide.png';
 
+export const HANA_WELCOME_TOUR_STEPS: readonly HanaWelcomeTourStep[] = [
+  {
+    targetId: 'welcome_greeting',
+    title: 'Welcome to Cerria! · First Day in Town',
+    body: "Hi there, neighbor! Welcome to Cerria—I'm Hana, the West Plaza Manager. We're so happy you just arrived in our seaside city!",
+  },
+  {
+    targetId: 'game_overview',
+    title: 'Life in Cerria · Explore, Socialize & Build',
+    body: 'Here in Cerria, you can cruise around town, fish by the coast, style your outfit, decorate your own home, open a shop, and hang out with players and local citizens.',
+  },
+];
+
 export const HANA_SMARTPHONE_TOUR_STEPS: readonly HanaSmartphoneTourStep[] = [
   {
     targetId: 'my_things',
-    title: 'My Things · Starter Gear',
-    body: 'You already have a free Push Scooter and Fishing Rod waiting right here! Open My Things anytime to see everything you collect in Cerria.',
+    title: 'My Things · Your Starter Gear',
+    body: "Let's start with your Cerria OS phone! Inside My Things, I've packed a free Push Scooter and Fishing Rod so you can ride around or fish right away.",
   },
   {
     targetId: 'wallet',
     title: 'Wallet · Balances & Exchange',
-    body: 'Check your CerBucks, CerCoins, and RESPITE here. You can convert currencies or send RESPITE with a personal note to friends.',
+    body: 'Track your CerBucks, CerCoins, and RESPITE here. You can exchange currencies anytime or send RESPITE with a personal note to friends.',
   },
   {
     targetId: 'missions',
-    title: 'Missions · City Guide',
-    body: 'Follow your daily city missions here to earn CerBucks & XP. Tap any mission and soft golden guide arrows will light up the road for you.',
+    title: 'Missions · Daily City Guide',
+    body: 'Not sure where to go first? Open Missions for daily goals that reward CerBucks & XP—tap any task and golden arrows will guide your way.',
   },
   {
     targetId: 'contacts',
-    title: 'Online · Friends & Requests',
-    body: 'See neighbors exploring Cerria right now, accept Friend Requests, and chat privately anytime.',
+    title: 'Online · Neighbors & Friends',
+    body: 'See who else is exploring Cerria right now, send or accept Friend Requests, and chat privately from anywhere in the city.',
   },
 ];
 
@@ -95,6 +115,27 @@ export function markHanaOnboardingTourCompleted(accountKey: string): void {
   }
 }
 
+export function resetHanaOnboardingTourCompleted(accountKey?: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (accountKey) {
+      window.localStorage.removeItem(`${HANA_ONBOARDING_TOUR_STORAGE_PREFIX}${accountKey}`);
+    }
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(HANA_ONBOARDING_TOUR_STORAGE_PREFIX)) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      window.localStorage.removeItem(k);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export interface HanaOnboardingTourOverlayProps {
   phase: HanaOnboardingTourPhase;
   stepIndex: number;
@@ -108,8 +149,13 @@ export const HanaOnboardingTourOverlay: React.FC<HanaOnboardingTourOverlayProps>
   onNext,
   onSkip,
 }) => {
+  const isWelcomePhase = phase === 'welcome';
   const isSmartphonePhase = phase === 'smartphone';
-  const steps = isSmartphonePhase ? HANA_SMARTPHONE_TOUR_STEPS : HANA_BOTTOM_DOCK_TOUR_STEPS;
+  const steps = isWelcomePhase
+    ? HANA_WELCOME_TOUR_STEPS
+    : isSmartphonePhase
+      ? HANA_SMARTPHONE_TOUR_STEPS
+      : HANA_BOTTOM_DOCK_TOUR_STEPS;
   const clampedIdx = Math.max(0, Math.min(steps.length - 1, stepIndex));
   const currentStep = steps[clampedIdx];
   const fullBody = phase === 'none' ? '' : currentStep.body;
@@ -143,13 +189,17 @@ export const HanaOnboardingTourOverlay: React.FC<HanaOnboardingTourOverlayProps>
   const visibleBody = fullBody.slice(0, typedLen);
   const isLastInPhase = clampedIdx === steps.length - 1;
 
-  const ctaLabel = isSmartphonePhase
+  const ctaLabel = isWelcomePhase
     ? isLastInPhase
-      ? 'City Controls'
+      ? 'Open Phone Guide'
       : 'Next'
-    : isLastInPhase
-      ? 'Meet Hana!'
-      : 'Next';
+    : isSmartphonePhase
+      ? isLastInPhase
+        ? 'City Controls'
+        : 'Next'
+      : isLastInPhase
+        ? 'Meet Hana!'
+        : 'Next';
 
   const handleAdvance = () => {
     if (isTyping) {
@@ -160,20 +210,24 @@ export const HanaOnboardingTourOverlay: React.FC<HanaOnboardingTourOverlayProps>
     onNext();
   };
 
+  // Welcome phase: centered cleanly at bottom while Smartphone is still closed so player sees West Plaza.
   // Phase 1 (Smartphone open on the left, right edge at ~372px): generous breathing gap (60-80px)
   // between the Smartphone frame and Hana's dialogue box so nothing feels cramped.
   // Phase 2 (City HUD spotlight): other bottom docks are hidden so Hana + dialogue box sit
   // proportionally right above the spotlighted dock with clean vertical clearance.
-  const isRightAlignedDock = !isSmartphonePhase && currentStep.targetId === 'clock_weather';
-  const portraitOnRight = isSmartphonePhase || isRightAlignedDock;
+  const isRightAlignedDock =
+    !isWelcomePhase && !isSmartphonePhase && currentStep.targetId === 'clock_weather';
+  const portraitOnRight = isWelcomePhase || isSmartphonePhase || isRightAlignedDock;
 
-  const containerPositionClass = isSmartphonePhase
-    ? 'left-3 right-3 bottom-4 sm:left-[432px] md:left-[452px] sm:right-8 sm:bottom-8 max-w-[640px]'
-    : currentStep.targetId === 'avatar_dock'
-      ? 'left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 bottom-[126px] sm:w-[min(700px,calc(100vw-4rem))]'
-      : currentStep.targetId === 'clock_weather'
-        ? 'left-3 right-3 sm:left-auto sm:right-8 bottom-[106px] sm:w-[min(700px,calc(100vw-4rem))]'
-        : 'left-3 right-3 sm:left-8 sm:right-auto bottom-[106px] sm:w-[min(700px,calc(100vw-4rem))]';
+  const containerPositionClass = isWelcomePhase
+    ? 'left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 bottom-5 sm:bottom-8 sm:w-[min(680px,calc(100vw-4rem))]'
+    : isSmartphonePhase
+      ? 'left-3 right-3 bottom-4 sm:left-[432px] md:left-[452px] sm:right-8 sm:bottom-8 max-w-[640px]'
+      : currentStep.targetId === 'avatar_dock'
+        ? 'left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 bottom-[126px] sm:w-[min(700px,calc(100vw-4rem))]'
+        : currentStep.targetId === 'clock_weather'
+          ? 'left-3 right-3 sm:left-auto sm:right-8 bottom-[106px] sm:w-[min(700px,calc(100vw-4rem))]'
+          : 'left-3 right-3 sm:left-8 sm:right-auto bottom-[106px] sm:w-[min(700px,calc(100vw-4rem))]';
 
   return (
     <div

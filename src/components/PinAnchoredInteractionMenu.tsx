@@ -38,10 +38,28 @@ export const PinAnchoredInteractionMenu: React.FC<PinAnchoredInteractionMenuProp
   const [placedLeftOfPin, setPlacedLeftOfPin] = useState<boolean>(false);
   const placedLeftRef = useRef<boolean>(false);
   const openedAtRef = useRef<number>(0);
+  const canConfirmWithKeyERef = useRef<boolean>(false);
+  const [selectedIndex, setSelectedIndex] = useState<number>(0);
+  const itemsRef = useRef<PinAnchoredMenuItem[]>(items);
+  itemsRef.current = items;
+  const selectedIndexRef = useRef<number>(0);
+  selectedIndexRef.current = selectedIndex;
 
   useLayoutEffect(() => {
     if (isOpen) {
       openedAtRef.current = performance.now();
+      canConfirmWithKeyERef.current = false;
+      // Default highlight to primary Talk/Start action if present, otherwise first option
+      const defaultIdx = itemsRef.current.findIndex(
+        (it) =>
+          it.id === 'talk_merchant' ||
+          it.id === 'talk_citizen' ||
+          it.id === 'whisper_player' ||
+          it.id === 'start_work',
+      );
+      const nextIdx = defaultIdx >= 0 ? defaultIdx : 0;
+      selectedIndexRef.current = nextIdx;
+      setSelectedIndex(nextIdx);
     }
   }, [isOpen, anchorPinId]);
 
@@ -109,12 +127,56 @@ export const PinAnchoredInteractionMenu: React.FC<PinAnchoredInteractionMenuProp
 
   useEffect(() => {
     if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
+    // Allow E confirmation once the opening E key press is released (or if opened via mouse click)
+    const armTimer = window.setTimeout(() => {
+      canConfirmWithKeyERef.current = true;
+    }, 220);
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'KeyE') {
+        canConfirmWithKeyERef.current = true;
       }
     };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+
+      const currentItems = itemsRef.current;
+      if (currentItems.length === 0) return;
+
+      if (e.code === 'Tab') {
+        e.preventDefault();
+        e.stopPropagation();
+        soundEngine.playUiClick();
+        const step = e.shiftKey ? currentItems.length - 1 : 1;
+        const nextIdx = (selectedIndexRef.current + step) % currentItems.length;
+        selectedIndexRef.current = nextIdx;
+        setSelectedIndex(nextIdx);
+        return;
+      }
+
+      if (
+        e.code === 'Enter' ||
+        (e.code === 'KeyE' && !e.repeat && canConfirmWithKeyERef.current)
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        const chosen = currentItems[selectedIndexRef.current] ?? currentItems[0];
+        if (chosen) {
+          soundEngine.playUiClick();
+          chosen.onSelect();
+        }
+      }
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
@@ -126,15 +188,21 @@ export const PinAnchoredInteractionMenu: React.FC<PinAnchoredInteractionMenuProp
       }
       onClose();
     };
-    window.addEventListener('keydown', onKeyDown);
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
     window.addEventListener('pointerdown', onPointerDown, true);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
+      window.clearTimeout(armTimer);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('pointerdown', onPointerDown, true);
     };
   }, [isOpen, onClose]);
 
   if (!isOpen || !anchorPinId || items.length === 0) return null;
+
+  const clampedSelectedIdx = Math.max(0, Math.min(items.length - 1, selectedIndex));
 
   return (
     <div
@@ -168,38 +236,50 @@ export const PinAnchoredInteractionMenu: React.FC<PinAnchoredInteractionMenuProp
         <div className="flex flex-col items-stretch gap-1.5 min-w-[206px] max-w-[264px]">
           {headerStrip}
 
-          {items.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                soundEngine.playUiClick();
-                item.onSelect();
-              }}
-              {...(item.dataAttr ?? {})}
-              className={`h-9.5 px-3 rounded-full bg-[#f4f6f9]/92 hover:bg-white backdrop-blur-xl border shadow-[0_6px_20px_rgba(15,23,42,0.22)] flex items-center gap-2.5 text-slate-900 font-semibold text-[12px] tracking-tight cursor-pointer active:scale-[0.98] transition-all ${
-                item.pillAccentClassName ?? 'border-white/95'
-              }`}
-            >
-              <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-                  item.iconWrapClassName ?? 'bg-slate-200/80 text-slate-800'
+          {items.map((item, idx) => {
+            const isSelected = idx === clampedSelectedIdx;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                data-pin-menu-selected={isSelected ? 'true' : undefined}
+                onMouseEnter={() => {
+                  selectedIndexRef.current = idx;
+                  setSelectedIndex(idx);
+                }}
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  item.onSelect();
+                }}
+                {...(item.dataAttr ?? {})}
+                className={`h-9.5 px-3 rounded-full backdrop-blur-xl border flex items-center gap-2.5 text-slate-900 font-semibold text-[12px] tracking-tight cursor-pointer active:scale-[0.98] transition-all ${
+                  isSelected
+                    ? 'bg-white border-amber-400 ring-2 ring-amber-300/90 shadow-[0_8px_22px_rgba(245,158,11,0.28)] translate-x-0.5'
+                    : `bg-[#f4f6f9]/92 hover:bg-white shadow-[0_6px_20px_rgba(15,23,42,0.22)] ${
+                        item.pillAccentClassName ?? 'border-white/95'
+                      }`
                 }`}
               >
-                {item.icon}
-              </span>
-              <span className="flex-1 text-left truncate">{item.label}</span>
-              {item.badgeText && (
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-mono-tabular shrink-0 ${
-                    item.badgeClassName ?? 'bg-emerald-100 text-emerald-800'
+                  className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                    item.iconWrapClassName ?? 'bg-slate-200/80 text-slate-800'
                   }`}
                 >
-                  {item.badgeText}
+                  {item.icon}
                 </span>
-              )}
-            </button>
-          ))}
+                <span className="flex-1 text-left truncate">{item.label}</span>
+                {item.badgeText && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-mono-tabular shrink-0 ${
+                      item.badgeClassName ?? 'bg-emerald-100 text-emerald-800'
+                    }`}
+                  >
+                    {item.badgeText}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>

@@ -19,6 +19,12 @@ import {
   evaluateHarborSeabedDrop,
 } from './cerriaPlanetCurvature';
 
+export interface BeachClubFlowerClusterSpec {
+  matrix: THREE.Matrix4;
+  mainHex: string;
+  depthHex: string;
+}
+
 export interface BuildCoastalBeachClubOptions {
   windUniforms: BlitzWindUniforms;
   isSoftwareGl: boolean;
@@ -40,6 +46,15 @@ export interface BuildCoastalBeachClubOptions {
       minShadowCasterSpan?: number;
     },
   ) => void;
+  createLeafPetalShrubInstanced?: (
+    matrices: THREE.Matrix4[],
+    meshName: string,
+    options?: { castShadow?: boolean },
+  ) => THREE.InstancedMesh;
+  createFlowerPetalClusterInstanced?: (
+    specs: BeachClubFlowerClusterSpec[],
+    meshName: string,
+  ) => THREE.InstancedMesh;
 }
 
 export interface CoastalBeachClubStats {
@@ -1403,6 +1418,8 @@ export function buildCoastalBeachClub3D(
     upgradeMeshToBlitzWorldMaterial,
     createBlitzStrokeMesh,
     bakeStaticGroupMeshes,
+    createLeafPetalShrubInstanced,
+    createFlowerPetalClusterInstanced,
   } = options;
 
   const mp = BEACH_CLUB_MASTERPLAN;
@@ -1805,13 +1822,25 @@ export function buildCoastalBeachClub3D(
   };
 
   // North Arrival Courtyard (+0.82m), North VIP Walk (+0.64m) & Dry North Pergola Walkway (+0.36m)
-  buildSolidTerraceTierSlab(91.2, 99.6, -96.2, -89.0, 0.82, -2.15);
-  buildSolidTerraceTierSlab(91.2, 99.6, -89.0, -77.4, 0.64, -2.15);
-  buildSolidTerraceTierSlab(99.6, 120.6, -96.2, -94.0, 0.36, -2.15); // Dry pergola landing flush with cascadeTier1.minZ=-94.0
+  // Carve recessed alcoves for stair_prom_vip_north (91.2..92.2, -95.5..-92.6) & stair_cascade_e1 (97.4..99.6, -96.2..-94.1)
+  buildSolidTerraceTierSlab(91.2, 92.2, -96.2, -95.5, 0.82, -2.15);
+  buildSolidTerraceTierSlab(91.2, 92.2, -92.6, -89.0, 0.82, -2.15);
+  buildSolidTerraceTierSlab(92.2, 97.4, -96.2, -89.0, 0.82, -2.15);
+  buildSolidTerraceTierSlab(97.4, 99.6, -94.1, -89.0, 0.82, -2.15);
+  // Carve recessed alcove for stair_cascade_w3 (96.4..99.6, -77.8..-75.0)
+  buildSolidTerraceTierSlab(91.2, 99.6, -89.0, -77.8, 0.64, -2.15);
+  buildSolidTerraceTierSlab(91.2, 96.4, -77.8, -77.4, 0.64, -2.15);
+  buildSolidTerraceTierSlab(99.6, 120.6, -96.2, -94.0, 0.36, -2.15); // Dry pergola landing flush with North Calacatta Plaza (-94.0)
 
   // Solid VIP Cabana Mezzanine Deck (+0.64m continuous platform from Promenade to West Moat & Cliff Edge)
-  buildSolidTerraceTierSlab(91.2, 96.4, -77.4, 45.02, 0.64, -2.15);
-  buildSolidTerraceTierSlab(96.4, 99.6, -77.4, -74.2, 0.64, -2.15); // North-West moat cap
+  // Carve recessed 1-step alcoves at x = 91.2..92.2 for stair_prom_vip_n (-67.6..-63.8), _c (-17.0..-12.0), _s (25.4..30.6)
+  // and recessed stair_cascade_w3 (96.4..99.6, -77.8..-75.0) + stair_vip_mid_n (96.4..99.6, -49.4..-45.6)
+  buildSolidTerraceTierSlab(92.2, 96.4, -77.4, 45.02, 0.64, -2.15);
+  buildSolidTerraceTierSlab(91.2, 92.2, -77.4, -67.6, 0.64, -2.15);
+  buildSolidTerraceTierSlab(91.2, 92.2, -63.8, -17.0, 0.64, -2.15);
+  buildSolidTerraceTierSlab(91.2, 92.2, -12.0, 25.4, 0.64, -2.15);
+  buildSolidTerraceTierSlab(91.2, 92.2, 30.6, 45.02, 0.64, -2.15);
+  buildSolidTerraceTierSlab(96.4, 99.6, -75.0, -74.2, 0.64, -2.15); // North-West moat cap south of recessed stair_cascade_w3
   buildSolidTerraceTierSlab(96.4, 99.6, -51.2, -49.4, 0.64, -2.15); // North flank beside stair_vip_mid_n
   buildSolidTerraceTierSlab(96.4, 99.6, -45.6, -45.0, 0.64, -2.15); // South flank beside stair_vip_mid_n
   buildSolidTerraceTierSlab(96.4, 99.6, -17.2, 7.4, 0.64, -2.15); // Center West VIP entrance mezzanine deck
@@ -1821,17 +1850,23 @@ export function buildCoastalBeachClub3D(
 
   // West dry walkway strip bordering pool_north_inner_lagoon (x: 99.6..100.4, z: -49.4..-17.6; z <= -49.4 is covered by North Calacatta Plaza)
   buildSolidTerraceTierSlab(99.6, 100.4, -49.4, -17.6, -0.56, -2.15);
-  // Central Crosswalk Spine at z = -17.6..-11.2 (-0.56m West -> stair_mid_ocean_n [110.8..112.4] -> -0.96m East, flush w/ stair_beach_c at 120.6)
-  buildSolidTerraceTierSlab(99.6, 110.8, -17.6, -11.2, -0.56, -2.15);
-  buildSolidTerraceTierSlab(112.4, 120.6, -17.6, -11.2, -0.96, -2.15);
-  // Central DJ & Skylight Dance Plaza at z = -11.2..7.4 (-0.56m Mid Plaza + -0.96m Oceanfront Terrace flush w/ stair_beach_cs at 120.8)
+  // Central Crosswalk Spine at z = -17.6..-11.2 (-0.56m West w/ recessed stair_mid_ocean_n [110.4..112.0] -> -0.96m East w/ recessed stair_beach_c [117.6..120.6])
+  buildSolidTerraceTierSlab(99.6, 110.4, -17.6, -11.2, -0.56, -2.15);
+  buildSolidTerraceTierSlab(110.4, 112.0, -17.6, -17.4, -0.56, -2.15);
+  buildSolidTerraceTierSlab(112.0, 117.6, -17.6, -11.2, -0.96, -2.15);
+  buildSolidTerraceTierSlab(117.6, 120.6, -17.6, -17.2, -0.96, -2.15);
+  buildSolidTerraceTierSlab(117.6, 120.6, -11.4, -11.2, -0.96, -2.15);
+  // Central DJ & Skylight Dance Plaza at z = -11.2..7.4 (-0.56m Mid Plaza + -0.96m Oceanfront Terrace w/ recessed stair_beach_cs [117.8..120.8])
   buildSolidTerraceTierSlab(99.6, 112.0, -11.2, 7.4, -0.56, -2.15);
-  buildSolidTerraceTierSlab(112.0, 120.8, -11.2, 7.4, -0.96, -2.15);
-  // South Inner Lounge Terrace (-0.56m) -> stair_mid_ocean_s [105.2..106.4] -> 2.0m Dry Poolside Promenade (-1.00m) + North/South rims of southSeaPool
+  buildSolidTerraceTierSlab(112.0, 117.8, -11.2, 7.4, -0.96, -2.15);
+  buildSolidTerraceTierSlab(117.8, 120.8, -11.2, 4.2, -0.96, -2.15);
+  // South Inner Lounge Terrace (-0.56m) -> stair_mid_ocean_s [105.2..106.4] -> 2.0m Dry Poolside Promenade (-1.00m) + recessed stair_beach_s [117.8..120.8]
   buildSolidTerraceTierSlab(96.4, 105.2, 7.4, 45.02, -0.56, -2.15);
+  buildSolidTerraceTierSlab(105.2, 106.4, 44.8, 45.02, -1.0, -2.15);
   buildSolidTerraceTierSlab(106.4, 108.4, 7.4, 42.6, -1.0, -2.15); // Poolside promenade west of southSeaPool (clear of stair_mid_ocean_s)
-  buildSolidTerraceTierSlab(108.4, 120.6, 7.4, 8.2, -1.0, -2.15); // North rim of southSeaPool
-  buildSolidTerraceTierSlab(106.4, 120.8, 42.6, 45.02, -1.0, -2.15); // South-end perimeter terrace flush w/ stair_beach_s at 120.8
+  buildSolidTerraceTierSlab(108.4, 120.8, 7.4, 8.2, -1.0, -2.15); // North rim of southSeaPool
+  buildSolidTerraceTierSlab(106.4, 117.8, 42.6, 45.02, -1.0, -2.15); // South-end perimeter terrace west of recessed stair_beach_s
+  buildSolidTerraceTierSlab(117.8, 120.8, 44.8, 45.02, -1.0, -2.15); // South cheek beside stair_beach_s against boundary wall
 
   // ============================================================================
   // 2B. TALL, THICK WHITE CALACATTA MARBLE DIVIDING WALL BETWEEN KAI'S BEACH & BEACH CLUB
@@ -1995,15 +2030,30 @@ export function buildCoastalBeachClub3D(
   //    Exact flush non-overlapping treads (zero side Z-fighting) grounded solidly into lower tiers!
   // ============================================================================
   for (const sf of mp.stairFlights) {
-    const inset0 = 0.015;
+    const nSteps = Math.max(1, sf.steps);
+    const isRecessedSingleStep = nSteps === 1;
+    const inset0 = 0.004;
     const effMinX = sf.axis === 'x' ? sf.minX + inset0 : sf.minX;
     const effMinZ = sf.axis === 'z' ? sf.minZ + inset0 : sf.minZ;
     const w = sf.maxX - effMinX;
     const d = sf.maxZ - effMinZ;
     const cx = (effMinX + sf.maxX) * 0.5;
     const cz = (effMinZ + sf.maxZ) * 0.5;
-    const nSteps = Math.max(2, sf.steps);
-    const minElev = Math.max(-2.12, Math.min(sf.fromElevY, sf.toElevY) - 0.55);
+    const minElev = -2.14;
+
+    if (isRecessedSingleStep) {
+      // Flush threshold footing joining promenade (+0.02m) seamlessly into the recessed 1-step alcove
+      const footBaseY = -2.15;
+      const footH = Math.max(0.2, sf.fromElevY - footBaseY);
+      addWorldPart(
+        staticClubGroup,
+        applyBoxMetricUvs(new THREE.BoxGeometry(sf.maxX - sf.minX, footH, sf.maxZ - sf.minZ), 2.0, 2.0),
+        '#e5dac7',
+        [(sf.minX + sf.maxX) * 0.5, footBaseY + footH * 0.5, (sf.minZ + sf.maxZ) * 0.5],
+        [0, 0, 0],
+        { tex: limestoneTex, receiveShadow: true },
+      );
+    }
 
     for (let s = 0; s < nSteps; s++) {
       const frac0 = s / nSteps;
@@ -2039,22 +2089,24 @@ export function buildCoastalBeachClub3D(
   }
 
   // Lush Stepped Tropical Foliage Planter Borders (1:1 synced with BEACH_CLUB_MASTERPLAN.planters!)
-  // Layered dark-emerald base hedge + dense sculpted tropical bush mounds + warm coral/gold tropical blooms!
-  const foliageLeafMat = makeWorldBlitzMat('#2e7d36', undefined, 0.16);
-  const tropicalBushMidMat = makeWorldBlitzMat('#43a849', undefined, 0.14);
-  const tropicalBushSunMat = makeWorldBlitzMat('#6bc452', undefined, 0.12);
-  const tropicalBloomMat = makeWorldBlitzMat('#f97316', undefined, 0.1);
-  const bushMidMatrices: THREE.Matrix4[] = [];
-  const bushSunMatrices: THREE.Matrix4[] = [];
-  const bloomMatrices: THREE.Matrix4[] = [];
+  // Molded limestone planter trough + dark soil bed + lush billboard leaf-petal shrubs & tropical blooms!
+  const planterSoilMat = makeWorldBlitzMat('#4a3525', undefined, 0.08);
+  const planterLeafShrubMatrices: THREE.Matrix4[] = [];
+  const planterFlowerSpecs: BeachClubFlowerClusterSpec[] = [];
+  const tropicalFlowerPalette: readonly [string, string][] = [
+    ['#ff8a65', '#d84315'], // warm coral hibiscus
+    ['#f48fb1', '#c2185b'], // tropical bougainvillea pink
+    ['#ffd54f', '#f57f17'], // golden frangipani
+    ['#ce93d8', '#7b1fa2'], // orchid lavender
+  ];
   const planterDummy = new THREE.Object3D();
 
   for (let pIdx = 0; pIdx < mp.planters.length; pIdx++) {
     const pl = mp.planters[pIdx];
     const stoneBaseY = pl.baseY - 0.08;
-    const stoneTopY = pl.baseY + 0.32;
+    const stoneTopY = pl.baseY + 0.36;
     const stoneH = stoneTopY - stoneBaseY;
-    const bushH = Math.max(0.26, pl.topY - stoneTopY + 0.08);
+    // Limestone planter box body
     addWorldPart(
       staticClubGroup,
       applyBoxMetricUvs(new THREE.BoxGeometry(pl.widthX, stoneH, pl.lengthZ), 1.8, 1.8),
@@ -2063,63 +2115,106 @@ export function buildCoastalBeachClub3D(
       [0, 0, 0],
       { tex: limestoneTex, strokeW: 0.01, castShadow: true, receiveShadow: true },
     );
+    // Molded limestone coping rim around the top of the planter box
+    addWorldPart(
+      staticClubGroup,
+      applyBoxMetricUvs(new THREE.BoxGeometry(pl.widthX + 0.08, 0.07, pl.lengthZ + 0.08), 1.8, 1.8),
+      '#efe7da',
+      [pl.cx, stoneTopY - 0.035, pl.cz],
+      [0, 0, 0],
+      { tex: limestoneTex, strokeW: 0.008, castShadow: false, receiveShadow: true },
+    );
+    // Recessed dark organic planter soil bed (replaces the old bright-green RoundedBox hedge block!)
     addCustomMatPart(
       staticClubGroup,
-      new RoundedBoxGeometry(pl.widthX * 0.86, bushH, Math.max(0.4, pl.lengthZ - 0.25), 2, 0.14),
-      foliageLeafMat,
-      [pl.cx, pl.topY - bushH * 0.48, pl.cz],
+      new THREE.BoxGeometry(Math.max(0.24, pl.widthX - 0.14), 0.04, Math.max(0.3, pl.lengthZ - 0.16)),
+      planterSoilMat,
+      [pl.cx, stoneTopY - 0.01, pl.cz],
       [0, 0, 0],
-      { castShadow: true, receiveShadow: true },
+      { castShadow: false, receiveShadow: true },
     );
 
-    // Populate dense sculpted tropical shrub mounds along the planter length
-    const countZ = Math.max(2, Math.round(pl.lengthZ / 1.05));
-    const zSpan = Math.max(0.2, pl.lengthZ - 0.6);
+    // Populate dense organic leaf-petal shrub clusters & tropical blossom accents along the planter length
+    const countZ = Math.max(3, Math.round(pl.lengthZ / 0.72));
+    const zSpan = Math.max(0.2, pl.lengthZ - 0.55);
+    const bushHeightSpan = Math.max(0.38, pl.topY - stoneTopY);
     for (let k = 0; k < countZ; k++) {
       const frac = countZ === 1 ? 0.5 : k / (countZ - 1);
       const pz = pl.cz - zSpan * 0.5 + frac * zSpan;
-      const seed = pIdx * 31 + k * 17;
-      const jitterX = (Math.sin(seed * 1.7) * 0.5) * Math.max(0.1, pl.widthX * 0.32);
-      const sScale = 0.82 + ((Math.sin(seed * 2.3) + 1) * 0.5) * 0.42;
+      const seed = pIdx * 37 + k * 19;
+      const jitterX = Math.sin(seed * 1.7) * Math.min(0.11, pl.widthX * 0.18);
+      const sScale = 0.88 + ((Math.sin(seed * 2.3) + 1) * 0.5) * 0.28;
+      const rx = Math.max(0.34, pl.widthX * 0.64) * sScale;
+      const ry = Math.max(0.34, bushHeightSpan * 0.68) * sScale;
+      const rz = 0.54 * sScale;
 
-      planterDummy.position.set(pl.cx + jitterX, pl.topY + 0.16 * sScale, pz);
-      planterDummy.rotation.set(0, seed * 0.9, 0);
-      planterDummy.scale.set(
-        Math.min(1.15, pl.widthX * 0.62 * sScale),
-        0.78 * sScale,
-        0.95 * sScale,
-      );
+      // Primary lush leaf-petal shrub crown
+      planterDummy.position.set(pl.cx + jitterX, stoneTopY + ry * 0.78, pz);
+      planterDummy.rotation.set(0, seed * 0.85, 0);
+      planterDummy.scale.set(rx, ry, rz);
       planterDummy.updateMatrix();
-      if (k % 2 === 0) {
-        bushMidMatrices.push(planterDummy.matrix.clone());
-      } else {
-        bushSunMatrices.push(planterDummy.matrix.clone());
-      }
+      planterLeafShrubMatrices.push(planterDummy.matrix.clone());
 
-      if (k % 3 === 1) {
-        planterDummy.position.set(pl.cx - jitterX * 0.6, pl.topY + 0.34 * sScale, pz + 0.12);
-        planterDummy.rotation.set(0.2, seed * 1.3, 0.15);
-        planterDummy.scale.set(0.85, 0.9, 0.85);
+      // Secondary lower side-fill leaf cluster so the hedge reads full and lush from all camera angles
+      const sideSign = k % 2 === 0 ? 1 : -1;
+      planterDummy.position.set(
+        pl.cx - jitterX * 0.5 + sideSign * Math.min(0.09, pl.widthX * 0.15),
+        stoneTopY + ry * 0.54,
+        pz + (k % 2 === 0 ? 0.16 : -0.16),
+      );
+      planterDummy.rotation.set(0, seed * 1.45 + 1.1, 0);
+      planterDummy.scale.set(rx * 0.84, ry * 0.76, rz * 0.86);
+      planterDummy.updateMatrix();
+      planterLeafShrubMatrices.push(planterDummy.matrix.clone());
+
+      // Tropical blossom petal cluster accent every 2nd/3rd shrub
+      if (k % 2 === 0) {
+        const [mainHex, depthHex] = tropicalFlowerPalette[(pIdx + k) % tropicalFlowerPalette.length];
+        planterDummy.position.set(
+          pl.cx + jitterX * 0.45,
+          stoneTopY + ry * 1.12,
+          pz + Math.cos(seed) * 0.08,
+        );
+        planterDummy.rotation.set(0, seed * 1.3, 0);
+        planterDummy.scale.set(rx * 0.58, ry * 0.52, rx * 0.58);
         planterDummy.updateMatrix();
-        bloomMatrices.push(planterDummy.matrix.clone());
+        planterFlowerSpecs.push({
+          matrix: planterDummy.matrix.clone(),
+          mainHex,
+          depthHex,
+        });
       }
     }
   }
-  const addPlanterInstBatch = (geo: THREE.BufferGeometry, mat: THREE.Material, mats: THREE.Matrix4[]) => {
-    if (mats.length === 0) return;
-    trackGeo(geo);
-    const inst = new THREE.InstancedMesh(geo, mat, mats.length);
-    for (let i = 0; i < mats.length; i++) inst.setMatrixAt(i, mats[i]);
+
+  if (createLeafPetalShrubInstanced && planterLeafShrubMatrices.length > 0) {
+    const shrubInst = createLeafPetalShrubInstanced(
+      planterLeafShrubMatrices,
+      'BeachClubPlanterLeafPetalShrubsInstanced',
+    );
+    dynamicClubGroup.add(shrubInst);
+    meshCount++;
+  } else if (planterLeafShrubMatrices.length > 0) {
+    const fallbackLeafMat = makeWorldBlitzMat('#388e3c', undefined, 0.14);
+    const fallbackGeo = trackGeo(new THREE.SphereGeometry(0.45, 10, 8));
+    const inst = new THREE.InstancedMesh(fallbackGeo, fallbackLeafMat, planterLeafShrubMatrices.length);
+    for (let i = 0; i < planterLeafShrubMatrices.length; i++) {
+      inst.setMatrixAt(i, planterLeafShrubMatrices[i]);
+    }
     inst.instanceMatrix.needsUpdate = true;
-    inst.castShadow = !isSoftwareGl;
-    inst.receiveShadow = !isSoftwareGl;
     computeInstancedBoundingVolumes(inst, { padding: 0.5, frustumCulled: true });
     dynamicClubGroup.add(inst);
     meshCount++;
-  };
-  addPlanterInstBatch(new THREE.IcosahedronGeometry(0.48, 1), tropicalBushMidMat, bushMidMatrices);
-  addPlanterInstBatch(new THREE.IcosahedronGeometry(0.44, 1), tropicalBushSunMat, bushSunMatrices);
-  addPlanterInstBatch(new THREE.DodecahedronGeometry(0.14, 0), tropicalBloomMat, bloomMatrices);
+  }
+
+  if (createFlowerPetalClusterInstanced && planterFlowerSpecs.length > 0) {
+    const flowerInst = createFlowerPetalClusterInstanced(
+      planterFlowerSpecs,
+      'BeachClubPlanterFlowerClustersInstanced',
+    );
+    dynamicClubGroup.add(flowerInst);
+    meshCount++;
+  }
 
   // ============================================================================
   // 4. KNIFE-EDGE INFINITY BASINS, CASCADING WATERFALL WEIRS & GLOWING POOLS
@@ -2255,8 +2350,10 @@ export function buildCoastalBeachClub3D(
     });
   };
 
-  // A. North White Calacatta Marble Plaza (-0.56m flat terrace replacing the old North cascade pools, North canal/sea pools, & North timber deck)
-  buildSolidTerraceTierSlab(99.6, 120.6, -94.0, -49.4, -0.56, -2.15);
+  // A. North White Calacatta Marble Plaza (-0.56m flat terrace w/ carved recessed alcove [117.0..120.6, -77.8..-74.8] for stair_beach_n)
+  buildSolidTerraceTierSlab(99.6, 117.0, -94.0, -49.4, -0.56, -2.15);
+  buildSolidTerraceTierSlab(117.0, 120.6, -94.0, -77.8, -0.56, -2.15);
+  buildSolidTerraceTierSlab(117.0, 120.6, -74.8, -49.4, -0.56, -2.15);
 
   // North Arrival Crown Open-Air Timber Pergola Pavilion (`z in [-96.2 .. -94.0]`, clear of stair_cascade_e1 at x<=101.6!)
   const cas1 = mp.pools.cascadeTier1;
@@ -3741,92 +3838,143 @@ export function buildCoastalBeachClub3D(
     (isB ? boulderMatsB : boulderMatsA).push(dummy.matrix.clone());
   }
 
-  // 2. Layered Underwater Coral Reef Outcrops perched right in the crystal-clear turquoise shallows (x = 135.5..143.5)
-  //    Each reef shelf hosts multi-branch staghorn coral, hollow flared tubular anemones, swaying seagrass & sea urchins!
+  // Pre-build underwater reef geometries so exact local maxY bounds enforce strict submergence beneath EAST_WATER_SURFACE_Y
+  const reefShelfGeo = createReefShelfGeometry();
+  const branchCoralGeo = createBranchingCoralGeometry();
+  const tubeCoralGeo = createTubeCoralClusterGeometry();
+  const seagrassGeo = createSeagrassClumpGeometry();
+  const urchinGeo = createSeaUrchinGeometry();
+  const boulderGeoA = createSculptedCoastalBoulderGeometry(0);
+  const boulderGeoB = createSculptedCoastalBoulderGeometry(1);
+  const submergedPebbleGeo = createSculptedCoastalBoulderGeometry(1);
+  for (const g of [
+    reefShelfGeo,
+    branchCoralGeo,
+    tubeCoralGeo,
+    seagrassGeo,
+    urchinGeo,
+    submergedPebbleGeo,
+  ]) {
+    g.computeBoundingBox();
+  }
+  const maxLocalY = (g: THREE.BufferGeometry): number => Math.max(0.08, g.boundingBox?.max.y ?? 0.6);
+  const reefMaxY = maxLocalY(reefShelfGeo);
+  const branchCoralMaxY = maxLocalY(branchCoralGeo);
+  const tubeCoralMaxY = maxLocalY(tubeCoralGeo);
+  const seagrassMaxY = maxLocalY(seagrassGeo);
+  const urchinMaxY = maxLocalY(urchinGeo);
+  const pebbleMaxY = maxLocalY(submergedPebbleGeo);
+
+  const waterCapY = EAST_WATER_SURFACE_Y - 0.12;
+  const clampSubmergedScale = (
+    baseY: number,
+    rawScale: number,
+    localMaxY: number,
+    reserveHeadroomM = 0,
+    minScale = 0.36,
+  ): number => {
+    const avail = Math.max(0.04, waterCapY - reserveHeadroomM - baseY);
+    return Math.max(minScale, Math.min(rawScale, avail / localMaxY));
+  };
+
+  const submergedPebbleMats: THREE.Matrix4[] = [];
+
+  // 2. Layered Underwater Coral Reef Outcrops submerged cleanly in crystal-clear turquoise water (x = 143.4..145.8, depth ~1.0m..1.4m)
+  //    Each reef shelf hosts multi-branch staghorn coral, hollow flared tubular anemones, swaying seagrass & sea urchins strictly below water!
   const reefOutcrops: readonly [number, number, number, number][] = [
     // [x, z, scale, rotY]
-    [137.4, -71.5, 1.15, 0.35],
-    [139.2, -55.0, 1.32, -0.42],
-    [136.8, -39.5, 1.05, 0.85],
-    [139.8, -23.5, 1.38, 0.18],
-    [137.2, -6.5, 1.18, -0.62],
-    [140.2, 8.5, 1.35, 0.48],
-    [137.6, 23.5, 1.22, -0.28],
-    [139.6, 35.5, 1.28, 0.72],
+    [143.6, -71.5, 1.05, 0.35],
+    [145.2, -55.0, 1.15, -0.42],
+    [143.4, -39.5, 1.0, 0.85],
+    [145.6, -23.5, 1.18, 0.18],
+    [143.8, -6.5, 1.08, -0.62],
+    [145.8, 8.5, 1.16, 0.48],
+    [144.0, 23.5, 1.1, -0.28],
+    [145.4, 35.5, 1.14, 0.72],
   ];
   for (let i = 0; i < reefOutcrops.length; i++) {
     const [rx, rz, sc, rotY] = reefOutcrops[i];
     const bedY = evaluateHarborSeabedDrop(rx, rz);
-    dummy.position.set(rx, bedY + 0.04, rz);
+    const reefBaseY = bedY + 0.02;
+    // Reserve ~0.46m headroom above the reef rock so branching corals & tube anemones perched atop it also remain submerged
+    const reefSc = clampSubmergedScale(reefBaseY, sc, reefMaxY, 0.46, 0.55);
+    dummy.position.set(rx, reefBaseY, rz);
     dummy.rotation.set(0, rotY, 0);
-    dummy.scale.set(sc, sc, sc);
+    dummy.scale.set(reefSc, reefSc, reefSc);
     dummy.updateMatrix();
     reefShelfMats.push(dummy.matrix.clone());
 
-    const reefTopY = bedY + 0.34 * sc;
-    // Branching pink & lilac staghorn coral gardens atop the reef shelf
+    const reefTopY = reefBaseY + 0.3 * reefSc;
+    // Branching pink & lilac staghorn coral gardens atop the submerged reef shelf
     for (let c = 0; c < 3; c++) {
       const ang = rotY + (c / 3) * Math.PI * 2 + 0.4;
-      const cx = rx + Math.cos(ang) * 0.65 * sc;
-      const cz = rz + Math.sin(ang) * 0.45 * sc;
-      dummy.position.set(cx, reefTopY - 0.04, cz);
+      const cx = rx + Math.cos(ang) * 0.65 * reefSc;
+      const cz = rz + Math.sin(ang) * 0.45 * reefSc;
+      const cBaseY = reefTopY - 0.04;
+      const cSc = clampSubmergedScale(cBaseY, 0.88 + (c % 2) * 0.24, branchCoralMaxY);
+      dummy.position.set(cx, cBaseY, cz);
       dummy.rotation.set(0, ang * 1.4, 0);
-      dummy.scale.setScalar(0.95 + (c % 2) * 0.32);
+      dummy.scale.setScalar(cSc);
       dummy.updateMatrix();
       ((i + c) % 2 === 0 ? branchPinkMats : branchLilacMats).push(dummy.matrix.clone());
     }
 
-    // Hollow flared tubular violet & gold sea anemones on & beside the reef shelf
+    // Hollow flared tubular violet & gold sea anemones submerged on & beside the reef shelf
     for (let t = 0; t < 2; t++) {
       const ang = rotY + t * Math.PI + 0.9;
-      const tx = rx + Math.cos(ang) * 0.92 * sc;
-      const tz = rz + Math.sin(ang) * 0.62 * sc;
-      const tBedY = t === 0 ? reefTopY - 0.08 : evaluateHarborSeabedDrop(tx, tz);
+      const tx = rx + Math.cos(ang) * 0.92 * reefSc;
+      const tz = rz + Math.sin(ang) * 0.62 * reefSc;
+      const tBedY = t === 0 ? reefTopY - 0.06 : evaluateHarborSeabedDrop(tx, tz);
+      const tSc = clampSubmergedScale(tBedY, 0.96 + t * 0.22, tubeCoralMaxY);
       dummy.position.set(tx, tBedY, tz);
       dummy.rotation.set(0, ang, 0);
-      dummy.scale.setScalar(1.05 + t * 0.25);
+      dummy.scale.setScalar(tSc);
       dummy.updateMatrix();
       ((i + t) % 2 === 0 ? tubeVioletMats : tubeGoldMats).push(dummy.matrix.clone());
     }
 
-    // Lush arched multi-blade seagrass clumps & spiny sea urchins tucked around the reef base
+    // Lush arched multi-blade seagrass clumps & spiny sea urchins tucked underwater around the reef base
     for (let g = 0; g < 3; g++) {
       const ang = rotY + g * 2.1 + 0.2;
-      const gx = rx + Math.cos(ang) * (1.45 * sc);
-      const gz = rz + Math.sin(ang) * (1.15 * sc);
-      const gBedY = evaluateHarborSeabedDrop(gx, gz);
-      dummy.position.set(gx, gBedY - 0.02, gz);
+      const gx = Math.max(140.5, rx + Math.cos(ang) * (1.4 * reefSc));
+      const gz = rz + Math.sin(ang) * (1.15 * reefSc);
+      const gBedY = evaluateHarborSeabedDrop(gx, gz) - 0.02;
+      const gSc = clampSubmergedScale(gBedY, 0.96 + (g % 2) * 0.28, seagrassMaxY);
+      dummy.position.set(gx, gBedY, gz);
       dummy.rotation.set(0, ang, 0);
-      dummy.scale.setScalar(1.0 + (g % 2) * 0.35);
+      dummy.scale.setScalar(gSc);
       dummy.updateMatrix();
       seagrassMats.push(dummy.matrix.clone());
     }
-    const ux = rx - Math.cos(rotY) * 1.55 * sc;
-    const uz = rz + Math.sin(rotY) * 1.1 * sc;
-    dummy.position.set(ux, evaluateHarborSeabedDrop(ux, uz), uz);
+    const ux = Math.max(140.5, rx - Math.cos(rotY) * 1.5 * reefSc);
+    const uz = rz + Math.sin(rotY) * 1.1 * reefSc;
+    const uBedY = evaluateHarborSeabedDrop(ux, uz);
+    const uSc = clampSubmergedScale(uBedY, 1.15, urchinMaxY);
+    dummy.position.set(ux, uBedY, uz);
     dummy.rotation.set(0, i * 1.3, 0);
-    dummy.scale.setScalar(1.15);
+    dummy.scale.setScalar(uSc);
     dummy.updateMatrix();
     urchinMats.push(dummy.matrix.clone());
 
-    // Smooth stepping-stone submerged pebbles near each reef (like reference center-left)
+    // Smooth stepping-stone submerged pebbles on the seabed beside each reef (strictly underwater!)
     for (let p = 0; p < 2; p++) {
-      const px = rx - 1.9 - p * 0.85;
-      const pz = rz + (p === 0 ? 1.6 : -1.4);
-      const pBedY = evaluateHarborSeabedDrop(px, pz);
-      dummy.position.set(px, pBedY + 0.04, pz);
+      const px = Math.max(140.2, rx - 1.4 - p * 0.85);
+      const pz = rz + (p === 0 ? 1.55 : -1.35);
+      const pBedY = evaluateHarborSeabedDrop(px, pz) + 0.02;
+      const pSy = clampSubmergedScale(pBedY, 0.3 + p * 0.04, pebbleMaxY, 0, 0.18);
+      dummy.position.set(px, pBedY, pz);
       dummy.rotation.set(0, i + p * 1.7, 0);
-      dummy.scale.set(0.65 + p * 0.22, 0.32, 0.56 + p * 0.16);
+      dummy.scale.set(0.65 + p * 0.2, pSy, 0.56 + p * 0.16);
       dummy.updateMatrix();
-      boulderMatsB.push(dummy.matrix.clone());
+      submergedPebbleMats.push(dummy.matrix.clone());
     }
 
-    // Small schools of streamlined shallow-water fish circling gently around each turquoise reef
+    // Small schools of streamlined shallow-water fish circling gently underwater around each turquoise reef
     for (let f = 0; f < 3; f++) {
       const fBedY = evaluateHarborSeabedDrop(rx + 0.5, rz);
-      const swimY = Math.min(EAST_WATER_SURFACE_Y - 0.14, fBedY + 0.26 + f * 0.09);
+      const swimY = Math.min(EAST_WATER_SURFACE_Y - 0.2, fBedY + 0.36 + f * 0.12);
       fishSwimSpecs.push({
-        cx: rx + (f - 1) * 0.9,
+        cx: rx + (f - 1) * 0.85,
         cz: rz + (f % 2 === 0 ? 1.2 : -1.2),
         y: swimY,
         radiusX: 1.15 + f * 0.35,
@@ -3865,35 +4013,44 @@ export function buildCoastalBeachClub3D(
 
   // Build instanced batches using our sculpted organic multi-part BufferGeometries!
   if (boulderMatsA.length > 0) {
-    buildInstancedBatch(createSculptedCoastalBoulderGeometry(0), coastalBoulderMat, boulderMatsA, true, true);
+    buildInstancedBatch(boulderGeoA, coastalBoulderMat, boulderMatsA, true, true);
     instancedBatchCount++;
   }
   if (boulderMatsB.length > 0) {
-    buildInstancedBatch(createSculptedCoastalBoulderGeometry(1), coastalBoulderMat, boulderMatsB, true, true);
+    buildInstancedBatch(boulderGeoB, coastalBoulderMat, boulderMatsB, true, true);
+    instancedBatchCount++;
+  }
+  if (submergedPebbleMats.length > 0) {
+    const inst = buildInstancedBatch(submergedPebbleGeo, coastalBoulderMat, submergedPebbleMats, false, true);
+    inst.name = 'BeachClubSubmergedPebbles';
     instancedBatchCount++;
   }
   if (reefShelfMats.length > 0) {
-    buildInstancedBatch(createReefShelfGeometry(), coastalReefRockMat, reefShelfMats, false, true);
+    const inst = buildInstancedBatch(reefShelfGeo, coastalReefRockMat, reefShelfMats, false, true);
+    inst.name = 'BeachClubSubmergedReefShelf';
     instancedBatchCount++;
   }
   if (branchPinkMats.length > 0) {
-    buildInstancedBatch(createBranchingCoralGeometry(), reefBranchPinkMat, branchPinkMats, false, true);
+    const inst = buildInstancedBatch(branchCoralGeo, reefBranchPinkMat, branchPinkMats, false, true);
+    inst.name = 'BeachClubSubmergedCoralPink';
     instancedBatchCount++;
   }
   if (branchLilacMats.length > 0) {
-    buildInstancedBatch(createBranchingCoralGeometry(), reefBranchLilacMat, branchLilacMats, false, true);
+    const inst = buildInstancedBatch(branchCoralGeo, reefBranchLilacMat, branchLilacMats, false, true);
+    inst.name = 'BeachClubSubmergedCoralLilac';
     instancedBatchCount++;
   }
   if (tubeVioletMats.length > 0) {
-    buildInstancedBatch(createTubeCoralClusterGeometry(), reefTubeVioletMat, tubeVioletMats, false, true);
+    const inst = buildInstancedBatch(tubeCoralGeo, reefTubeVioletMat, tubeVioletMats, false, true);
+    inst.name = 'BeachClubSubmergedTubeViolet';
     instancedBatchCount++;
   }
   if (tubeGoldMats.length > 0) {
-    buildInstancedBatch(createTubeCoralClusterGeometry(), reefTubeGoldMat, tubeGoldMats, false, true);
+    const inst = buildInstancedBatch(tubeCoralGeo, reefTubeGoldMat, tubeGoldMats, false, true);
+    inst.name = 'BeachClubSubmergedTubeGold';
     instancedBatchCount++;
   }
   if (seagrassMats.length > 0) {
-    const seagrassGeo = createSeagrassClumpGeometry();
     const seagrassSideMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: '#2eb85c',
@@ -3902,7 +4059,8 @@ export function buildCoastalBeachClub3D(
       }),
     );
     void reefSeagrassMat;
-    buildInstancedBatch(seagrassGeo, seagrassSideMat, seagrassMats, false, true);
+    const inst = buildInstancedBatch(seagrassGeo, seagrassSideMat, seagrassMats, false, true);
+    inst.name = 'BeachClubSubmergedSeagrass';
     instancedBatchCount++;
   }
   if (starfishMats.length > 0) {
@@ -3914,7 +4072,8 @@ export function buildCoastalBeachClub3D(
     instancedBatchCount++;
   }
   if (urchinMats.length > 0) {
-    buildInstancedBatch(createSeaUrchinGeometry(), reefUrchinMat, urchinMats, false, true);
+    const inst = buildInstancedBatch(urchinGeo, reefUrchinMat, urchinMats, false, true);
+    inst.name = 'BeachClubSubmergedUrchin';
     instancedBatchCount++;
   }
   const shallowFishInitMats = fishSwimSpecs.map((f) => {
@@ -3929,6 +4088,7 @@ export function buildCoastalBeachClub3D(
       ? buildInstancedBatch(createShallowFishGeometry(), shallowFishMat, shallowFishInitMats, false, false)
       : null;
   if (shallowFishInst) {
+    shallowFishInst.name = 'BeachClubSubmergedShallowFish';
     instancedBatchCount++;
   }
   const fishAnimDummy = new THREE.Object3D();

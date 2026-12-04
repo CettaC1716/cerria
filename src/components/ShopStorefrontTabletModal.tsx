@@ -99,7 +99,10 @@ import {
   type ShopBuildingDioramaViewPreset,
   type StorefrontTriedOnPieceSummary,
 } from './ShopProduct3DTurntable';
-import { getOrRenderScooterPortraitUrl } from './UrbanScooterShowroomModal';
+import {
+  getCachedScooterPortraitUrl,
+  renderScooterPortraitUrlAsync,
+} from './UrbanScooterShowroomModal';
 import {
   getCachedFurniturePortraitUrl,
   renderFurniturePortraitUrlAsync,
@@ -881,16 +884,21 @@ const CatalogItemThumbnail: React.FC<{
   const furnitureId = !item.previewImageUrl && !outfitGlbPath && !motionItemId
     ? (item.previewFurnitureId ?? null)
     : null;
+  const scooterKind =
+    !item.previewImageUrl && !outfitGlbPath && !motionItemId && !furnitureId
+      ? (item.previewScooterKind ?? null)
+      : null;
 
   const [glbThumbUrl, setGlbThumbUrl] = useState<string | null>(() => {
     if (outfitGlbPath) return getCachedWardrobeItemThumbnail(outfitGlbPath);
     if (motionItemId) return getCachedMotionSilhouetteThumbnail(motionItemId);
     if (furnitureId) return getCachedFurniturePortraitUrl(furnitureId) || null;
+    if (scooterKind) return getCachedScooterPortraitUrl(scooterKind);
     return null;
   });
 
   useEffect(() => {
-    if (!outfitGlbPath && !motionItemId && !furnitureId) {
+    if (!outfitGlbPath && !motionItemId && !furnitureId && !scooterKind) {
       setGlbThumbUrl(null);
       return;
     }
@@ -900,7 +908,9 @@ const CatalogItemThumbnail: React.FC<{
         ? getCachedMotionSilhouetteThumbnail(motionItemId)
         : furnitureId
           ? getCachedFurniturePortraitUrl(furnitureId) || null
-          : null;
+          : scooterKind
+            ? getCachedScooterPortraitUrl(scooterKind)
+            : null;
     if (cached) {
       setGlbThumbUrl(cached);
       return;
@@ -908,20 +918,27 @@ const CatalogItemThumbnail: React.FC<{
     setGlbThumbUrl(null);
     const el = containerRef.current;
     let cancelled = false;
+    let deferTimer = 0;
 
     const triggerRender = () => {
-      const renderPromise = outfitGlbPath
-        ? renderWardrobeItemThumbnail(outfitGlbPath)
-        : motionItemId
-          ? renderMotionSilhouetteThumbnail(motionItemId)
-          : furnitureId
-            ? renderFurniturePortraitUrlAsync(furnitureId).then((u) => u || null)
-            : Promise.resolve(null);
-      void renderPromise.then((url) => {
-        if (!cancelled && url) {
-          setGlbThumbUrl(url);
-        }
-      });
+      // Yield briefly so the hero 3D building diorama renders first without CPU contention
+      deferTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        const renderPromise = outfitGlbPath
+          ? renderWardrobeItemThumbnail(outfitGlbPath)
+          : motionItemId
+            ? renderMotionSilhouetteThumbnail(motionItemId)
+            : furnitureId
+              ? renderFurniturePortraitUrlAsync(furnitureId).then((u) => u || null)
+              : scooterKind
+                ? renderScooterPortraitUrlAsync(scooterKind)
+                : Promise.resolve(null);
+        void renderPromise.then((url) => {
+          if (!cancelled && url) {
+            setGlbThumbUrl(url);
+          }
+        });
+      }, 36);
     };
 
     if (el && typeof IntersectionObserver !== 'undefined') {
@@ -937,6 +954,7 @@ const CatalogItemThumbnail: React.FC<{
       obs.observe(el);
       return () => {
         cancelled = true;
+        if (deferTimer) window.clearTimeout(deferTimer);
         obs.disconnect();
       };
     }
@@ -944,15 +962,15 @@ const CatalogItemThumbnail: React.FC<{
     triggerRender();
     return () => {
       cancelled = true;
+      if (deferTimer) window.clearTimeout(deferTimer);
     };
-  }, [outfitGlbPath, motionItemId, furnitureId]);
+  }, [outfitGlbPath, motionItemId, furnitureId, scooterKind]);
 
   const portraitSrc = useMemo(() => {
     if (item.previewImageUrl) return item.previewImageUrl;
     if (glbThumbUrl) return glbThumbUrl;
-    if (item.previewScooterKind) return getOrRenderScooterPortraitUrl(item.previewScooterKind);
     return '';
-  }, [item.previewImageUrl, glbThumbUrl, item.previewScooterKind]);
+  }, [item.previewImageUrl, glbThumbUrl]);
 
   if (portraitSrc) {
     const isBeautyThumb =
@@ -1116,28 +1134,30 @@ export const ShopStorefrontTabletModal: React.FC<ShopStorefrontTabletModalProps>
   const [ownershipFilter, setOwnershipFilter] = useState<'all' | 'owned' | 'unowned'>('all');
   const [priceSort, setPriceSort] = useState<'default' | 'low_to_high' | 'high_to_low'>('default');
   const [visibleStripCount, setVisibleStripCount] = useState<number>(24);
-  // Stagger heavy WebGL stages past the first paint so opening the catalog feels instant (< 20ms)
-  // and the building diorama + product turntable never compile shaders in the same frame!
+  // Mount the hero building diorama immediately on Frame 0 when opening on the Home tab
+  // (where no product turntable is mounted), and only stagger if opening directly into a Shop department.
+  const opensDirectlyIntoShopTab = Boolean(
+    (isWestPlazaHub && initialWestPlazaDepartment) ||
+      (isBeachfrontHarborHub && initialHarborDepartment),
+  );
   const [is3dStageMounted, setIs3dStageMounted] = useState<boolean>(false);
-  const [isDioramaReady, setIsDioramaReady] = useState<boolean>(false);
+  const [isDioramaReady, setIsDioramaReady] = useState<boolean>(() => !opensDirectlyIntoShopTab);
   useEffect(() => {
     let raf1 = 0;
     let raf2 = 0;
-    let raf3 = 0;
     raf1 = window.requestAnimationFrame(() => {
       setIs3dStageMounted(true);
-      raf2 = window.requestAnimationFrame(() => {
-        raf3 = window.requestAnimationFrame(() => {
+      if (!isDioramaReady) {
+        raf2 = window.requestAnimationFrame(() => {
           setIsDioramaReady(true);
         });
-      });
+      }
     });
     return () => {
       window.cancelAnimationFrame(raf1);
       window.cancelAnimationFrame(raf2);
-      window.cancelAnimationFrame(raf3);
     };
-  }, []);
+  }, [isDioramaReady]);
 
   useEffect(() => {
     if (!filterOpen) return;

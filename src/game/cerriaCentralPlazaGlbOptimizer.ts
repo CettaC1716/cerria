@@ -62,6 +62,9 @@ const WALL_DECAL_SIGN_RE = /(?:^|_)(?:sign|chalkboard|menu|poster|aframe|mirror_
 /** Subset of wall decals that are true illuminated signage (fascia/parapet/A-frame/open signs) — chalkboards, menus, posters & vanity mirrors stay unlit. */
 const SIGNAGE_MATERIAL_RE = /(?:^|_)sign(?:_|$)/i;
 
+const NON_GLASS_TRIM_MAT_RE =
+  /(?:^|_)(?:frame|frames|mullion|mullions|trim|molding|sill|jamb|lintel|casing|shutter|grille|grate)(?:_|$)/i;
+
 function classifyGlbMaterialRole(
   mat: THREE.Material,
   sampleNodeName: string,
@@ -75,6 +78,9 @@ function classifyGlbMaterialRole(
   }
   if (WINDOW_DISPLAY_RE.test(matName)) {
     return 'illuminated_window_display';
+  }
+  if (!isTransparent && NON_GLASS_TRIM_MAT_RE.test(matName)) {
+    return WALL_DECAL_SIGN_RE.test(matName) ? 'wall_decal_sign' : 'standard';
   }
   if (OPAQUE_TINTED_GLASS_RE.test(matName)) {
     return 'opaque_window_glass';
@@ -583,8 +589,10 @@ export function optimizeCentralPlazaBuildingGlb(
     mergedMesh.userData.plazaGlbOptimized = true;
     mergedMesh.userData.plazaGlowRole = bucket.role;
     // True signage (Sign_Cerria_* fascia/parapet faces, open signs) gets a night emissive
-    // path through the city window registry's always-on 'signage' kind; the registry drives
-    // the merged mesh's material emissive from the scene night factor each frame.
+    // path through the city window registry's always-on 'signage' kind; all other merged
+    // GLB meshes (opaque walls/trim/frames like Storefront_Vintage_Red & Window_Frame_Charcoal,
+    // chalkboards, and glass/fixtures already driven by attachZeroDrawCallWindowGlow) must
+    // opt out of regex-based city window night lighting so dusk/night never turns them white.
     if (bucket.role === 'wall_decal_sign' && SIGNAGE_MATERIAL_RE.test(bucket.material.name || '')) {
       const signSpecId = `${options.buildingId}-sign-${safeMatName}`;
       tagCityWindowMesh(mergedMesh, {
@@ -592,6 +600,8 @@ export function optimizeCentralPlazaBuildingGlb(
         kind: 'signage',
         seed: computeDeterministicWindowSeed(signSpecId),
       });
+    } else {
+      mergedMesh.userData.excludeFromNightWindowLighting = true;
     }
     // Upgrade outdoor opaque building architecture to Blitz sky/moonlight shader (matching Grand Casino & Municipal Hall)
     if (

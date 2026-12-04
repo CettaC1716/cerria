@@ -29,7 +29,6 @@ import {
   Camera,
 } from 'lucide-react';
 import {
-  CITY_MINIMAP_POIS,
   type ClickToWalkHudSummary,
 } from './game/cerriaClickToWalkRules';
 import {
@@ -58,14 +57,7 @@ import {
   TIME_PHASE_DEFAULT_HOURS,
   type RainIntensityTier,
   type WeatherConditionKey,
-  evaluateCommandCenterRadarSpec,
   resolveCityDistrictLabelAtPosition,
-  worldCoordToRadarPercent,
-  COMMANDER_PLOT_OFFSETS_X,
-  CITY_TRANSIT_DESTINATIONS,
-  LOBBY_FACTION_PORTALS,
-  LOBBY_TRAM_SHELTER_SPEC,
-  PUBLIC_WARZONE_CRATE_PADS,
   PLAYER_WARZONE_MAX_HP,
   PLAYER_WARZONE_MAX_LIVES,
   WorldMode,
@@ -702,9 +694,11 @@ import { HudBottomAvatarDock } from './components/HudBottomAvatarDock';
 import {
   HANA_BOTTOM_DOCK_TOUR_STEPS,
   HANA_SMARTPHONE_TOUR_STEPS,
+  HANA_WELCOME_TOUR_STEPS,
   HanaOnboardingTourOverlay,
   hasCompletedHanaOnboardingTour,
   markHanaOnboardingTourCompleted,
+  resetHanaOnboardingTourCompleted,
   type HanaOnboardingTourPhase,
 } from './components/HanaOnboardingTourOverlay';
 import { KaiSmartphoneCallOverlay } from './components/KaiSmartphoneCallOverlay';
@@ -3737,6 +3731,8 @@ export default function App() {
     originStationId: CityTransitStationId;
     destinationStationId: CityTransitStationId;
     progress01: number;
+    phase?: 'boarding' | 'departing';
+    fadeOutAlpha?: number;
   } | null>(null);
   const [, setNearRpcStatus] = useState<NearNetworkStatus | null>(null);
   const [, setSupabaseConnected] = useState<boolean>(false);
@@ -4691,7 +4687,7 @@ export default function App() {
   const [worldMode, setWorldMode] = useState<WorldMode>(() => {
     if (typeof window !== 'undefined') {
       const w = new URLSearchParams(window.location.search).get('world');
-      if (w === 'safezone' || w === 'lobby' || w === 'warzone') {
+      if (w === 'safezone' || w === 'lobby') {
         return w;
       }
     }
@@ -4854,6 +4850,7 @@ export default function App() {
 
   const handleRequestWorldModeChange = useCallback(
     (nextMode: WorldMode, team?: 'blue' | 'red') => {
+      const safeNextMode: WorldMode = nextMode === 'warzone' ? 'safezone' : nextMode;
       if (loadingTimeoutRef.current !== null) {
         window.clearTimeout(loadingTimeoutRef.current);
       }
@@ -4879,7 +4876,7 @@ export default function App() {
       setIsSocialChatModalOpen(false);
       setActiveTeleportKioskModal('none');
       window.dispatchEvent(new CustomEvent('close-teleport-kiosk-ui'));
-      setLoadingTargetMode(nextMode);
+      setLoadingTargetMode(safeNextMode);
       setIsWorldLoading(true);
       if (team) {
         setWorldInitialTeam(team);
@@ -4887,32 +4884,17 @@ export default function App() {
       // Allow the browser to paint the solid LOADING... overlay first before remounting the heavy 3D WebGL scene
       loadingCommitTimeoutRef.current = window.setTimeout(() => {
         loadingCommitTimeoutRef.current = null;
-        setWorldMode(nextMode);
+        setWorldMode(safeNextMode);
         setWorldTransitionCount((prev) => prev + 1);
         setHud((prev) => ({
           ...prev,
-          worldMode: nextMode,
-          isInsideLobbySafezone: nextMode === 'lobby',
-          cityArenaMode: nextMode === 'warzone' ? 'warzone' : 'safezone',
+          worldMode: safeNextMode,
+          isInsideLobbySafezone: safeNextMode === 'lobby',
+          cityArenaMode: 'safezone',
           playerTeam: team ?? prev.playerTeam,
-          equippedWeapon: nextMode === 'warzone' ? 'BlitzPistol' : 'Unarmed',
-          ammo: nextMode === 'warzone' ? 180 : 0,
-          hudWeaponBadges:
-            nextMode === 'warzone'
-              ? [
-                  {
-                    id: 'slot-pistol',
-                    kind: 'handheld',
-                    slotId: 'pistol',
-                    label: 'PISTOL',
-                    weaponName: 'BlitzPistol',
-                    ammoCount: 180,
-                    maxAmmo: 180,
-                    isActive: true,
-                    actionEvent: 'selectWeaponPistol',
-                  },
-                ]
-              : [],
+          equippedWeapon: 'Unarmed',
+          ammo: 0,
+          hudWeaponBadges: [],
         }));
         loadingTimeoutRef.current = window.setTimeout(() => {
           setIsWorldLoading(false);
@@ -4927,12 +4909,15 @@ export default function App() {
   useEffect(() => {
     const onGlobalBuddyAction = (ev: Event) => {
       const detail = (ev as CustomEvent<string>).detail;
-      if (detail === 'enterLobbyPortal:safezone' || detail === 'confirmLobbyEnterSafezoneCity') {
+      if (
+        detail === 'enterLobbyPortal:safezone' ||
+        detail === 'confirmLobbyEnterSafezoneCity' ||
+        detail === 'enterLobbyPortal:red' ||
+        detail === 'confirmLobbyPortalRed' ||
+        detail === 'enterLobbyPortal:blue' ||
+        detail === 'confirmLobbyPortalBlue'
+      ) {
         handleRequestWorldModeChange('safezone');
-      } else if (detail === 'enterLobbyPortal:red' || detail === 'confirmLobbyPortalRed') {
-        handleRequestWorldModeChange('warzone', 'red');
-      } else if (detail === 'enterLobbyPortal:blue' || detail === 'confirmLobbyPortalBlue') {
-        handleRequestWorldModeChange('warzone', 'blue');
       } else if (detail === 'returnToLobbySafezone' || detail === 'teleportToLobby') {
         handleRequestWorldModeChange('lobby');
       } else if (typeof detail === 'string' && detail.startsWith('setSafezoneAccessMode:')) {
@@ -6132,6 +6117,8 @@ export default function App() {
           originStationId: CityTransitStationId;
           destinationStationId: CityTransitStationId;
           progress01: number;
+          phase?: 'boarding' | 'departing';
+          fadeOutAlpha?: number;
         }>
       ).detail;
       if (detail) {
@@ -6140,6 +6127,8 @@ export default function App() {
           originStationId: detail.originStationId,
           destinationStationId: detail.destinationStationId,
           progress01: detail.progress01,
+          phase: detail.phase,
+          fadeOutAlpha: detail.fadeOutAlpha,
         });
       }
     };
@@ -9348,9 +9337,8 @@ export default function App() {
       setOnboardingStep('completed');
       setGameState('playing');
       if (!hasCompletedHanaOnboardingTour(walletId)) {
-        setHanaTourPhase('smartphone');
+        setHanaTourPhase('welcome');
         setHanaTourStepIdx(0);
-        openSmartphoneApp('home');
       } else {
         setTutorialStage('go_to_hana');
       }
@@ -9655,9 +9643,8 @@ export default function App() {
       setOnboardingStep('completed');
       const tourAcct = (hudRef.current.nearWalletId || playerUid || '').trim().toLowerCase();
       if (tourAcct && !hasCompletedHanaOnboardingTour(tourAcct) && !hanaWelcomeNearClaimed) {
-        setHanaTourPhase('smartphone');
+        setHanaTourPhase('welcome');
         setHanaTourStepIdx(0);
-        openSmartphoneApp('home');
       } else {
         setTutorialStage('go_to_hana');
       }
@@ -10684,20 +10671,33 @@ export default function App() {
     setIsKioskModalOpen(false);
     setIsSocialChatModalOpen(false);
     setIsDailyMissionsModalOpen(false);
+    setIsGrandCasinoModalOpen(false);
+    setIsInsideGrandCasino(false);
+    setIsCasinoInteriorLoading(false);
+    setIsInsideGlasshouseCafe(false);
+    setIsCafeInteriorLoading(false);
+    setActiveCafeModal('none');
+    setIsInsidePrivateHouse(false);
     if (tutorialStage === 'go_to_hana') {
       setTutorialStage('none');
     }
+    const safeDestinationId: CityTransitStationId =
+      destination.id === 'warzone_arena' || destination.targetWorldMode === 'warzone'
+        ? 'central_plaza'
+        : destination.id;
+    const safeOriginId: CityTransitStationId =
+      originStationId === 'warzone_arena' ? 'central_plaza' : originStationId;
     setTramRideCutsceneUi({
       active: true,
-      originStationId,
-      destinationStationId: destination.id,
+      originStationId: safeOriginId,
+      destinationStationId: safeDestinationId,
       progress01: 0,
     });
     window.dispatchEvent(
       new CustomEvent('start-city-tram-ride-transition', {
         detail: {
-          originStationId,
-          destinationStationId: destination.id,
+          originStationId: safeOriginId,
+          destinationStationId: safeDestinationId,
           team,
         },
       }),
@@ -10719,6 +10719,11 @@ export default function App() {
       setHouseEntryScanState('verified');
       window.setTimeout(() => {
         setHouseEntryScanState('idle');
+        setIsInsideGrandCasino(false);
+        setIsCasinoInteriorLoading(false);
+        setIsGrandCasinoModalOpen(false);
+        setIsInsideGlasshouseCafe(false);
+        setIsCafeInteriorLoading(false);
         setIsSampleHouseView(true);
         setIsInsidePrivateHouse(true);
       }, 600);
@@ -10747,6 +10752,11 @@ export default function App() {
       setHouseEntryScanState('verified');
       window.setTimeout(() => {
         setHouseEntryScanState('idle');
+        setIsInsideGrandCasino(false);
+        setIsCasinoInteriorLoading(false);
+        setIsGrandCasinoModalOpen(false);
+        setIsInsideGlasshouseCafe(false);
+        setIsCafeInteriorLoading(false);
         setIsSampleHouseView(false);
         setIsInsidePrivateHouse(true);
       }, 600);
@@ -13474,44 +13484,70 @@ export default function App() {
         )}
 
       {isPreloadComplete && tramRideCutsceneUi?.active && (
-        <div
-          data-tram-ride-cutscene-banner="true"
-          className="fixed inset-x-0 top-6 z-[90] flex flex-col items-center pointer-events-none select-none px-4"
-        >
-          <div className="w-full max-w-xl bg-white text-black border-[3.5px] border-black shadow-[6px_6px_0_#000] p-4">
-            <div className="flex items-center justify-between gap-3">
-              <span className="-skew-x-6 px-2.5 py-0.5 bg-[#00d2ff] text-black border-2 border-black shadow-[2px_2px_0_#000] text-[10px] font-black uppercase tracking-widest">
-                <span className="skew-x-6 inline-block">CITY TRAM TRANSIT</span>
-              </span>
-              <span className="font-mono text-xs font-black uppercase tracking-wider text-black/70">
-                {Math.round(tramRideCutsceneUi.progress01 * 100)}%
-              </span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black uppercase tracking-wider">
-              <span>
-                DEPARTING:{' '}
-                <span className="text-[#0284c7]">
-                  {getCityTransitDestinationById(tramRideCutsceneUi.originStationId).title}
+        <>
+          {/* Subtle Cinema Letterbox Bars + Smooth End-of-Ride Arrival Fade */}
+          <div
+            aria-hidden="true"
+            className="fixed inset-x-0 top-0 h-7 sm:h-9 bg-black z-[88] pointer-events-none"
+          />
+          <div
+            aria-hidden="true"
+            className="fixed inset-x-0 bottom-0 h-7 sm:h-9 bg-black z-[88] pointer-events-none"
+          />
+          {(tramRideCutsceneUi.fadeOutAlpha ?? 0) > 0.005 && (
+            <div
+              aria-hidden="true"
+              className="fixed inset-0 bg-black z-[89] pointer-events-none"
+              style={{ opacity: tramRideCutsceneUi.fadeOutAlpha ?? 0 }}
+            />
+          )}
+          <div
+            data-tram-ride-cutscene-banner="true"
+            className="fixed inset-x-0 top-10 sm:top-12 z-[90] flex flex-col items-center pointer-events-none select-none px-4"
+          >
+            <div className="w-full max-w-xl bg-white text-black border-[3.5px] border-black shadow-[6px_6px_0_#000] p-4">
+              <div className="flex items-center justify-between gap-3">
+                <span
+                  className={`-skew-x-6 px-2.5 py-0.5 text-black border-2 border-black shadow-[2px_2px_0_#000] text-[10px] font-black uppercase tracking-widest ${
+                    tramRideCutsceneUi.phase === 'boarding' ? 'bg-[#fde047]' : 'bg-[#00d2ff]'
+                  }`}
+                >
+                  <span className="skew-x-6 inline-block">
+                    {tramRideCutsceneUi.phase === 'boarding'
+                      ? 'BOARDING AT HALTE'
+                      : 'CITY TRAM TRANSIT'}
+                  </span>
                 </span>
-              </span>
-              <span className="text-black/50">-&gt;</span>
-              <span>
-                ARRIVING:{' '}
-                <span className="text-[#16a34a]">
-                  {getCityTransitDestinationById(tramRideCutsceneUi.destinationStationId).title}
+                <span className="font-mono text-xs font-black uppercase tracking-wider text-black/70">
+                  {Math.round(tramRideCutsceneUi.progress01 * 100)}%
                 </span>
-              </span>
-            </div>
-            <div className="mt-3 w-full h-3 bg-[#e2e8f0] border-2 border-black overflow-hidden">
-              <div
-                className="h-full bg-[#b8ff3c] transition-[width] duration-75 ease-out"
-                style={{
-                  width: `${Math.max(4, Math.round(tramRideCutsceneUi.progress01 * 100))}%`,
-                }}
-              />
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-black uppercase tracking-wider">
+                <span>
+                  DEPARTING:{' '}
+                  <span className="text-[#0284c7]">
+                    {getCityTransitDestinationById(tramRideCutsceneUi.originStationId).title}
+                  </span>
+                </span>
+                <span className="text-black/50">-&gt;</span>
+                <span>
+                  ARRIVING:{' '}
+                  <span className="text-[#16a34a]">
+                    {getCityTransitDestinationById(tramRideCutsceneUi.destinationStationId).title}
+                  </span>
+                </span>
+              </div>
+              <div className="mt-3 w-full h-3 bg-[#e2e8f0] border-2 border-black overflow-hidden">
+                <div
+                  className="h-full bg-[#b8ff3c] transition-[width] duration-75 ease-out"
+                  style={{
+                    width: `${Math.max(4, Math.round(tramRideCutsceneUi.progress01 * 100))}%`,
+                  }}
+                />
+              </div>
             </div>
           </div>
-        </div>
+        </>
       )}
 
       {isPreloadComplete &&
@@ -13605,370 +13641,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Compact 1:1 Calibrated Radar (Hidden inside Lobby room, Private House, Glasshouse Cafe & Grand Casino interior) */}
-            {!isInsidePrivateHouse &&
-              !isInsideGlasshouseCafe &&
-              !isInsideGrandCasino &&
-              activeSpecialModal !== 'npc_merchant' &&
-              !isSocialChatVisible &&
-              peacefulUiState.minimapRadarVisible &&
-              (() => {
-                const ccLevel = hud.commandCenterLevel ?? hud.baseBuildingLevel;
-                const radarSpec = evaluateCommandCenterRadarSpec(ccLevel, true);
-                const canOpenCityViewFromMinimap =
-                  worldMode !== 'warzone' && playMode !== 'editor';
-                const activeWalk = clickToWalkSync ?? hud.clickToWalk ?? null;
-                const showWalkOverlay = Boolean(canOpenCityViewFromMinimap && activeWalk?.active);
-
-                return (
-                  <div className="pointer-events-none flex flex-col items-start gap-1.5 shrink-0">
-                    {worldMode === 'warzone' && (
-                    <button
-                      type="button"
-                      aria-label="Mini Radar Arena"
-                      disabled
-                      data-radar-level={radarSpec.level}
-                      data-radar-active="true"
-                      className="pointer-events-auto relative block p-0 text-left appearance-none w-24 h-24 sm:w-28 sm:h-28 md:w-32 md:h-32 bg-[#111622]/86 border border-white/22 rounded-2xl overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.48)] shrink-0 transition-all"
-                    >
-                      {/* 1:1 Orthographic Top-Down Map of the Current 3-Part Mirrored Arena ([-125, +125]) */}
-                      <span className="absolute top-1.5 left-1.5 z-40 px-1.5 py-0.5 bg-[#111622]/86 border border-white/22 rounded-full text-[8px] font-medium tracking-wide text-white/90 pointer-events-none">
-                        {worldMode === 'warzone' ? 'Warzone' : 'City Map'}
-                      </span>
-                      {worldMode === 'warzone' ? (
-                        <img
-                          src="/assets/kiosk/radar_arena_map.webp"
-                          alt="Arena Radar Map"
-                          draggable={false}
-                          className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
-                        />
-                      ) : (
-                        <>
-                          <img
-                            src="/assets/kiosk/city_minimap.webp"
-                            alt="City Map"
-                            draggable={false}
-                            className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
-                          />
-                          <div
-                            aria-hidden="true"
-                            className="absolute inset-0 select-none pointer-events-none"
-                            style={{
-                              backgroundImage:
-                                'linear-gradient(rgba(255,255,255,0.14) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.14) 1px, transparent 1px)',
-                              backgroundSize: '12.5% 12.5%',
-                            }}
-                          />
-                        </>
-                      )}
-
-                      {/* Dynamic Building Indicators for All Active Commander Base Plots */}
-                      {worldMode === 'warzone' &&
-                        (hud.activeBluePlotIndices ?? [0]).map((plotIdx) => {
-                          const pos = worldCoordToRadarPercent(
-                            COMMANDER_PLOT_OFFSETS_X[plotIdx] ?? -45.0,
-                            81.7,
-                          );
-                          return (
-                            <span
-                              key={`blue-base-radar-${plotIdx}`}
-                              data-radar-active-base={`blue-${plotIdx}`}
-                              style={{
-                                left: `${pos.leftPct}%`,
-                                top: `${pos.topPct}%`,
-                              }}
-                              className="absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-3.5 border border-[#00d2ff] bg-[#00d2ff]/45 rounded-[1px] pointer-events-none"
-                            />
-                          );
-                        })}
-                      {worldMode === 'warzone' &&
-                        (hud.activeRedPlotIndices ?? []).map((plotIdx) => {
-                          const pos = worldCoordToRadarPercent(
-                            COMMANDER_PLOT_OFFSETS_X[plotIdx] ?? -45.0,
-                            -81.7,
-                          );
-                          return (
-                            <span
-                              key={`red-base-radar-${plotIdx}`}
-                              data-radar-active-base={`red-${plotIdx}`}
-                              style={{
-                                left: `${pos.leftPct}%`,
-                                top: `${pos.topPct}%`,
-                              }}
-                              className="absolute -translate-x-1/2 -translate-y-1/2 w-2.5 h-3.5 border border-[#ff3b30] bg-[#ff3b30]/45 rounded-[1px] pointer-events-none"
-                            />
-                          );
-                        })}
-
-                      {worldMode === 'warzone' &&
-                        LOBBY_FACTION_PORTALS.map((portal) => {
-                          const pos = worldCoordToRadarPercent(portal.x, portal.z);
-                          return (
-                            <span
-                              key={portal.id}
-                              data-radar-portal={portal.team}
-                              style={{ left: `${pos.leftPct}%`, top: `${pos.topPct}%` }}
-                              className={`absolute -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full border border-white pointer-events-none ${
-                                portal.team === 'red' ? 'bg-[#ff3b30]' : 'bg-[#00d2ff]'
-                              }`}
-                            />
-                          );
-                        })}
-                      {worldMode === 'warzone' &&
-                        (() => {
-                          const tramShelterPos = worldCoordToRadarPercent(
-                            LOBBY_TRAM_SHELTER_SPEC.returnPadX,
-                            LOBBY_TRAM_SHELTER_SPEC.returnPadZ,
-                          );
-                          return (
-                            <span
-                              data-radar-tram-shelter="true"
-                              style={{
-                                left: `${tramShelterPos.leftPct}%`,
-                                top: `${tramShelterPos.topPct}%`,
-                              }}
-                              className="absolute -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-xs bg-[#38bdf8] border border-white pointer-events-none"
-                            />
-                          );
-                        })()}
-                      {worldMode === 'warzone' &&
-                        PUBLIC_WARZONE_CRATE_PADS.map((pubPad) => {
-                          const pos = worldCoordToRadarPercent(pubPad.worldX, pubPad.worldZ);
-                          return (
-                            <span
-                              key={pubPad.id}
-                              data-radar-public-pad={pubPad.id}
-                              style={{ left: `${pos.leftPct}%`, top: `${pos.topPct}%` }}
-                              className="absolute -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 bg-[#facc15]/85 border border-[#1a1a1a] pointer-events-none"
-                            />
-                          );
-                        })}
-
-                      {/* CITY MAP landmarks & POI badges (display-only; clicking minimap opens 3D City View) */}
-                      {worldMode !== 'warzone' && (
-                        <>
-                          {CITY_TRANSIT_DESTINATIONS.map((dest) => {
-                            const pos = worldCoordToRadarPercent(dest.kioskX, dest.kioskZ);
-                            return (
-                              <span
-                                key={`city-station-${dest.id}`}
-                                data-radar-city-station={dest.id}
-                                style={{ left: `${pos.leftPct}%`, top: `${pos.topPct}%` }}
-                                className="absolute -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#0284c7] border border-[#1a1a1a] pointer-events-none"
-                              />
-                            );
-                          })}
-                          {CITY_MINIMAP_POIS.map((poi) => {
-                            const pos = worldCoordToRadarPercent(poi.x, poi.z);
-                            return (
-                              <span
-                                key={`city-poi-${poi.id}`}
-                                data-radar-city-poi={poi.id}
-                                style={{ left: `${pos.leftPct}%`, top: `${pos.topPct}%` }}
-                                className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20"
-                              >
-                                <span
-                                  className={`block w-2 h-2 rounded-full border border-[#1a1a1a] ${poi.colorClass}`}
-                                />
-                                <span
-                                  className={`absolute top-1/2 -translate-y-1/2 text-[6.5px] sm:text-[7px] font-black tracking-wide text-[#1a1a1a] whitespace-nowrap [text-shadow:0_1px_2px_#fff,0_0_3px_#fff] ${
-                                    poi.labelSide === 'left' ? 'right-[7px]' : 'left-[7px]'
-                                  }`}
-                                >
-                                  {poi.label}
-                                </span>
-                              </span>
-                            );
-                          })}
-                        </>
-                      )}
-
-                      {/* Dashed Route Preview & Pulsing Destination Pin */}
-                      {showWalkOverlay &&
-                        activeWalk &&
-                        (() => {
-                          const playerDotNow = hud.radarDots.find((d) => d.kind === 'player');
-                          const routePts: Array<{ leftPct: number; topPct: number }> = [];
-                          if (playerDotNow) {
-                            routePts.push(worldCoordToRadarPercent(playerDotNow.x, playerDotNow.z));
-                          }
-                          for (const wp of activeWalk.waypoints) {
-                            routePts.push(worldCoordToRadarPercent(wp.x, wp.z));
-                          }
-                          const destPct = worldCoordToRadarPercent(
-                            activeWalk.targetX,
-                            activeWalk.targetZ,
-                          );
-                          const pointsStr = routePts
-                            .map((p) => `${p.leftPct.toFixed(2)},${p.topPct.toFixed(2)}`)
-                            .join(' ');
-                          return (
-                            <>
-                              {routePts.length >= 2 && (
-                                <svg
-                                  viewBox="0 0 100 100"
-                                  preserveAspectRatio="none"
-                                  data-minimap-route-preview="true"
-                                  className="absolute inset-0 w-full h-full z-20 pointer-events-none"
-                                >
-                                  <polyline
-                                    points={pointsStr}
-                                    fill="none"
-                                    stroke="#14161d"
-                                    strokeWidth="2.8"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    opacity="0.75"
-                                  />
-                                  <polyline
-                                    points={pointsStr}
-                                    fill="none"
-                                    stroke="#b8ff3c"
-                                    strokeWidth="1.55"
-                                    strokeDasharray="3.2 2.2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                  />
-                                </svg>
-                              )}
-                              <span
-                                data-minimap-walk-dest="true"
-                                style={{ left: `${destPct.leftPct}%`, top: `${destPct.topPct}%` }}
-                                className="absolute -translate-x-1/2 -translate-y-1/2 z-30 pointer-events-none flex items-center justify-center"
-                              >
-                                <span className="absolute w-3.5 h-3.5 rounded-full bg-[#b8ff3c]/55 animate-ping" />
-                                <span className="relative w-2.5 h-2.5 rounded-full bg-[#b8ff3c] border-2 border-[#14161d] shadow-[0_0_8px_#b8ff3c]" />
-                              </span>
-                            </>
-                          );
-                        })()}
-
-                      {/* Live Scanned Radar Dots */}
-                      {hud.radarDots.map((dot) => {
-                        const { leftPct, topPct } = worldCoordToRadarPercent(dot.x, dot.z);
-                        if (dot.kind === 'supply_drop') {
-                          return (
-                            <span
-                              key={dot.id}
-                              data-radar-dot="supply-drop-beacon"
-                              style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                              className="absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 flex items-center justify-center z-30 pointer-events-none"
-                            >
-                              <span className="absolute inset-0 rounded-full border border-[#facc15]/80" />
-                              <span className="relative w-3 h-3 rounded-full bg-[#facc15] border-2 border-[#1a1a1a] shadow-[0_0_8px_#facc15]" />
-                            </span>
-                          );
-                        }
-                        if (dot.kind === 'tank_red') {
-                          return (
-                            <span
-                              key={dot.id}
-                              data-radar-dot="enemy-heavy-vehicle"
-                              style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                              className="absolute -translate-x-1/2 -translate-y-1/2 w-4 h-4 flex items-center justify-center z-30 pointer-events-none"
-                            >
-                              <span className="absolute inset-0 rounded-full border border-[#ff1e27]/80" />
-                              <span className="relative w-3.5 h-3.5 rounded-full bg-[#ff1e27] border-2 border-[#ffe066] shadow-[0_0_8px_#ff1e27]" />
-                            </span>
-                          );
-                        }
-                        if (dot.kind === 'enemy') {
-                          return (
-                            <span
-                              key={dot.id}
-                              data-radar-dot="enemy-infantry"
-                              style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                              className="absolute -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#ff3b30] ring-1 ring-[#ff9aa8] shadow-[0_0_6px_#ff3b30] z-20 pointer-events-none"
-                            />
-                          );
-                        }
-                        if (dot.kind === 'barrel') {
-                          return (
-                            <span
-                              key={dot.id}
-                              data-radar-dot="barrel"
-                              style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                              className="absolute -translate-x-1/2 -translate-y-1/2 w-2 h-2 rotate-45 bg-[#ff6d00] border border-[#ffab40] shadow-[0_0_4px_#ff6d00] z-10 pointer-events-none"
-                            />
-                          );
-                        }
-                        if (dot.kind === 'pickup') {
-                          return (
-                            <span
-                              key={dot.id}
-                              data-radar-dot="pickup"
-                              style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                              className="absolute -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-[#00e5ff] ring-1 ring-white shadow-[0_0_4px_#00e5ff] z-10 pointer-events-none"
-                            />
-                          );
-                        }
-                        if (
-                          dot.kind === 'crate_red' ||
-                          dot.kind === 'crate_super' ||
-                          dot.kind === 'crate_legend'
-                        ) {
-                          const crateBg =
-                            dot.kind === 'crate_legend'
-                              ? 'bg-[#d500f9] border-[#ea80fc]'
-                              : dot.kind === 'crate_super'
-                                ? 'bg-[#ffd600] border-white'
-                                : 'bg-[#ff9100] border-[#ffe082]';
-                          return (
-                            <span
-                              key={dot.id}
-                              data-radar-dot={dot.kind}
-                              style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                              className={`absolute -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-[2px] border ${crateBg} shadow-[0_0_4px_rgba(0,0,0,0.5)] z-10 pointer-events-none`}
-                            />
-                          );
-                        }
-                        let dotStyle = 'w-2.5 h-2.5 bg-[#2979ff] rounded-full border border-white z-10';
-                        if (dot.kind === 'player') {
-                          dotStyle =
-                            'w-3 h-3 bg-[#b8ff3c] rounded-full ring-2 ring-[#1a1a1a] shadow-[0_0_6px_#b8ff3c] z-20';
-                        } else if (dot.kind === 'tank_blue') {
-                          dotStyle =
-                            'w-3 h-2.5 bg-[#00d2ff] border border-white rounded-xs shadow-[0_0_5px_#00d2ff] z-10';
-                        }
-                        return (
-                          <span
-                            key={dot.id}
-                            style={{ left: `${leftPct}%`, top: `${topPct}%` }}
-                            className={`absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none ${dotStyle}`}
-                          />
-                        );
-                      })}
-                    </button>
-                    )}
-
-                  </div>
-                );
-            })()}
-
-            {/* Pure Harvester 3-Stage Contract Status Badge (Warzone Only - Hidden in Lobby, Safezone & MAP PREVIEW) */}
-            {playMode !== 'editor' && peacefulUiState.harvesterContractBadgeVisible && (
-              <div className="pointer-events-auto flex items-center gap-1.5">
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  data-harvester-contract-badge="true"
-                  data-harvester-stage={hud.harvesterContractStage ?? 'STANDBY'}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    dispatchBuddyAction('spawnContractHarvester');
-                  }}
-                  title="AI Pure Harvester Status (Max 2/Base)"
-                  className={`px-3 py-1 rounded-full border shadow-[0_6px_18px_rgba(0,0,0,0.35)] font-semibold text-[10px] cursor-pointer transition-all active:scale-95 ${
-                    hud.harvesterContractStage === 'CONTRACT_ACTIVE'
-                      ? 'bg-emerald-400/90 text-slate-950 border-emerald-200'
-                      : 'bg-[#111622]/86 text-amber-200 border-white/22 hover:border-white/35'
-                  }`}
-                >
-                  Harvester: {hud.harvesterContractLabel ?? 'Standby (Wait Contract)'}
-                </button>
-              </div>
-            )}
-
             {/* LIVE MAP PREVIEW FREE-CAMERA BANNER & EXIT PREVIEW BUTTON (No Editor Sidebar/Modal) */}
             {playMode === 'editor' && (
               <div
@@ -13993,99 +13665,6 @@ export default function App() {
               </div>
             )}
           </div>
-
-          {/* =================================================================
-              3C. TOP-CENTER: WARZONE POPULATION BAR OR inZOI FROSTED UTILITY PILL
-             ================================================================= */}
-          {playMode !== 'editor' && peacefulUiState.populationAndLivesBarVisible && (
-            <div
-              aria-label="Open Warzone Online Population Bar"
-              data-warzone-population-bar="true"
-              style={{ top: 'max(0.65rem, var(--safe-top))' }}
-              className="fixed left-1/2 -translate-x-1/2 z-30 pointer-events-auto flex items-center gap-1.5 sm:gap-2 max-w-[calc(100vw-1rem)]"
-            >
-              <div className="flex items-center p-1 rounded-full bg-[#111622]/86 border border-white/22 shadow-[0_8px_28px_rgba(0,0,0,0.45)]">
-                {/* Blue Team Online Population Bar */}
-                <div className="relative w-24 sm:w-40 h-6 rounded-l-full bg-white/[0.06] overflow-hidden flex items-center justify-start px-2 sm:px-3">
-                  <div
-                    style={{
-                      width: `${Math.max(
-                        0,
-                        Math.min(
-                          100,
-                          ((hud.blueOnlinePopulation ?? 1) / (hud.maxOnlinePerTeam ?? 10)) * 100,
-                        ),
-                      )}%`,
-                    }}
-                    className="absolute inset-y-0 left-0 bg-sky-400/75 transition-all duration-200"
-                  />
-                  <span
-                    data-blue-online-label="true"
-                    className="relative z-10 font-semibold font-mono-tabular text-[10px] sm:text-[11px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] tracking-tight whitespace-nowrap truncate"
-                  >
-                    {hud.blueOnlineLabel ?? 'BLUE 1/10 ONLINE'}
-                  </span>
-                </div>
-
-                {/* Center VS Pill */}
-                <div className="px-1.5 sm:px-2 py-0.5 text-[9.5px] sm:text-[10px] font-bold text-amber-200 tracking-wider">
-                  VS
-                </div>
-
-                {/* Red Team Online Population Bar */}
-                <div className="relative w-24 sm:w-40 h-6 rounded-r-full bg-white/[0.06] overflow-hidden flex items-center justify-end px-2 sm:px-3">
-                  <div
-                    style={{
-                      width: `${Math.max(
-                        0,
-                        Math.min(
-                          100,
-                          ((hud.redOnlinePopulation ?? 0) / (hud.maxOnlinePerTeam ?? 10)) * 100,
-                        ),
-                      )}%`,
-                    }}
-                    className="absolute inset-y-0 right-0 bg-rose-500/75 transition-all duration-200"
-                  />
-                  <span
-                    data-red-online-label="true"
-                    className="relative z-10 font-semibold font-mono-tabular text-[11px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] tracking-tight whitespace-nowrap"
-                  >
-                    {hud.redOnlineLabel ?? 'RED 0/10 ONLINE'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Clean Frosted Exit Warzone Button */}
-              {hud.worldMode === 'warzone' && (
-                <button
-                  type="button"
-                  data-exit-warzone-btn="true"
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    setTramRideCutsceneUi({
-                      active: true,
-                      originStationId: 'warzone_arena',
-                      destinationStationId: 'central_plaza',
-                      progress01: 0,
-                    });
-                    window.dispatchEvent(
-                      new CustomEvent('start-city-tram-ride-transition', {
-                        detail: {
-                          originStationId: 'warzone_arena',
-                          destinationStationId: 'central_plaza',
-                          targetWorldMode: 'lobby',
-                        },
-                      }),
-                    );
-                  }}
-                  title="Return to Main World (Central Plaza)"
-                  className="h-8 px-3 rounded-full bg-[#111622]/86 hover:bg-[#192133]/92 text-white border border-white/22 hover:border-white/40 shadow-[0_8px_24px_rgba(0,0,0,0.42)] font-medium text-[11px] tracking-tight cursor-pointer transition-all"
-                >
-                  Exit Warzone
-                </button>
-              )}
-            </div>
-          )}
 
           {/* =================================================================
               3C-1B. TOP-CENTER: LIVE AUTO-WALK / MOVING INDICATOR PILL
@@ -14505,6 +14084,9 @@ export default function App() {
               (() => {
                 const isWarzoneActive =
                   worldMode === 'warzone' || hud.worldMode === 'warzone';
+                const isFloatingPinMenuActive =
+                  !isWarzoneActive && (isPinTargetPopupOpen || isCafeRotaMenuExpanded);
+                const isNpcChatSessionActive = !isWarzoneActive && isAnyNpcChatBarMode;
                 const hints = isWarzoneActive
                   ? [
                       'WASD Move · Shift Sprint',
@@ -14518,16 +14100,24 @@ export default function App() {
                       'Shift Sprint · Space Jump',
                       'Drag · Rotate Camera',
                     ];
-                const activeHint = isAnyNpcChatBarMode
-                  ? 'Enter · Send Chat · Tab · Dock Menu · Esc · Close'
-                  : hints[controlHintIdx % hints.length];
+                const activeHint = isFloatingPinMenuActive
+                  ? 'Tab · Choose Option · Press E · Select'
+                  : isNpcChatSessionActive
+                    ? 'Enter · Send Chat · Tab · Dock Menu · Esc · Close'
+                    : hints[controlHintIdx % hints.length];
                 return (
                   <div
                     data-control-hint-frameless="true"
                     className="flex items-center justify-end text-white/95 drop-shadow-[0_1px_5px_rgba(0,0,0,0.85)]"
                   >
                     <span
-                      key={`${isWarzoneActive ? 'wz' : 'city'}-${controlHintIdx}`}
+                      key={
+                        isFloatingPinMenuActive
+                          ? 'pin-menu-active'
+                          : isNpcChatSessionActive
+                            ? 'npc-chat-active'
+                            : `${isWarzoneActive ? 'wz' : 'city'}-${controlHintIdx}`
+                      }
                       className="text-xs font-medium tracking-tight whitespace-nowrap control-hint-fade"
                     >
                       {activeHint}
@@ -14867,6 +14457,7 @@ export default function App() {
              ================================================================= */}
           {playMode !== 'editor' &&
             activeSpecialModal !== 'house_interior' &&
+            hanaTourPhase !== 'welcome' &&
             hanaTourPhase !== 'smartphone' &&
             (hanaTourPhase !== 'bottom_dock' ||
               HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'chat_bar' ||
@@ -14989,11 +14580,6 @@ export default function App() {
                       recipient: submitTarget.recipient,
                     });
                     setSocialChatText('');
-                    window.requestAnimationFrame(() => {
-                      document
-                        .querySelector<HTMLInputElement>('[data-social-chat-input="true"]')
-                        ?.focus();
-                    });
                     return;
                   }
 
@@ -15002,11 +14588,6 @@ export default function App() {
                     soundEngine.playUiClick();
                     dispatchBuddyAction(`playEmote:${slashEmote}`);
                     setSocialChatText('');
-                    window.requestAnimationFrame(() => {
-                      document
-                        .querySelector<HTMLInputElement>('[data-social-chat-input="true"]')
-                        ?.focus();
-                    });
                     setIsQuickPoseModalOpen(false);
                     return;
                   }
@@ -15034,6 +14615,13 @@ export default function App() {
                     e.stopPropagation();
                     if (e.key === 'Escape') {
                       e.currentTarget.blur();
+                      if (isNpcTarget) {
+                        setDockGiftPickerTarget(null);
+                        setIsCitizenDialogueOpen(false);
+                        if (activeSpecialModal === 'npc_merchant') {
+                          setActiveSpecialModal('none');
+                        }
+                      }
                     }
                   }}
                   placeholder={bottomChatTarget.placeholder}
@@ -15241,6 +14829,7 @@ export default function App() {
              ================================================================= */}
           {playMode !== 'editor' &&
             activeSpecialModal !== 'house_interior' &&
+            hanaTourPhase !== 'welcome' &&
             hanaTourPhase !== 'smartphone' &&
             (hanaTourPhase !== 'bottom_dock' ||
               HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'avatar_dock') &&
@@ -15672,6 +15261,7 @@ export default function App() {
              ================================================================= */}
           {playMode !== 'editor' &&
             activeSpecialModal !== 'house_interior' &&
+            hanaTourPhase !== 'welcome' &&
             hanaTourPhase !== 'smartphone' &&
             (hanaTourPhase !== 'bottom_dock' ||
               HANA_BOTTOM_DOCK_TOUR_STEPS[hanaTourStepIdx]?.targetId === 'clock_weather') &&
@@ -16247,14 +15837,10 @@ export default function App() {
         originStationId={
           activeTeleportKioskModal !== 'none'
             ? activeTeleportKioskModal
-            : hud.worldMode === 'warzone'
-              ? 'warzone_arena'
-              : 'central_plaza'
+            : 'central_plaza'
         }
         worldMode={hud.worldMode ?? 'lobby'}
         hasOwnedHouse={Boolean(hasHouseOwnership || hud.nearHasGamepassNft)}
-        blueTeamOnlineCount={hud.blueOnlinePopulation ?? 1}
-        redTeamOnlineCount={hud.redOnlinePopulation ?? 0}
         publicApartments={publicApartmentsList}
         onVisitPublicApartment={(apt: PublicApartmentEntry) => {
           soundEngine.playUiConfirm();
@@ -16281,9 +15867,7 @@ export default function App() {
           const originStationId: CityTransitStationId =
             activeTeleportKioskModal !== 'none'
               ? activeTeleportKioskModal
-              : hud.worldMode === 'warzone'
-                ? 'warzone_arena'
-                : 'central_plaza';
+              : 'central_plaza';
           handleStartCityTransitTravel(destination, originStationId, team);
         }}
         onEnterMyHouseStudio={() => {
@@ -16304,6 +15888,11 @@ export default function App() {
             setHouseEntryScanState('verified');
             window.setTimeout(() => {
               setHouseEntryScanState('idle');
+              setIsInsideGrandCasino(false);
+              setIsCasinoInteriorLoading(false);
+              setIsGrandCasinoModalOpen(false);
+              setIsInsideGlasshouseCafe(false);
+              setIsCafeInteriorLoading(false);
               setIsInsidePrivateHouse(true);
               setIsSampleHouseView(false);
               setActiveSpecialModal('none');
@@ -16574,12 +16163,20 @@ export default function App() {
         }
       />
 
-      {/* Hana Onboarding Tour Overlay: Smartphone Tour (bottom HUD hidden) -> Bottom Dock Spotlight -> Waypoint to Hana */}
+      {/* Hana Onboarding Tour Overlay: Welcome & Game Overview -> Smartphone Tour -> Bottom Dock Spotlight -> Waypoint to Hana */}
       <HanaOnboardingTourOverlay
         phase={hanaTourPhase}
         stepIndex={hanaTourStepIdx}
         onNext={() => {
-          if (hanaTourPhase === 'smartphone') {
+          if (hanaTourPhase === 'welcome') {
+            if (hanaTourStepIdx + 1 < HANA_WELCOME_TOUR_STEPS.length) {
+              setHanaTourStepIdx((prev) => prev + 1);
+            } else {
+              setHanaTourPhase('smartphone');
+              setHanaTourStepIdx(0);
+              openSmartphoneApp('home');
+            }
+          } else if (hanaTourPhase === 'smartphone') {
             if (hanaTourStepIdx + 1 < HANA_SMARTPHONE_TOUR_STEPS.length) {
               setHanaTourStepIdx((prev) => prev + 1);
             } else {
@@ -19744,6 +19341,40 @@ export default function App() {
               setDistrictStorefrontMap(loadPersistedStorefrontCatalogMap());
               setActiveDistrictPlazaCatalog('WEST-PLAZA');
             }}
+            hanaTourPhase={hanaTourPhase}
+            hanaTourStepIdx={hanaTourStepIdx}
+            onQaSimulateNewPlayerTour={(phase) => {
+              const acct = (hudRef.current.nearWalletId || playerUid || '').trim().toLowerCase();
+              resetHanaOnboardingTourCompleted(acct);
+              setQaDirectorState((prev) => ({ ...prev, drawerOpen: false }));
+              if (phase === 'character_creator') {
+                closeSmartphone();
+                setHanaTourPhase('none');
+                setHanaTourStepIdx(0);
+                setTutorialStage('none');
+                preparePlazaReturnForAuth();
+                setOnboardingStep('guest_character_select');
+                return;
+              }
+              setOnboardingStep('completed');
+              setGameState('playing');
+              setHanaTourStepIdx(0);
+              if (phase === 'smartphone') {
+                setHanaTourPhase('smartphone');
+                openSmartphoneApp('home');
+              } else if (phase === 'bottom_dock') {
+                closeSmartphone();
+                setHanaTourPhase('bottom_dock');
+              } else {
+                closeSmartphone();
+                setHanaTourPhase('welcome');
+              }
+            }}
+            onQaStopOnboardingTour={() => {
+              closeSmartphone();
+              setHanaTourPhase('none');
+              setHanaTourStepIdx(0);
+            }}
           />
         )}
 
@@ -19753,13 +19384,16 @@ export default function App() {
         onboardingStep === 'completed' &&
         !isSelfieCameraOpen &&
         (() => {
+          const isFloatingPinMenuActive = isPinTargetPopupOpen || isCafeRotaMenuExpanded;
           const hints = [
             'WASD / Click Ground · Move',
-            'Press E · Interact',
+            'Press E · Interact · Tab · Choose',
             'Shift Sprint · Space Jump',
             'Drag · Rotate Camera',
           ];
-          const activeHint = hints[controlHintIdx % hints.length];
+          const activeHint = isFloatingPinMenuActive
+            ? 'Tab · Choose Option · Press E · Select'
+            : hints[controlHintIdx % hints.length];
           return (
             <div
               data-guest-city-tour-pill="true"
@@ -19767,7 +19401,7 @@ export default function App() {
               className="fixed top-3 left-1/2 -translate-x-1/2 z-40 pointer-events-auto flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-slate-950/75 backdrop-blur-md border border-white/15 shadow-lg text-white"
             >
               <span
-                key={`guest-${controlHintIdx}`}
+                key={isFloatingPinMenuActive ? 'guest-pin-menu' : `guest-${controlHintIdx}`}
                 className="text-[11px] font-medium text-white/85 tracking-wide whitespace-nowrap control-hint-fade"
               >
                 {activeHint}

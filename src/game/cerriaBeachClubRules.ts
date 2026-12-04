@@ -154,27 +154,27 @@ export const BEACH_CLUB_MASTERPLAN = {
   // 2. Stepped Architectural Terrace Tiers (Land-to-Sea & North-to-South descending contours:
   //    Ground-Level Promenade +0.02m -> Upper VIP Mezzanine +0.64m -> Box 1 Mid Lagoon -0.56m -> Box 1 Oceanfront Infinity Lagoon -1.00m -> Box 2 Beach Sand -2.00m)
   terraceTiers: [
-    // North Arrival Upper Courtyard (+0.82m / +0.64m on West) & 3 Stepped North Cascade Terraces (+0.36m -> +0.06m -> -0.22m in Box 1)
+    // North Arrival Upper Courtyard (+0.82m / +0.64m on West) & Dry North Pergola (+0.36m)
     { id: 'tier_north_west_upper', minX: 91.2, maxX: 99.6, minZ: -96.2, maxZ: -89.0, elevY: 0.82, label: 'North Arrival Courtyard' },
     { id: 'tier_north_west_mid', minX: 91.2, maxX: 99.6, minZ: -89.0, maxZ: -77.4, elevY: 0.64, label: 'North VIP Walk' },
-    { id: 'tier_north_crown', minX: 99.6, maxX: 120.6, minZ: -96.2, maxZ: -89.0, elevY: 0.36, label: 'North Cascade Crown' },
-    { id: 'tier_north_mid', minX: 99.6, maxX: 120.6, minZ: -89.0, maxZ: -83.4, elevY: 0.06, label: 'Cascade Terrace 2' },
-    { id: 'tier_north_low', minX: 99.6, maxX: 120.6, minZ: -83.4, maxZ: -78.2, elevY: -0.22, label: 'Cascade Terrace 3' },
+    { id: 'tier_north_crown', minX: 99.6, maxX: 120.6, minZ: -96.2, maxZ: -94.0, elevY: 0.36, label: 'North Pergola Crown' },
+    { id: 'tier_north_marble_plaza', minX: 99.6, maxX: 120.6, minZ: -94.0, maxZ: -49.4, elevY: -0.56, label: 'North White Calacatta Marble Plaza' },
     // Tier 3: Upper VIP Cabana Mezzanine Wing overlooking the lowered pools (+0.64m continuous limestone cliff terrace)
     { id: 'tier_vip_mezzanine_n', minX: 91.2, maxX: 99.6, minZ: -77.4, maxZ: 7.4, elevY: 0.64, label: 'VIP Cabana Mezzanine North' },
     { id: 'tier_vip_mezzanine', minX: 91.2, maxX: 96.4, minZ: 7.4, maxZ: 45.2, elevY: 0.64, label: 'VIP Cabana Mezzanine' },
     // Tier 2 (Box 1 Inner): Mid Lagoon, Timber Sunbed Peninsula & Dry South Lounge Terrace (-0.56m, lowered 1.0m!)
-    { id: 'tier_mid_lagoon_n', minX: 99.6, maxX: 112.0, minZ: -78.2, maxZ: 7.4, elevY: -0.56, label: 'Mid Lagoon & Sunbed Deck' },
+    { id: 'tier_mid_lagoon_n', minX: 99.6, maxX: 112.0, minZ: -49.4, maxZ: 7.4, elevY: -0.56, label: 'Mid Lagoon & Sunbed Deck' },
     { id: 'tier_mid_south_in', minX: 96.4, maxX: 106.4, minZ: 7.4, maxZ: 45.2, elevY: -0.56, label: 'South Inner Lounge Terrace' },
     // Tier 1 (Box 1 Seaward): Oceanfront Infinity Lagoon Terrace (-0.96m / -1.00m -> 1.0m knife-edge infinity drop to -2.00m sand!)
-    { id: 'tier_ocean_lagoon_n', minX: 112.0, maxX: 121.0, minZ: -78.2, maxZ: 7.4, elevY: -0.96, label: 'North Ocean Infinity Terrace' },
-    { id: 'tier_ocean_lagoon_s', minX: 106.4, maxX: 121.4, minZ: 7.4, maxZ: 45.2, elevY: -1.0, label: 'South Ocean Infinity Lagoon' },
+    { id: 'tier_ocean_lagoon_n', minX: 112.0, maxX: 120.6, minZ: -49.4, maxZ: -11.2, elevY: -0.96, label: 'North Ocean Infinity Terrace' },
+    { id: 'tier_ocean_lagoon_c', minX: 112.0, maxX: 120.8, minZ: -11.2, maxZ: 7.4, elevY: -0.96, label: 'Central Ocean Infinity Terrace' },
+    { id: 'tier_ocean_lagoon_s', minX: 106.4, maxX: 120.8, minZ: 7.4, maxZ: 45.2, elevY: -1.0, label: 'South Ocean Infinity Lagoon' },
   ] as readonly BeachClubTerraceTierSpec[],
 
   // Legacy bounding alias kept for compatibility checks (spans main built terrace footprint)
   mainDeck: {
     minX: 91.2,
-    maxX: 121.4,
+    maxX: 120.8,
     minZ: -96.2,
     maxZ: 45.2,
     elevY: -0.56,
@@ -184,35 +184,35 @@ export const BEACH_CLUB_MASTERPLAN = {
   stairFlights: [
     // South End of Ground-Level Promenade (+0.02m) -> Kai's Elevated Timber Boardwalk (+0.82m at z=46.2)
     { id: 'stair_prom_kai_boardwalk', minX: 78.35, maxX: 91.2, minZ: 43.8, maxZ: 46.2, axis: 'z', fromElevY: 0.02, toElevY: 0.82, steps: 5 },
-    // Ground-Level Promenade (+0.02m) -> North Courtyard (+0.82m) & VIP Mezzanine (+0.64m)
-    { id: 'stair_prom_vip_north', minX: 89.2, maxX: 91.2, minZ: -95.5, maxZ: -92.6, axis: 'x', fromElevY: 0.02, toElevY: 0.82, steps: 5 },
-    { id: 'stair_prom_vip_n', minX: 89.2, maxX: 91.2, minZ: -67.6, maxZ: -63.8, axis: 'x', fromElevY: 0.02, toElevY: 0.64, steps: 4 },
-    { id: 'stair_prom_vip_c', minX: 89.2, maxX: 91.2, minZ: -17.0, maxZ: -12.0, axis: 'x', fromElevY: 0.02, toElevY: 0.64, steps: 4 },
-    { id: 'stair_prom_vip_s', minX: 89.2, maxX: 91.2, minZ: 25.4, maxZ: 30.6, axis: 'x', fromElevY: 0.02, toElevY: 0.64, steps: 4 },
-    // North Cascade & North VIP Steps (+0.82m -> +0.64m / +0.36m dry pergola, and +0.64m -> -0.56m North Crosswalk Spine)
+    // Ground-Level Promenade (+0.02m) -> North Courtyard (+0.82m) & VIP Mezzanine (+0.64m):
+    // 1 recessed step cleanly inside the upper terrace so the pedestrian promenade stays 100% clear
+    { id: 'stair_prom_vip_north', minX: 91.2, maxX: 92.2, minZ: -95.5, maxZ: -92.6, axis: 'x', fromElevY: 0.02, toElevY: 0.82, steps: 1 },
+    { id: 'stair_prom_vip_n', minX: 91.2, maxX: 92.2, minZ: -67.6, maxZ: -63.8, axis: 'x', fromElevY: 0.02, toElevY: 0.64, steps: 1 },
+    { id: 'stair_prom_vip_c', minX: 91.2, maxX: 92.2, minZ: -17.0, maxZ: -12.0, axis: 'x', fromElevY: 0.02, toElevY: 0.64, steps: 1 },
+    { id: 'stair_prom_vip_s', minX: 91.2, maxX: 92.2, minZ: 25.4, maxZ: 30.6, axis: 'x', fromElevY: 0.02, toElevY: 0.64, steps: 1 },
+    // North Arrival & North VIP Steps (recessed cleanly inside their upper terrace!)
     { id: 'stair_cascade_w1', minX: 93.0, maxX: 99.0, minZ: -89.0, maxZ: -87.0, axis: 'z', fromElevY: 0.82, toElevY: 0.64, steps: 2 },
-    { id: 'stair_cascade_e1', minX: 99.6, maxX: 101.6, minZ: -96.2, maxZ: -94.1, axis: 'x', fromElevY: 0.82, toElevY: 0.36, steps: 4 },
-    { id: 'stair_cascade_w3', minX: 99.6, maxX: 103.2, minZ: -77.8, maxZ: -75.0, axis: 'x', fromElevY: 0.64, toElevY: -0.56, steps: 6 },
+    { id: 'stair_cascade_e1', minX: 97.4, maxX: 99.6, minZ: -96.2, maxZ: -94.1, axis: 'x', fromElevY: 0.82, toElevY: 0.36, steps: 4 },
+    { id: 'stair_cascade_w3', minX: 96.4, maxX: 99.6, minZ: -77.8, maxZ: -75.0, axis: 'x', fromElevY: 0.64, toElevY: -0.56, steps: 6 },
     // VIP Mezzanine (+0.64m / +0.72m Bridge) -> Box 1 Mid Lagoon & South Lounge Terrace (-0.48m / -0.56m, 1.2m grand staircases!)
-    { id: 'stair_vip_mid_n', minX: 96.4, maxX: 100.2, minZ: -49.4, maxZ: -45.6, axis: 'x', fromElevY: 0.64, toElevY: -0.48, steps: 6 },
+    { id: 'stair_vip_mid_n', minX: 96.4, maxX: 99.6, minZ: -49.4, maxZ: -45.6, axis: 'x', fromElevY: 0.64, toElevY: -0.48, steps: 6 },
     { id: 'stair_vip_mid_c', minX: 99.6, maxX: 103.2, minZ: -16.2, maxZ: -12.4, axis: 'x', fromElevY: 0.72, toElevY: -0.56, steps: 6 },
     { id: 'stair_vip_mid_s', minX: 96.4, maxX: 100.2, minZ: 7.5, maxZ: 13.8, axis: 'x', fromElevY: 0.64, toElevY: -0.56, steps: 6 },
     // Shifted North (-Z, to the right of the enlarged Cocktail Bar podium) so the grand bar & stools have full room
     { id: 'stair_vip_bar_s', minX: 96.4, maxX: 100.2, minZ: 25.4, maxZ: 30.6, axis: 'x', fromElevY: 0.64, toElevY: -0.56, steps: 6 },
     // Box 1 Mid Lagoon & South Lounge (-0.56m) -> Box 1 Oceanfront Infinity Terrace (-0.96m / -1.00m)
-    { id: 'stair_mid_ocean_north', minX: 112.0, maxX: 113.6, minZ: -77.8, maxZ: -75.0, axis: 'x', fromElevY: -0.56, toElevY: -0.96, steps: 3 },
-    { id: 'stair_mid_ocean_n', minX: 110.8, maxX: 112.4, minZ: -17.4, maxZ: -11.2, axis: 'x', fromElevY: -0.56, toElevY: -0.96, steps: 3 },
+    { id: 'stair_mid_ocean_n', minX: 110.4, maxX: 112.0, minZ: -17.4, maxZ: -11.2, axis: 'x', fromElevY: -0.56, toElevY: -0.96, steps: 3 },
     { id: 'stair_mid_ocean_s', minX: 105.2, maxX: 106.4, minZ: 7.4, maxZ: 44.8, axis: 'x', fromElevY: -0.56, toElevY: -1.0, steps: 3 },
-    // Box 1 Seaward Terrace (-0.96m / -1.00m) -> Box 2 Golden Sunset Beach Sand (-2.00m, 1.0m grand beach stairs!)
-    { id: 'stair_beach_n', minX: 120.6, maxX: 123.6, minZ: -77.8, maxZ: -74.8, axis: 'x', fromElevY: -0.96, toElevY: -2.0, steps: 6 },
-    { id: 'stair_beach_c', minX: 120.6, maxX: 123.6, minZ: -17.2, maxZ: -11.4, axis: 'x', fromElevY: -0.96, toElevY: -2.0, steps: 6 },
-    { id: 'stair_beach_cs', minX: 120.8, maxX: 123.8, minZ: 4.2, maxZ: 7.4, axis: 'x', fromElevY: -0.96, toElevY: -2.0, steps: 6 },
-    { id: 'stair_beach_s', minX: 120.8, maxX: 123.8, minZ: 42.6, maxZ: 44.8, axis: 'x', fromElevY: -1.0, toElevY: -2.0, steps: 6 },
+    // Box 1 Seaward Terrace / North Calacatta Plaza -> Box 2 Golden Sunset Beach Sand (-2.00m, recessed cleanly inside upper terrace!)
+    { id: 'stair_beach_n', minX: 117.0, maxX: 120.6, minZ: -77.8, maxZ: -74.8, axis: 'x', fromElevY: -0.56, toElevY: -2.0, steps: 6 },
+    { id: 'stair_beach_c', minX: 117.6, maxX: 120.6, minZ: -17.2, maxZ: -11.4, axis: 'x', fromElevY: -0.96, toElevY: -2.0, steps: 6 },
+    { id: 'stair_beach_cs', minX: 117.8, maxX: 120.8, minZ: 4.2, maxZ: 7.4, axis: 'x', fromElevY: -0.96, toElevY: -2.0, steps: 6 },
+    { id: 'stair_beach_s', minX: 117.8, maxX: 120.8, minZ: 42.6, maxZ: 44.8, axis: 'x', fromElevY: -1.0, toElevY: -2.0, steps: 6 },
   ] as readonly BeachClubStairFlightSpec[],
 
   // 4. Elevated Crossing Timber Bridge over West Flanking Pool (VIP Mezzanine +0.64m -> Stair Landing +0.72m)
   crossingBridge: {
-    minX: 91.4,
+    minX: 92.4,
     maxX: 99.6,
     minZ: -16.2,
     maxZ: -12.4,
@@ -348,7 +348,7 @@ export const BEACH_CLUB_MASTERPLAN = {
     elevY: -0.54,
   },
   northJettyBridge: {
-    minX: 100.0,
+    minX: 99.6,
     maxX: 120.6,
     minZ: -49.4,
     maxZ: -45.6,
@@ -585,10 +585,11 @@ export function evaluateBeachClubElevation(worldX: number, worldZ: number): numb
   // Base contour elevation across the 3 West-to-East zones when inside the Beach Club Z span
   let elev = 0.0;
   if (worldZ >= -96.5 && worldZ <= 46.2) {
-    if (worldX > 121.4) {
+    const eastEdgeX = worldZ < -11.2 ? 120.6 : 120.8;
+    if (worldX > eastEdgeX) {
       elev = -2.0;
     } else if (worldX >= (worldZ >= 7.4 ? 106.4 : 112.0)) {
-      elev = -1.0;
+      elev = worldZ < -49.4 ? -0.56 : -1.0;
     } else if (worldX >= (worldZ >= 7.4 ? 96.4 : 99.6)) {
       elev = -0.56;
     }
@@ -732,10 +733,11 @@ export function classifyBeachClubSurface(
   if (beachStair) {
     return 'wood';
   }
-  if (worldX <= 121.6 && worldZ >= -97.0 && worldZ <= 46.2) {
+  const eastEdgeX = worldZ < -11.2 ? 120.6 : 120.8;
+  if (worldX <= eastEdgeX && worldZ >= -97.0 && worldZ <= 46.2) {
     return 'stone_road';
   }
-  if (worldX > 121.6) {
+  if (worldX > eastEdgeX) {
     return 'sand';
   }
   return 'none';

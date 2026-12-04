@@ -1256,7 +1256,7 @@ test('parseNpcChatTransactionIntent and buildOfflineChatTransactionAck detect In
   assert.deepEqual(lakeIntent, { kind: 'teleport_places', focusStationId: 'nw_fishing_lake' });
 
   const warzoneIntent = parseNpcChatTransactionIntent('teleport ke warzone', 'lobby_cafe');
-  assert.deepEqual(warzoneIntent, { kind: 'teleport_places', focusStationId: 'warzone_arena' });
+  assert.deepEqual(warzoneIntent, { kind: 'teleport_places', focusStationId: null });
 
   const allPlacesIntent = parseNpcChatTransactionIntent('mau teleport kemana saja?', 'lobby_cafe');
   assert.deepEqual(allPlacesIntent, { kind: 'teleport_places', focusStationId: null });
@@ -1421,6 +1421,18 @@ test('claim_welcome_gift fails cleanly without locking on NotEnoughBalance, igno
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method || 'GET').toUpperCase();
+      if (url.includes('/auth/v1/user')) {
+        return new Response(JSON.stringify({ id: 'user-1', email: 'tester01@example.com' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('cerria_profile_contacts') && method === 'GET') {
+        return new Response(JSON.stringify([{ near_account_id: 'tester01.cerria-social.testnet' }]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       if (url.includes('cerria_market_transactions') && method === 'GET') {
         // Broken legacy 0-NEAR row must NOT block a real claim
         return new Response(
@@ -1464,10 +1476,21 @@ test('claim_welcome_gift fails cleanly without locking on NotEnoughBalance, igno
       return new Response(JSON.stringify({ result: {} }), { status: 200 });
     }) as typeof fetch;
 
-    const failedClaim = await handleNearRelayerRequest({
+    const unauthedClaim = await handleNearRelayerRequest({
       action: 'claim_welcome_gift',
       accountId: 'tester01.cerria-social.testnet',
     });
+    assert.equal(unauthedClaim.status, 401);
+    assert.equal(unauthedClaim.payload.ok, false);
+
+    const failedClaim = await handleNearRelayerRequest(
+      {
+        action: 'claim_welcome_gift',
+        accountId: 'tester01.cerria-social.testnet',
+      },
+      '',
+      'Bearer test-token',
+    );
     assert.equal(failedClaim.status, 503);
     assert.equal(failedClaim.payload.ok, false);
     assert.equal(writes.length, 0, 'failed NEAR transfer must not lock account or write records');
@@ -1476,6 +1499,18 @@ test('claim_welcome_gift fails cleanly without locking on NotEnoughBalance, igno
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method || 'GET').toUpperCase();
+      if (url.includes('/auth/v1/user')) {
+        return new Response(JSON.stringify({ id: 'user-1', email: 'tester01@example.com' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('cerria_profile_contacts') && method === 'GET') {
+        return new Response(JSON.stringify([{ near_account_id: 'tester01.cerria-social.testnet' }]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       if (url.includes('cerria_market_transactions') && method === 'GET') {
         return new Response(
           JSON.stringify([{ id: 'broken-1', amount: 0, near_tx_hash: null }]),
@@ -1518,10 +1553,14 @@ test('claim_welcome_gift fails cleanly without locking on NotEnoughBalance, igno
       return new Response(JSON.stringify({ result: {} }), { status: 200 });
     }) as typeof fetch;
 
-    const okClaim = await handleNearRelayerRequest({
-      action: 'claim_welcome_gift',
-      accountId: 'tester01.cerria-social.testnet',
-    });
+    const okClaim = await handleNearRelayerRequest(
+      {
+        action: 'claim_welcome_gift',
+        accountId: 'tester01.cerria-social.testnet',
+      },
+      '',
+      'Bearer test-token',
+    );
     assert.equal(okClaim.status, 200);
     assert.equal(okClaim.payload.ok, true);
     assert.equal(okClaim.payload.alreadyClaimed, false);

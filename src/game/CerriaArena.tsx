@@ -251,6 +251,7 @@ import {
   getCityTransitDestinationById,
   evaluateNearestCityTransitKioskProximity,
   evaluateTramRideTransitionStep,
+  resolveTramCutsceneOriginHalteDistance,
   evaluateLobbyFactionPortalStep,
   isUnitNearLobbyTramReturnPad,
   canApplyCombatDamage,
@@ -373,6 +374,7 @@ import { readStoredPrivacySettings } from './cerriaPrivacySettings';
 import {
   loadAllRealBlitzAssets,
   getCachedLoadedBlitzAssets,
+  subscribeDeferredBlitzAssetsReady,
   bakeBlitzTerrainAccelTexture,
   setBlitzStylizedCharViewportSize,
   createBlitzInfiniteGrassSystem,
@@ -425,7 +427,6 @@ import {
   buildMilitaryBaseMasterplan,
   syncMilitaryBasePlotsVisuals,
   stepMilitaryBaseMasterplanAnimation,
-  populateMilitaryBaseGardenTreesFromGlb,
   getSharedFallbackFoliageMaskTexture,
   buildProceduralSkyshieldTurret,
   getBaseSkyshieldTurrets,
@@ -507,16 +508,15 @@ import {
   isHouseVisitSolidCollider,
   lazyModuleRegistry,
 } from '../engine';
+import type { CafeInteriorSceneHandle } from './cerriaCafeInteriorBuilder';
 import {
   CAFE_INTERIOR_COLLIDERS,
-  type CafeInteriorSceneHandle,
   type CompactInteractiveChevronMarker,
   type CompactSeatCoinResourceCache,
-  buildBotanicalGlasshouseCafeInterior,
   buildCompactInteractiveChevronMarker,
   buildCompactSeatIndicatorPair,
   buildGlowingDoorFloorArrowPad,
-} from './cerriaCafeInteriorBuilder';
+} from './cerriaIndoorMarkers';
 import { findRoadRoute } from './cerriaRoadGuide';
 import {
   buildCityLightingAndTrafficSystem,
@@ -558,6 +558,7 @@ import {
   CASINO_SLOT_VARIANT_META,
   CASINO_STAFF_NPC_PLACEMENTS,
   CASINO_STATION_TARGETS,
+  CASINO_TRANSIT_KIOSK,
   GRAND_CASINO_DOOR_TRIGGER,
   clampCasinoInteriorPosition,
   computeCasinoSeatStandUpPosition,
@@ -1674,6 +1675,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       startedAtMs: number;
       elapsedSec: number;
       durationSec: number;
+      startLeadDistance: number;
+      departureBellPlayed: boolean;
       originStationId: CityTransitStationId;
       destinationStationId: CityTransitStationId;
       targetWorldMode: 'lobby' | 'safezone' | 'warzone';
@@ -1685,6 +1688,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       if (
         key === 'central_plaza' ||
         key === 'central_park' ||
+        key === 'glasshouse_cafe' ||
+        key === 'grand_casino' ||
+        key === 'beach_club' ||
         key === 'beachfront_harbor' ||
         key === 'kai_fish_market' ||
         key === 'nw_fishing_lake' ||
@@ -1733,6 +1739,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
       if (stationId === 'warzone_arena') {
         return scene.getObjectByName('HalteLobbyTeleportKiosk3D') ?? null;
+      }
+      if (stationId === 'grand_casino') {
+        return (
+          casinoInterior?.transitKioskGroup ??
+          scene.getObjectByName('CityTransitKiosk3D_grand_casino_interior') ??
+          null
+        );
       }
       return scene.getObjectByName(`CityTransitKiosk3D_${stationId}`) ?? null;
     };
@@ -1795,7 +1808,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           tSpec.id === 'glasshouse_cafe' ||
           tSpec.id === 'beachfront_harbor' ||
           tSpec.id === 'kai_fish_market' ||
-          tSpec.id === 'warzone_arena'
+          tSpec.id === 'warzone_arena' ||
+          tSpec.kioskIndoorOnly
         ) {
           continue;
         }
@@ -2549,14 +2563,18 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         targetWorldMode?: 'lobby' | 'safezone' | 'warzone';
         team?: 'blue' | 'red';
       }>;
-      const destId = customEv.detail?.destinationStationId;
-      if (!destId) return;
+      const rawDestId = customEv.detail?.destinationStationId;
+      if (!rawDestId) return;
+      const destId: CityTransitStationId =
+        rawDestId === 'warzone_arena' ? 'central_plaza' : rawDestId;
       const destSpec = getCityTransitDestinationById(destId);
-      const origId =
-        customEv.detail?.originStationId ??
-        (worldModeRef.current === 'warzone' ? 'warzone_arena' : 'central_plaza');
-      const origSpec = getCityTransitDestinationById(origId);
-      const targetMode = customEv.detail?.targetWorldMode ?? destSpec.targetWorldMode;
+      const origId: CityTransitStationId =
+        customEv.detail?.originStationId && customEv.detail.originStationId !== 'warzone_arena'
+          ? customEv.detail.originStationId
+          : 'central_plaza';
+      const rawTargetMode = customEv.detail?.targetWorldMode ?? destSpec.targetWorldMode;
+      const targetMode: 'lobby' | 'safezone' =
+        rawTargetMode === 'lobby' ? 'lobby' : 'safezone';
       const chosenTeam = customEv.detail?.team;
       lastArrivedTransitStationId = destId;
       resetAllPlayerMovementInputs();
@@ -2564,13 +2582,64 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       if (mountedTank) handleToggleMountTank();
       if (ridingTramCarIdx !== null) disembarkFromCityTram();
       if (playerUnit?.isSitting && activeSeatedSpot) standUpFromLobbySeat();
-      cityTramDistance = origSpec.tramTrackDistance;
-      soundEngine.playTramBell(2, 1.0);
+      if (playerUnit?.isSitting && activeCasinoSeatedSpot) {
+        activeCasinoSeatedSpot = null;
+        playerUnit.isSitting = false;
+      }
+      if (playerUnit?.isSitting && activeHouseSeatedSpot) {
+        activeHouseSeatedSpot = null;
+        playerUnit.isSitting = false;
+      }
+      if (playerUnit?.isSleeping && activeSleepSpot) {
+        activeSleepSpot = null;
+        playerUnit.isSleeping = false;
+      }
+      if (
+        npcCameraMode === 'casino_interior' ||
+        npcCameraMode === 'cafe_interior' ||
+        npcCameraMode === 'house_visit' ||
+        npcCameraMode === 'house_interior'
+      ) {
+        pendingCasinoActivationToken++;
+        pendingCafeActivationToken++;
+        savedOutdoorCasinoPos = null;
+        savedOutdoorCafePos = null;
+        savedOutdoorHousePos = null;
+        activeCasinoSeatedSpot = null;
+        activeCafeSeatedSpot = null;
+        activeHouseSeatedSpot = null;
+        activeSleepSpot = null;
+        if (casinoInterior) casinoInterior.root.visible = false;
+        if (cafeInterior) cafeInterior.root.visible = false;
+        houseInteriorRoomGrp.visible = false;
+        npcCameraMode = 'none';
+        if (playerUnit) {
+          playerUnit.isSitting = false;
+          playerUnit.isSleeping = false;
+          playerUnit.root.scale.setScalar(1.0);
+          playerUnit.x = destSpec.spawnX;
+          playerUnit.z = destSpec.spawnZ;
+          playerUnit.yaw = destSpec.spawnYaw;
+        }
+        camera.fov =
+          cameraFovModeRef.current === 'ortho18'
+            ? CERRIA_CONSTANTS.camera.pseudoOrthoFov
+            : CERRIA_CONSTANTS.camera.fov;
+        camera.updateProjectionMatrix();
+        syncIndoorOutdoorSceneVisibility(true);
+      }
+      const originHalteDist = resolveTramCutsceneOriginHalteDistance(origId);
+      cityTramDistance = originHalteDist;
+      cityTramCurrentSpeedMps = 0;
+      prevTramClackIdx = Math.floor(cityTramDistance / 11.5);
+      cityTram.update(cityTramDistance, 0, playerUnit?.x ?? 0, playerUnit?.z ?? 0, 0);
       activeTramRideCutscene = {
         active: true,
         startedAtMs: performance.now(),
         elapsedSec: 0,
-        durationSec: 2.5,
+        durationSec: 3.5,
+        startLeadDistance: originHalteDist,
+        departureBellPlayed: false,
         originStationId: origId,
         destinationStationId: destId,
         targetWorldMode: targetMode,
@@ -4136,10 +4205,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       const baseGroup = new THREE.Group();
       baseGroup.position.set(hqX, 0, hqZ);
       baseGroup.rotation.y = baseYaw;
-      baseGroup.visible = worldModeRef.current === 'warzone';
+      baseGroup.visible = false;
       warzoneWorldGroup.add(baseGroup);
 
-      buildMilitaryBaseMasterplan(baseGroup, team, windUniforms, isSoftwareGl);
+      // Warzone removed: skip constructing heavy military base masterplan geometry at boot.
 
       const hpSign = createBillboardSign(5.5, 1.35);
       hpSign.sprite.position.set(-1.8, 8.8, -1.2);
@@ -8560,9 +8629,18 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       cafeInterior.setCustomerOrderSign(false, '', activeCafeOrderAccent);
     };
 
-    const ensureCafeInteriorLoaded = (): CafeInteriorSceneHandle => {
+    lazyModuleRegistry.register(
+      'interior:glasshouse_cafe',
+      () => import('./cerriaCafeInteriorBuilder'),
+    );
+
+    const ensureCafeInteriorLoaded = async (): Promise<CafeInteriorSceneHandle> => {
       if (cafeInterior) return cafeInterior;
-      const builtCafe = buildBotanicalGlasshouseCafeInterior();
+      const cafeMod = await lazyModuleRegistry.load<
+        typeof import('./cerriaCafeInteriorBuilder')
+      >('interior:glasshouse_cafe');
+      if (cafeInterior) return cafeInterior;
+      const builtCafe = cafeMod.buildBotanicalGlasshouseCafeInterior();
       builtCafe.root.visible = false;
       scene.add(builtCafe.root);
 
@@ -8723,7 +8801,10 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         typeof import('./cerriaGrandCasinoInteriorBuilder')
       >('interior:grand_casino');
       if (casinoInterior) return casinoInterior;
-      const builtCasino = casinoMod.buildGrandCasinoInterior();
+      const builtCasino = casinoMod.buildGrandCasinoInterior({
+        windUniforms,
+        isSoftwareGl,
+      });
       builtCasino.root.visible = false;
       scene.add(builtCasino.root);
 
@@ -10228,7 +10309,14 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                   ) {
                     return;
                   }
-                  const loadedCafe = ensureCafeInteriorLoaded();
+                  const loadedCafe = await ensureCafeInteriorLoaded();
+                  if (
+                    isDisposed ||
+                    activationToken !== pendingCafeActivationToken ||
+                    npcCameraMode !== 'cafe_interior'
+                  ) {
+                    return;
+                  }
                   loadedCafe.root.visible = true;
                   syncIndoorOutdoorSceneVisibility(false);
 
@@ -12495,8 +12583,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
     };
 
-    const ensureMatchAiSquadsSpawned = () => {
-      if (worldModeRef.current !== 'warzone' && cityArenaMode !== 'warzone') return;
+    const ensureMatchAiSquadsSpawned = (_forceSpawn = false) => {
+      return;
       const myTeam: 'blue' | 'red' = playerUnit?.team === 'red' ? 'red' : 'blue';
       const enemyTeam: 'blue' | 'red' = myTeam === 'blue' ? 'red' : 'blue';
 
@@ -13831,7 +13919,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         typeof window !== 'undefined' &&
         (new URLSearchParams(window.location.search).get('fullmap') === '1' ||
           Boolean(new URLSearchParams(window.location.search).get('planeview')));
-      if (initWorldMode === 'warzone' && !isOverviewQuery) {
+      if (false && initWorldMode === 'warzone' && !isOverviewQuery) {
         const pad0 = blueBase.commanderPads[0];
         for (let hi = 0; hi < MAX_HARVESTERS_PER_BASE; hi++) {
           const sbPos = computeHarvesterBaseStandbyPosition(pad0.worldX, pad0.worldZ, 'blue', hi);
@@ -14165,9 +14253,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       if (promptOverlay) {
         promptOverlay.setAttribute('data-city-arena-mode', mode);
       }
-      const showWarzoneWorld = mode === 'warzone' || playModeRef.current === 'editor';
-      warzoneWorldGroup.visible = showWarzoneWorld;
-      mainCityWorldGroup.visible = mode !== 'warzone';
+      const showWarzoneWorld = false;
+      warzoneWorldGroup.visible = false;
+      mainCityWorldGroup.visible = true;
       // 1. Crates & Pickups
       for (const c of worldCrates) {
         c.mesh.visible = rules.cratesEnabled;
@@ -14246,6 +14334,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         }
       }
       for (const spec of CITY_TRANSIT_DESTINATIONS) {
+        if (spec.kioskIndoorOnly) continue;
         const kioskMesh = getCityTransitKioskMeshById(spec.id);
         if (kioskMesh) {
           kioskMesh.visible = !isWarzoneMode && spec.id !== 'glasshouse_cafe';
@@ -14357,109 +14446,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       );
     };
 
-    const confirmLobbyFactionPortalDeploy = (requestedTeam?: 'red' | 'blue') => {
+    const confirmLobbyFactionPortalDeploy = (_requestedTeam?: 'red' | 'blue') => {
       resetAllPlayerMovementInputs();
-      const steppedPortal = evaluateLobbyFactionPortalStep(playerUnit.x, playerUnit.z);
-      if (steppedPortal?.portalKind === 'safezone' && !requestedTeam) {
-        enterSafezoneCityFromLobby();
-        return;
-      }
-      const targetTeam: 'red' | 'blue' | null = requestedTeam ?? steppedPortal?.team ?? null;
-      if (!targetTeam) return;
-      worldModeRef.current = 'warzone';
-      cityArenaMode = 'warzone';
-      warzoneWorldGroup.visible = true;
-      syncCityArenaModeWorldVisibility('warzone');
-      for (const p of currentMapLayout.props) {
-        if (p.kind === 'dump_truck') {
-          spawnSingleMapProp(p);
-        }
-      }
-      if (worldCrates.length === 0) {
-        for (const initKind of ['red', 'red', 'super', 'super', 'legend', 'medical'] as const) {
-          const dropSpot = pickRandomWarzoneDropCoord();
-          spawnWorldCrate(initKind, dropSpot.x, dropSpot.z, false);
-        }
-        for (let gi = 0; gi < 6; gi++) {
-          const goldSpot = pickRandomWarzoneDropCoord();
-          const isGold = gi % 3 !== 2;
-          spawnWorldPickup(
-            isGold ? 'coin_gold' : 'coin_silver',
-            isGold ? 'WARZONE GOLD (+250G)' : 'WARZONE SILVER (+100G)',
-            goldSpot.x,
-            goldSpot.z,
-            { scoreValue: isGold ? 250 : 100, vy: 3.5 },
-          );
-        }
-      }
-      if (nearSessionState.hasGamepassNft || hasActiveBuildContract) {
-        spawnContractHarvestersForPlot(targetTeam, nearSessionState.claimedPlotIndex ?? 0);
-      }
-      const randomPadSpawn = (() => {
-        const p = pickRandomTeamShieldedCratePadSpawn(targetTeam);
-        return {
-          spawnX: p.spawnX,
-          spawnZ: p.spawnZ,
-          spawnYaw: p.spawnYaw,
-          sectorLabel: `${targetTeam === 'red' ? 'NORTHERN SECTOR · RED BASE SECTOR' : 'SOUTHERN SECTOR · BLUE BASE SECTOR'} · ${p.label}`,
-          label:
-            targetTeam === 'red'
-              ? 'ENTER NORTHERN SECTOR (RED TEAM)'
-              : 'ENTER SOUTHERN SECTOR (BLUE TEAM)',
-        };
-      })();
-
-      if (playerUnit.team !== targetTeam) {
-        releaseActiveNearSessionBaseAndHarvesters();
-      }
-      playerUnit.team = targetTeam;
-      if (playerUnit.tacticalLoadout.handheldWeapons.length === 0) {
-        playerUnit.tacticalLoadout = createInitialBuddyTacticalLoadout('pistol', 180);
-      } else if (playerUnit.tacticalLoadout.activeWeaponSlotId === 'unarmed') {
-        playerUnit.tacticalLoadout.activeWeaponSlotId =
-          playerUnit.tacticalLoadout.handheldWeapons[0].slotId;
-      }
-      syncUnitFieldsFromLoadout(playerUnit);
-      syncUnitFootRingTeamColor(playerUnit);
-      playerWarzoneLives = PLAYER_WARZONE_MAX_LIVES;
-      playerUnit.maxHp = Math.max(playerUnit.maxHp, PLAYER_WARZONE_MAX_HP);
-      playerUnit.hp = playerUnit.maxHp;
-      playerUnit.x = randomPadSpawn.spawnX;
-      playerUnit.z = randomPadSpawn.spawnZ;
-      playerUnit.vx = 0;
-      playerUnit.vz = 0;
-      playerUnit.yaw = randomPadSpawn.spawnYaw;
-      snapCameraAndStartSpawnBlink(playerUnit);
-      ensureMatchAiSquadsSpawned();
-      soundEngine.playBuildBoxCraft(true);
-      spawnBurstParticles(playerUnit.x, 1.6, playerUnit.z, 24);
-      playerUnit.saluteTimer = 0;
-      playerUnit.rig.isWarzoneMode = true;
-      void preloadWarzoneWeaponLocomotionGltf();
-      updateCharacterWeaponStance(playerUnit.rig, playerUnit.weaponId, 0, false, false, 0, 0);
-      playerUnit.saluteSign.updateText(
-        targetTeam === 'red' ? 'RED TEAM (5/5 LIVES)' : 'BLUE TEAM (5/5 LIVES)',
-        randomPadSpawn.sectorLabel,
-        targetTeam === 'red' ? '#ff3b30' : '#00a8ff',
-        1,
-      );
-      playerUnit.saluteSign.sprite.visible = true;
-      kioskStatusMessage = `${randomPadSpawn.label} ACTIVE! Team: ${targetTeam.toUpperCase()} (${formatWarzoneLivesHudLabel(playerWarzoneLives, PLAYER_WARZONE_MAX_LIVES)}).`;
-      kioskStatusTimer = 5.5;
-      outdoorWorldCamYaw = 0;
-      outdoorWorldCamPitchOffset = 0;
-      worldModeRef.current = 'warzone';
-      emitHudImmediately();
-      window.dispatchEvent(
-        new CustomEvent('city-tram-ride-complete', {
-          detail: {
-            destinationStationId: 'warzone_arena',
-            worldMode: 'warzone',
-            targetWorldMode: 'warzone',
-            team: targetTeam,
-          },
-        }),
-      );
+      enterSafezoneCityFromLobby();
     };
 
     const handlePlayerWarzoneDeath = (unit: BuddyUnit) => {
@@ -14683,8 +14672,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
 
         // 1. Rebuild all trees (8-10 units tall with lush canopies), courtyard garden trees & real .glb props from currentMapLayout
         rebuildMapFromLayout(currentMapLayout);
-        populateMilitaryBaseGardenTreesFromGlb(blueBase.baseGroup, assets, windUniforms, isSoftwareGl);
-        populateMilitaryBaseGardenTreesFromGlb(redBase.baseGroup, assets, windUniforms, isSoftwareGl);
 
         // 2. Populate any active Tanks & Dump Trucks with real buddy-tank.glb or dump-truck.glb (without concrete pipes!)
         const activePlayerCharGltf = resolveAvatarGlbForGender(
@@ -14896,19 +14883,22 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           tanks.push(createBlitzTankVehicle(3.8, 12.2, false, 'blue'));
         }
 
-        // 5. Audit scene frustum culling safety & compile all shaders (including pre-warmed Plaza NPCs) before releasing the preload gate
+        // 5. Audit scene frustum culling safety & compile shaders before releasing the preload gate
+        //    (skip heavy full-scene shader pre-compile stall on software WebGL; yield clean first paint)
         try {
           auditAndApplyFrustumCulling(scene);
           enableSceneLinearFog(scene);
-          const npcPrevVis: boolean[] = [];
-          for (let ni = 0; ni < cityAmbientNpcs.length; ni++) {
-            npcPrevVis.push(cityAmbientNpcs[ni].root.visible);
-            cityAmbientNpcs[ni].root.visible = true;
-          }
           scene.updateMatrixWorld(true);
-          renderer.compile(scene, camera);
-          for (let ni = 0; ni < cityAmbientNpcs.length; ni++) {
-            cityAmbientNpcs[ni].root.visible = npcPrevVis[ni];
+          if (!isSoftwareGl) {
+            const npcPrevVis: boolean[] = [];
+            for (let ni = 0; ni < cityAmbientNpcs.length; ni++) {
+              npcPrevVis.push(cityAmbientNpcs[ni].root.visible);
+              cityAmbientNpcs[ni].root.visible = true;
+            }
+            renderer.compile(scene, camera);
+            for (let ni = 0; ni < cityAmbientNpcs.length; ni++) {
+              cityAmbientNpcs[ni].root.visible = npcPrevVis[ni];
+            }
           }
           renderer.render(scene, camera);
         } catch (compileErr) {
@@ -14916,11 +14906,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         }
         document.body.dataset.scenePreloadReady = 'true';
         onPreloadSceneReadyRef.current?.();
-        window.setTimeout(() => {
-          if (!isDisposed) {
-            window.dispatchEvent(new CustomEvent('request-kiosk-thumbnails'));
-          }
-        }, 1800);
       })
       .catch((err) => {
         console.error('[CerriaArena] Failed to populate Blitz 3D assets:', err);
@@ -14934,6 +14919,76 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         document.body.dataset.scenePreloadReady = 'true';
         onPreloadSceneReadyRef.current?.();
       });
+
+    // Hydrate Tier 2 deferred Warzone/Industrial props, tanks, crates & 3D bullet shells seamlessly once streamed in background
+    const unsubscribeDeferredBlitzAssets = subscribeDeferredBlitzAssetsReady((assets) => {
+      if (isDisposed) return;
+      loadedBlitzAssets = assets;
+      // Rebuild industrial/Warzone layout props only if Warzone is active
+      if (worldModeRef.current === 'warzone') {
+        rebuildMapFromLayout(currentMapLayout);
+      }
+      tanks.forEach((t) => {
+        if (t.vehicleKind === 'plane') return;
+        if (t.vehicleKind === 'truck') {
+          populateRealBlitzDumpTruckFromGlb(
+            t.bodyGroup,
+            t.turretGroup,
+            t.riderGroup,
+            assets,
+            windUniforms,
+            isSoftwareGl,
+          );
+          syncBlitzDumpTruckCargoVisuals(t.bodyGroup, t.storedCrates);
+          return;
+        }
+        populateRealBlitzTankFromGlb(
+          t.bodyGroup,
+          t.turretGroup,
+          t.barrelGroup,
+          t.riderGroup,
+          t.muzzleFlash,
+          assets.playerGltf?.scene ?? null,
+          assets.playerTrackPoints,
+          windUniforms,
+          t.isSuper,
+          isSoftwareGl,
+        );
+      });
+      worldPickups.forEach((pk) => {
+        pk.mesh.traverse((obj) => {
+          if (obj.userData?.rifleGroupRef) {
+            populateAr99AssaultFromGlb(
+              obj.userData.rifleGroupRef as THREE.Group,
+              assets.ar99AssaultGltf,
+              isSoftwareGl,
+            );
+          }
+        });
+      });
+      const deferredBulletTemplates: Blitz3dBulletTemplates | null = buildRealBlitzBulletTemplates(
+        assets.bulletGltf,
+        windUniforms,
+      );
+      if (deferredBulletTemplates) {
+        for (const p of projectiles) {
+          if (p.has3dShells) continue;
+          const bossShell = deferredBulletTemplates.bossShell.clone(true);
+          const playerShell = deferredBulletTemplates.playerShell.clone(true);
+          const fodderShell = deferredBulletTemplates.fodderShell.clone(true);
+          bossShell.visible = false;
+          playerShell.visible = false;
+          fodderShell.visible = false;
+          p.mesh.add(bossShell);
+          p.mesh.add(playerShell);
+          p.mesh.add(fodderShell);
+          p.bossShell = bossShell;
+          p.playerShell = playerShell;
+          p.fodderShell = fodderShell;
+          p.has3dShells = true;
+        }
+      }
+    });
 
     let planeClusterBombCooldown = 0;
 
@@ -22941,19 +22996,68 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             h.point.z <= CAFE_INTERIOR_BOUNDS.maxZ + 0.5
           );
         });
-        if (!validHit) return;
+        let targetX = validHit?.point.x ?? NaN;
+        let targetZ = validHit?.point.z ?? NaN;
+        if (!validHit) {
+          houseFloorPlane.constant = -(CAFE_ORIGIN_Y + 0.015);
+          if (raycaster.ray.intersectPlane(houseFloorPlane, scratchHouseHitPoint)) {
+            if (
+              scratchHouseHitPoint.x >= CAFE_INTERIOR_BOUNDS.minX - 0.5 &&
+              scratchHouseHitPoint.x <= CAFE_INTERIOR_BOUNDS.maxX + 0.5 &&
+              scratchHouseHitPoint.z >= CAFE_INTERIOR_BOUNDS.minZ - 0.5 &&
+              scratchHouseHitPoint.z <= CAFE_INTERIOR_BOUNDS.maxZ + 0.5
+            ) {
+              targetX = scratchHouseHitPoint.x;
+              targetZ = scratchHouseHitPoint.z;
+            }
+          }
+        }
+        if (!Number.isFinite(targetX) || !Number.isFinite(targetZ)) return;
 
         soundEngine.playUiClick();
         navigateInteriorClickToWalk({
           room: 'cafe_interior',
-          goalX: validHit.point.x,
-          goalZ: validHit.point.z,
+          goalX: targetX,
+          goalZ: targetZ,
         });
         return;
       }
 
       if (npcCameraMode === 'casino_interior' && casinoInterior?.root) {
-        if (document.querySelector('[data-grand-casino-modal="true"]')) return;
+        if (
+          document.querySelector('[data-grand-casino-modal="true"]') ||
+          document.querySelector('[data-teleport-kiosk-modal="true"]')
+        ) {
+          return;
+        }
+        if (casinoInterior.transitKioskGroup && casinoInterior.transitKioskGroup.visible) {
+          const casinoKioskHits = raycaster.intersectObject(casinoInterior.transitKioskGroup, true);
+          if (casinoKioskHits.length > 0) {
+            const distToKiosk = Math.hypot(
+              playerUnit.x - CASINO_TRANSIT_KIOSK.x,
+              playerUnit.z - CASINO_TRANSIT_KIOSK.z,
+            );
+            if (distToKiosk <= 2.5) {
+              openCityTransitKioskModal('grand_casino');
+              return;
+            }
+            soundEngine.playUiClick();
+            navigateInteriorClickToWalk({
+              room: 'casino_interior',
+              goalX: CASINO_TRANSIT_KIOSK.interactX,
+              goalZ: CASINO_TRANSIT_KIOSK.interactZ,
+              label: 'City Transit Kiosk',
+              pendingInteraction: {
+                kind: 'door_or_kiosk',
+                triggerId: 'casino_transit_kiosk',
+                eventName: 'select-teleport-kiosk',
+                eventDetail: { stationId: 'grand_casino' },
+                triggerRadius: 2.2,
+              },
+            });
+            return;
+          }
+        }
         collectRaycastableMeshes([casinoInterior.root], null, scratchClickRaycastMeshes);
         const hits = raycaster.intersectObjects(scratchClickRaycastMeshes, false);
         const validHit = hits.find((h) => {
@@ -22967,13 +23071,29 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             h.point.z <= CASINO_INTERIOR_BOUNDS.maxZ + 0.5
           );
         });
-        if (!validHit) return;
+        let targetX = validHit?.point.x ?? NaN;
+        let targetZ = validHit?.point.z ?? NaN;
+        if (!validHit) {
+          houseFloorPlane.constant = -(CASINO_ORIGIN_Y + 0.015);
+          if (raycaster.ray.intersectPlane(houseFloorPlane, scratchHouseHitPoint)) {
+            if (
+              scratchHouseHitPoint.x >= CASINO_INTERIOR_BOUNDS.minX - 0.5 &&
+              scratchHouseHitPoint.x <= CASINO_INTERIOR_BOUNDS.maxX + 0.5 &&
+              scratchHouseHitPoint.z >= CASINO_INTERIOR_BOUNDS.minZ - 0.5 &&
+              scratchHouseHitPoint.z <= CASINO_INTERIOR_BOUNDS.maxZ + 0.5
+            ) {
+              targetX = scratchHouseHitPoint.x;
+              targetZ = scratchHouseHitPoint.z;
+            }
+          }
+        }
+        if (!Number.isFinite(targetX) || !Number.isFinite(targetZ)) return;
 
         soundEngine.playUiClick();
         navigateInteriorClickToWalk({
           room: 'casino_interior',
-          goalX: validHit.point.x,
-          goalZ: validHit.point.z,
+          goalX: targetX,
+          goalZ: targetZ,
         });
         return;
       }
@@ -23037,6 +23157,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               return;
             }
             if (distToKiosk <= 32) {
+              const targetStationId = matchedTarget.stationId;
               const dx = playerUnit.x - matchedTarget.kioskX;
               const dz = playerUnit.z - matchedTarget.kioskZ;
               const len = Math.hypot(dx, dz) || 1;
@@ -23050,6 +23171,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 goalX,
                 goalZ,
                 label: 'City Transit Kiosk',
+                pendingInteraction: {
+                  kind: 'door_or_kiosk',
+                  triggerId: `kiosk_transit_${targetStationId}`,
+                  eventName: 'select-teleport-kiosk',
+                  eventDetail: { stationId: targetStationId },
+                  triggerRadius: 3.5,
+                },
               });
               return;
             }
@@ -28257,13 +28385,13 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               const ownerPlots = b.team === 'blue' ? blueCommanderBases : redCommanderBases;
               const ownerPlot = ownerPlots[ownerIdx];
               const canRespawn =
-                Boolean(b.isWarzoneRaider) ||
-                currentPlayMode !== 'match' ||
-                canBuddyUnitRespawnAtBase(
-                  b.isStarterCommanderUnit,
-                  ownerPlot?.destroyed ?? false,
-                  ownerPlot?.buildingHp ?? 400,
-                );
+                !b.isWarzoneRaider &&
+                (currentPlayMode !== 'match' ||
+                  canBuddyUnitRespawnAtBase(
+                    b.isStarterCommanderUnit,
+                    ownerPlot?.destroyed ?? false,
+                    ownerPlot?.buildingHp ?? 400,
+                  ));
               if (b.rig.customGlbController && b.respawnTimer > 1.2) {
                 b.root.visible = true;
                 b.overheadCrateGroup.visible = false;
@@ -28303,6 +28431,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               if (!canRespawn) {
                 if (b.respawnTimer > 0) {
                   b.respawnTimer = Math.max(0, b.respawnTimer - dt);
+                } else if (b.isWarzoneRaider) {
+                  b.root.visible = false;
                 }
                 continue;
               }
@@ -32935,27 +33065,39 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         const inLobbyForCamera = worldModeRef.current === 'lobby';
         if (activeTramRideCutscene && activeTramRideCutscene.active) {
           resetAllPlayerMovementInputs();
+          const cutDt = Math.min(rawDt, 0.08);
           const wallElapsedSec = Math.max(
             0,
             (performance.now() - activeTramRideCutscene.startedAtMs) / 1000,
           );
           activeTramRideCutscene.elapsedSec = Math.max(
-            activeTramRideCutscene.elapsedSec + Math.min(rawDt, 0.08),
+            activeTramRideCutscene.elapsedSec + cutDt,
             wallElapsedSec,
           );
-          cityTramDistance += Math.min(rawDt, 0.08) * 18.5;
-          cityTram.update(cityTramDistance, Math.min(rawDt, 0.08), playerUnit?.x ?? 0, playerUnit?.z ?? 0, 0);
-          const tramCutsceneState = cityTram.getState();
           const cutStep = evaluateTramRideTransitionStep({
             elapsedSec: activeTramRideCutscene.elapsedSec,
             durationSec: activeTramRideCutscene.durationSec,
+            startLeadDistance: activeTramRideCutscene.startLeadDistance,
             originStationId: activeTramRideCutscene.originStationId,
             destinationStationId: activeTramRideCutscene.destinationStationId,
-            tramLeadX: tramCutsceneState.car1.x,
-            tramLeadZ: tramCutsceneState.car1.z,
-            tramLeadYaw: tramCutsceneState.car1.yaw,
             destinationId: activeTramRideCutscene.destinationStationId,
           });
+          cityTramDistance = cutStep.leadDistance;
+          cityTramCurrentSpeedMps = cutStep.tramSpeedMps;
+          // Ring warm bronze departure gong right before the tram breaks inertia & rolls out of the Halte
+          if (!activeTramRideCutscene.departureBellPlayed && cutStep.progress01 >= 0.22) {
+            activeTramRideCutscene.departureBellPlayed = true;
+            soundEngine.playTramBell(2, 1.0);
+          }
+          const baseTransitFov =
+            cameraFovModeRef.current === 'ortho18'
+              ? CERRIA_CONSTANTS.camera.pseudoOrthoFov
+              : CERRIA_CONSTANTS.camera.fov;
+          const targetTransitFov = baseTransitFov + cutStep.fovOffsetDeg;
+          if (Math.abs(camera.fov - targetTransitFov) > 0.02) {
+            camera.fov = targetTransitFov;
+            camera.updateProjectionMatrix();
+          }
           camera.up.set(0, 1, 0);
           camera.position.set(cutStep.cameraX, cutStep.cameraY, cutStep.cameraZ);
           camera.lookAt(cutStep.lookAtX, cutStep.lookAtY, cutStep.lookAtZ);
@@ -32963,7 +33105,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           window.dispatchEvent(
             new CustomEvent('city-tram-ride-progress', {
               detail: {
-                progress01: cutStep.eased01,
+                progress01: cutStep.progress01,
+                phase: cutStep.phase,
+                fadeOutAlpha: cutStep.fadeOutAlpha,
                 originStationId: activeTramRideCutscene.originStationId,
                 destinationStationId: activeTramRideCutscene.destinationStationId,
               },
@@ -32973,6 +33117,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           if (cutStep.isComplete && playerUnit) {
             const finishedCutscene = activeTramRideCutscene;
             activeTramRideCutscene = null;
+            camera.fov = baseTransitFov;
+            camera.updateProjectionMatrix();
             const destSpec = getCityTransitDestinationById(finishedCutscene.destinationStationId);
             lastArrivedTransitStationId = destSpec.id;
             const nextWorldMode: WorldMode =
@@ -32988,7 +33134,9 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               worldModeRef.current = nextWorldMode;
               releaseActiveNearSessionBaseAndHarvesters();
               syncCityArenaModeWorldVisibility('safezone');
-              cityTramDistance = destSpec.tramTrackDistance;
+              cityTramDistance = resolveTramCutsceneOriginHalteDistance(destSpec.id);
+              cityTramCurrentSpeedMps = 0;
+              prevTramClackIdx = Math.floor(cityTramDistance / 11.5);
               cityTram.update(cityTramDistance, 0, destSpec.spawnX, destSpec.spawnZ, 0);
               playerUnit.alive = true;
               playerUnit.maxHp = PLAYER_WARZONE_MAX_HP;
@@ -34436,36 +34584,62 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         eastWalkAllowed: eastWalkState.walkAllowed,
       });
 
-      const tramTrafficStep = stepCityTramTrafficSpeedAndDistance({
-        distanceMeters: cityTramDistance,
-        currentSpeedMps: cityTramCurrentSpeedMps,
-        dt: tramMotionDt,
-        tramState: preTramState,
-        signalState: plazaTrafficSignalState,
-        eastSignalState: eastTrafficSignalState,
-        holdAtSafezoneHalte: Boolean(isTramWaitingAtSafezoneHalte),
-        hasSouthWaiter: plazaHasSouthWaiter,
-        pedestrians: cityAmbientNpcs,
-      });
-      cityTramDistance = tramTrafficStep.distanceMeters;
-      cityTramCurrentSpeedMps = tramTrafficStep.speedMps;
-      const wheelSpinDt =
-        tramMotionDt * (cityTramCurrentSpeedMps / Math.max(0.1, CITY_TRAM_SPEC.cruiseSpeed));
-      const liveTramState = cityTram.update(
-        cityTramDistance,
-        wheelSpinDt,
-        planetPivotX,
-        planetPivotZ,
-        kCurve,
-      );
+      let liveTramState = preTramState;
+      if (activeTramRideCutscene?.active) {
+        const cutWheelSpinDt =
+          Math.min(rawDt, 0.08) *
+          (cityTramCurrentSpeedMps / Math.max(0.1, CITY_TRAM_SPEC.cruiseSpeed));
+        liveTramState = cityTram.update(
+          cityTramDistance,
+          cutWheelSpinDt,
+          planetPivotX,
+          planetPivotZ,
+          kCurve,
+        );
+      } else {
+        const tramTrafficStep = stepCityTramTrafficSpeedAndDistance({
+          distanceMeters: cityTramDistance,
+          currentSpeedMps: cityTramCurrentSpeedMps,
+          dt: tramMotionDt,
+          tramState: preTramState,
+          signalState: plazaTrafficSignalState,
+          eastSignalState: eastTrafficSignalState,
+          holdAtSafezoneHalte: Boolean(isTramWaitingAtSafezoneHalte),
+          hasSouthWaiter: plazaHasSouthWaiter,
+          pedestrians: cityAmbientNpcs,
+        });
+        cityTramDistance = tramTrafficStep.distanceMeters;
+        cityTramCurrentSpeedMps = tramTrafficStep.speedMps;
+        const wheelSpinDt =
+          tramMotionDt * (cityTramCurrentSpeedMps / Math.max(0.1, CITY_TRAM_SPEC.cruiseSpeed));
+        liveTramState = cityTram.update(
+          cityTramDistance,
+          wheelSpinDt,
+          planetPivotX,
+          planetPivotZ,
+          kCurve,
+        );
+      }
 
       // Update dedicated City Tram traction motor, rail-joint clacks, brake hiss & departure gong
       if (activeTramRideCutscene?.active) {
-        soundEngine.updateTramMovementLoop(14.0, true, false, 1.0, true);
+        const cutSpeed = cityTramCurrentSpeedMps;
+        soundEngine.updateTramMovementLoop(
+          cutSpeed,
+          true,
+          false,
+          cutSpeed > 0.25 ? 1.0 : 0.45,
+          true,
+        );
         const cutClackIdx = Math.floor(cityTramDistance / 11.5);
         if (cutClackIdx !== prevTramClackIdx) {
           prevTramClackIdx = cutClackIdx;
-          soundEngine.playTramRailClack(0.92, 1.0);
+          if (cutSpeed > 1.5) {
+            soundEngine.playTramRailClack(
+              clamp(cutSpeed / CITY_TRAM_SPEC.cruiseSpeed, 0.25, 1.0),
+              1.0,
+            );
+          }
         }
       } else if (
         state === 'playing' &&
@@ -37289,7 +37463,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
             timeSec,
             sampleGroundY: resolveClickToWalkGroundY,
             scaleMultiplier:
-              npcCameraMode === 'city_view' ? 1.85 : isIndoorView ? 0.52 : 1.0,
+              npcCameraMode === 'city_view' ? 1.35 : isIndoorView ? 0.52 : 1.0,
           });
           syncClickToWalkToReact(false);
         } else {
@@ -38055,7 +38229,8 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       if (
         npcCameraMode === 'casino_interior' &&
         !isKioskModalOpenCanvas &&
-        !getIsGrandCasinoModalOpenDom()
+        !getIsGrandCasinoModalOpenDom() &&
+        !document.querySelector('[data-teleport-kiosk-modal="true"]')
       ) {
         if (playerUnit.isSitting && activeCasinoSeatedSpot) {
           currentNearestCasinoSeat = null;
@@ -38103,6 +38278,11 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               label = 'LOUNGE BAR';
               accentHex = '#b8ff3c';
               iconSvg = DOCK_ICON_CAFE_CUP_SVG;
+              badgeTextHex = '#0b0d13';
+            } else if (casinoWinner.stationKind === 'transit_kiosk') {
+              label = 'TRANSIT KIOSK';
+              accentHex = '#38bdf8';
+              iconSvg = DOCK_ICON_KIOSK_SVG;
               badgeTextHex = '#0b0d13';
             }
             casinoStationPromptBtn.innerHTML = getCafeStationBtnHtml(
@@ -39390,12 +39570,12 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
               const dTransit = getPlanetShortestDistance(actorX, actorZ, target.kioskX, target.kioskZ);
               if (dTransit > 22) continue;
               const y = getTerrainElevation(target.kioskX, target.kioskZ) + 2.95;
-              const isTransitInRange = nearProximityKiosk === target.stationId && dTransit <= 3.5;
+              const isTransitInRange = dTransit <= 3.5;
               pushWorldPin(target.kioskX, y, target.kioskZ, {
                 id: `kiosk_transit_${ti}_${target.stationId}`,
                 inRange: isTransitInRange,
                 distance: dTransit,
-                priority: dTransit <= 2.6 ? 55 : 35,
+                priority: dTransit <= 3.5 ? 55 : 35,
                 icon: 'transit',
                 label: 'City Transit',
                 accent: 'amber',
@@ -40009,6 +40189,29 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
                 accent: 'amber',
                 onTrigger: () => {
                   triggerCasinoStationAction('luxury_bar');
+                },
+              },
+              true,
+            );
+
+            const dTransit = Math.hypot(
+              playerUnit.x - CASINO_STATION_TARGETS.transitKiosk.x,
+              playerUnit.z - CASINO_STATION_TARGETS.transitKiosk.z,
+            );
+            pushWorldPin(
+              CASINO_STATION_TARGETS.transitKiosk.x,
+              CASINO_ORIGIN_Y + CASINO_STATION_TARGETS.transitKiosk.markerY + 0.45,
+              CASINO_STATION_TARGETS.transitKiosk.z,
+              {
+                id: 'casino_transit_kiosk',
+                inRange: casinoWin.stationKind === 'transit_kiosk' || dTransit <= 2.4,
+                distance: dTransit,
+                priority: 41,
+                icon: 'transit',
+                label: 'City Transit',
+                accent: 'amber',
+                onTrigger: () => {
+                  triggerCasinoStationAction('transit_kiosk');
                 },
               },
               true,
@@ -40954,23 +41157,43 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       }
       const imgData = offCtx.createImageData(SNAP_W, SNAP_H);
 
-      // Save scene lighting, sky, and fog so thumbnails are ALWAYS captured in bright sunny midday
-      // even if the player's current weather is Foggy, Rainy, Dusk, or Night.
+      // Save scene lighting, sky, sun angle, exposure, weather state, and fog so every thumbnail is
+      // captured in crisp golden-sunny cinematic lighting even during Fog, Rain, Dusk, or Night.
       const prevSceneFog = scene.fog;
       const prevSceneBg = scene.background;
       const prevDirIntensity = dirLight.intensity;
       const prevDirColor = dirLight.color.clone();
+      const prevDirPosition = dirLight.position.clone();
       const prevHemiIntensity = hemiLight.intensity;
       const prevHemiSkyColor = hemiLight.color.clone();
       const prevHemiGroundColor = hemiLight.groundColor.clone();
+      const prevWeatherEnvState = scene.userData.weatherEnvState;
+      const prevWindLightDir = windUniforms.uLightDirection?.value.clone();
+      const prevExposure = renderer.toneMappingExposure;
 
-      scene.background = new THREE.Color('#7fd8ff');
-      scene.fog = new THREE.Fog('#b9ddff', 160, 380);
-      dirLight.intensity = 2.25;
-      dirLight.color.set('#fff1d0');
-      hemiLight.intensity = 1.18;
-      hemiLight.color.set('#f8f7ee');
-      hemiLight.groundColor.set('#987e60');
+      const cinematicSunDir = new THREE.Vector3(0.56, 0.68, 0.47).normalize();
+      scene.background = new THREE.Color('#74d4ff');
+      scene.fog = new THREE.Fog('#c2e7ff', 175, 420);
+      dirLight.intensity = 2.45;
+      dirLight.color.set('#fff1cf');
+      dirLight.position.copy(cinematicSunDir).multiplyScalar(120);
+      hemiLight.intensity = 1.22;
+      hemiLight.color.set('#f5f9ff');
+      hemiLight.groundColor.set('#9c8266');
+      renderer.toneMappingExposure = Math.max(prevExposure, 1.04);
+      windUniforms.uLightDirection?.value.copy(cinematicSunDir);
+      scene.userData.weatherEnvState = {
+        nightFactor01: 0,
+        duskDawnFactor01: 0.08,
+        rainFactor01: 0,
+        windStrength: 0.35,
+        skyColorHex: 0x74d4ff,
+        sunColorHex: 0xfff1cf,
+        fogColorHex: 0xc2e7ff,
+        sunDirX: cinematicSunDir.x,
+        sunDirY: cinematicSunDir.y,
+        sunDirZ: cinematicSunDir.z,
+      };
       const prevRenderTarget = renderer.getRenderTarget();
       const prevWarzoneGroupVis = warzoneWorldGroup.visible;
       const prevBlueBaseVis = blueBase.baseGroup.visible;
@@ -41153,17 +41376,6 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         }
       };
 
-      const showcaseBluePlots = blueCommanderBases.map((b) => ({
-        ...b,
-        isClaimedOnlineSession: true,
-        isModelEstate: true,
-      }));
-      const showcaseRedPlots = redCommanderBases.map((b) => ({
-        ...b,
-        isClaimedOnlineSession: true,
-        isModelEstate: true,
-      }));
-
       const renderCurrentViewToDataUrl = (): string => {
         snapCam.updateProjectionMatrix();
         snapCam.updateMatrixWorld();
@@ -41181,7 +41393,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           }
         }
         offCtx.putImageData(imgData, 0, 0);
-        return offCanvas.toDataURL('image/jpeg', 0.94);
+        return offCanvas.toDataURL('image/jpeg', 0.95);
       };
 
       const renderOutdoorSpot = (
@@ -41222,84 +41434,93 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           p.padGroup.visible = false;
         });
 
-        // 1. travel_districts & central_plaza (West Plaza): Aesthetic 3/4 wide shot of City Tram & West Plaza Halte Promenade
+        // 1. travel_districts: Sleek low-3/4 hero shot of TRANS CERRIA City Tram arriving at West Plaza Halte
         const halteLeadDist = findCityTramLeadDistanceNearHalte();
         cityTram.update(halteLeadDist, 0, -61.03, 0.0, 0);
         thumbnails.travel_districts = renderOutdoorSpot(
-          [-45.5, 8.8, 16.5],
-          [-64.0, 2.8, -1.5],
-          42,
+          [-50.5, 5.2, 17.5],
+          [-60.5, 2.5, 0.5],
+          38,
         );
+        // 1A. central_plaza (West Plaza): Sunlit architectural 3/4 sweep of West Plaza promenade & Hana Civic Arcade
         thumbnails.central_plaza = renderOutdoorSpot(
-          [-72.0, 9.2, 16.0],
-          [-96.0, 3.8, -2.5],
-          42,
+          [-69.5, 6.8, 14.5],
+          [-94.5, 4.2, -3.5],
+          38,
         );
-        // 1B. central_park (Central Plaza): Clear promenade view across Civic Cascade Fountain to Glow Salon & Cerria Bites & Sips
+        // 1B. central_park (Central Plaza): Cinematic low-3/4 framing Civic Cascade Fountain, cherry blossoms & salon arcade
         thumbnails.central_park = renderOutdoorSpot(
-          [11.0, 7.6, -11.5],
-          [32.0, 2.8, 4.5],
-          42,
+          [11.2, 5.4, -14.2],
+          [27.2, 2.8, 1.2],
+          38,
         );
 
-        // 2. beachfront_harbor: Beachfront Harbor Halte Stop, tram rail & sunlit coastal palms
+        // 1C. glasshouse_cafe: Sunlit botanical Glasshouse Cafe architectural conservatory exterior
+        const glasshouseExteriorSnap = renderOutdoorSpot(
+          [-71.5, 6.4, 10.2],
+          [-92.5, 4.6, 26.8],
+          38,
+        );
+        thumbnails.glasshouse_cafe = glasshouseExteriorSnap;
+
+        // 1D. grand_casino: Monumental Beaux-Arts Grand Casino Palace, Porte-Cochere, valet loop & central dome
+        thumbnails.grand_casino = renderOutdoorSpot(
+          [-51.5, 7.6, -53.5],
+          [-84.5, 8.6, -70.6],
+          38,
+        );
+
+        // 1E. beach_club: Finns-style East Coast Tropical Beach Club — infinity lagoon, skylight dance deck, DJ pavilion & palms
+        thumbnails.beach_club = renderOutdoorSpot(
+          [138.0, 8.2, 18.5],
+          [106.2, 1.4, -2.5],
+          38,
+        );
+
+        // 2. beachfront_harbor: Coastal Halte pavilion, tram curve & sunlit palm promenade
         thumbnails.beachfront_harbor = renderOutdoorSpot(
-          [46.5, 7.8, 41.5],
-          [63.5, 2.6, 27.2],
-          42,
+          [47.2, 5.6, 40.8],
+          [63.5, 2.6, 27.4],
+          38,
         );
 
         // 3. kai_fish_market: Coastal timber boardwalk pier, Kai Fish Market kiosk, surfboard rack & ocean
         thumbnails.kai_fish_market = renderOutdoorSpot(
-          [99.5, 8.2, 72.5],
-          [82.2, 2.4, 58.8],
-          42,
+          [101.0, 5.8, 72.2],
+          [83.2, 2.6, 61.5],
+          38,
         );
 
-        // 4. north_residence: Row of residential houses & Halte boulevard at North Residence
+        // 3B. nw_fishing_lake: Tranquil turquoise NW Oasis Fishing Lake & grassy shoreline
+        thumbnails.nw_fishing_lake = renderOutdoorSpot(
+          [-16.5, 5.2, 18.5],
+          [-36.5, 1.4, -4.5],
+          38,
+        );
+
+        // 4. north_residence: Architectural boulevard view of North Residence glass villas & Halte
         thumbnails.north_residence = renderOutdoorSpot(
-          [-18.0, 9.5, -38.5],
-          [4.5, 3.0, -64.0],
-          42,
+          [-16.5, 7.2, -37.5],
+          [5.5, 3.2, -62.5],
+          38,
         );
 
-        // 5. south_residence: Row of residential houses & Halte avenue at South Residence
+        // 5. south_residence: Sunlit avenue view of South Residence estate villas & Halte
         thumbnails.south_residence = renderOutdoorSpot(
-          [-54.0, 9.5, 38.5],
-          [-28.0, 3.0, 64.0],
-          42,
+          [-54.5, 7.4, 41.5],
+          [-28.5, 3.2, 62.5],
+          38,
         );
-        thumbnails._version = '2026_11_v4_sunny_hd';
+        thumbnails._version = '2026_12_v5_cinematic_hd';
 
-        // 6. shop_exchange: Aesthetic 3/4 wide shot of West Plaza Civic Arcade & Exchange facade
+        // 6. shop_exchange: Cinematic 3/4 establishing shot of West Plaza Civic Arcade & Exchange facade
         thumbnails.shop_exchange = renderOutdoorSpot(
-          [-71.5, 7.2, -9.5],
-          [-91.5, 3.4, -22.5],
-          42,
+          [-70.5, 5.8, -10.5],
+          [-92.0, 3.6, -22.0],
+          38,
         );
 
-        // 7. warzone_arena: Crisp elevated 3/4 establishing shot of Warzone Arena Bastions & Crate Pads
-        warzoneWorldGroup.visible = true;
-        blueBase.baseGroup.visible = true;
-        redBase.baseGroup.visible = true;
-        syncMilitaryBasePlotsVisuals(blueBase.baseGroup, showcaseBluePlots, 'blue', false);
-        syncMilitaryBasePlotsVisuals(redBase.baseGroup, showcaseRedPlots, 'red', false);
-        publicWarzonePads.forEach((p) => {
-          p.padGroup.visible = true;
-        });
-        blueBase.commanderPads.forEach((p) => {
-          p.padGroup.visible = true;
-        });
-        redBase.commanderPads.forEach((p) => {
-          p.padGroup.visible = true;
-        });
-        thumbnails.warzone_arena = renderOutdoorSpot(
-          [-26.0, 14.5, 32.0],
-          [-8.0, 2.8, 60.0],
-          42,
-        );
-
-        // 8. my_house: Architectural 3/4 living-room composition of Modern Glass Apartment interior
+        // 7. my_house: Eye-level architectural living-room perspective of Modern Glass Apartment interior
         syncHousePlacedFurnitureMeshes();
         const prevSampleZonesVis = sampleHouseZonesGrp ? sampleHouseZonesGrp.visible : false;
         if (cafeInterior) cafeInterior.root.visible = false;
@@ -41310,19 +41531,18 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
         glassModernHouseScene.setRoofCeilingVisible(true);
         if (sampleHouseZonesGrp) sampleHouseZonesGrp.visible = true;
         applyHouseDaylightVisuals(13.0, 0);
-        snapCam.fov = 44;
+        snapCam.fov = 40;
         snapCam.up.set(0, 1, 0);
-        snapCam.position.set(4.8, HOUSE_ORIGIN_Y + 2.35, 4.9);
-        snapCam.lookAt(-0.4, HOUSE_ORIGIN_Y + 1.15, -0.8);
+        snapCam.position.set(4.95, HOUSE_ORIGIN_Y + 1.92, 4.85);
+        snapCam.lookAt(-0.6, HOUSE_ORIGIN_Y + 1.28, -0.95);
         thumbnails.my_house = renderCurrentViewToDataUrl();
         glassModernHouseScene.setRoofCeilingVisible(prevHouseRoofVis);
         if (sampleHouseZonesGrp) sampleHouseZonesGrp.visible = prevSampleZonesVis;
 
-        // 9. jobs_cafe & cafe_glasshouse: Clean Glasshouse Cafe view (reuse interior when loaded,
-        // otherwise capture aesthetic 3/4 exterior of Glasshouse Cafe Pavilion without umbrella clutter)
+        // 9. jobs_cafe & cafe_glasshouse: Sunlit Glasshouse Cafe interior when loaded, otherwise architectural conservatory exterior
         houseInteriorRoomGrp.visible = false;
         if (casinoInterior) casinoInterior.root.visible = false;
-        let cafeSnapUrl: string;
+        let cafeSnapUrl: string = glasshouseExteriorSnap;
         if (cafeInterior) {
           cafeInterior.root.visible = true;
           if (cafeCustomerNpcRoot) cafeCustomerNpcRoot.visible = false;
@@ -41337,26 +41557,30 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
           cafeInterior.floorSpotIndicators.forEach((s) => {
             s.coinRoot.visible = false;
           });
-          snapCam.fov = 44;
+          snapCam.fov = 42;
           snapCam.up.set(0, 1, 0);
-          snapCam.position.set(2.35, CAFE_ORIGIN_Y + 2.42, 2.15);
+          snapCam.position.set(2.35, CAFE_ORIGIN_Y + 2.2, 2.15);
           snapCam.lookAt(-0.55, CAFE_ORIGIN_Y + 1.25, -2.65);
           cafeSnapUrl = renderCurrentViewToDataUrl();
-        } else {
-          cafeSnapUrl = renderOutdoorSpot([-72.5, 8.8, 10.5], [-88.3, 4.2, 23.2], 42);
         }
         thumbnails.jobs_cafe = cafeSnapUrl;
         thumbnails.cafe_glasshouse = cafeSnapUrl;
         thumbnails.jobs = cafeSnapUrl;
       } finally {
-        // Restore all scene visibility, lighting, sky, fog, base plots, and render target
+        // Restore all scene visibility, lighting, sky, weather state, exposure, fog, base plots, and render target
         scene.fog = prevSceneFog;
         scene.background = prevSceneBg;
         dirLight.intensity = prevDirIntensity;
         dirLight.color.copy(prevDirColor);
+        dirLight.position.copy(prevDirPosition);
         hemiLight.intensity = prevHemiIntensity;
         hemiLight.color.copy(prevHemiSkyColor);
         hemiLight.groundColor.copy(prevHemiGroundColor);
+        renderer.toneMappingExposure = prevExposure;
+        scene.userData.weatherEnvState = prevWeatherEnvState;
+        if (prevWindLightDir && windUniforms.uLightDirection) {
+          windUniforms.uLightDirection.value.copy(prevWindLightDir);
+        }
         renderer.setRenderTarget(prevRenderTarget);
         snapRt.dispose();
         warzoneWorldGroup.visible = prevWarzoneGroupVis;
@@ -42284,6 +42508,7 @@ export const CerriaArena: React.FC<CerriaArenaProps> = React.memo(({
       scene.remove(qaPathDebugGroup);
       cancelAnimationFrame(rafId);
       cancelAnimationFrame(staggeredUpgradeRafId);
+      unsubscribeDeferredBlitzAssets();
       window.clearTimeout(softwareGlTimerId);
       window.clearTimeout(kioskThumbTimerId);
       window.removeEventListener('request-kiosk-thumbnails', onRequestKioskThumbnails);

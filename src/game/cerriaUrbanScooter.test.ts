@@ -123,11 +123,22 @@ test('3D scooter & showroom builders assemble articulated hierarchies without Na
   });
   assert.ok(bikeMeshCount >= 20, `Expected rich composite 3D scooter bike mesh count, got ${bikeMeshCount}`);
 
-  // Test articulated kickstand, steering, and wheel spin helpers
+  // Test articulated kickstand, steering, night headlight forward projection, and wheel spin helpers
   bike.setParked(false);
   assert.ok(bike.kickstandGroup.rotation.x > 1.0);
   bike.spinWheels(Math.PI * ELECTRIC_SCOOTER_BIKE_SPEC.wheelOuterRadiusM);
   assert.ok(Math.abs(bike.frontWheelGroup.rotation.x - Math.PI) < 1e-4);
+
+  bike.setNightIllumination(1.0);
+  const frontPool = bike.nightLightGroup.getObjectByName('ElectricScooterFrontHeadlightPool') as THREE.Mesh;
+  assert.ok(frontPool, 'Expected ElectricScooterFrontHeadlightPool mesh');
+  const frontTireLeadingZ =
+    ELECTRIC_SCOOTER_BIKE_SPEC.frontWheelAxle.z + ELECTRIC_SCOOTER_BIKE_SPEC.wheelOuterRadiusM;
+  assert.ok(
+    frontPool.position.z > frontTireLeadingZ + 0.5,
+    `Expected headlight ground pool center (${frontPool.position.z}) well ahead of front tire leading edge (${frontTireLeadingZ})`,
+  );
+  bike.setNightIllumination(0);
 
   const kick = createPushKickScooter3D({ parked: true, folded: false });
   kick.root.updateMatrixWorld(true);

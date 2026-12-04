@@ -407,4 +407,39 @@ describe('Dynamic Night Window & Storefront Lighting Rules (Workstream 2)', () =
     invalidateCityWindowNightLightingCache(group);
     clearMat.dispose();
   });
+
+  it('ignores untagged opaque storefront walls, window frames/mullions, and glass colliders at night', () => {
+    const group = new THREE.Group();
+
+    const makeWallMesh = (name: string, hex: string) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(2, 2, 0.2),
+        new THREE.MeshStandardMaterial({ color: hex }),
+      );
+      m.name = name;
+      return m;
+    };
+
+    const redWall = makeWallMesh('GF_Red_Wall_Storefront_Vintage_Red', '#9e2a24');
+    const frameMullion = makeWallMesh('Arch_Mullion_Window_Frame_Charcoal', '#2d2b29');
+    const colSlide = makeWallMesh('Col_MainSlide_Glass', '#ffffff');
+    const apronGlow = makeWallMesh('ShopStorefrontApronGlow_lot1', '#ffb86b');
+
+    group.add(redWall, frameMullion, colSlide, apronGlow);
+    const registeredCount = updateCityWindowNightLighting(group, 1.0, 4.0);
+    assert.equal(registeredCount, 0, 'None of the untagged wall/frame/collider meshes should register as windows');
+
+    for (const [mesh, expectedHex] of [
+      [redWall, '9e2a24'],
+      [frameMullion, '2d2b29'],
+      [colSlide, 'ffffff'],
+      [apronGlow, 'ffb86b'],
+    ] as const) {
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      assert.equal(mat.color.getHexString(), expectedHex, `${mesh.name} base color must remain untouched`);
+      assert.equal(mat.emissive.getHex(), 0x000000, `${mesh.name} emissive must stay black`);
+    }
+
+    invalidateCityWindowNightLightingCache(group);
+  });
 });

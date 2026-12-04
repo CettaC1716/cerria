@@ -10,6 +10,8 @@ import {
 export interface CasinoBlackjackInteractivePanelProps {
   isActive: boolean;
   cerbuckBalance: number;
+  viewMode?: 'side' | 'focus';
+  onViewModeChange?: (mode: 'side' | 'focus') => void;
   onClose?: () => void;
   onDebitStake: (stakeCerbuck: number) => { ok: boolean; message: string };
   onSettleTableGame: (payoutCerbuck: number, xpGained: number, announceHeadline?: string) => void;
@@ -358,6 +360,8 @@ const LuxuryPlayingCardSvg: React.FC<{
 
 export const CasinoBlackjackInteractivePanel: React.FC<CasinoBlackjackInteractivePanelProps> = ({
   cerbuckBalance,
+  viewMode = 'focus',
+  onViewModeChange,
   onClose,
   onDebitStake,
   onSettleTableGame,
@@ -689,6 +693,7 @@ export const CasinoBlackjackInteractivePanel: React.FC<CasinoBlackjackInteractiv
     }
 
     soundEngine.playCardDealFlip();
+    onViewModeChange?.('focus');
     setHasDealtAtLeastOnce(true);
     setLastRoundBets({ ante: effectiveAnte, tie: effectiveTie });
     setDoubledRaiseBet(0);
@@ -738,6 +743,7 @@ export const CasinoBlackjackInteractivePanel: React.FC<CasinoBlackjackInteractiv
     rawVaultBalance,
     selectedChip,
     onDebitStake,
+    onViewModeChange,
     drawFromShoe,
     resolveDealerAndSettle,
     triggerCenterBanner,
@@ -831,29 +837,322 @@ export const CasinoBlackjackInteractivePanel: React.FC<CasinoBlackjackInteractiv
   const tieChipSpec = pickBjChipSpecForAmount(Math.max(1, safeStagedTie));
   const raiseChipSpec = pickBjChipSpecForAmount(Math.max(1, doubledRaiseBet));
 
+  if (viewMode === 'side') {
+    const shoeBarsLit = Math.max(1, Math.min(8, Math.round((shoeCount / 312) * 8)));
+
+    return (
+      <div
+        onContextMenu={(e) => e.preventDefault()}
+        className="w-full max-h-[calc(100vh-28px)] flex flex-col rounded-2xl casino-artdeco-panel text-white overflow-hidden select-none"
+      >
+        {/* Art Deco Emerald & Gold Sunburst Header */}
+        <div className="casino-artdeco-sunburst px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-full casino-artdeco-well flex items-center justify-center shrink-0">
+              <span className="text-base text-[#f4d782] leading-none" aria-hidden="true">
+                ♠
+              </span>
+            </div>
+            <div className="min-w-0">
+              <div className="font-cinzel text-sm font-bold uppercase tracking-[0.12em] text-[#f4d782] truncate">
+                BLACKJACK 21
+              </div>
+              <div className="text-[11px] text-[#9ebfb2] truncate">
+                Salon Privé · 6-Deck Shoe
+              </div>
+            </div>
+          </div>
+
+          {onClose && (
+            <button
+              type="button"
+              data-grand-casino-close-btn="true"
+              onClick={() => {
+                soundEngine.playUiCancel();
+                onClose();
+              }}
+              aria-label="Close Blackjack Table"
+              className="w-8 h-8 rounded-full bg-black/40 hover:bg-black/65 border border-[#c9a84c]/40 text-[#f4d782] font-bold text-xs flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+
+        {/* 2-Tab Mode Strip */}
+        <div className="grid grid-cols-2 border-b border-[#c9a84c]/25 bg-black/25 text-[11px] font-bold uppercase tracking-[0.12em] shrink-0">
+          <button
+            type="button"
+            className="py-2 text-[#f5dd94] border-b-2 border-[#e7c564] bg-[#c9a84c]/10 cursor-default"
+          >
+            QUICK BET
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playUiClick();
+              onViewModeChange?.('focus');
+            }}
+            className="py-2 text-[#9bb8ac] hover:text-[#f4d782] transition-colors cursor-pointer"
+          >
+            FULL TABLE
+          </button>
+        </div>
+
+        {/* Scrollable Quick Side Body */}
+        <div className="p-3.5 space-y-3 overflow-y-auto no-scrollbar">
+          {/* Compact Table Summary Card */}
+          <div className="casino-artdeco-well rounded-xl p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <svg viewBox="0 0 40 40" className="w-9 h-9 shrink-0" aria-hidden="true">
+                  <rect
+                    x="7"
+                    y="7"
+                    width="18"
+                    height="25"
+                    rx="3"
+                    fill="#7f1d1d"
+                    stroke="#e7c564"
+                    strokeWidth="1.2"
+                    transform="rotate(-8 16 19)"
+                  />
+                  <rect
+                    x="15"
+                    y="6"
+                    width="18"
+                    height="25"
+                    rx="3"
+                    fill="#faf7f0"
+                    stroke="#c9a84c"
+                    strokeWidth="1.2"
+                    transform="rotate(8 24 18)"
+                  />
+                  <text x="24" y="21" fill="#b91c1c" fontSize="11" fontWeight="900" textAnchor="middle">
+                    ♥
+                  </text>
+                </svg>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-white truncate">Salon Privé Table</div>
+                  <div className="text-[10.5px] text-[#9ebfb2] font-mono-tabular">
+                    Balance: <span className="text-emerald-300 font-bold">{displayedAvailableBalance.toLocaleString()} CB</span>
+                  </div>
+                </div>
+              </div>
+              {roundBadgeText && (
+                <span className="px-2 py-0.5 rounded bg-[#c9a84c]/20 border border-[#c9a84c]/40 text-[#f4d782] font-mono-tabular text-[10px] font-bold uppercase shrink-0">
+                  {roundBadgeText}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#c9a84c]/15 text-center font-mono-tabular">
+              <div>
+                <div className="text-[13px] font-extrabold text-[#f4d782]">3:2</div>
+                <div className="text-[9px] text-[#9ebfb2] uppercase tracking-wider">BLACKJACK</div>
+              </div>
+              <div>
+                <div className="text-[13px] font-extrabold text-emerald-300">10:1</div>
+                <div className="text-[9px] text-[#9ebfb2] uppercase tracking-wider">TIE BONUS</div>
+              </div>
+              <div>
+                <div className="text-[13px] font-extrabold text-white">
+                  {totalDisplayedBet.toLocaleString()}
+                </div>
+                <div className="text-[9px] text-[#9ebfb2] uppercase tracking-wider">BET CB</div>
+              </div>
+            </div>
+          </div>
+
+          {centerBanner && (
+            <div className="px-3 py-2 rounded-lg bg-black/45 border border-[#c9a84c]/35 text-[#f4d782] text-center text-[11px] font-bold uppercase tracking-wide">
+              {centerBanner.text}
+            </div>
+          )}
+
+          {/* 5-Chip Clay Selector */}
+          <div className="casino-artdeco-well rounded-xl px-2.5 py-2">
+            <div className="flex items-center justify-between text-[10px] font-mono-tabular uppercase tracking-wider text-[#c9a84c] font-bold mb-1.5">
+              <span>SELECT CHIP</span>
+              <span className="text-[#9ebfb2]">{selectedChip.toLocaleString()} CB</span>
+            </div>
+            <div className="flex items-center justify-between gap-1">
+              {BJ_CLAY_CHIPS.map((chip) => {
+                const isSelected = selectedChip === chip.value;
+                return (
+                  <button
+                    key={`side-bj-chip-${chip.value}`}
+                    type="button"
+                    title={`Select ${chip.value} CerBucks Chip`}
+                    onClick={() => {
+                      soundEngine.playCasinoChipClink(1);
+                      setSelectedChip(chip.value);
+                    }}
+                    className={`rounded-full transition-transform cursor-pointer ${
+                      isSelected ? '-translate-y-0.5 scale-110' : 'opacity-85 hover:opacity-100'
+                    }`}
+                  >
+                    <ClayStripedChipSvg
+                      spec={chip}
+                      selected={isSelected}
+                      sizeClass="w-10 h-10"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Ante & Tie Wager Controls */}
+          <div className="space-y-1.5 font-mono-tabular">
+            <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#c9a84c] font-bold">
+              <span>TABLE WAGER</span>
+              <span className="text-[#9ebfb2]">Right-click removes</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={phase !== 'BETTING'}
+                onClick={handleAddAnteChip}
+                onContextMenu={handleRemoveAnteChip}
+                className="p-2.5 rounded-lg border border-[#c9a84c]/40 bg-black/35 hover:bg-black/55 text-left transition-all cursor-pointer disabled:opacity-50"
+              >
+                <div className="text-[10px] text-[#9ebfb2] uppercase font-bold">Ante Bet</div>
+                <div className="text-sm font-extrabold text-[#f4d782] mt-0.5">
+                  {safeStagedAnte.toLocaleString()} CB
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={phase !== 'BETTING'}
+                onClick={handleAddTieChip}
+                onContextMenu={handleRemoveTieChip}
+                className="p-2.5 rounded-lg border border-[#c9a84c]/25 bg-black/35 hover:bg-black/55 text-left transition-all cursor-pointer disabled:opacity-50"
+              >
+                <div className="text-[10px] text-[#9ebfb2] uppercase font-bold">Tie Bonus 10:1</div>
+                <div className="text-sm font-extrabold text-emerald-300 mt-0.5">
+                  {safeStagedTie.toLocaleString()} CB
+                </div>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <button
+                type="button"
+                disabled={phase !== 'BETTING' || (safeStagedAnte === 0 && safeStagedTie === 0)}
+                onClick={handleClearBet}
+                className="py-1.5 rounded-lg bg-black/35 hover:bg-black/55 border border-[#c9a84c]/25 disabled:opacity-35 text-slate-200 font-bold uppercase cursor-pointer disabled:cursor-not-allowed"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                disabled={
+                  phase !== 'BETTING' ||
+                  lastRoundBets.ante + lastRoundBets.tie <= 0 ||
+                  lastRoundBets.ante + lastRoundBets.tie > rawVaultBalance
+                }
+                onClick={handleRebet}
+                className="py-1.5 rounded-lg bg-black/35 hover:bg-black/55 border border-[#c9a84c]/25 disabled:opacity-35 text-slate-200 font-bold uppercase cursor-pointer disabled:cursor-not-allowed"
+              >
+                Rebet
+              </button>
+            </div>
+          </div>
+
+          {/* House Rules / Outlook Segmented Strip */}
+          <div className="casino-artdeco-well rounded-xl p-3 space-y-2 text-[11px] font-mono-tabular">
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#c9a84c]">
+              TABLE OUTLOOK
+            </div>
+            {[
+              { label: 'Natural Pay', lit: 6, tone: 'bg-[#e7c564]', value: '3 : 2' },
+              { label: 'Tie Side Bet', lit: 7, tone: 'bg-emerald-400', value: '10 : 1' },
+              { label: 'Shoe Depth', lit: shoeBarsLit, tone: 'bg-sky-400', value: `${shoeCount}/312` },
+            ].map((row) => (
+              <div key={row.label} className="grid grid-cols-[88px_1fr_54px] items-center gap-2">
+                <span className="text-[#a8c5b9] truncate">{row.label}</span>
+                <div className="grid grid-cols-8 gap-1">
+                  {Array.from({ length: 8 }, (_, idx) => (
+                    <span
+                      key={idx}
+                      className={`h-1.5 rounded-xs ${idx < row.lit ? row.tone : 'bg-white/10'}`}
+                    />
+                  ))}
+                </div>
+                <span className="text-right font-bold text-white">{row.value}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Primary Deal / Focus CTA */}
+          {phase === 'PLAYER_TURN' ? (
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playUiClick();
+                onViewModeChange?.('focus');
+              }}
+              className="w-full py-2.5 rounded-lg casino-artdeco-cta-gold font-cinzel text-sm font-black uppercase tracking-[0.14em] transition-all cursor-pointer"
+            >
+              RETURN TO HAND
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-casino-bj-deal-btn="true"
+              disabled={phase !== 'BETTING' || (safeStagedAnte <= 0 && rawVaultBalance < 1)}
+              onClick={handleDeal}
+              className="w-full py-2.5 rounded-lg casino-artdeco-cta-gold disabled:opacity-40 font-cinzel text-sm font-black uppercase tracking-[0.14em] transition-all cursor-pointer disabled:cursor-not-allowed"
+            >
+              DEAL CARDS
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="w-full max-w-[1160px] mx-auto rounded-[26px] bg-[#0e121b]/88 backdrop-blur-2xl border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.62)] text-white overflow-hidden select-none"
+      className="w-full max-w-[1160px] mx-auto rounded-2xl casino-artdeco-panel text-white overflow-hidden select-none"
     >
       {/* 1. TOP DEALER HARDWARE RAIL */}
-      <div className="w-full px-5 py-3.5 bg-white/[0.03] border-b border-white/10 flex items-center justify-between gap-3">
-        {/* Left: 6-Deck Dealing Shoe + Live Balance */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.05] border border-white/10" title="6-Deck Dealing Shoe">
-            <span className="text-[10px] uppercase tracking-wider text-amber-300 font-bold">
+      <div className="casino-artdeco-sunburst w-full px-5 py-3 flex items-center justify-between gap-3">
+        {/* Left: Back to Side + 6-Deck Dealing Shoe + Live Balance */}
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          {onViewModeChange && (
+            <button
+              type="button"
+              disabled={phase !== 'BETTING'}
+              onClick={() => {
+                soundEngine.playUiClick();
+                onViewModeChange('side');
+              }}
+              className="px-3 py-1.5 rounded-lg bg-black/40 hover:bg-black/65 border border-[#c9a84c]/40 disabled:opacity-40 text-[#f4d782] font-mono-tabular text-[11px] font-bold uppercase tracking-wider cursor-pointer disabled:cursor-not-allowed shrink-0 transition-colors"
+            >
+              ← Side Controls
+            </button>
+          )}
+
+          <div
+            className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-black/35 border border-[#c9a84c]/25"
+            title="6-Deck Dealing Shoe"
+          >
+            <span className="text-[10px] uppercase tracking-wider text-[#f4d782] font-bold">
               6-DECK
             </span>
             <span className="text-white/25">·</span>
             <span className="text-xs font-mono-tabular font-bold text-slate-200">{shoeCount} CARDS</span>
           </div>
 
-
-          <div className="flex items-center bg-emerald-400/10 px-3 py-1.5 rounded-full border border-emerald-400/30 font-mono-tabular gap-1.5">
-            <span className="text-[9.5px] uppercase tracking-wider text-emerald-300/85 font-bold hidden sm:inline">
+          <div className="flex items-center bg-black/40 px-3 py-1.5 rounded-lg border border-[#c9a84c]/35 font-mono-tabular gap-1.5">
+            <span className="text-[9.5px] uppercase tracking-wider text-[#c9a84c] font-bold hidden sm:inline">
               BALANCE:
             </span>
-            <span className="text-emerald-400 font-bold text-xs sm:text-sm">
+            <span className="text-emerald-300 font-bold text-xs sm:text-sm">
               {displayedAvailableBalance.toLocaleString()} CerBucks
             </span>
           </div>
@@ -861,18 +1160,18 @@ export const CasinoBlackjackInteractivePanel: React.FC<CasinoBlackjackInteractiv
 
         {/* Center Title */}
         <div className="hidden lg:flex flex-col items-center">
-          <span className="text-[11px] font-cinzel tracking-[0.22em] text-amber-300 uppercase font-bold">
-            SALON PRIVÉ BLACKJACK
+          <span className="text-xs font-cinzel tracking-[0.2em] text-[#f4d782] uppercase font-bold">
+            SALON PRIVÉ BLACKJACK · FOCUS VIEW
           </span>
         </div>
 
         {/* Right: Active Bet Readout & Close Button */}
         <div className="flex items-center gap-2.5">
-          <div className="flex items-center bg-amber-300/10 px-3 py-1.5 rounded-full border border-amber-300/30 font-mono-tabular gap-1.5">
-            <span className="text-[9.5px] uppercase tracking-wider text-amber-300/85 font-bold">
+          <div className="flex items-center bg-black/40 px-3 py-1.5 rounded-lg border border-[#c9a84c]/35 font-mono-tabular gap-1.5">
+            <span className="text-[9.5px] uppercase tracking-wider text-[#c9a84c] font-bold">
               BET:
             </span>
-            <span className="text-amber-300 font-bold text-xs sm:text-sm">
+            <span className="text-[#f4d782] font-bold text-xs sm:text-sm">
               {totalDisplayedBet.toLocaleString()} CerBucks
             </span>
           </div>
@@ -887,7 +1186,7 @@ export const CasinoBlackjackInteractivePanel: React.FC<CasinoBlackjackInteractiv
               }}
               aria-label="Close Blackjack Table"
               title="Close Blackjack Table"
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white font-bold text-xs flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+              className="w-8 h-8 rounded-full bg-black/40 hover:bg-black/65 border border-[#c9a84c]/40 text-[#f4d782] font-bold text-xs flex items-center justify-center active:scale-95 transition-all cursor-pointer"
             >
               ✕
             </button>

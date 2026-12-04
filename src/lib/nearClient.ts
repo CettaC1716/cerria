@@ -2645,9 +2645,19 @@ export async function claimHanaWelcomeNearOnChain(signerAccountId: string): Prom
     const sessionPublicKey = isCitizenSubAccountId(cleanAccount)
       ? await getOrCreateCitizenSessionPublicKey().catch(() => '')
       : '';
+    let authHeader: string | undefined;
+    try {
+      const { supabase } = await import('./supabaseClient');
+      const token = (await supabase?.auth.getSession())?.data.session?.access_token;
+      if (token) authHeader = `Bearer ${token}`;
+    } catch {
+      authHeader = undefined;
+    }
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (authHeader) headers.Authorization = authHeader;
     const resp = await fetch(resolveApiUrl('/api/near-relayer'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         action: 'claim_welcome_gift',
         accountId: cleanAccount,

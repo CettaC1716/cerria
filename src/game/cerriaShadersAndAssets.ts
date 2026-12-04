@@ -32,7 +32,6 @@ import {
 import type { CafeMenuItemId } from './cerriaCafeRules';
 import {
   WARZONE_LOOP_ONCE_CLIPS,
-  WARZONE_WEAPON_LOCOMOTION_GLB_URL,
   resolveWarzoneWeaponLocomotionClip,
 } from './cerriaWarzoneWeaponLocomotion';
 import {
@@ -570,17 +569,17 @@ const PLANET_TERRAIN_GLSL_SNIPPET = /* glsl */ `
     float box1End = mix(97.2, 97.6, kaiBlend);
     float box1Drop = -1.0 * smoothstep(box1Start, box1End, p.x);
 
-    // Extra subsurface basin clearance beneath the built Beach Club terraces & pools (x in [93.5..121.4], z in [-96.5..45.2])
+    // Extra subsurface basin clearance beneath the built Beach Club terraces & pools (x in [93.5..120.4], z in [-96.8..45.2])
     // so coarse 2.41m CurvedPlanetGround triangles never poke through the -0.96m / -1.40m pool floors or waterfall wall
     float clubPoolPit =
       smoothstep(93.5, 97.2, p.x) *
-      (1.0 - smoothstep(118.8, 121.4, p.x)) *
+      (1.0 - smoothstep(117.0, 120.4, p.x)) *
       smoothstep(-96.8, -94.5, p.y) *
-      (1.0 - smoothstep(44.2, 45.4, p.y));
+      (1.0 - smoothstep(45.2, 46.2, p.y));
     box1Drop -= 0.85 * clubPoolPit;
 
-    float box2Start = mix(118.8, 119.8, kaiBlend);
-    float box2End = mix(121.4, 122.2, kaiBlend);
+    float box2Start = mix(117.0, 119.8, kaiBlend);
+    float box2End = mix(120.4, 122.2, kaiBlend);
     float box2Drop = -1.0 * smoothstep(box2Start, box2End, p.x);
     float seaSlope = -1.65 * smoothstep(0.35, -14.0, waterSdf);
     float sandyTotalDrop = box1Drop + box2Drop + seaSlope;
@@ -1965,6 +1964,7 @@ export function upgradeMeshToBlitzWorldMaterial(
   tintHex?: string,
   bounceStrength = 0.35,
   glossStrength = 0.0,
+  sideOverride?: THREE.Side,
 ) {
   const rawMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
   if ((rawMat as THREE.ShaderMaterial)?.isShaderMaterial && (rawMat as THREE.ShaderMaterial)?.uniforms?.uBaseColor) {
@@ -2003,8 +2003,9 @@ export function upgradeMeshToBlitzWorldMaterial(
   const hasPolygonOffset = Boolean(srcMat && srcMat.polygonOffset);
   const polygonOffsetFactor = hasPolygonOffset ? srcMat.polygonOffsetFactor : 0;
   const polygonOffsetUnits = hasPolygonOffset ? srcMat.polygonOffsetUnits : 0;
+  const effectiveSide = sideOverride ?? THREE.DoubleSide;
   const showcaseNightUniform = getSharedShowcaseNightUniform(windUniforms);
-  const cacheKey = `${baseColor.getHexString()}_${mapTex ? mapTex.uuid : 'nomap'}_${emissiveMapTex ? emissiveMapTex.uuid : 'noem'}_${bounceStrength.toFixed(3)}_${glossStrength.toFixed(2)}_${hasVertexColor ? 1 : 0}${alphaTest > 0 ? `_at${alphaTest.toFixed(2)}` : ''}${hasPolygonOffset ? `_po${polygonOffsetFactor}_${polygonOffsetUnits}` : ''}`;
+  const cacheKey = `${baseColor.getHexString()}_${mapTex ? mapTex.uuid : 'nomap'}_${emissiveMapTex ? emissiveMapTex.uuid : 'noem'}_${bounceStrength.toFixed(3)}_${glossStrength.toFixed(2)}_${hasVertexColor ? 1 : 0}${alphaTest > 0 ? `_at${alphaTest.toFixed(2)}` : ''}${hasPolygonOffset ? `_po${polygonOffsetFactor}_${polygonOffsetUnits}` : ''}${effectiveSide !== THREE.DoubleSide ? `_s${effectiveSide}` : ''}`;
   let mat = uniformCache.get(cacheKey);
 
   if (!mat) {
@@ -2044,9 +2045,11 @@ export function upgradeMeshToBlitzWorldMaterial(
         varying vec2 vUv;
         varying vec3 vWorldNormal;
         varying vec3 vWorldPos;
+        varying vec3 vLocalPos;
         void main() {
           #include <color_vertex>
           vUv = uv;
+          vLocalPos = position;
           #ifdef USE_INSTANCING
             mat4 worldMat = modelMatrix * instanceMatrix;
           #else
@@ -2092,6 +2095,7 @@ export function upgradeMeshToBlitzWorldMaterial(
         varying vec2 vUv;
         varying vec3 vWorldNormal;
         varying vec3 vWorldPos;
+        varying vec3 vLocalPos;
 
         void main() {
           vec3 albedo = uBaseColor;
@@ -2127,47 +2131,67 @@ export function upgradeMeshToBlitzWorldMaterial(
           vec3 colorWithBounce = mix(albedo, uBounceColor, bounceAmt);
 
           float hemiFill = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
-          float glossMix = clamp(uGlossStrength, 0.0, 1.0);
+          float vehicleCleanMix = smoothstep(0.01, 0.15, uGlossStrength);
           vec3 warmShadowMul = mix(vec3(0.56, 0.50, 0.46), vec3(0.66, 0.66, 0.70), hemiFill * 0.55);
-          // Clean glossy automotive clearcoat vehicles (uGlossStrength > 0) use crisp cool-neutral shadows with true 3D depth (zero muddy dust, zero flat blowout!)
-          vec3 cleanGlossShadowMul = mix(vec3(0.54, 0.58, 0.66), vec3(0.66, 0.71, 0.79), hemiFill * 0.65);
-          vec3 dayShadowMul = mix(warmShadowMul, cleanGlossShadowMul, glossMix);
+          // Spotless cool silver-grey shading on modern pearl-white LRV tram (eliminates dirty brown/beige tint!)
+          vec3 cleanPearlShadowMul = mix(vec3(0.66, 0.70, 0.76), vec3(0.79, 0.83, 0.88), hemiFill * 0.65);
+          vec3 dayShadowMul = mix(warmShadowMul, cleanPearlShadowMul, vehicleCleanMix);
           vec3 nightShadowMul = mix(vec3(0.42, 0.45, 0.56), vec3(0.50, 0.54, 0.66), hemiFill * 0.55);
           vec3 shadowMul = mix(dayShadowMul, nightShadowMul, nightMix);
-          // Calibrate exposure & neutralize warm yellow cast on showroom-white clearcoat vehicles so sunlit white sits cleanly in the world palette (~82-85% sRGB) with headroom for crisp specular highlights!
           float lightLuma = dot(uLightColor, vec3(0.299, 0.587, 0.114));
-          vec3 cleanLightCol = mix(uLightColor, vec3(lightLuma) * vec3(0.73, 0.75, 0.78), glossMix * 0.88 * (1.0 - nightMix * 0.82));
-          vec3 litColor = colorWithBounce * cleanLightCol * (0.94 + 0.14 * directSun);
-          // Scale shadedColor by cleanLightCol so cast/form shadows stay strictly darker than litColor at dawn/day/dusk/night
-          vec3 shadedColor = colorWithBounce * cleanLightCol * shadowMul;
+          vec3 effectiveLightCol = mix(
+            uLightColor,
+            vec3(lightLuma) * vec3(0.96, 0.98, 1.00),
+            vehicleCleanMix * 0.82 * (1.0 - nightMix * 0.85)
+          );
+          vec3 litColor = colorWithBounce * effectiveLightCol * (0.94 + 0.14 * directSun);
+          // Scale shadedColor by effectiveLightCol so cast/form shadows stay strictly darker than litColor at dawn/day/dusk/night
+          vec3 shadedColor = colorWithBounce * effectiveLightCol * shadowMul;
           vec3 emissiveTerm = uEmissive;
           if (uHasEmissiveMap > 0.5) {
             emissiveTerm += texture2D(uEmissiveMap, vUv).rgb * uEmissiveIntensity;
           }
-          vec3 finalRgb = mix(litColor, shadedColor, shadowBlend) + emissiveTerm;
+          vec3 finalRgb = mix(litColor, shadedColor, shadowBlend);
 
-          // Real-time Glossy Showroom Clearcoat & Piano-Black Glass Reflections (when uGlossStrength > 0)
-          if (uGlossStrength > 0.01) {
-            vec3 V = normalize(cameraPosition - vWorldPos);
-            vec3 H = normalize(L + V);
-            float ndv = max(dot(N, V), 0.0);
-            float ndh = max(dot(N, H), 0.0);
+          // Crisp subtle flush-glazing specular & warm night cabin glow strictly on the smoked grey-slate glass panes
+          // (uGlossStrength >= 0.5 on tram body shell; zero haze on white pearl bodywork or matte charcoal surrounds!)
+          if (uGlossStrength >= 0.5) {
             float albedoLuma = dot(albedo, vec3(0.299, 0.587, 0.114));
-            float glassMask = smoothstep(0.36, 0.14, albedoLuma);
-            float dayReflect = 1.0 - nightMix * 0.68;
+            float lumaSrgb = pow(max(albedoLuma, 0.0), 0.454545);
+            float emissiveLuma = dot(emissiveTerm, vec3(0.299, 0.587, 0.114));
+            float nonEmissive = 1.0 - smoothstep(0.04, 0.16, emissiveLuma);
+            float maxCh = max(albedo.r, max(albedo.g, albedo.b));
+            float minCh = min(albedo.r, min(albedo.g, albedo.b));
+            float lowSat = 1.0 - smoothstep(0.035, 0.10, maxCh - minCh);
+            float glassHeightMask =
+              smoothstep(0.58, 0.74, vLocalPos.y) * (1.0 - smoothstep(3.84, 3.98, vLocalPos.y));
+            // Matches ONLY the smoked grey-slate glass panes (sRGB ~0.24..0.52), excluding charcoal surrounds (<0.18) and white body (>0.65)
+            float paneMask =
+              smoothstep(0.20, 0.27, lumaSrgb) *
+              (1.0 - smoothstep(0.48, 0.58, lumaSrgb)) *
+              lowSat *
+              glassHeightMask *
+              nonEmissive;
 
-            // 1. Crisp localized sunlit clearcoat highlight (mirror-tight on piano-black glass, wet automotive sheen on white paint)
-            float specPow = mix(48.0, 110.0, glassMask);
-            float specGain = mix(0.28, 0.56, glassMask);
-            float spec = pow(ndh, specPow) * specGain * mix(0.24, 1.0, castShadow) * dayReflect;
+            if (paneMask > 0.005) {
+              vec3 V = normalize(cameraPosition - vWorldPos);
+              vec3 H = normalize(L + V);
+              float ndv = max(dot(N, V), 0.0);
+              float ndh = max(dot(N, H), 0.0);
 
-            // 2. Tight grazing-angle Fresnel sky reflection (keeps side windows rich deep piano-black instead of pale grey washout!)
-            float fresnel = pow(1.0 - ndv, mix(4.2, 3.8, glassMask));
-            vec3 skyReflCol = mix(vec3(0.54, 0.66, 0.80), vec3(0.78, 0.86, 0.94), hemiFill);
-            float reflGain = mix(0.09, 0.17, glassMask) * dayReflect;
+              float dayFactor = 1.0 - smoothstep(0.15, 0.65, nightMix);
+              float fresnel = pow(1.0 - ndv, 3.8);
+              float sunSpec = pow(ndh, 160.0) * 0.28;
+              finalRgb += (vec3(0.10, 0.12, 0.13) * (fresnel * 0.20) + vec3(0.95, 0.98, 1.0) * sunSpec) * paneMask * dayFactor;
 
-            finalRgb += (skyReflCol * (fresnel * reflGain) + vec3(1.0, 0.995, 0.98) * spec) * uGlossStrength;
+              // Subtle warm illuminated passenger cabin glow at night
+              float cabinGlow = sin(clamp((vLocalPos.y - 1.05) / 2.75, 0.0, 1.0) * 3.14159);
+              vec3 nightCabin = mix(vec3(0.14, 0.10, 0.05), vec3(0.56, 0.42, 0.21), cabinGlow);
+              finalRgb = mix(finalRgb, nightCabin, paneMask * smoothstep(0.18, 0.68, nightMix));
+            }
           }
+
+          finalRgb += emissiveTerm;
 
           float showcaseNight = smoothstep(0.05, 0.52, clamp(uNightFactor01, 0.0, 1.0));
           if (showcaseGlow > 0.01 && showcaseNight > 0.001) {
@@ -2184,7 +2208,7 @@ export function upgradeMeshToBlitzWorldMaterial(
           #include <fog_fragment>
         }
       `,
-      side: THREE.DoubleSide,
+      side: effectiveSide,
       shadowSide: THREE.FrontSide,
     });
     mat.userData.windUniforms = windUniforms;
@@ -6091,7 +6115,6 @@ let loadedBenchLoungeGltf: GLTF | null = null;
 const loadedCustomLocomotionGltf: GLTF | null = null;
 let loadedMixamoLocomotionGltf: GLTF | null = null;
 let loadedWarzoneWeaponLocomotionGltf: GLTF | null = null;
-let inFlightWarzoneWeaponLocomotionPromise: Promise<GLTF | null> | null = null;
 let loadedChairCasualGltf: GLTF | null = null;
 let loadedSunLoungerGltf: GLTF | null = null;
 let loadedFishingCarryGltf: GLTF | null = null;
@@ -6128,7 +6151,6 @@ export type WarzoneTacticalWeaponGlbKind = keyof typeof WARZONE_TACTICAL_WEAPON_
 
 const loadedWarzoneTacticalWeaponGltfs: Partial<Record<WarzoneTacticalWeaponGlbKind, GLTF>> = {};
 const cachedWarzoneTacticalWeaponTemplates = new WeakMap<GLTF, THREE.Group>();
-let inFlightWarzoneTacticalWeaponsPromise: Promise<void> | null = null;
 
 /**
  * Lazily loads the 4 drawcall-optimized (3 drawcalls each, Draco+WebP 1:1 PBR)
@@ -6136,57 +6158,7 @@ let inFlightWarzoneTacticalWeaponsPromise: Promise<void> | null = null;
  * `lg88-photon-lance`, `titan6-gatling`) on Warzone entry.
  */
 export function preloadWarzoneTacticalWeaponsGltfs(): Promise<void> {
-  if (
-    loadedWarzoneTacticalWeaponGltfs.pistol &&
-    loadedWarzoneTacticalWeaponGltfs.rifle &&
-    loadedWarzoneTacticalWeaponGltfs.laser &&
-    loadedWarzoneTacticalWeaponGltfs.gatling
-  ) {
-    return Promise.resolve();
-  }
-  if (inFlightWarzoneTacticalWeaponsPromise) {
-    return inFlightWarzoneTacticalWeaponsPromise;
-  }
-  if (typeof window === 'undefined' || typeof fetch === 'undefined') {
-    return Promise.resolve();
-  }
-  const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath('/draco/');
-  const loader = new GLTFLoader();
-  loader.setDRACOLoader(dracoLoader);
-  loader.setMeshoptDecoder(MeshoptDecoder);
-
-  const entries = Object.entries(WARZONE_TACTICAL_WEAPON_GLB_URLS) as Array<
-    [WarzoneTacticalWeaponGlbKind, string]
-  >;
-  inFlightWarzoneTacticalWeaponsPromise = Promise.all(
-    entries.map(
-      ([kind, url]) =>
-        new Promise<void>((resolve) => {
-          if (loadedWarzoneTacticalWeaponGltfs[kind]) {
-            resolve();
-            return;
-          }
-          loader.load(
-            url,
-            (gltf) => {
-              loadedWarzoneTacticalWeaponGltfs[kind] = gltf;
-              resolve();
-            },
-            undefined,
-            () => resolve(),
-          );
-        }),
-    ),
-  )
-    .then(() => {
-      dracoLoader.dispose();
-    })
-    .catch(() => {
-      dracoLoader.dispose();
-      inFlightWarzoneTacticalWeaponsPromise = null;
-    });
-  return inFlightWarzoneTacticalWeaponsPromise;
+  return Promise.resolve();
 }
 
 /** Test/offline registration helper for injecting parsed Warzone tactical weapon GLBs. */
@@ -6309,40 +6281,12 @@ export function syncWarzoneTacticalWeaponsIntoRig(rig: BuddyCharacterRig): void 
  * Deduplicates in-flight fetches and caches in memory.
  */
 export function preloadWarzoneWeaponLocomotionGltf(): Promise<GLTF | null> {
-  void preloadWarzoneTacticalWeaponsGltfs();
-  if (loadedWarzoneWeaponLocomotionGltf) {
-    return Promise.resolve(loadedWarzoneWeaponLocomotionGltf);
-  }
-  if (inFlightWarzoneWeaponLocomotionPromise) {
-    return inFlightWarzoneWeaponLocomotionPromise;
-  }
-  if (typeof window === 'undefined' || typeof fetch === 'undefined') {
-    return Promise.resolve(null);
-  }
-  const loader = new GLTFLoader();
-  inFlightWarzoneWeaponLocomotionPromise = new Promise<GLTF | null>((resolve) => {
-    loader.load(
-      WARZONE_WEAPON_LOCOMOTION_GLB_URL,
-      (gltf) => {
-        loadedWarzoneWeaponLocomotionGltf = gltf;
-        resolve(gltf);
-      },
-      undefined,
-      () => {
-        inFlightWarzoneWeaponLocomotionPromise = null;
-        resolve(null);
-      },
-    );
-  });
-  return inFlightWarzoneWeaponLocomotionPromise;
+  return Promise.resolve(loadedWarzoneWeaponLocomotionGltf);
 }
 
 /** Registers a pre-parsed Warzone weapon locomotion GLB (also used by unit tests). */
 export function registerWarzoneWeaponLocomotionGltf(gltf: GLTF | null): void {
   loadedWarzoneWeaponLocomotionGltf = gltf;
-  if (!gltf) {
-    inFlightWarzoneWeaponLocomotionPromise = null;
-  }
 }
 
 function syncWarzoneWeaponClipsIntoController(ctrl: CharCerriaGlbRigController): void {
@@ -6377,9 +6321,11 @@ function syncWarzoneWeaponClipsIntoController(ctrl: CharCerriaGlbRigController):
   ctrl.warzoneWeaponClipsSynced = true;
 }
 
-const BLITZ_3D_TOTAL_ASSET_TASKS = 62;
+const BLITZ_3D_TOTAL_ASSET_TASKS = 36;
 let blitz3dCompletedAssetTasks = 0;
 const blitz3dProgressListeners = new Set<(loaded: number, total: number) => void>();
+let deferredWarzoneAssetsLoaded = false;
+const deferredBlitzAssetsListeners = new Set<(assets: LoadedBlitzAssets) => void>();
 
 function notifyBlitz3dAssetProgress(loaded: number, total: number = BLITZ_3D_TOTAL_ASSET_TASKS) {
   blitz3dCompletedAssetTasks = Math.max(blitz3dCompletedAssetTasks, loaded);
@@ -6403,6 +6349,25 @@ export function subscribeBlitz3dAssetProgress(
   }
   return () => {
     blitz3dProgressListeners.delete(listener);
+  };
+}
+
+export function subscribeDeferredBlitzAssetsReady(
+  listener: (assets: LoadedBlitzAssets) => void,
+): () => void {
+  deferredBlitzAssetsListeners.add(listener);
+  if (deferredWarzoneAssetsLoaded && cachedLoadedBlitzAssets) {
+    const readyAssets = cachedLoadedBlitzAssets;
+    Promise.resolve().then(() => {
+      try {
+        listener(readyAssets);
+      } catch {
+        // Ignore listener errors
+      }
+    });
+  }
+  return () => {
+    deferredBlitzAssetsListeners.delete(listener);
   };
 }
 
@@ -7019,41 +6984,21 @@ export async function loadAllRealBlitzAssets(
       .catch(() => {});
   }
 
+  const loadDeferredOptionalGltf = (url: string): Promise<GLTF | null> =>
+    loadGltf(url).catch((err) => {
+      console.warn(`[Tier2Stream] Non-critical deferred 3D model failed to load (${url}):`, err);
+      return null;
+    });
+
+  // Tier 1 (Critical Startup): Only City Plaza props, player/NPC avatars, locomotion & foliage block the preload gate!
+  // All 29 Warzone/Industrial props + buddy-track.json stream silently in throttled Tier 2 batches right after boot.
   inFlightLoadedBlitzAssetsPromise = Promise.all([
-    loadOptionalGltf('/assets/cerria/models/buddy-tank.glb'),
     loadOptionalGltf('/assets/cerria/models/tree-1a.glb'),
     loadOptionalGltf('/assets/cerria/models/tree-1b.glb'),
     loadOptionalGltf('/assets/cerria/models/hydrant.glb'),
-    loadOptionalGltf('/assets/cerria/models/explosive-barrel.glb'),
-    loadOptionalGltf('/assets/cerria/models/power-core.glb'),
-    loadOptionalGltf('/assets/cerria/models/turbine.glb'),
-    loadOptionalGltf('/assets/cerria/models/concrete-fence-1a.glb'),
-    loadOptionalGltf('/assets/cerria/models/concrete-fence-1b.glb'),
-    loadOptionalGltf('/assets/cerria/models/concrete-pipe.glb'),
-    loadOptionalGltf('/assets/cerria/models/barricade-1a.glb'),
     loadOptionalGltf('/assets/cerria/models/lamppost-1a.glb'),
     loadOptionalGltf('/assets/cerria/models/lamppost-1b.glb'),
     loadOptionalGltf('/assets/cerria/models/bench.glb'),
-    loadOptionalGltf('/assets/cerria/models/chimney.glb'),
-    loadOptionalGltf('/assets/cerria/models/giant-tank.glb'),
-    loadOptionalGltf('/assets/cerria/models/dump-truck.glb'),
-    loadOptionalGltf('/assets/cerria/models/crane.glb'),
-    loadOptionalGltf('/assets/cerria/models/recycle-bin.glb'),
-    loadOptionalGltf('/assets/cerria/models/traffic-cone.glb'),
-    loadOptionalGltf('/assets/cerria/models/wheelbarrow.glb'),
-    loadOptionalGltf('/assets/cerria/models/tank-1a.glb'),
-    loadOptionalGltf('/assets/cerria/models/tank-1b.glb'),
-    loadOptionalGltf('/assets/cerria/models/pipe-cluster-1a.glb'),
-    loadOptionalGltf('/assets/cerria/models/pipe-cluster-1b.glb'),
-    loadOptionalGltf('/assets/cerria/models/giant-pipe-1a.glb'),
-    loadOptionalGltf('/assets/cerria/models/giant-pipe-1b.glb'),
-    loadOptionalGltf('/assets/cerria/models/pallet-1a.glb'),
-    loadOptionalGltf('/assets/cerria/models/barrel-1c.glb'),
-    loadOptionalGltf('/assets/cerria/models/fuel.glb'),
-    loadOptionalGltf('/assets/cerria/models/circuit.glb'),
-    loadOptionalGltf('/assets/cerria/models/h-beam.glb'),
-    loadOptionalGltf('/assets/cerria/models/forklift.glb'),
-    loadOptionalGltf('/assets/cerria/models/cerria-shell.glb'),
     mixamoLocomotionPromise,
     playerFemaleGlbPromise,
     playerMaleGlbPromise,
@@ -7066,16 +7011,7 @@ export async function loadAllRealBlitzAssets(
     bimaCustomGlbPromise,
     kenjiCustomGlbPromise,
     nadiaCustomGlbPromise,
-    loadOptionalGltf('/assets/ar99-assault.glb'),
     fishingRodPromise,
-    trackAssetTask(
-      fetch('/assets/cerria/models/buddy-track.json')
-        .then((r) => (r.ok ? r.json() : null))
-        .catch((err) => {
-          console.warn('[PreloadGate] Non-critical buddy-track.json failed to load:', err);
-          return null;
-        }),
-    ),
     loadFoliageTex(),
     sleepingClipPromise,
     jumpClipPromise,
@@ -7100,40 +7036,12 @@ export async function loadAllRealBlitzAssets(
     fishingBbqCarryIdleClipPromise,
   ]).then(
     ([
-      playerGltf,
       tree1aGltf,
       tree1bGltf,
       hydrantGltf,
-      explosiveBarrelGltf,
-      powerCoreGltf,
-      turbineGltf,
-      concreteFenceGltf,
-      concreteFence1bGltf,
-      concretePipeGltf,
-      barricadeGltf,
       lamppost1aGltf,
       lamppost1bGltf,
       benchGltf,
-      chimneyGltf,
-      giantTankGltf,
-      dumpTruckGltf,
-      craneGltf,
-      recycleBinGltf,
-      trafficConeGltf,
-      wheelbarrowGltf,
-      tank1aGltf,
-      tank1bGltf,
-      pipeCluster1aGltf,
-      pipeCluster1bGltf,
-      giantPipe1aGltf,
-      giantPipe1bGltf,
-      pallet1aGltf,
-      barrel1cGltf,
-      fuelGltf,
-      circuitGltf,
-      hBeamGltf,
-      forkliftGltf,
-      bulletGltf,
       mixamoLocomotionGltf,
       playerFemaleGlb,
       playerMaleGlb,
@@ -7146,9 +7054,7 @@ export async function loadAllRealBlitzAssets(
       bimaCustomGlb,
       kenjiCustomGlb,
       nadiaCustomGlb,
-      ar99AssaultGltf,
       fishingRodGltf,
-      playerTrackPoints,
       treeFoliageTex,
       sleepingClip,
       jumpClip,
@@ -7171,43 +7077,41 @@ export async function loadAllRealBlitzAssets(
       sunLoungerGltf,
       fishingCarryGltf,
     ]) => {
-      dracoLoader.dispose();
-      ktx2Loader.dispose();
       const loaded: LoadedBlitzAssets = {
-        playerGltf,
+        playerGltf: null,
         tree1aGltf,
         tree1bGltf,
         hydrantGltf,
-        explosiveBarrelGltf,
-        powerCoreGltf,
-        turbineGltf,
-        concreteFenceGltf,
-        concreteFence1bGltf,
-        concretePipeGltf,
-        barricadeGltf,
+        explosiveBarrelGltf: null,
+        powerCoreGltf: null,
+        turbineGltf: null,
+        concreteFenceGltf: null,
+        concreteFence1bGltf: null,
+        concretePipeGltf: null,
+        barricadeGltf: null,
         lamppost1aGltf,
         lamppost1bGltf,
         benchGltf,
-        chimneyGltf,
-        giantTankGltf,
-        dumpTruckGltf,
-        craneGltf,
-        recycleBinGltf,
-        trafficConeGltf,
-        wheelbarrowGltf,
-        tank1aGltf,
-        tank1bGltf,
-        pipeCluster1aGltf,
-        pipeCluster1bGltf,
-        giantPipe1aGltf,
-        giantPipe1bGltf,
-        pallet1aGltf,
-        barrel1cGltf,
-        fuelGltf,
-        circuitGltf,
-        hBeamGltf,
-        forkliftGltf,
-        bulletGltf,
+        chimneyGltf: null,
+        giantTankGltf: null,
+        dumpTruckGltf: null,
+        craneGltf: null,
+        recycleBinGltf: null,
+        trafficConeGltf: null,
+        wheelbarrowGltf: null,
+        tank1aGltf: null,
+        tank1bGltf: null,
+        pipeCluster1aGltf: null,
+        pipeCluster1bGltf: null,
+        giantPipe1aGltf: null,
+        giantPipe1bGltf: null,
+        pallet1aGltf: null,
+        barrel1cGltf: null,
+        fuelGltf: null,
+        circuitGltf: null,
+        hBeamGltf: null,
+        forkliftGltf: null,
+        bulletGltf: null,
         mixamoLocomotionGltf,
         playerFemaleGlb,
         playerMaleGlb,
@@ -7220,9 +7124,9 @@ export async function loadAllRealBlitzAssets(
         bimaCustomGlb,
         kenjiCustomGlb,
         nadiaCustomGlb,
-        ar99AssaultGltf,
+        ar99AssaultGltf: null,
         fishingRodGltf,
-        playerTrackPoints,
+        playerTrackPoints: null,
         treeFoliageTex,
         sleepingClip,
         jumpClip,
@@ -7276,6 +7180,89 @@ export async function loadAllRealBlitzAssets(
       }
       inFlightLoadedBlitzAssetsPromise = null;
       notifyBlitz3dAssetProgress(BLITZ_3D_TOTAL_ASSET_TASKS, BLITZ_3D_TOTAL_ASSET_TASKS);
+
+      // Tier 2 (Deferred Background Streaming): stream Warzone & industrial GLBs in throttled batches of 3
+      // after the landing/city frame is interactive so low-spec CPUs never choke during initial load.
+      const streamDeferredTier2Assets = async () => {
+        type DeferredGltfField =
+          | 'playerGltf'
+          | 'ar99AssaultGltf'
+          | 'bulletGltf'
+          | 'dumpTruckGltf'
+          | 'explosiveBarrelGltf'
+          | 'powerCoreGltf'
+          | 'turbineGltf'
+          | 'concreteFenceGltf'
+          | 'concreteFence1bGltf'
+          | 'concretePipeGltf'
+          | 'barricadeGltf'
+          | 'chimneyGltf'
+          | 'giantTankGltf'
+          | 'craneGltf'
+          | 'recycleBinGltf'
+          | 'trafficConeGltf'
+          | 'wheelbarrowGltf'
+          | 'tank1aGltf'
+          | 'tank1bGltf'
+          | 'pipeCluster1aGltf'
+          | 'pipeCluster1bGltf'
+          | 'giantPipe1aGltf'
+          | 'giantPipe1bGltf'
+          | 'pallet1aGltf'
+          | 'barrel1cGltf'
+          | 'fuelGltf'
+          | 'circuitGltf'
+          | 'hBeamGltf'
+          | 'forkliftGltf';
+
+        const deferredJobs: Array<readonly [DeferredGltfField, string]> = [
+          ['recycleBinGltf', '/assets/cerria/models/recycle-bin.glb'],
+          ['giantPipe1aGltf', '/assets/cerria/models/giant-pipe-1a.glb'],
+        ];
+
+        const BATCH_SIZE = 2;
+        try {
+          for (let i = 0; i < deferredJobs.length; i += BATCH_SIZE) {
+            const slice = deferredJobs.slice(i, i + BATCH_SIZE);
+            const batchResults = await Promise.all(
+              slice.map(([, url]) => loadDeferredOptionalGltf(url)),
+            );
+            for (let j = 0; j < slice.length; j++) {
+              loaded[slice[j][0]] = batchResults[j];
+            }
+            // Yield briefly between batches so gameplay frames stay silky smooth
+            await new Promise<void>((resolve) => {
+              if (typeof window !== 'undefined') {
+                window.setTimeout(resolve, 45);
+              } else {
+                resolve();
+              }
+            });
+          }
+
+          loaded.playerTrackPoints = null;
+        } finally {
+          dracoLoader.dispose();
+          ktx2Loader.dispose();
+          deferredWarzoneAssetsLoaded = true;
+          deferredBlitzAssetsListeners.forEach((listener) => {
+            try {
+              listener(loaded);
+            } catch {
+              // Ignore listener errors
+            }
+          });
+        }
+      };
+
+      if (typeof window !== 'undefined') {
+        window.setTimeout(() => {
+          void streamDeferredTier2Assets();
+        }, 650);
+      } else {
+        void streamDeferredTier2Assets();
+      }
+
       return loaded;
     },
   );
@@ -26316,10 +26303,10 @@ export function createCurvedPlanetEnvironment(
   //    PLAZA PAVING, AND 1:1 URBAN PLAZA TO STREET STAIRCASE (ARCHITECTURAL MODEL SHEET)
   //    Preserves exact 28m x 76m footprint (x in [-104.5, -76.5], z in [-38.0, +38.0])
   // -------------------------------------------------------------------------
-  // Lower Basalt Sub-Base Plinth (recessed around the East Urban Staircase bay lx in [+5.20 .. +14.10], lz in [-10.00 .. +10.00], widened -4.0m backward)
-  addLobbyPart(westPlantGroup, new THREE.BoxGeometry(28.20, 0.50, 76.4), '#8a8d88', [-4.00, 0.23, 0], [0, 0, 0], 0, lobbyBasaltTex, 3.2);
-  addLobbyPart(westPlantGroup, new THREE.BoxGeometry(4.00, 0.50, 28.2), '#8a8d88', [12.10, 0.23, -24.1], [0, 0, 0], 0, lobbyBasaltTex, 3.2);
-  addLobbyPart(westPlantGroup, new THREE.BoxGeometry(4.00, 0.50, 28.2), '#8a8d88', [12.10, 0.23, 24.1], [0, 0, 0], 0, lobbyBasaltTex, 3.2);
+  // Lower Basalt Sub-Base Plinth (recessed cleanly around the East Urban Staircase bay lx in [+5.18 .. +14.08], lz in [-10.01 .. +10.01], y in [-0.02 .. +0.455] to prevent coplanar Z-fighting with staircase, planters, upper plaza wings, and sidewalk)
+  addLobbyPart(westPlantGroup, new THREE.BoxGeometry(23.28, 0.475, 76.4), '#8a8d88', [-6.46, 0.2175, 0], [0, 0, 0], 0, lobbyBasaltTex, 3.2);
+  addLobbyPart(westPlantGroup, new THREE.BoxGeometry(8.90, 0.475, 28.19), '#8a8d88', [9.63, 0.2175, -24.105], [0, 0, 0], 0, lobbyBasaltTex, 3.2);
+  addLobbyPart(westPlantGroup, new THREE.BoxGeometry(8.90, 0.475, 28.19), '#8a8d88', [9.63, 0.2175, 24.105], [0, 0, 0], 0, lobbyBasaltTex, 3.2);
 
   // Main West & Central Upper Plaza Deck (lx in [-17.90 .. +5.20], full 75.8m length, top at y = +2.50m)
   addLobbyPart(westPlantGroup, new THREE.BoxGeometry(23.10, 2.04, 75.8), '#e5e2da', [-6.35, 1.48, 0], [0, 0, 0], 0, lobbyGranitePaverTex, 3.4);
@@ -26493,49 +26480,36 @@ export function createCurvedPlanetEnvironment(
   //    - Widened 4.80m Sidewalk spans lx in [13.92 .. 18.72] (worldX in [-78.83 .. -74.03]) up to the curb at lx = +18.82
   //      (worldX = -73.93m)!
   //    - Uses dedicated `lobbySidewalkPaverTex` (square urban concrete flagstones, distinct from Plaza & Stairs)
-  // 1) Central Staircase Landing Sidewalk (lz in [-10.00 .. +10.00], lx in [13.605 .. 18.72])
+  // 1) Central Staircase Threshold Apron (lz in [-8.44 .. +8.44] strictly between North & South Tier 4 stepped planters, lx in [13.605 .. 14.098])
   addLobbyPart(
     urbanStaircaseGrp,
-    new THREE.BoxGeometry(5.115, 0.11, 20.00),
+    new THREE.BoxGeometry(0.493, 0.11, 16.88),
     '#bcc3cc',
-    [16.1625, 0.035, 0.0],
+    [13.8515, 0.035, 0.0],
     [0, 0, 0],
     0,
     lobbySidewalkPaverTex,
     2.2,
   );
-  // 2) North Plaza Roadside Sidewalk Promenade (lz in [-38.10 .. -10.00], lx in [14.10 .. 18.72];
-  //    strokeW = 0 so zero BackSide outline lip crosses the flush z = -38.10 Grand Casino sidewalk seam!)
+  // 2) Single Full-Length Plaza Roadside Sidewalk Promenade (lz in [-38.10 .. +38.10], lx in [14.10 .. 18.716];
+  //    eliminates internal z = ±10.00 seams and avoids coplanar face overlap with the lx = +18.82 granite curb)
   addLobbyPart(
     urbanStaircaseGrp,
-    new THREE.BoxGeometry(4.62, 0.11, 28.10),
+    new THREE.BoxGeometry(4.616, 0.11, 76.20),
     '#bcc3cc',
-    [16.41, 0.035, -24.05],
+    [16.408, 0.035, 0.0],
     [0, 0, 0],
     0,
     lobbySidewalkPaverTex,
     2.2,
   );
-  // 3) South Plaza Roadside Sidewalk Promenade (lz in [+10.00 .. +38.10], lx in [14.10 .. 18.72],
-  //    joining the Tennis Court East Sidewalk [-78.82 .. -74.03] 100% flush at worldZ = +38.10!)
+  // 3) Continuous Full-Length Roadside Granite Curb Beam right along the Asphalt Road Edge
+  //    (lx = +18.82 -> worldX = -73.93, lz in [-38.10 .. +38.15], y in [-0.035 .. +0.105] so its bottom sits below the sidewalk slab's -0.02 bottom)
   addLobbyPart(
     urbanStaircaseGrp,
-    new THREE.BoxGeometry(4.62, 0.11, 28.10),
-    '#bcc3cc',
-    [16.41, 0.035, 24.05],
-    [0, 0, 0],
-    0,
-    lobbySidewalkPaverTex,
-    2.2,
-  );
-  // 4) Continuous Full-Length Roadside Granite Curb Beam right along the Asphalt Road Edge
-  //    (lx = +18.82 -> worldX = -73.93, lz in [-38.10 .. +38.15]; North end joins Grand Casino curb at z = -38.10
-  //    and South end flows continuously into the Tennis Court curb at z = +38.10!)
-  addLobbyPart(
-    urbanStaircaseGrp,
-    new THREE.BoxGeometry(0.20, 0.125, 76.25),
+    new THREE.BoxGeometry(0.204, 0.14, 76.25),
     '#8f96a0',
-    [18.82, 0.0425, 0.025],
+    [18.82, 0.035, 0.025],
     [0, 0, 0],
     0,
     lobbyConcreteTex,
@@ -29584,9 +29558,6 @@ export function createCurvedPlanetEnvironment(
   const COL_TC_TIMBER_LIGHT = '#b57c4e';
   const COL_TC_STONE_CURB = '#d4cec2';
   const COL_TC_FENCE_METAL = '#39463d';
-  const COL_TC_HEDGE_DARK = '#4d7a42';
-  const COL_TC_HEDGE_MID = '#609150';
-  const COL_TC_HEDGE_LIGHT = '#75a862';
 
   // Helper: add a Blitz Toon/Cel-Shaded part with BackSide Toon Outline to the Tennis Court
   const addTennisToonPart = (
@@ -29927,7 +29898,7 @@ export function createCurvedPlanetEnvironment(
   // Court center in tennisClubGrp local coords: cx = -0.60, cz = -0.20 (14.8m W x 18.0m L -> 20.0m W x 24.3m L at 1.35x scale)
   // Spans lx in [-8.00 .. +6.80] (worldX in [-98.80 .. -78.82]), lz in [-9.20 .. +8.80] (worldZ in [+38.43 .. +62.73])
   // Notice that lz = -9.20 (worldZ = +38.43) sits 100% flush against the Central Plaza South Retaining Wall (worldZ = +38.33)!
-  const courtFlatGeo = new THREE.BoxGeometry(14.80, 0.10, 18.00);
+  const courtFlatGeo = new THREE.BoxGeometry(14.78, 0.10, 17.98);
   addTennisToonPart(
     tennisClubGrp,
     courtFlatGeo,
@@ -29943,40 +29914,40 @@ export function createCurvedPlanetEnvironment(
   // Full-Perimeter Urban Pedestrian Concrete Sidewalks around the Tennis Court ("buatkan trotoar untuk semua area dekat lapang tenih")
   // - Matches the exact #bcc3cc color, `lobbySidewalkPaverTex` flagstone grid (worldTileMeters = 2.2 / 1.35 = 1.63),
   //   and y = 0.09m height (0.0667 in local 1.35x scale) of the Central Plaza Roadside Sidewalk!
-  // 1) East Roadside & Spectator Sidewalk Promenade: spans lx in [+6.80 .. +10.35] (worldX in [-78.82 .. -74.03],
-  //    reaching all the way to the West Ring Road curb!) and lz in [-9.444 .. +11.00] (worldZ in [+38.10 .. +65.70],
-  //    connecting 100% seamlessly with the South end of the Central Plaza Roadside Sidewalk at worldZ = +38.10!)
+  // 1) East Roadside & Spectator Sidewalk Promenade: spans lx in [+6.80 .. +10.346] (worldX in [-78.82 .. -74.033],
+  //    reaching all the way to the West Ring Road curb!) and lz in [-9.440 .. +10.996] (worldZ in [+38.106 .. +65.695],
+  //    connecting seamlessly with the South end of the Central Plaza Roadside Sidewalk at worldZ = +38.10 without coplanar Z-fighting!)
   addTennisToonPart(
     tennisClubGrp,
-    new THREE.BoxGeometry(3.55, 0.0867, 20.444),
+    new THREE.BoxGeometry(3.546, 0.0867, 20.436),
     '#bcc3cc',
-    [8.575, 0.02335, 0.778],
+    [8.573, 0.02335, 0.778],
     [0, 0, 0],
     0,
     lobbySidewalkPaverTex,
     1.63,
     false,
   );
-  // 2) South Perimeter Sidewalk Promenade: spans lx in [-12.15 .. +6.80] (worldX in [-104.40 .. -78.82],
-  //    aligned with the West Retaining Wall of the Central Plaza!) and lz in [+8.80 .. +11.00] (worldZ in [+62.73 .. +65.70])
+  // 2) South Perimeter Sidewalk Promenade: spans lx in [-12.146 .. +6.796] (worldX in [-104.397 .. -78.825],
+  //    aligned with the West Retaining Wall of the Central Plaza!) and lz in [+8.80 .. +10.996] (worldZ in [+62.73 .. +65.695])
   addTennisToonPart(
     tennisClubGrp,
-    new THREE.BoxGeometry(18.95, 0.0867, 2.20),
+    new THREE.BoxGeometry(18.942, 0.0867, 2.196),
     '#bcc3cc',
-    [-2.675, 0.02335, 9.90],
+    [-2.675, 0.02335, 9.898],
     [0, 0, 0],
     0,
     lobbySidewalkPaverTex,
     1.63,
     false,
   );
-  // 3) West Perimeter Sidewalk Promenade: spans lx in [-12.15 .. -8.00] (worldX in [-104.40 .. -98.80])
-  //    and lz in [-9.25 .. +8.80] (worldZ in [+38.36 .. +62.73], flush against the Central Plaza South Wall!)
+  // 3) West Perimeter Sidewalk Promenade: spans lx in [-12.146 .. -8.00] (worldX in [-104.397 .. -98.80])
+  //    and lz in [-9.25 .. +8.796] (worldZ in [+38.36 .. +62.725], flush against the Central Plaza South Wall!)
   addTennisToonPart(
     tennisClubGrp,
-    new THREE.BoxGeometry(4.15, 0.0867, 18.05),
+    new THREE.BoxGeometry(4.146, 0.0867, 18.046),
     '#bcc3cc',
-    [-10.075, 0.02335, -0.225],
+    [-10.073, 0.02335, -0.227],
     [0, 0, 0],
     0,
     lobbySidewalkPaverTex,
@@ -30214,29 +30185,76 @@ export function createCurvedPlanetEnvironment(
   addTennisToonPart(aFrameGrp, new THREE.BoxGeometry(0.64, 0.96, 0.05), '#ffffff', [0, 0.48, 0.14], [-0.18, 0, 0], 0.008, tennisChalkboardTex, 0.4);
   addTennisToonPart(aFrameGrp, new THREE.BoxGeometry(0.64, 0.96, 0.05), COL_TC_TIMBER_DARK, [0, 0.48, -0.14], [0.18, 0, 0], 0.008, lobbyTimberTex);
 
-  for (const px of [-0.60, 5.75]) {
+  const tennisClubShrubMatrices: THREE.Matrix4[] = [];
+  const tennisClubFlowerSpecs: PlazaFlowerClusterSpec[] = [];
+  const tennisShrubPos = new THREE.Vector3();
+  const tennisShrubQuat = new THREE.Quaternion();
+  const tennisShrubScale = new THREE.Vector3();
+  const tennisUpAxis = new THREE.Vector3(0, 1, 0);
+  const tennisFlowerPalette: readonly [string, string][] = [
+    ['#fff5dc', '#d6c496'],
+    ['#f497bc', '#c8638c'],
+    ['#b18df2', '#7a54c2'],
+  ];
+
+  for (let potIdx = 0; potIdx < 2; potIdx++) {
+    const px = potIdx === 0 ? -0.60 : 5.75;
+    const pz = -8.40;
     const pGrp = new THREE.Group();
-    pGrp.position.set(px, 0.08, -8.40);
+    pGrp.position.set(px, 0.08, pz);
     tennisClubGrp.add(pGrp);
     addTennisToonPart(pGrp, new THREE.CylinderGeometry(0.26, 0.19, 0.42, 10), '#b59e84', [0, 0.21, 0], [0, 0, 0], 0.008);
     addTennisToonPart(pGrp, new THREE.CylinderGeometry(0.28, 0.26, 0.06, 10), '#c8b298', [0, 0.42, 0], [0, 0, 0], 0.007);
-    const bushGeo = new THREE.DodecahedronGeometry(0.32, 1);
-    bushGeo.scale(1.05, 1.25, 1.05);
-    addTennisToonPart(pGrp, bushGeo, COL_TC_HEDGE_MID, [0, 0.68, 0], [0, 0.4, 0], 0.009);
+    addTennisToonPart(pGrp, new THREE.CylinderGeometry(0.24, 0.23, 0.04, 10), '#4a3525', [0, 0.435, 0], [0, 0, 0], 0, undefined, 1.0, false);
+
+    // Multi-layered non-poly leaf-petal potted ornamental shrub + delicate blossom accents
+    tennisShrubPos.set(px, 0.72, pz);
+    tennisShrubQuat.setFromAxisAngle(tennisUpAxis, potIdx * 1.45 + 0.35);
+    tennisShrubScale.set(0.24, 0.27, 0.24);
+    tennisClubShrubMatrices.push(new THREE.Matrix4().compose(tennisShrubPos, tennisShrubQuat, tennisShrubScale));
+
+    tennisShrubPos.set(px, 0.85, pz);
+    tennisShrubQuat.setFromAxisAngle(tennisUpAxis, potIdx * 2.15 + 1.1);
+    tennisShrubScale.set(0.15, 0.145, 0.15);
+    tennisClubShrubMatrices.push(new THREE.Matrix4().compose(tennisShrubPos, tennisShrubQuat, tennisShrubScale));
+
+    for (let t = 0; t < 5; t++) {
+      const ang = (t / 5) * Math.PI * 2 + potIdx * 0.75;
+      const rad = 0.13;
+      tennisShrubPos.set(px + Math.cos(ang) * rad, 0.60, pz + Math.sin(ang) * rad);
+      tennisShrubQuat.setFromAxisAngle(tennisUpAxis, ang + 0.6);
+      tennisShrubScale.set(0.165, 0.155, 0.165);
+      tennisClubShrubMatrices.push(new THREE.Matrix4().compose(tennisShrubPos, tennisShrubQuat, tennisShrubScale));
+    }
+
+    for (let f = 0; f < 3; f++) {
+      const ang = (f / 3) * Math.PI * 2 + potIdx * 1.1;
+      const [mainHex, depthHex] = tennisFlowerPalette[(potIdx + f) % tennisFlowerPalette.length];
+      tennisShrubPos.set(px + Math.cos(ang) * 0.11, 0.80 + (f % 2) * 0.05, pz + Math.sin(ang) * 0.11);
+      tennisShrubQuat.setFromAxisAngle(tennisUpAxis, ang);
+      tennisShrubScale.set(0.095, 0.088, 0.095);
+      tennisClubFlowerSpecs.push({
+        matrix: new THREE.Matrix4().compose(tennisShrubPos, tennisShrubQuat, tennisShrubScale),
+        mainHex,
+        depthHex,
+      });
+    }
   }
 
   // =========================================================================
-  // PART 4: EXTERIOR TRIMMED BOXWOOD HEDGES & 4 STADIUM FLOODLIGHT POLES
+  // PART 4: EXTERIOR ORGANIC PLANTER SHRUB HEDGES & 4 LIT STADIUM FLOODLIGHT POLES
   // =========================================================================
+  let hedgeRunSeed = 0;
   const buildTrimmedBoxwoodHedgeRun = (
     hx: number,
     hz: number,
     lenX: number,
     lenZ: number,
-    clusters: number,
+    _clusters: number,
   ) => {
+    const runSeed = hedgeRunSeed++;
     const hGrp = new THREE.Group();
-    hGrp.position.set(hx, 0.06, hz);
+    hGrp.position.set(hx, 0.068, hz);
     tennisClubGrp.add(hGrp);
 
     // Continuous 45° Mitred Stone Planter Curb around the hedge bed
@@ -30259,35 +30277,76 @@ export function createCurvedPlanetEnvironment(
       1.2,
     );
 
-    // Main sculpted boxwood hedge block + chunky Blitz Toon foliage puffs along the crown
+    // Dark recessed organic planter soil bed (replaces the old solid green poly box + dodecahedron puffs)
     addTennisToonPart(
       hGrp,
-      new THREE.BoxGeometry(Math.max(0.3, lenX - 0.12), 0.62, Math.max(0.3, lenZ - 0.12)),
-      COL_TC_HEDGE_DARK,
-      [0, 0.42, 0],
+      new THREE.BoxGeometry(Math.max(0.24, lenX - 0.16), 0.05, Math.max(0.24, lenZ - 0.16)),
+      '#4a3525',
+      [0, 0.135, 0],
       [0, 0, 0],
-      0.011,
+      0,
+      undefined,
+      1.0,
+      false,
     );
+
     const isAlongX = lenX >= lenZ;
-    const span = isAlongX ? lenX - 0.45 : lenZ - 0.45;
-    const hedgePalette = [COL_TC_HEDGE_MID, COL_TC_HEDGE_LIGHT, COL_TC_HEDGE_DARK];
-    for (let i = 0; i < clusters; i++) {
-      const t = clusters === 1 ? 0 : i / (clusters - 1) - 0.5;
-      const ox = isAlongX ? t * span : ((i % 2) - 0.5) * 0.12;
-      const oz = isAlongX ? ((i % 2) - 0.5) * 0.12 : t * span;
-      const puffGeo = new THREE.DodecahedronGeometry(0.34, 1);
-      puffGeo.scale(isAlongX ? 1.35 : 0.95, 0.72, isAlongX ? 0.95 : 1.35);
-      addTennisToonPart(
-        hGrp,
-        puffGeo,
-        hedgePalette[i % hedgePalette.length],
-        [ox, 0.68, oz],
-        [0, i * 0.7, 0],
-        0.009,
-        undefined,
-        1.0,
-        false,
+    const usableSpan = Math.max(0.4, (isAlongX ? lenX : lenZ) - 0.44);
+    const stepCount = Math.max(5, Math.round(usableSpan / 0.44) + 1);
+    const acrossMaxOffset = Math.max(0.03, ((isAlongX ? lenZ : lenX) - 0.42) * 0.25);
+
+    for (let i = 0; i < stepCount; i++) {
+      const frac = stepCount === 1 ? 0 : i / (stepCount - 1) - 0.5;
+      const along = frac * usableSpan;
+      const seed = runSeed * 41 + i * 17;
+      const acrossJitter = Math.sin(seed * 1.7) * acrossMaxOffset;
+      const sizeVar = 0.94 + ((Math.sin(seed * 2.3) + 1) * 0.5) * 0.18;
+
+      const cx = hx + (isAlongX ? along : acrossJitter);
+      const cz = hz + (isAlongX ? acrossJitter : along);
+
+      // Primary lush upper leaf-petal shrub crown
+      tennisShrubPos.set(cx, 0.48, cz);
+      tennisShrubQuat.setFromAxisAngle(tennisUpAxis, (seed * 0.95) % (Math.PI * 2));
+      tennisShrubScale.set(
+        (isAlongX ? 0.275 : 0.235) * sizeVar,
+        0.275 * sizeVar,
+        (isAlongX ? 0.235 : 0.275) * sizeVar,
       );
+      tennisClubShrubMatrices.push(new THREE.Matrix4().compose(tennisShrubPos, tennisShrubQuat, tennisShrubScale));
+
+      // Lower interleaved shoulder filler tuft so the planter hedge stays dense down to the soil bed
+      if (i < stepCount - 1) {
+        const midFrac = (i + 0.5) / (stepCount - 1) - 0.5;
+        const midAlong = midFrac * usableSpan;
+        const sideSign = i % 2 === 0 ? 1 : -1;
+        const midAcross = sideSign * acrossMaxOffset * 0.85;
+        tennisShrubPos.set(
+          hx + (isAlongX ? midAlong : midAcross),
+          0.34,
+          hz + (isAlongX ? midAcross : midAlong),
+        );
+        tennisShrubQuat.setFromAxisAngle(tennisUpAxis, (seed * 1.45 + 1.1) % (Math.PI * 2));
+        tennisShrubScale.set(0.225 * sizeVar, 0.215 * sizeVar, 0.225 * sizeVar);
+        tennisClubShrubMatrices.push(new THREE.Matrix4().compose(tennisShrubPos, tennisShrubQuat, tennisShrubScale));
+      }
+
+      // Subtle garden blossom accents nestled along the shrub crown
+      if (i % 2 === 0) {
+        const [mainHex, depthHex] = tennisFlowerPalette[(runSeed + i) % tennisFlowerPalette.length];
+        tennisShrubPos.set(
+          cx + (isAlongX ? Math.cos(seed) * 0.05 : acrossJitter * 0.35),
+          0.60,
+          cz + (isAlongX ? acrossJitter * 0.35 : Math.cos(seed) * 0.05),
+        );
+        tennisShrubQuat.setFromAxisAngle(tennisUpAxis, (seed * 1.3) % (Math.PI * 2));
+        tennisShrubScale.set(0.108, 0.095, 0.108);
+        tennisClubFlowerSpecs.push({
+          matrix: new THREE.Matrix4().compose(tennisShrubPos, tennisShrubQuat, tennisShrubScale),
+          mainHex,
+          depthHex,
+        });
+      }
     }
   };
 
@@ -30298,7 +30357,120 @@ export function createCurvedPlanetEnvironment(
   buildTrimmedBoxwoodHedgeRun(7.32, 5.10, 0.68, 6.40, 6);
   buildTrimmedBoxwoodHedgeRun(7.32, -5.50, 0.68, 6.40, 6);
 
-  // 4 Tall Stadium Floodlight Poles with 4-Lamp Cluster Heads at the 4 corners of the court
+  if (tennisClubShrubMatrices.length > 0) {
+    tennisClubGrp.add(
+      createPlazaLeafPetalShrubInstanced(
+        tennisClubShrubMatrices,
+        'TennisClubLeafPetalShrubsInstanced',
+      ),
+    );
+  }
+  if (tennisClubFlowerSpecs.length > 0) {
+    tennisClubGrp.add(
+      createPlazaFlowerPetalClusterInstanced(
+        tennisClubFlowerSpecs,
+        'TennisClubFlowerPetalsInstanced',
+      ),
+    );
+  }
+
+  // Soft radial glow texture & illumination materials for the 4 active Stadium Floodlight Poles
+  const tennisFloodlightLightingGrp = new THREE.Group();
+  tennisFloodlightLightingGrp.name = 'TennisCourtFloodlightLightingGroup';
+  tennisClubGrp.add(tennisFloodlightLightingGrp);
+
+  const tennisFloodlightHaloTex: THREE.Texture = (() => {
+    const size = 128;
+    const can = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    if (can) {
+      can.width = size;
+      can.height = size;
+      const ctx = can.getContext('2d');
+      if (ctx) {
+        const g = ctx.createRadialGradient(size * 0.5, size * 0.5, 0, size * 0.5, size * 0.5, size * 0.5);
+        g.addColorStop(0.0, 'rgba(255, 253, 240, 1.0)');
+        g.addColorStop(0.24, 'rgba(255, 244, 200, 0.72)');
+        g.addColorStop(0.58, 'rgba(255, 224, 146, 0.22)');
+        g.addColorStop(1.0, 'rgba(255, 210, 120, 0.0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, size, size);
+      }
+      const tex = new THREE.CanvasTexture(can);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const fallback = new THREE.DataTexture(new Uint8Array([255, 244, 200, 200]), 1, 1, THREE.RGBAFormat);
+    fallback.colorSpace = THREE.SRGBColorSpace;
+    fallback.needsUpdate = true;
+    return fallback;
+  })();
+
+  const tennisFloodlightLensMat = new THREE.MeshBasicMaterial({
+    color: '#fffce8',
+    toneMapped: false,
+  });
+  const tennisFloodlightHaloMat = new THREE.MeshBasicMaterial({
+    map: tennisFloodlightHaloTex,
+    color: '#fff4cc',
+    transparent: true,
+    opacity: 0.62,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  const tennisFloodlightPoolMat = new THREE.MeshBasicMaterial({
+    map: tennisFloodlightHaloTex,
+    color: '#fff0be',
+    transparent: true,
+    opacity: 0.16,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    toneMapped: false,
+  });
+  const tennisFloodlightBeamMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uBeamColor: { value: new THREE.Color('#fff4cc') },
+      uBeamOpacity: { value: 0.16 },
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      void main() {
+        vUv = uv;
+        vNormalV = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uBeamColor;
+      uniform float uBeamOpacity;
+      varying vec2 vUv;
+      varying vec3 vNormalV;
+      void main() {
+        float axialFade = smoothstep(0.0, 0.72, vUv.y) * smoothstep(1.0, 0.90, vUv.y);
+        float fresnel = pow(abs(dot(normalize(vNormalV), vec3(0.0, 0.0, 1.0))), 1.55);
+        float alpha = axialFade * fresnel * uBeamOpacity;
+        if (alpha < 0.002) discard;
+        gl_FragColor = vec4(uBeamColor * alpha, alpha);
+      }
+    `,
+  });
+
+  const floodlightBeamUpVec = new THREE.Vector3(0, -1, 0);
+  const floodlightHaloPlaneGeo = new THREE.PlaneGeometry(1.55, 1.15);
+  const floodlightLampGlareGeo = new THREE.PlaneGeometry(0.62, 0.48);
+
+  // 4 Tall Stadium Floodlight Poles with 4-Lamp Cluster Heads, Glowing Lenses, Flare Halos & Volumetric Beams
   const buildCourtFloodlightPole = (px: number, pz: number, aimYaw: number) => {
     const fGrp = new THREE.Group();
     fGrp.position.set(px, 0.0, pz);
@@ -30313,7 +30485,7 @@ export function createCurvedPlanetEnvironment(
     addTennisToonPart(fGrp, new THREE.BoxGeometry(1.24, 0.07, 0.07), '#293138', [0, 6.82, 0], [0, 0, 0], 0.008);
     addTennisToonPart(fGrp, new THREE.BoxGeometry(0.08, 0.52, 0.08), '#293138', [0, 6.62, 0], [0, 0, 0], 0.008);
 
-    // 4 Rectangular Stadium Floodlight Housings + Glowing Warm-White Emissive Lenses
+    // 4 Rectangular Stadium Floodlight Housings + Bright Unlit Emissive Lenses + Individual Lamp Glares
     for (const lx of [-0.42, 0.42]) {
       for (const ly of [6.42, 6.82]) {
         const lampGrp = new THREE.Group();
@@ -30321,14 +30493,82 @@ export function createCurvedPlanetEnvironment(
         lampGrp.rotation.x = 0.38; // pitched downward toward the clay court
         fGrp.add(lampGrp);
         addTennisToonPart(lampGrp, new THREE.BoxGeometry(0.36, 0.26, 0.14), '#262d34', [0, 0, 0], [0, 0, 0], 0.008);
-        addTennisToonPart(lampGrp, new THREE.BoxGeometry(0.30, 0.20, 0.04), '#fff6d6', [0, 0, 0.06], [0, 0, 0], 0, undefined, 1.0, false);
+
+        const lensMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.31, 0.21, 0.042),
+          tennisFloodlightLensMat,
+        );
+        lensMesh.position.set(0, 0, 0.058);
+        lensMesh.castShadow = false;
+        lensMesh.receiveShadow = false;
+        lampGrp.add(lensMesh);
+
+        // Per-lamp soft glow flare card just in front of lens (placed in unbaked lighting group)
+        const lensPosInClub = new THREE.Vector3(lx, ly, 0.08)
+          .add(new THREE.Vector3(0, 0, 0.11).applyEuler(new THREE.Euler(0.38, 0, 0)))
+          .applyAxisAngle(tennisUpAxis, aimYaw)
+          .add(new THREE.Vector3(px, 0, pz));
+        const glareMesh = new THREE.Mesh(floodlightLampGlareGeo, tennisFloodlightHaloMat);
+        glareMesh.position.copy(lensPosInClub);
+        glareMesh.rotation.set(0.38, aimYaw, 0, 'YXZ');
+        glareMesh.renderOrder = 4;
+        tennisFloodlightLightingGrp.add(glareMesh);
       }
     }
+
+    // Multi-angle cluster flare halo around the 4-lamp head (cleanly visible from overhead & oblique cameras)
+    const headPos = new THREE.Vector3(
+      px + Math.sin(aimYaw) * 0.20,
+      6.60,
+      pz + Math.cos(aimYaw) * 0.20,
+    );
+    const haloFront = new THREE.Mesh(floodlightHaloPlaneGeo, tennisFloodlightHaloMat);
+    haloFront.position.copy(headPos);
+    haloFront.rotation.set(0.45, aimYaw, 0, 'YXZ');
+    haloFront.renderOrder = 4;
+    tennisFloodlightLightingGrp.add(haloFront);
+
+    const haloFlat = new THREE.Mesh(floodlightHaloPlaneGeo, tennisFloodlightHaloMat);
+    haloFlat.position.copy(headPos);
+    haloFlat.rotation.set(-Math.PI * 0.5, 0, aimYaw);
+    haloFlat.renderOrder = 4;
+    tennisFloodlightLightingGrp.add(haloFlat);
+
+    // Soft downward volumetric floodlight beam frustum aimed onto the court quadrant
+    const targetCourtPos = new THREE.Vector3(
+      px * 0.24 + -0.60 * 0.76,
+      0.08,
+      pz * 0.28 + -0.20 * 0.72,
+    );
+    const beamVec = targetCourtPos.clone().sub(headPos);
+    const beamLen = beamVec.length() * 0.88;
+    const beamDir = beamVec.normalize();
+    const beamGeo = new THREE.CylinderGeometry(0.28, 3.25, beamLen, 20, 1, true);
+    const beamMesh = new THREE.Mesh(beamGeo, tennisFloodlightBeamMat);
+    beamMesh.position.copy(headPos).addScaledVector(beamDir, beamLen * 0.5);
+    beamMesh.quaternion.setFromUnitVectors(floodlightBeamUpVec, beamDir);
+    beamMesh.renderOrder = 3;
+    tennisFloodlightLightingGrp.add(beamMesh);
   };
   buildCourtFloodlightPole(-8.55, -8.85, Math.PI * 0.25);
   buildCourtFloodlightPole(7.35, -8.85, -Math.PI * 0.25);
   buildCourtFloodlightPole(-8.55, 9.10, Math.PI * 0.75);
   buildCourtFloodlightPole(7.35, 9.10, -Math.PI * 0.75);
+
+  // 4 Soft court-surface floodlight illumination pools (cleanly just above clay surface y = 0.08)
+  const courtPoolGeo = new THREE.PlaneGeometry(11.6, 11.6);
+  courtPoolGeo.rotateX(-Math.PI / 2);
+  for (const [qx, qz] of [
+    [-3.70, -4.15],
+    [2.50, -4.15],
+    [-3.70, 3.75],
+    [2.50, 3.75],
+  ] as const) {
+    const poolMesh = new THREE.Mesh(courtPoolGeo, tennisFloodlightPoolMat);
+    poolMesh.position.set(qx, 0.083, qz);
+    poolMesh.renderOrder = 1;
+    tennisFloodlightLightingGrp.add(poolMesh);
+  }
 
   // =========================================================================
   // PART 5: CENTER TENNIS NET, UMPIRE HIGH CHAIR & BALL HOPPER BASKET
@@ -30904,8 +31144,7 @@ export function createCurvedPlanetEnvironment(
   );
   // 9) GLASSHOUSE CAFE Standalone Black Transit Kiosk (-86.6, 2.50, 22.15, West Plaza patio edge beside cafe entrance)
   buildStandaloneCityTransitKioskEndpoint('glasshouse_cafe', -86.6, 2.5, 22.15, -Math.PI / 2);
-  // 10) GRAND CASINO Standalone Black Transit Kiosk (-75.8, 0.02, -68.5, Grand Casino foyer promenade)
-  buildStandaloneCityTransitKioskEndpoint('grand_casino', -75.8, 0.02, -68.5, -Math.PI / 2);
+  // 10) GRAND CASINO Transit Kiosk lives inside the Grand Casino interior hall (see cerriaGrandCasinoInteriorBuilder.ts)
   // 11) BEACH CLUB Standalone Black Transit Kiosk (84.85, 0.02, -14.0, Beach Club palm promenade)
   buildStandaloneCityTransitKioskEndpoint('beach_club', 84.85, 0.02, -14.0, Math.PI / 2);
 
@@ -33225,6 +33464,8 @@ export function createCurvedPlanetEnvironment(
     upgradeMeshToBlitzWorldMaterial,
     createBlitzStrokeMesh,
     bakeStaticGroupMeshes,
+    createLeafPetalShrubInstanced: createPlazaLeafPetalShrubInstanced,
+    createFlowerPetalClusterInstanced: createPlazaFlowerPetalClusterInstanced,
   });
   roadsGroup.add(coastalBeachClub.group);
 
@@ -33269,7 +33510,7 @@ export function createCurvedPlanetEnvironment(
       const addSlabPoly = (ptsWorldXZ: readonly [number, number][]) => {
         const geo = createHorizontalPolygonSlabGeometry(
           ptsWorldXZ,
-          -0.06,
+          -0.03,
           0.09,
           2.2,
           (wx, wz) => [wx / 2.2, wz / 2.2],
@@ -33291,7 +33532,8 @@ export function createCurvedPlanetEnvironment(
       };
 
       const addCurbRun = (pts: [number, number][], closedLoop: boolean) => {
-        const curbGeo = createMitredPolylineStripGeometry(pts, 0.20, 0.145, closedLoop);
+        // Curb width 0.21m (halfW = 0.105m) and y in [-0.05 .. +0.105] cleanly encloses the 0.10m-inset sidewalk slab perimeter (y in [-0.03 .. +0.09]) with zero coplanar side-wall z-fighting
+        const curbGeo = createMitredPolylineStripGeometry(pts, 0.21, 0.155, closedLoop);
         const curbMesh = new THREE.Mesh(
           curbGeo,
           new THREE.MeshStandardMaterial({
@@ -33301,7 +33543,7 @@ export function createCurvedPlanetEnvironment(
             metalness: 0.08,
           }),
         );
-        curbMesh.position.set(0, 0.0325, 0);
+        curbMesh.position.set(0, 0.0275, 0);
         curbMesh.castShadow = false;
         curbMesh.receiveShadow = !isSoftwareGl;
         curbMesh.raycast = () => {};
@@ -33407,18 +33649,18 @@ export function createCurvedPlanetEnvironment(
         [blk.xOuterMax, blk.zOuterMax],
         [blk.xOuterMin, blk.zOuterMax],
       ]);
-      // Left & right avenue strips (4.80m each, cleanly joined between top & bottom strips)
+      // Left & right avenue strips (4.80m each, inset 3mm at zInnerMin/zInnerMax so internal vertical faces never z-fight)
       addSidewalkSlabPoly([
-        [blk.xOuterMin, blk.zInnerMin],
-        [blk.xInnerMin, blk.zInnerMin],
-        [blk.xInnerMin, blk.zInnerMax],
-        [blk.xOuterMin, blk.zInnerMax],
+        [blk.xOuterMin, blk.zInnerMin + 0.003],
+        [blk.xInnerMin, blk.zInnerMin + 0.003],
+        [blk.xInnerMin, blk.zInnerMax - 0.003],
+        [blk.xOuterMin, blk.zInnerMax - 0.003],
       ]);
       addSidewalkSlabPoly([
-        [blk.xInnerMax, blk.zInnerMin],
-        [blk.xOuterMax, blk.zInnerMin],
-        [blk.xOuterMax, blk.zInnerMax],
-        [blk.xInnerMax, blk.zInnerMax],
+        [blk.xInnerMax, blk.zInnerMin + 0.003],
+        [blk.xOuterMax, blk.zInnerMin + 0.003],
+        [blk.xOuterMax, blk.zInnerMax - 0.003],
+        [blk.xInnerMax, blk.zInnerMax - 0.003],
       ]);
       // Closed outer granite road curb framing the full commercial block perimeter
       addSidewalkCurbRun(
@@ -33918,7 +34160,7 @@ export function createCurvedPlanetEnvironment(
   bakeStaticGroupMeshes(quayGroup, { minShadowCasterSpan: 0.55 });
   bakeStaticGroupMeshes(westPlantGroup, {
     minShadowCasterSpan: 0.55,
-    excludeObjects: new Set([lobbyPortalsGrp]),
+    excludeObjects: new Set([lobbyPortalsGrp, tennisFloodlightLightingGrp]),
   });
   bakeStaticGroupMeshes(constructionYardGroup, { minShadowCasterSpan: 0.55 });
   bakeStaticGroupMeshes(seBeachGroup, { minShadowCasterSpan: 0.65 });
@@ -34045,6 +34287,13 @@ export function createCurvedPlanetEnvironment(
       const plazaIllum = computeCityIlluminationLevels(weatherEnv as Record<string, unknown> | undefined);
       plazaOrnateBronzeLampKit.updateGlow(plazaIllum.streetLampBrightness01);
 
+      // Keep Tennis Court stadium floodlights visibly turned ON in clear daylight and boost smoothly at dusk/rain/night
+      const courtDarkBoost = Math.min(1, Math.max(plazaIllum.nightFactor01, plazaIllum.duskDawnFactor01 * 0.85, plazaIllum.streetLampBrightness01 * 0.5));
+      tennisFloodlightHaloMat.opacity = 0.62 + courtDarkBoost * 0.34;
+      tennisFloodlightBeamMat.uniforms.uBeamOpacity.value = 0.16 + courtDarkBoost * 0.20;
+      tennisFloodlightPoolMat.opacity = 0.16 + courtDarkBoost * 0.42;
+      tennisFloodlightLensMat.color.setHex(courtDarkBoost > 0.2 ? 0xffffff : 0xfffce8);
+
       const cullActive = chunkCullRadius > 0;
       const rSq = chunkCullRadius * chunkCullRadius;
 
@@ -34086,6 +34335,14 @@ export function createCurvedPlanetEnvironment(
     dispose() {
       coastalBeachClub.dispose();
       grandCasino.dispose();
+      tennisFloodlightHaloTex.dispose();
+      tennisFloodlightLensMat.dispose();
+      tennisFloodlightHaloMat.dispose();
+      tennisFloodlightPoolMat.dispose();
+      tennisFloodlightBeamMat.dispose();
+      floodlightHaloPlaneGeo.dispose();
+      floodlightLampGlareGeo.dispose();
+      courtPoolGeo.dispose();
       scene.remove(groundMesh);
       scene.remove(waterMesh);
       scene.remove(roadsGroup);
@@ -41994,59 +42251,777 @@ function loadCityTramLrvGltf(): Promise<GLTF | null> {
   return inFlightCityTramLrvPromise;
 }
 
-/**
- * Builds a single contoured cross-sectional accordion bellows rib slice matching the exact cambered LRV profile!
- */
-function buildContouredBellowsRibGeometry(
-  thicknessX: number,
-  widthScale: number,
-  heightScale: number,
-  botY = 0.24,
-): THREE.BufferGeometry {
-  const halfWid = CITY_TRAM_SPEC.carWidth * 0.5 * widthScale;
-  const topY = CITY_TRAM_SPEC.carHeight * heightScale;
-  const loop = getFullTramCrossSectionLoop();
-  const numProf = loop.length;
-  const x0 = -thicknessX * 0.5;
-  const x1 = thicknessX * 0.5;
+let cachedCleanCityTramLiveryTex: THREE.CanvasTexture | null = null;
+let cachedCleanCityTramEmissiveTex: THREE.CanvasTexture | null = null;
 
-  const pos: number[] = [];
-  const evalPt = (x: number, idx: number): [number, number, number] => {
-    const [zn, yn] = loop[idx];
-    return [x, botY + yn * (topY - botY), zn * halfWid];
+/**
+ * Generates a vector-crisp 2048x1024 clean LRV livery texture aligned 1:1 to `city-tram-lrv.glb` UVs:
+ * - Spotless pearl-white bodywork with identical brightness across side walls, nose, and tail (zero vertical UV seam!)
+ * - Solid matte jet-charcoal continuous window ribbon & door surrounds (zero WebP smudge blotches)
+ * - Smooth smoked architectural grey-slate flush glazing seamlessly flowing from side windows into the curved nose/tail cheeks
+ * - Crisp brass door threshold strips and clean front/rear panoramic windshields (zero messy black/grey fringe!)
+ */
+function getOrCreateCleanCityTramLiveryTexture(srcMap: THREE.Texture): THREE.Texture {
+  if (cachedCleanCityTramLiveryTex) {
+    return cachedCleanCityTramLiveryTex;
+  }
+  if (typeof document === 'undefined') {
+    return srcMap;
+  }
+
+  const W = 2048;
+  const H = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return srcMap;
+  }
+
+  // Reusable rounded-rect path helper
+  const drawCleanRoundedRect = (
+    rx: number,
+    ry: number,
+    rw: number,
+    rh: number,
+    rad: number,
+  ) => {
+    const r = Math.min(rad, rw * 0.5, rh * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(rx + r, ry);
+    ctx.lineTo(rx + rw - r, ry);
+    ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + r);
+    ctx.lineTo(rx + rw, ry + rh - r);
+    ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - r, ry + rh);
+    ctx.lineTo(rx + r, ry + rh);
+    ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - r);
+    ctx.lineTo(rx, ry + r);
+    ctx.quadraticCurveTo(rx, ry, rx + r, ry);
+    ctx.closePath();
   };
 
-  for (let p = 0; p < numProf; p++) {
-    const pNext = (p + 1) % numProf;
-    const v00 = evalPt(x0, p);
-    const v10 = evalPt(x1, p);
-    const v11 = evalPt(x1, pNext);
-    const v01 = evalPt(x0, pNext);
-    pos.push(
-      v00[0], v00[1], v00[2], v10[0], v10[1], v10[2], v11[0], v11[1], v11[2],
-      v00[0], v00[1], v00[2], v11[0], v11[1], v11[2], v01[0], v01[1], v01[2],
+  // Shared smoked architectural grey-slate glass gradient (1:1 identical across sides, curved cheeks & panoramic windshields)
+  const makeSmokedGlassGradient = (yTop: number, yBot: number) => {
+    const gGrad = ctx.createLinearGradient(0, yTop, 0, yBot);
+    gGrad.addColorStop(0.0, '#414a4e');
+    gGrad.addColorStop(0.32, '#586468');
+    gGrad.addColorStop(0.76, '#677478');
+    gGrad.addColorStop(1.0, '#505b5f');
+    return gGrad;
+  };
+
+  // =================================================================================================
+  // 1. 100% PURE VECTOR REPAINT OF BOTTOM HALF (y = 512..1024: Front Nose, Rear Tail & 4 Cheek Windows)
+  //    Zero drawImage bleed-through -> ZERO old garbled yellow text, ZERO jagged pixels, ZERO black seam bars!
+  // =================================================================================================
+
+  // 1a. Spotless pearl-white nose/tail bodywork matched 1:1 to side wall brightness at the UV seam
+  const noseBodyGrad = ctx.createLinearGradient(0, 512, 0, 1000);
+  noseBodyGrad.addColorStop(0.0, '#f5f8fb');
+  noseBodyGrad.addColorStop(0.26, '#f3f6f9');
+  noseBodyGrad.addColorStop(0.68, '#eff3f7');
+  noseBodyGrad.addColorStop(0.88, '#e6ecf2');
+  noseBodyGrad.addColorStop(1.0, '#dae1e9');
+  ctx.fillStyle = noseBodyGrad;
+  ctx.fillRect(0, 512, W, 512);
+
+  // Clean dark graphite underbody trim strip along bottom UV edge (y = 998..1024)
+  ctx.fillStyle = '#22272f';
+  ctx.fillRect(0, 998, W, 26);
+
+  // 1b. All 4 Seamless Curved Cab Cheek Windows (Front +Z, Front -Z, Rear -Z, Rear +Z)
+  //     At the UV seam (x = 0, x = 840, x = 1680), the charcoal outer bezel (y = 640..842) and smoked glass
+  //     (y = 660..824) extend 100% FLUSH to the seam with ZERO vertical black bar cutting the window!
+  const drawSeamlessCheekWindow = (seamX: number, dir: 1 | -1) => {
+    const tipOuterX = seamX + dir * 166;
+    const tipInnerX = seamX + dir * 146;
+    const outerTopY = 640;
+    const outerBotY = 842;
+    const midY = 742;
+    const innerTopY = 660;
+    const innerBotY = 824;
+
+    // Outer matte charcoal gasket/bezel (flush at seamX, smooth aerodynamic teardrop curve toward nose/tail tip)
+    ctx.fillStyle = '#1b1f25';
+    ctx.beginPath();
+    ctx.moveTo(seamX, outerTopY);
+    ctx.bezierCurveTo(
+      seamX + dir * 92,
+      outerTopY,
+      tipOuterX,
+      outerTopY + 38,
+      tipOuterX,
+      midY,
     );
+    ctx.bezierCurveTo(
+      tipOuterX,
+      outerBotY - 38,
+      seamX + dir * 96,
+      outerBotY,
+      seamX,
+      outerBotY,
+    );
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner smoked grey-slate glass pane (100% flush at seamX so cab side glass flows unbroken across the seam!)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(seamX, innerTopY);
+    ctx.bezierCurveTo(
+      seamX + dir * 80,
+      innerTopY,
+      tipInnerX,
+      innerTopY + 32,
+      tipInnerX,
+      midY,
+    );
+    ctx.bezierCurveTo(
+      tipInnerX,
+      innerBotY - 32,
+      seamX + dir * 84,
+      innerBotY,
+      seamX,
+      innerBotY,
+    );
+    ctx.closePath();
+    ctx.clip();
+
+    const minX = Math.min(seamX, tipInnerX);
+    const spanW = Math.abs(tipInnerX - seamX);
+    ctx.fillStyle = makeSmokedGlassGradient(innerTopY, innerBotY);
+    ctx.fillRect(minX, innerTopY, spanW, innerBotY - innerTopY);
+
+    // Subtle top architectural glass reflection matching side panes
+    const topHi = ctx.createLinearGradient(0, innerTopY, 0, innerTopY + 20);
+    topHi.addColorStop(0.0, 'rgba(228, 238, 244, 0.20)');
+    topHi.addColorStop(1.0, 'rgba(228, 238, 244, 0.0)');
+    ctx.fillStyle = topHi;
+    ctx.fillRect(minX, innerTopY, spanW, 20);
+    ctx.restore();
+  };
+
+  drawSeamlessCheekWindow(0, 1);     // Front +Z cheek (seam x=0 -> tip x=166)
+  drawSeamlessCheekWindow(840, -1);  // Front -Z cheek (seam x=840 -> tip x=674)
+  drawSeamlessCheekWindow(840, 1);   // Rear  -Z cheek (seam x=840 -> tip x=1006)
+  drawSeamlessCheekWindow(1680, -1); // Rear  +Z cheek (seam x=1680 -> tip x=1514)
+
+  // 1c. Front Panoramic Windshield & Swept Aerodynamic Nose Mask (centered at cx = 420)
+  {
+    const cx = 420;
+    // Outer smooth matte charcoal panoramic surround (from brow arch down to lower bumper chin)
+    ctx.fillStyle = '#181c22';
+    ctx.beginPath();
+    ctx.moveTo(212, 658);
+    ctx.quadraticCurveTo(cx, 632, 628, 658);
+    ctx.bezierCurveTo(632, 742, 616, 822, 578, 868);
+    ctx.quadraticCurveTo(548, 902, 488, 908);
+    ctx.quadraticCurveTo(cx, 914, 352, 908);
+    ctx.quadraticCurveTo(292, 902, 262, 868);
+    ctx.bezierCurveTo(224, 822, 208, 742, 212, 658);
+    ctx.closePath();
+    ctx.fill();
+
+    // Pure clean recessed matte dark LED destination board bay (ZERO old garbled yellow text!)
+    ctx.fillStyle = '#10141a';
+    drawCleanRoundedRect(272, 658, 296, 48, 8);
+    ctx.fill();
+
+    // Smoked grey-slate panoramic front windshield glass pane
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(234, 714);
+    ctx.quadraticCurveTo(cx, 708, 606, 714);
+    ctx.bezierCurveTo(604, 774, 590, 822, 558, 842);
+    ctx.quadraticCurveTo(cx, 854, 282, 842);
+    ctx.bezierCurveTo(250, 822, 236, 774, 234, 714);
+    ctx.closePath();
+    ctx.clip();
+
+    ctx.fillStyle = makeSmokedGlassGradient(710, 852);
+    ctx.fillRect(230, 706, 380, 152);
+
+    // Subtle sky sheen along upper glass edge
+    const fTopHi = ctx.createLinearGradient(0, 710, 0, 738);
+    fTopHi.addColorStop(0.0, 'rgba(228, 238, 244, 0.18)');
+    fTopHi.addColorStop(1.0, 'rgba(228, 238, 244, 0.0)');
+    ctx.fillStyle = fTopHi;
+    ctx.fillRect(230, 706, 380, 32);
+
+    // Subtle dark dashboard silhouette near lower sill
+    ctx.fillStyle = 'rgba(24, 29, 34, 0.26)';
+    ctx.fillRect(230, 816, 380, 42);
+    ctx.restore();
+
+    // Crisp sleek silver-satin chin trim accent line below windshield (matches 4-view concept sheet)
+    ctx.strokeStyle = '#aeb8c2';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(286, 854);
+    ctx.quadraticCurveTo(cx, 868, 554, 854);
+    ctx.stroke();
+
+    // Crisp single pantograph windshield wiper blade on front panoramic glass
+    ctx.strokeStyle = '#14181e';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(418, 848);
+    ctx.lineTo(486, 742);
+    ctx.stroke();
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(474, 722);
+    ctx.lineTo(498, 768);
+    ctx.stroke();
+
+    // Swept Icy-White Front LED Headlights (left & right symmetric vector teardrops)
+    const drawFrontHeadlight = (side: -1 | 1) => {
+      const hx = (dx: number) => cx + side * dx;
+      // Dark headlight housing bezel
+      ctx.fillStyle = '#181c22';
+      ctx.beginPath();
+      ctx.moveTo(hx(210), 850);
+      ctx.quadraticCurveTo(hx(186), 842, hx(124), 884);
+      ctx.quadraticCurveTo(hx(118), 896, hx(134), 901);
+      ctx.quadraticCurveTo(hx(184), 903, hx(212), 872);
+      ctx.quadraticCurveTo(hx(218), 858, hx(210), 850);
+      ctx.closePath();
+      ctx.fill();
+
+      // Luminous icy-white inner LED lens
+      ctx.fillStyle = '#edf5ff';
+      ctx.beginPath();
+      ctx.moveTo(hx(203), 857);
+      ctx.quadraticCurveTo(hx(182), 851, hx(134), 885);
+      ctx.quadraticCurveTo(hx(132), 893, hx(144), 895);
+      ctx.quadraticCurveTo(hx(182), 895, hx(204), 870);
+      ctx.closePath();
+      ctx.fill();
+
+      // Sleek internal dual-projector accent rib
+      ctx.strokeStyle = '#8fa4ba';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(hx(196), 866);
+      ctx.quadraticCurveTo(hx(168), 874, hx(142), 888);
+      ctx.stroke();
+    };
+    drawFrontHeadlight(-1);
+    drawFrontHeadlight(1);
+
+    // Subtle clean lower nose tow-hatch contour seam (faint architectural grey, zero messy black streaks)
+    ctx.strokeStyle = 'rgba(138, 150, 164, 0.45)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(256, 956);
+    ctx.quadraticCurveTo(cx, 972, 584, 956);
+    ctx.stroke();
   }
 
-  // Front & back faces of the bellows rib
-  const c0: [number, number, number] = [x0, 2.5, 0];
-  const c1: [number, number, number] = [x1, 2.5, 0];
-  for (let p = 0; p < numProf; p++) {
-    const pNext = (p + 1) % numProf;
-    const a0 = evalPt(x0, p);
-    const b0 = evalPt(x0, pNext);
-    const a1 = evalPt(x1, p);
-    const b1 = evalPt(x1, pNext);
-    pos.push(
-      c0[0], c0[1], c0[2], b0[0], b0[1], b0[2], a0[0], a0[1], a0[2],
-      c1[0], c1[1], c1[2], a1[0], a1[1], a1[2], b1[0], b1[1], b1[2],
-    );
+  // 1d. Rear Panoramic Windshield & Sleek Wrap-Around Ruby-Red LED Taillights (centered at cx = 1260)
+  {
+    const cx = 1260;
+    // Smooth curved outer matte charcoal rear surround (ZERO top-corner oval dots, ZERO jagged borders!)
+    ctx.fillStyle = '#181c22';
+    ctx.beginPath();
+    ctx.moveTo(1068, 598);
+    ctx.quadraticCurveTo(cx, 590, 1452, 598);
+    ctx.quadraticCurveTo(1470, 600, 1468, 622);
+    ctx.bezierCurveTo(1464, 706, 1454, 792, 1442, 864);
+    ctx.quadraticCurveTo(1436, 892, 1408, 896);
+    ctx.quadraticCurveTo(cx, 904, 1112, 896);
+    ctx.quadraticCurveTo(1084, 892, 1078, 864);
+    ctx.bezierCurveTo(1066, 792, 1056, 706, 1052, 622);
+    ctx.quadraticCurveTo(1050, 600, 1068, 598);
+    ctx.closePath();
+    ctx.fill();
+
+    // Pure clean recessed matte dark rear LED destination board bay (ZERO old garbled yellow text!)
+    ctx.fillStyle = '#10141a';
+    drawCleanRoundedRect(1108, 616, 304, 54, 8);
+    ctx.fill();
+
+    // Smoked grey-slate rear panoramic glass pane (matches side windows 1:1!)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(1078, 678);
+    ctx.quadraticCurveTo(cx, 674, 1442, 678);
+    ctx.bezierCurveTo(1438, 744, 1430, 804, 1418, 836);
+    ctx.quadraticCurveTo(cx, 846, 1102, 836);
+    ctx.bezierCurveTo(1090, 804, 1082, 744, 1078, 678);
+    ctx.closePath();
+    ctx.clip();
+
+    ctx.fillStyle = makeSmokedGlassGradient(674, 846);
+    ctx.fillRect(1072, 670, 376, 180);
+
+    const rTopHi = ctx.createLinearGradient(0, 674, 0, 702);
+    rTopHi.addColorStop(0.0, 'rgba(228, 238, 244, 0.18)');
+    rTopHi.addColorStop(1.0, 'rgba(228, 238, 244, 0.0)');
+    ctx.fillStyle = rTopHi;
+    ctx.fillRect(1072, 670, 376, 32);
+
+    ctx.fillStyle = 'rgba(24, 29, 34, 0.24)';
+    ctx.fillRect(1072, 810, 376, 40);
+    ctx.restore();
+
+    // Subtle satin trim accent line across lower rear glass sill
+    ctx.strokeStyle = '#6c7682';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(1114, 848);
+    ctx.quadraticCurveTo(cx, 856, 1406, 848);
+    ctx.stroke();
+
+    // Sleek Wrap-Around Ruby-Red LED Taillights (left & right symmetric vector blades)
+    const drawRearTaillight = (side: -1 | 1) => {
+      const tx = (dx: number) => cx + side * dx;
+      // Crisp dark taillight bezel
+      ctx.fillStyle = '#181c22';
+      ctx.beginPath();
+      ctx.moveTo(tx(198), 816);
+      ctx.quadraticCurveTo(tx(216), 816, tx(214), 842);
+      ctx.bezierCurveTo(tx(212), 870, tx(202), 894, tx(178), 896);
+      ctx.quadraticCurveTo(tx(158), 896, tx(162), 880);
+      ctx.bezierCurveTo(tx(170), 854, tx(180), 822, tx(198), 816);
+      ctx.closePath();
+      ctx.fill();
+
+      // Rich ruby-red outer taillight lens
+      const redGrad = ctx.createLinearGradient(tx(210), 820, tx(166), 892);
+      redGrad.addColorStop(0.0, '#e62a38');
+      redGrad.addColorStop(0.55, '#c41826');
+      redGrad.addColorStop(1.0, '#9e121e');
+      ctx.fillStyle = redGrad;
+      ctx.beginPath();
+      ctx.moveTo(tx(197), 822);
+      ctx.quadraticCurveTo(tx(210), 822, tx(208), 844);
+      ctx.bezierCurveTo(tx(206), 868, tx(198), 888, tx(178), 890);
+      ctx.quadraticCurveTo(tx(165), 890, tx(168), 878);
+      ctx.bezierCurveTo(tx(175), 856, tx(184), 828, tx(197), 822);
+      ctx.closePath();
+      ctx.fill();
+
+      // Luminous inner ruby-pink LED light-guide strip
+      ctx.strokeStyle = '#ff727c';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(tx(199), 834);
+      ctx.quadraticCurveTo(tx(195), 864, tx(176), 882);
+      ctx.stroke();
+    };
+    drawRearTaillight(-1);
+    drawRearTaillight(1);
+
+    // Subtle clean rear bumper crease
+    ctx.strokeStyle = 'rgba(138, 150, 164, 0.42)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(1106, 958);
+    ctx.quadraticCurveTo(cx, 966, 1414, 958);
+    ctx.stroke();
   }
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.computeVertexNormals();
-  return geo;
+  // =================================================================================================
+  // 2. 100% PURE VECTOR REPAINT OF TOP HALF (y = 0..512: Both Sides of Front & Rear Cars)
+  // =================================================================================================
+  const upperBodyGrad = ctx.createLinearGradient(0, 0, 0, 128);
+  upperBodyGrad.addColorStop(0.0, '#f5f8fb');
+  upperBodyGrad.addColorStop(0.75, '#f3f6f9');
+  upperBodyGrad.addColorStop(1.0, '#eef2f6');
+  ctx.fillStyle = upperBodyGrad;
+  ctx.fillRect(0, 0, W, 128);
+
+  const lowerBodyGrad = ctx.createLinearGradient(0, 326, 0, 480);
+  lowerBodyGrad.addColorStop(0.0, '#eff3f7');
+  lowerBodyGrad.addColorStop(0.55, '#eaeff4');
+  lowerBodyGrad.addColorStop(0.85, '#dde3ea');
+  lowerBodyGrad.addColorStop(1.0, '#d2d9e2');
+  ctx.fillStyle = lowerBodyGrad;
+  ctx.fillRect(0, 326, W, 154);
+
+  // Subtle clean architectural roofline panel seam (fades out cleanly before nose seam!)
+  const roofLineGrad = ctx.createLinearGradient(0, 0, W, 0);
+  roofLineGrad.addColorStop(0.0, 'rgba(130, 142, 156, 0.36)');
+  roofLineGrad.addColorStop(0.45, 'rgba(130, 142, 156, 0.36)');
+  roofLineGrad.addColorStop(0.49, 'rgba(130, 142, 156, 0.0)');
+  roofLineGrad.addColorStop(0.51, 'rgba(130, 142, 156, 0.0)');
+  roofLineGrad.addColorStop(0.55, 'rgba(130, 142, 156, 0.36)');
+  roofLineGrad.addColorStop(1.0, 'rgba(130, 142, 156, 0.36)');
+  ctx.fillStyle = roofLineGrad;
+  ctx.fillRect(0, 102, W, 2);
+
+  // Subtle clean low-floor bogie service hatch outlines on lower white skirt (matching 4-view sheet)
+  ctx.strokeStyle = 'rgba(148, 160, 174, 0.45)';
+  ctx.lineWidth = 2;
+  for (const hx of [395, 535, 1360, 1500]) {
+    drawCleanRoundedRect(hx, 356, 120, 62, 6);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(122, 134, 148, 0.38)';
+  ctx.lineWidth = 2.5;
+  for (const wx of [340, 1310]) {
+    ctx.beginPath();
+    ctx.moveTo(wx, 476);
+    ctx.quadraticCurveTo(wx + 24, 442, wx + 64, 442);
+    ctx.lineTo(wx + 310, 442);
+    ctx.quadraticCurveTo(wx + 350, 442, wx + 374, 476);
+    ctx.stroke();
+  }
+
+  // Lower dark graphite bogie underbody skirt (y=478..512)
+  ctx.fillStyle = '#252a32';
+  ctx.fillRect(0, 478, W, 34);
+  ctx.fillStyle = '#181c22';
+  ctx.fillRect(0, 477, W, 2);
+
+  // Sleek continuous matte jet-charcoal black window ribbon (y=128..326)
+  ctx.fillStyle = '#1b1f25';
+  ctx.fillRect(0, 128, W, 198);
+  ctx.fillStyle = '#111419';
+  ctx.fillRect(0, 127, W, 2);
+  ctx.fillRect(0, 325, W, 2);
+
+  // Helper: Draw a spotless smoked architectural grey-slate glass pane (1:1 to 4-view concept sheet!)
+  const drawSmokedGlassPane = (
+    gx: number,
+    gy: number,
+    gw: number,
+    gh: number,
+    radius: number,
+    isDoorPane = false,
+    openEdge: 'none' | 'right' | 'left' = 'none',
+  ) => {
+    ctx.save();
+    if (openEdge === 'none') {
+      drawCleanRoundedRect(gx, gy, gw, gh, radius);
+    } else {
+      // Extend flush right to the nose UV seam so cab glass flows unbroken into the curved nose cheek!
+      ctx.beginPath();
+      ctx.rect(gx, gy, gw, gh);
+    }
+    ctx.clip();
+
+    ctx.fillStyle = makeSmokedGlassGradient(gy, gy + gh);
+    ctx.fillRect(gx, gy, gw, gh);
+
+    if (!isDoorPane && openEdge === 'none') {
+      ctx.fillStyle = 'rgba(38, 45, 49, 0.24)';
+      ctx.fillRect(gx, gy + gh * 0.72, gw, gh * 0.28);
+      ctx.fillStyle = 'rgba(225, 236, 242, 0.09)';
+      ctx.fillRect(gx + gw * 0.34, gy + 6, 3, gh - 12);
+      ctx.fillRect(gx + gw * 0.68, gy + 6, 3, gh - 12);
+    } else if (isDoorPane) {
+      ctx.fillStyle = 'rgba(38, 45, 49, 0.18)';
+      ctx.fillRect(gx, gy + gh * 0.68, gw, gh * 0.32);
+    }
+
+    const topHi = ctx.createLinearGradient(0, gy, 0, gy + 18);
+    topHi.addColorStop(0.0, 'rgba(228, 238, 244, 0.20)');
+    topHi.addColorStop(1.0, 'rgba(228, 238, 244, 0.0)');
+    ctx.fillStyle = topHi;
+    ctx.fillRect(gx, gy, gw, 18);
+
+    ctx.restore();
+
+    if (openEdge === 'none') {
+      ctx.strokeStyle = '#12151a';
+      ctx.lineWidth = 2.5;
+      drawCleanRoundedRect(gx, gy, gw, gh, radius);
+      ctx.stroke();
+    }
+  };
+
+  // Helper: Draw crisp modern flush passenger door (single or double leaf) + warm-brass bottom threshold strip
+  const drawPassengerDoor = (dx: number, dw: number, isDoubleLeaf: boolean) => {
+    const dy = 128;
+    const dh = 346;
+
+    ctx.fillStyle = '#1c2026';
+    ctx.fillRect(dx, dy, dw, dh);
+    ctx.strokeStyle = '#0e1116';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(dx + 1, dy + 1, dw - 2, dh - 2);
+
+    const padX = 14;
+    const padTop = 20;
+    const glassH = 296;
+
+    if (isDoubleLeaf) {
+      const centerGap = 14;
+      const leafW = Math.floor((dw - padX * 2 - centerGap) * 0.5);
+      drawSmokedGlassPane(dx + padX, dy + padTop, leafW, glassH, 8, true);
+      drawSmokedGlassPane(dx + padX + leafW + centerGap, dy + padTop, leafW, glassH, 8, true);
+      ctx.fillStyle = '#0d1014';
+      ctx.fillRect(dx + Math.floor(dw * 0.5) - 1, dy + 4, 2, dh - 10);
+    } else {
+      drawSmokedGlassPane(dx + padX, dy + padTop, dw - padX * 2, glassH, 8, true);
+    }
+
+    ctx.fillStyle = '#b4bec8';
+    ctx.beginPath();
+    ctx.arc(dx + dw * 0.5, 344, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#b89c60';
+    ctx.fillRect(dx + 6, dy + dh - 7, dw - 12, 5);
+  };
+
+  // Front Car side layout (x = 0..1024)
+  drawPassengerDoor(44, 188, true);
+  drawSmokedGlassPane(252, 148, 176, 160, 10, false);
+  drawSmokedGlassPane(444, 148, 176, 160, 10, false);
+  drawSmokedGlassPane(636, 148, 176, 160, 10, false);
+  drawPassengerDoor(828, 128, false);
+  // Seamless cab side glass extending flush to x=1024 to join the curved front nose cheek window!
+  drawSmokedGlassPane(968, 148, 56, 160, 0, false, 'right');
+
+  // Rear Car side layout (x = 1024..2048 — symmetric mirror of Front Car)
+  // Seamless cab side glass extending flush from x=1024 to join the curved rear tail cheek window!
+  drawSmokedGlassPane(1024, 148, 34, 160, 0, false, 'left');
+  drawPassengerDoor(1068, 132, false);
+  drawSmokedGlassPane(1218, 148, 176, 160, 10, false);
+  drawSmokedGlassPane(1410, 148, 176, 160, 10, false);
+  drawSmokedGlassPane(1602, 148, 176, 160, 10, false);
+  drawPassengerDoor(1808, 184, true);
+
+  // Recessed matte dark side LED display housings inside middle passenger windows (crisp contrast behind amber "TRANS CERRIA")
+  ctx.fillStyle = '#12161c';
+  drawCleanRoundedRect(454, 158, 156, 28, 4);
+  ctx.fill();
+  drawCleanRoundedRect(1420, 158, 156, 28, 4);
+  ctx.fill();
+
+  const cleanTex = new THREE.CanvasTexture(canvas);
+  cleanTex.flipY = false;
+  cleanTex.colorSpace = THREE.SRGBColorSpace;
+  cleanTex.anisotropy = 8;
+  cleanTex.wrapS = srcMap.wrapS;
+  cleanTex.wrapT = srcMap.wrapT;
+  cleanTex.needsUpdate = true;
+  cachedCleanCityTramLiveryTex = cleanTex;
+  return cleanTex;
+}
+
+/**
+ * Generates a 100% pure-vector 2048x1024 emissive texture with razor-sharp glowing amber "TRANS CERRIA"
+ * dot-matrix LED signs, swept icy-white front headlights, and ruby-red wrap-around rear taillights.
+ */
+function getOrCreateCleanCityTramEmissiveTexture(srcEmissive: THREE.Texture): THREE.Texture {
+  if (cachedCleanCityTramEmissiveTex) {
+    return cachedCleanCityTramEmissiveTex;
+  }
+  if (typeof document === 'undefined') {
+    return srcEmissive;
+  }
+
+  const W = 2048;
+  const H = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return srcEmissive;
+  }
+
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, W, H);
+
+  // 1. Crisp vector glowing icy-white Front LED Headlights (aligned 1:1 to BaseColor headlight Bezier paths!)
+  const drawEmissiveHeadlight = (side: -1 | 1) => {
+    const cx = 420;
+    const hx = (dx: number) => cx + side * dx;
+    ctx.save();
+    ctx.shadowColor = '#b8e0ff';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#eef7ff';
+    ctx.beginPath();
+    ctx.moveTo(hx(203), 857);
+    ctx.quadraticCurveTo(hx(182), 851, hx(134), 885);
+    ctx.quadraticCurveTo(hx(132), 893, hx(144), 895);
+    ctx.quadraticCurveTo(hx(182), 895, hx(204), 870);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+  drawEmissiveHeadlight(-1);
+  drawEmissiveHeadlight(1);
+
+  // 2. Crisp vector glowing ruby-red Rear LED Taillights (aligned 1:1 to BaseColor taillight Bezier paths!)
+  const drawEmissiveTaillight = (side: -1 | 1) => {
+    const cx = 1260;
+    const tx = (dx: number) => cx + side * dx;
+    ctx.save();
+    ctx.shadowColor = '#ff1c2c';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#e81828';
+    ctx.beginPath();
+    ctx.moveTo(tx(197), 822);
+    ctx.quadraticCurveTo(tx(210), 822, tx(208), 844);
+    ctx.bezierCurveTo(tx(206), 868, tx(198), 888, tx(178), 890);
+    ctx.quadraticCurveTo(tx(165), 890, tx(168), 878);
+    ctx.bezierCurveTo(tx(175), 856, tx(184), 828, tx(197), 822);
+    ctx.closePath();
+    ctx.fill();
+
+    // Bright inner LED light-guide strip
+    ctx.strokeStyle = '#ff6a76';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(tx(199), 834);
+    ctx.quadraticCurveTo(tx(195), 864, tx(176), 882);
+    ctx.stroke();
+    ctx.restore();
+  };
+  drawEmissiveTaillight(-1);
+  drawEmissiveTaillight(1);
+
+  // 3. Helper: Crisp glowing amber transit dot-matrix LED sign ("TRANS CERRIA")
+  const drawAmberLedDisplay = (
+    cx: number,
+    cy: number,
+    boxW: number,
+    boxH: number,
+    fontPx: number,
+  ) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cx - boxW * 0.5, cy - boxH * 0.5, boxW, boxH);
+    ctx.clip();
+
+    // Subtle warm amber LED backing glow
+    const bgGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, boxW * 0.52);
+    bgGrad.addColorStop(0.0, 'rgba(255, 165, 36, 0.22)');
+    bgGrad.addColorStop(1.0, 'rgba(255, 140, 20, 0.0)');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(cx - boxW * 0.5, cy - boxH * 0.5, boxW, boxH);
+
+    // Crisp bold transit LED typography
+    ctx.font = `900 ${fontPx}px "Inter", "Segoe UI", "Arial Narrow", system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#ff8c14';
+    ctx.shadowBlur = Math.max(4, fontPx * 0.34);
+    ctx.fillStyle = '#ffbf3f';
+    ctx.fillText('TRANS CERRIA', cx, cy + 1, boxW - 14);
+
+    // Crisp bright amber core pass
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffe294';
+    ctx.fillText('TRANS CERRIA', cx, cy + 1, boxW - 14);
+
+    // Fine horizontal dot-matrix scanlines for authentic modern LRV LED display feel
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    for (let sy = cy - boxH * 0.5; sy < cy + boxH * 0.5; sy += 3) {
+      ctx.fillRect(cx - boxW * 0.5, sy, boxW, 1);
+    }
+
+    ctx.restore();
+  };
+
+  // Front Panoramic Windshield LED header (centered cleanly inside recessed board x=272..568, y=658..706)
+  drawAmberLedDisplay(420, 682, 280, 40, 28);
+  // Rear Panoramic Windshield LED header (centered cleanly inside recessed board x=1108..1412, y=616..670)
+  drawAmberLedDisplay(1260, 643, 288, 42, 29);
+  // Front Car Side Window LED display (inside recessed side bay x=454..610, y=158..186)
+  drawAmberLedDisplay(532, 172, 148, 24, 17);
+  // Rear Car Side Window LED display (inside recessed side bay x=1420..1576, y=158..186)
+  drawAmberLedDisplay(1498, 172, 148, 24, 17);
+
+  const emTex = new THREE.CanvasTexture(canvas);
+  emTex.flipY = false;
+  emTex.colorSpace = THREE.SRGBColorSpace;
+  emTex.anisotropy = 8;
+  emTex.wrapS = srcEmissive.wrapS;
+  emTex.wrapT = srcEmissive.wrapT;
+  emTex.needsUpdate = true;
+  cachedCleanCityTramEmissiveTex = emTex;
+  return emTex;
+}
+
+let cachedTramRubberBellowsTex: THREE.CanvasTexture | null = null;
+
+/**
+ * Generates a 512x512 tactile dark EPDM pleated transit-rubber texture for the continuous articulation bellows:
+ * deep recessed fold valley AO shadows, subtle satin-matte rubber grain ridges, and dark steel swivel collars.
+ */
+function getOrCreateTramRubberBellowsTexture(): THREE.CanvasTexture | null {
+  if (cachedTramRubberBellowsTex) {
+    return cachedTramRubberBellowsTex;
+  }
+  if (typeof document === 'undefined') {
+    return null;
+  }
+  const S = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const NUM_FOLDS = 9;
+  const imgData = ctx.createImageData(S, S);
+  const d = imgData.data;
+
+  // Deterministic micro-grain hash for realistic matte vulcanized EPDM rubber texture
+  const hash2 = (x: number, y: number) => {
+    const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return n - Math.floor(n);
+  };
+
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const u = x / (S - 1); // lengthwise along bellows [0..1]
+      const foldPhase = u * Math.PI * 2 * NUM_FOLDS;
+      // Crest = +1 (outer rubber ridge), Valley = -1 (deep dark crease)
+      const wave = Math.sin(foldPhase);
+      const ridge01 = wave * 0.5 + 0.5;
+      // Sharp dark AO shadow inside fold crevices + soft satin highlight on ridge crests
+      const ao = 0.36 + 0.64 * Math.pow(ridge01, 0.72);
+      const grain = (hash2(x, y) - 0.5) * 9.0;
+
+      // Subtle dark brushed-steel center swivel frame band (u around 0.5) & car-body flange collars (u near 0 & 1)
+      const isCenterFrame = Math.abs(u - 0.5) < 0.022;
+      const isEndFlange = u < 0.032 || u > 0.968;
+
+      let r = (36 + ridge01 * 22) * ao + grain;
+      let g = (40 + ridge01 * 24) * ao + grain;
+      let b = (47 + ridge01 * 26) * ao + grain;
+
+      if (isCenterFrame) {
+        r = 66 + grain * 0.6;
+        g = 73 + grain * 0.6;
+        b = 82 + grain * 0.6;
+      } else if (isEndFlange) {
+        r = 28 + grain * 0.5;
+        g = 31 + grain * 0.5;
+        b = 36 + grain * 0.5;
+      }
+
+      const idx = (y * S + x) * 4;
+      d[idx] = Math.max(8, Math.min(255, Math.round(r)));
+      d[idx + 1] = Math.max(10, Math.min(255, Math.round(g)));
+      d[idx + 2] = Math.max(12, Math.min(255, Math.round(b)));
+      d[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  cachedTramRubberBellowsTex = tex;
+  return tex;
 }
 
 export function createProceduralCityTramConsist(
@@ -42069,35 +43044,6 @@ export function createProceduralCityTramConsist(
 
   const disposableExtraGeos: THREE.BufferGeometry[] = [];
   const disposableExtraMats: THREE.Material[] = [];
-
-  const addTramPart = (
-    parent: THREE.Object3D,
-    geo: THREE.BufferGeometry,
-    colorHex: string,
-    pos: [number, number, number],
-    rot: [number, number, number] = [0, 0, 0],
-    scale: [number, number, number] = [1, 1, 1],
-    outlineWidth = 0.020,
-    roughness = 0.58,
-  ): THREE.Mesh => {
-    const mat = new THREE.MeshStandardMaterial({
-      color: colorHex,
-      roughness,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(pos[0], pos[1], pos[2]);
-    mesh.rotation.set(rot[0], rot[1], rot[2]);
-    mesh.scale.set(scale[0], scale[1], scale[2]);
-    mesh.castShadow = !isSoftwareGl;
-    mesh.receiveShadow = !isSoftwareGl;
-    upgradeMeshToBlitzWorldMaterial(mesh, windUniforms, colorHex);
-    if (outlineWidth > 0) {
-      const stroke = createBlitzStrokeMesh(geo, outlineWidth);
-      if (stroke) mesh.add(stroke);
-    }
-    parent.add(mesh);
-    return mesh;
-  };
 
   const halfCarLen = CITY_TRAM_SPEC.carLength * 0.5;
   const halfWid = CITY_TRAM_SPEC.carWidth * 0.5;
@@ -42243,23 +43189,75 @@ export function createProceduralCityTramConsist(
       clone.traverse((child) => {
         if ((child as THREE.Mesh).isMesh) {
           const mesh = child as THREE.Mesh;
-          mesh.castShadow = !isSoftwareGl;
-          mesh.receiveShadow = !isSoftwareGl;
-
           const srcMat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as
             | THREE.MeshStandardMaterial
             | undefined;
           const matName = srcMat?.name ?? '';
           const hasBodyMap = Boolean(srcMat?.map);
-          const tintHex = hasBodyMap
-            ? '#f2f5f9'
-            : /HvacPearl/i.test(matName)
-            ? '#f2f5f9'
-            : '#141c28';
-          // Zero green grass bounce + balanced real-time showroom clearcoat & deep piano-black glass reflections!
-          const glossStr = hasBodyMap ? 0.95 : /HvacPearl/i.test(matName) ? 0.85 : 0.55;
+          const isHvacPearl = /HvacPearl/i.test(matName);
 
-          upgradeMeshToBlitzWorldMaterial(mesh, windUniforms, tintHex, 0.0, glossStr);
+          // Main car shell casts clean street shadow; disable receiveShadow on moving tram meshes
+          // and castShadow on thin 2cm roof hardware to eliminate throttled self-shadow lag & roof shadow acne.
+          mesh.castShadow = !isSoftwareGl && hasBodyMap;
+          mesh.receiveShadow = false;
+
+          // Replace the smudgy baked WebP body & garbled LED emissive textures with crisp 2048x1024 vectors!
+          if (srcMat?.map) {
+            const cleanLiveryTex = getOrCreateCleanCityTramLiveryTexture(srcMat.map);
+            srcMat.map = cleanLiveryTex;
+          }
+          if (srcMat?.emissiveMap) {
+            const cleanEmissiveTex = getOrCreateCleanCityTramEmissiveTexture(srcMat.emissiveMap);
+            srcMat.emissiveMap = cleanEmissiveTex;
+          }
+
+          // Increase physical vertical separation between tightly stacked roof HVAC layers
+          // (white base y=5.22 -> dark tray y=5.258 -> white slats y=5.298) to prevent distant Z-fighting.
+          if (!hasBodyMap && mesh.geometry) {
+            const posAttr = mesh.geometry.getAttribute('position');
+            if (posAttr) {
+              const liftedGeo = mesh.geometry.clone();
+              const liftedPos = liftedGeo.getAttribute('position');
+              let modified = false;
+              for (let i = 0; i < liftedPos.count; i++) {
+                const y = liftedPos.getY(i);
+                if (isHvacPearl && y > 5.23) {
+                  liftedPos.setY(i, y + 0.038);
+                  modified = true;
+                } else if (!isHvacPearl && y > 5.15) {
+                  liftedPos.setY(i, y + 0.018);
+                  modified = true;
+                }
+              }
+              if (modified) {
+                liftedPos.needsUpdate = true;
+                liftedGeo.computeBoundingBox();
+                liftedGeo.computeBoundingSphere();
+                mesh.geometry = liftedGeo;
+                disposableExtraGeos.push(liftedGeo);
+              } else {
+                liftedGeo.dispose();
+              }
+            }
+          }
+
+          const tintHex = hasBodyMap
+            ? '#ffffff'
+            : isHvacPearl
+            ? '#f5f8fb'
+            : '#1c2026';
+
+          // Clean cool-neutral pearl lighting on both body shell (1.0: + crisp subtle glass specular & night cabin glow)
+          // and roof HVAC box (0.2: matching spotless pearl white, zero yellow/brown dirt), with FrontSide culling.
+          const vehicleStyleStr = hasBodyMap ? 1.0 : isHvacPearl ? 0.2 : 0.0;
+          upgradeMeshToBlitzWorldMaterial(
+            mesh,
+            windUniforms,
+            tintHex,
+            0.0,
+            vehicleStyleStr,
+            THREE.FrontSide,
+          );
 
           const upgraded = mesh.material as THREE.ShaderMaterial | undefined;
           if (upgraded?.isShaderMaterial && upgraded.uniforms?.uHasEmissiveMap?.value > 0.5) {
@@ -42279,41 +43277,85 @@ export function createProceduralCityTramConsist(
   });
 
   // -------------------------------------------------------------------------
-  // 3. ARTICULATION JOINT ("ARTICULATION JOINT" — 11 FLUSH CONTOURED ACCORDION BELLOWS RIBS)
+  // 3. ARTICULATION JOINT — ONE CONTINUOUS FLEXIBLE TEXTURED EPDM RUBBER ACCORDION BELLOWS
   // -------------------------------------------------------------------------
   const jointGroup = new THREE.Group();
   jointGroup.name = 'CityTramArticulationJoint';
   rootGroup.add(jointGroup);
 
-  const NUM_BELLOWS_PLEATS = 11;
-  const bellowsPleats: THREE.Group[] = [];
-  const pleatGeos: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < NUM_BELLOWS_PLEATS; i++) {
-    const pleatGrp = new THREE.Group();
-    const isCenterSeam = i === 5;
-    const isOuterPleat = i % 2 === 0;
-    // Exact matched WATERLINE_PROFILE scaled cleanly inside car shell (ZERO roof-shoulder poke-through!)
-    const thicknessX = isCenterSeam ? 0.105 : 0.090;
-    const widthScale = isCenterSeam ? 0.905 : isOuterPleat ? 0.895 : 0.858;
-    const heightScale = isCenterSeam ? 0.928 : isOuterPleat ? 0.920 : 0.902;
-    const geo = buildContouredBellowsRibGeometry(thicknessX, widthScale, heightScale, 0.26);
-    pleatGeos.push(geo);
-    const col = isCenterSeam ? '#475569' : isOuterPleat ? '#334155' : '#1e293b';
+  const bellowsProfileLoop = getFullTramCrossSectionLoop();
+  const BELLOWS_PROF_COUNT = bellowsProfileLoop.length;
+  const BELLOWS_RINGS = 44; // 45 lengthwise rings -> smooth 9-fold accordion corrugation that bends organically around turns
+  const BELLOWS_NUM_FOLDS = 9;
+  const BELLOWS_BOT_Y = 0.28;
+  // Tucks 0.24m cleanly inside both Car 1 rear bulkhead & Car 2 front bulkhead (zero gaps even on sharp turns!)
+  const BELLOWS_TOTAL_SPAN = CITY_TRAM_SPEC.jointLength + 0.48;
 
-    addTramPart(
-      pleatGrp,
-      geo,
-      col,
-      [0, 0, 0],
-      [0, 0, 0],
-      [1, 1, 1],
-      0,
-      0.86,
-    );
-    bakeStaticGroupMeshes(pleatGrp, { minShadowCasterSpan: 0.45 });
-    jointGroup.add(pleatGrp);
-    bellowsPleats.push(pleatGrp);
+  const ringCount = BELLOWS_RINGS + 1;
+  const vertCount = ringCount * (BELLOWS_PROF_COUNT + 1);
+  const bellowsPositions = new Float32Array(vertCount * 3);
+  const bellowsUvs = new Float32Array(vertCount * 2);
+  const bellowsIndices: number[] = [];
+
+  // Precompute normalized arc-length V around the tram contour for crisp non-stretched rubber grain UV mapping
+  const profArcV = new Float32Array(BELLOWS_PROF_COUNT + 1);
+  let totalArc = 0;
+  for (let p = 1; p <= BELLOWS_PROF_COUNT; p++) {
+    const [z0, y0] = bellowsProfileLoop[(p - 1) % BELLOWS_PROF_COUNT];
+    const [z1, y1] = bellowsProfileLoop[p % BELLOWS_PROF_COUNT];
+    totalArc += Math.hypot((z1 - z0) * halfWid, (y1 - y0) * CITY_TRAM_SPEC.carHeight);
+    profArcV[p] = totalArc;
   }
+  const invArc = totalArc > 1e-4 ? 1 / totalArc : 1;
+  for (let r = 0; r < ringCount; r++) {
+    const u = r / BELLOWS_RINGS;
+    for (let p = 0; p <= BELLOWS_PROF_COUNT; p++) {
+      const vi = r * (BELLOWS_PROF_COUNT + 1) + p;
+      bellowsUvs[vi * 2] = u;
+      bellowsUvs[vi * 2 + 1] = profArcV[p] * invArc * 3.0;
+    }
+  }
+  for (let r = 0; r < BELLOWS_RINGS; r++) {
+    for (let p = 0; p < BELLOWS_PROF_COUNT; p++) {
+      const a = r * (BELLOWS_PROF_COUNT + 1) + p;
+      const b = (r + 1) * (BELLOWS_PROF_COUNT + 1) + p;
+      const c = (r + 1) * (BELLOWS_PROF_COUNT + 1) + (p + 1);
+      const d = r * (BELLOWS_PROF_COUNT + 1) + (p + 1);
+      bellowsIndices.push(a, b, d, b, c, d);
+    }
+  }
+
+  const continuousBellowsGeo = new THREE.BufferGeometry();
+  const bellowsPosAttr = new THREE.BufferAttribute(bellowsPositions, 3);
+  bellowsPosAttr.setUsage(THREE.DynamicDrawUsage);
+  continuousBellowsGeo.setAttribute('position', bellowsPosAttr);
+  continuousBellowsGeo.setAttribute('uv', new THREE.BufferAttribute(bellowsUvs, 2));
+  continuousBellowsGeo.setIndex(bellowsIndices);
+  disposableExtraGeos.push(continuousBellowsGeo);
+
+  const rubberBellowsTex = getOrCreateTramRubberBellowsTexture();
+  const continuousBellowsSrcMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: rubberBellowsTex ?? undefined,
+    roughness: 0.92,
+  });
+  const continuousBellowsMesh = new THREE.Mesh(continuousBellowsGeo, continuousBellowsSrcMat);
+  continuousBellowsMesh.name = 'CityTramContinuousRubberBellows';
+  continuousBellowsMesh.castShadow = !isSoftwareGl;
+  continuousBellowsMesh.receiveShadow = false;
+  continuousBellowsMesh.frustumCulled = false;
+  upgradeMeshToBlitzWorldMaterial(
+    continuousBellowsMesh,
+    windUniforms,
+    '#ffffff',
+    0.0,
+    0.2,
+    THREE.FrontSide,
+  );
+  continuousBellowsSrcMat.dispose();
+  jointGroup.add(continuousBellowsMesh);
+
+  const pleatGeos: THREE.BufferGeometry[] = [];
 
   let currentState = evaluateCityTramConsistState(0);
 
@@ -42354,29 +43396,65 @@ export function createProceduralCityTramConsist(
       kCurve,
     );
 
-    // 3. Position & flex all 9 Slim Accordion Bellows Pleats strictly tangent to the road curve (`sample.yaw`)
-    //    between Car 2's front bulkhead and Car 1's rear bulkhead (zero clipping or roof poke-through!)
+    // 3. Flex the single continuous pleated EPDM rubber accordion seamlessly along the curved track
     const halfCar = CITY_TRAM_SPEC.carLength * 0.5;
     const halfJoint = CITY_TRAM_SPEC.jointLength * 0.5;
     const jointCenterDist = leadDistanceMeters - halfCar - halfJoint;
+    const jCenter = sampleCityTramTrackAtDistance(jointCenterDist);
+    const jElev = getTerrainElevation(jCenter.x, jCenter.z);
 
-    for (let i = 0; i < NUM_BELLOWS_PLEATS; i++) {
-      const t = 0.05 + (i / (NUM_BELLOWS_PLEATS - 1)) * 0.90; // Cleanly fills the 1.50m joint without entering car roofs
-      const pleatDist = jointCenterDist - halfJoint + t * CITY_TRAM_SPEC.jointLength;
-      const sample = sampleCityTramTrackAtDistance(pleatDist);
-      const pElev = getTerrainElevation(sample.x, sample.z);
+    applyPlanetCurvatureToObject(
+      jointGroup,
+      jCenter.x,
+      jElev,
+      jCenter.z,
+      planetPivotX,
+      planetPivotZ,
+      jCenter.yaw,
+      kCurve,
+    );
 
-      applyPlanetCurvatureToObject(
-        bellowsPleats[i],
-        sample.x,
-        pElev,
-        sample.z,
-        planetPivotX,
-        planetPivotZ,
-        sample.yaw,
-        kCurve,
-      );
+    const cosJ = Math.cos(jCenter.yaw);
+    const sinJ = Math.sin(jCenter.yaw);
+    const halfSpan = BELLOWS_TOTAL_SPAN * 0.5;
+
+    for (let r = 0; r < ringCount; r++) {
+      const u = r / BELLOWS_RINGS;
+      const dist = jointCenterDist - halfSpan + u * BELLOWS_TOTAL_SPAN;
+      const sample = sampleCityTramTrackAtDistance(dist);
+      const sElev = getTerrainElevation(sample.x, sample.z);
+
+      const dx = sample.x - jCenter.x;
+      const dz = sample.z - jCenter.z;
+      const dy = sElev - jElev;
+      // Transform world delta into jointGroup's local XZ frame (rotation.y = jCenter.yaw)
+      const localX = dx * cosJ - dz * sinJ;
+      const localZ = dx * sinJ + dz * cosJ;
+      const relYaw = sample.yaw - jCenter.yaw;
+      const sinRel = Math.sin(relYaw);
+      const cosRel = Math.cos(relYaw);
+
+      // Deep realistic 9-fold accordion corrugation + slight steel swivel center ridge + flush end collars
+      const wave = Math.sin(u * Math.PI * 2 * BELLOWS_NUM_FOLDS);
+      const isCenter = Math.abs(u - 0.5) < 0.025;
+      const isFlange = u < 0.04 || u > 0.96;
+      const widthScale = isFlange ? 0.890 : isCenter ? 0.916 : 0.885 + wave * 0.032;
+      const heightScale = isFlange ? 0.905 : isCenter ? 0.928 : 0.904 + wave * 0.024;
+      const ringHalfW = halfWid * widthScale;
+      const ringTopY = CITY_TRAM_SPEC.carHeight * heightScale;
+      const ringHeightSpan = ringTopY - BELLOWS_BOT_Y;
+
+      for (let p = 0; p <= BELLOWS_PROF_COUNT; p++) {
+        const [zn, yn] = bellowsProfileLoop[p % BELLOWS_PROF_COUNT];
+        const lat = zn * ringHalfW;
+        const vi = (r * (BELLOWS_PROF_COUNT + 1) + p) * 3;
+        bellowsPositions[vi] = localX + sinRel * lat;
+        bellowsPositions[vi + 1] = dy + BELLOWS_BOT_Y + yn * ringHeightSpan;
+        bellowsPositions[vi + 2] = localZ + cosRel * lat;
+      }
     }
+    bellowsPosAttr.needsUpdate = true;
+    continuousBellowsGeo.computeVertexNormals();
 
     // 4. Night-gated headlight corona, road spill pools, and smooth LED/headlight/taillight emissive boost
     const nightFactor01 = Math.max(

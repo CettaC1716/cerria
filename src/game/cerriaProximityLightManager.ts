@@ -177,6 +177,15 @@ export const POINT_LIGHT_AUDIT_SPECS = {
       poolRadius: 8.2,
       priorityWeight: 1.02,
     },
+    tennis_court_floodlight: {
+      capOffsetY: -0.28,
+      colorHex: '#fff0c4',
+      baseIntensity: 3.10,
+      distance: 19.5,
+      decay: 1.35,
+      poolRadius: 11.5,
+      priorityWeight: 1.15,
+    },
   },
 } as const;
 
@@ -848,6 +857,33 @@ export function buildAuditedOutdoorLightManifest(): readonly AuditedProximityLig
       poolRadius: lm.poolRadius ?? coastalSpec.poolRadius,
       priorityWeight: coastalSpec.priorityWeight,
       hasBuiltinGroundPool: false,
+    });
+  }
+
+  // 9. Tennis Club 4 Corner Stadium Floodlights (uses existing 4-slot pooled outdoor PointLight)
+  const tennisSpec = POINT_LIGHT_AUDIT_SPECS.outdoorCategories.tennis_court_floodlight;
+  for (const [id, x, z] of [
+    ['tennis_club_floodlight_nw', -99.20, 39.25],
+    ['tennis_club_floodlight_ne', -78.42, 39.25],
+    ['tennis_club_floodlight_sw', -99.20, 62.78],
+    ['tennis_club_floodlight_se', -78.42, 62.78],
+  ] as const) {
+    anchors.push({
+      id,
+      category: 'tennis_court_floodlight',
+      district: 'central_plaza',
+      x,
+      y: 8.40,
+      z,
+      groundY: 0.11,
+      capOffsetY: tennisSpec.capOffsetY,
+      colorHex: tennisSpec.colorHex,
+      baseIntensity: tennisSpec.baseIntensity,
+      distance: tennisSpec.distance,
+      decay: tennisSpec.decay,
+      poolRadius: tennisSpec.poolRadius,
+      priorityWeight: tennisSpec.priorityWeight,
+      hasBuiltinGroundPool: true,
     });
   }
 

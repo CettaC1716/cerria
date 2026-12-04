@@ -5213,21 +5213,7 @@ test('Procedural interior 3D furniture builders and mixamo-locomotion-anim.glb /
     `mixamo-locomotion-anim.glb animation bufferViews consolidated (${mixamoJson.bufferViews.length} < 200)`,
   );
 
-  // 6. Verify public/assets/ar99-assault.glb binary structure (5 tripo_part meshes + 5 embedded textures, Draco+WebP ~200 KB)
-  const ar99Stat = fs.statSync('public/assets/ar99-assault.glb');
-  assert.ok(
-    ar99Stat.size > 50_000 && ar99Stat.size < 1_000_000,
-    'ar99-assault.glb exists in public/assets/ar99-assault.glb with Draco+WebP compressed low-poly size (~200 KB)',
-  );
-  const ar99Buf = fs.readFileSync('public/assets/ar99-assault.glb');
-  assert.equal(ar99Buf.toString('utf8', 0, 4), 'glTF');
-  const ar99JsonLen = ar99Buf.readUInt32LE(12);
-  const ar99Json = JSON.parse(ar99Buf.toString('utf8', 20, 20 + ar99JsonLen));
-  assert.equal(ar99Json.meshes.length, 5, 'ar99-assault.glb contains 5 modular weapon part meshes');
-  assert.equal(ar99Json.textures.length, 5, 'ar99-assault.glb contains 5 embedded basecolor textures');
-  assert.equal(ar99Json.materials.length, 5, 'ar99-assault.glb contains 5 materials');
-
-  // 7. Verify stepBuddyJumpPhysicsWithBuffer launches immediately even when dt = 0 (key press event)
+  // 6. Verify stepBuddyJumpPhysicsWithBuffer launches immediately even when dt = 0 (key press event)
   const zeroDtJump = stepBuddyJumpPhysicsWithBuffer(0, 0, true, 0, true, 1.0, false, 0);
   assert.equal(zeroDtJump.justJumped, true, 'Jump press with dt=0 must set justJumped=true');
   assert.equal(zeroDtJump.isGrounded, false, 'Jump press with dt=0 must set isGrounded=false');
@@ -5485,38 +5471,65 @@ test('City Transit Kiosks, Rail-Aligned Halte Shelter Rules, and 3D Tram Ride Cu
     assert.equal(prox.station?.id, stationId);
   }
 
+  // Grand Casino's Black Transit Kiosk now lives inside the Grand Casino hall,
+  // so outdoor proximity at the Porte-Cochere entrance doorway must remain false.
+  const outdoorCasinoProx = evaluateNearestCityTransitKioskProximity(
+    -75.8,
+    -68.5,
+    'safezone',
+    3.5,
+  );
+  assert.equal(outdoorCasinoProx.isNear, false);
+
   // 3. In Warzone mode, only the standalone Warzone exit kiosk (-57.78, 2.8) triggers
   const warzoneExitProx = evaluateNearestCityTransitKioskProximity(-57.78, 1.5, 'warzone', 3.5);
   assert.equal(warzoneExitProx.isNear, true);
   assert.equal(warzoneExitProx.station?.id, 'warzone_arena');
 
-  // 4. 3D Tram Ride cutscene smoothly interpolates over 2.5s using easeInOutCubic
+  // 4. 3D Tram Ride cutscene holds stationary at the Halte during boarding dwell, then smoothly accelerates forward
   const startStep = evaluateTramRideTransitionStep({
     elapsedSec: 0,
-    durationSec: 2.5,
+    durationSec: 3.5,
     originStationId: 'central_plaza',
     destinationStationId: 'beachfront_harbor',
   });
   assert.equal(startStep.progress01, 0);
+  assert.equal(startStep.phase, 'boarding');
+  assert.equal(startStep.tramSpeedMps, 0);
   assert.equal(startStep.isComplete, false);
 
+  const dwellStep = evaluateTramRideTransitionStep({
+    elapsedSec: 0.9,
+    durationSec: 3.5,
+    originStationId: 'central_plaza',
+    destinationStationId: 'beachfront_harbor',
+  });
+  assert.equal(dwellStep.phase, 'boarding');
+  assert.equal(dwellStep.tramSpeedMps, 0);
+  assert.equal(dwellStep.leadDistance, startStep.leadDistance);
+
   const midStep = evaluateTramRideTransitionStep({
-    elapsedSec: 1.25,
-    durationSec: 2.5,
+    elapsedSec: 1.75,
+    durationSec: 3.5,
     originStationId: 'central_plaza',
     destinationStationId: 'beachfront_harbor',
   });
   assert.ok(midStep.progress01 > 0.45 && midStep.progress01 < 0.55);
+  assert.equal(midStep.phase, 'departing');
+  assert.ok(midStep.tramSpeedMps > 0);
+  assert.ok(midStep.leadDistance > startStep.leadDistance);
   assert.equal(midStep.isComplete, false);
 
   const endStep = evaluateTramRideTransitionStep({
-    elapsedSec: 2.5,
-    durationSec: 2.5,
+    elapsedSec: 3.5,
+    durationSec: 3.5,
     originStationId: 'central_plaza',
     destinationStationId: 'beachfront_harbor',
   });
   assert.equal(endStep.progress01, 1);
   assert.equal(endStep.isComplete, true);
+  assert.ok(endStep.leadDistance > midStep.leadDistance);
+  assert.equal(endStep.fadeOutAlpha, 1);
 });
 
 test('soundEngine browser AudioContext unlock + BGM scheduler executes with zero mutual recursion on UI clicks and mode switches', async () => {

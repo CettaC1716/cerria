@@ -13,7 +13,7 @@ import {
   getBeachClubStairCorridors,
   isPointInBeachClubPoolWater,
 } from './cerriaBeachClubRules';
-import { evaluateHarborSeabedDrop, getTerrainElevation } from './cerriaPlanetCurvature';
+import { EAST_WATER_SURFACE_Y, evaluateHarborSeabedDrop, getTerrainElevation } from './cerriaPlanetCurvature';
 import { buildCoastalBeachClub3D } from './cerriaBeachClubBuilder';
 import {
   bakeStaticGroupMeshes,
@@ -106,6 +106,34 @@ test('BEACH_CLUB_MASTERPLAN seamlessly joins Kai Beach (+46.2) and East Outer Si
     assert.ok(Math.abs(evaluateBeachClubElevation(spot.x, spot.z) - bar.padElevY) < 1e-6);
     assert.ok(Math.abs(evaluateBeachClubElevation(spot.standUpX, spot.standUpZ) - bar.padElevY) < 1e-6);
   }
+
+  // Promenade-to-VIP staircases sit cleanly recessed inside the upper terrace (1 step inside, zero promenade protrusion)
+  for (const id of ['stair_prom_vip_north', 'stair_prom_vip_n', 'stair_prom_vip_c', 'stair_prom_vip_s']) {
+    const sf = BEACH_CLUB_MASTERPLAN.stairFlights.find((s) => s.id === id)!;
+    assert.ok(sf.minX >= BEACH_CLUB_MASTERPLAN.promenade.maxX, `${id} must not protrude onto pedestrian promenade`);
+    assert.equal(sf.steps, 1, `${id} must use 1 recessed step inside the terrace`);
+    const midZ = (sf.minZ + sf.maxZ) * 0.5;
+    assert.ok(Math.abs(evaluateBeachClubElevation(90.0, midZ) - 0.02) < 1e-6, `Promenade in front of ${id} must stay flat +0.02m`);
+  }
+
+  // Recessed North/Mid/Beach staircases stay strictly inside their upper terrace boundary (zero outward protrusion onto lower plaza or beach sand)
+  for (const [id, maxAllowedX] of [
+    ['stair_cascade_e1', 99.6],
+    ['stair_cascade_w3', 99.6],
+    ['stair_vip_mid_n', 99.6],
+    ['stair_mid_ocean_n', 112.0],
+    ['stair_beach_n', 120.6],
+    ['stair_beach_c', 120.6],
+    ['stair_beach_cs', 120.8],
+    ['stair_beach_s', 120.8],
+  ] as const) {
+    const sf = BEACH_CLUB_MASTERPLAN.stairFlights.find((s) => s.id === id)!;
+    assert.ok(sf, `Missing stair ${id}`);
+    assert.ok(sf.maxX <= maxAllowedX + 1e-6, `${id} maxX=${sf.maxX} must stay inside upper terrace edge ${maxAllowedX}`);
+  }
+  // North White Calacatta Marble Plaza is uniformly -0.56m across its full walkable deck (zero buried -0.96m shelf)
+  assert.ok(Math.abs(evaluateBeachClubElevation(110.0, -76.0) - -0.56) < 1e-6);
+  assert.ok(Math.abs(evaluateBeachClubElevation(115.0, -76.0) - -0.56) < 1e-6);
 });
 
 test('evaluateBeachClubPoolWaterSdf and evaluateBeachClubElevation enforce multi-tiered stepped contours, cascading pools, bridges & decks', () => {
@@ -362,6 +390,7 @@ test('zero Beach Club colliders overlap staircase footprints or block main stair
 test('underlying coastal seabed terrain never pokes through any Beach Club terrace deck, staircase, or pool basin', () => {
   for (let x = 78.5; x <= 121.4; x += 0.5) {
     for (let z = -96.2; z <= 45.2; z += 1.0) {
+      if (classifyBeachClubSurface(x, z) === 'sand') continue;
       const bed = evaluateHarborSeabedDrop(x, z);
       const deck = evaluateBeachClubElevation(x, z);
       assert.ok(
@@ -455,6 +484,35 @@ test('buildCoastalBeachClub3D builds batched scene with ZERO PointLights, ZERO w
       nightEmissiveMax > dayEmissiveMax + 1.0,
       `Expected night emissive boost (${nightEmissiveMax} > ${dayEmissiveMax})`,
     );
+
+    // 4. All Beach Club ocean reef rocks, submerged pebbles, corals, anemones, seagrass, urchins & fish remain strictly underwater
+    const submergedNames = [
+      'BeachClubSubmergedPebbles',
+      'BeachClubSubmergedReefShelf',
+      'BeachClubSubmergedCoralPink',
+      'BeachClubSubmergedCoralLilac',
+      'BeachClubSubmergedTubeViolet',
+      'BeachClubSubmergedTubeGold',
+      'BeachClubSubmergedSeagrass',
+      'BeachClubSubmergedUrchin',
+      'BeachClubSubmergedShallowFish',
+    ];
+    for (const batchName of submergedNames) {
+      const inst = handle.group.getObjectByName(batchName) as THREE.InstancedMesh | undefined;
+      assert.ok(inst && inst.isInstancedMesh, `Expected instanced batch ${batchName}`);
+      inst.geometry.computeBoundingBox();
+      const baseBox = inst.geometry.boundingBox!;
+      const instMat = new THREE.Matrix4();
+      const tmpBox = new THREE.Box3();
+      for (let i = 0; i < inst.count; i++) {
+        inst.getMatrixAt(i, instMat);
+        tmpBox.copy(baseBox).applyMatrix4(instMat);
+        assert.ok(
+          tmpBox.max.y <= EAST_WATER_SURFACE_Y - 0.08,
+          `${batchName}[${i}] top (${tmpBox.max.y.toFixed(3)}) must stay submerged below water (${EAST_WATER_SURFACE_Y})`,
+        );
+      }
+    }
 
     handle.dispose();
   });

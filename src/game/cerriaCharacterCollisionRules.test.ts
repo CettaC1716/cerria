@@ -303,8 +303,8 @@ test('getAuditedStaticWorldStructures audits circular basins, Ontang-Anting, lam
   const fountainCircle = audited.circles.find((c) => c.id === 'central_park_stone_fountain');
   assert.ok(fountainCircle && fountainCircle.radius === 3.7);
   const diagCornerTest = resolveGroundMoverAuditedCollisions2D({
-    x: 29.5 + 3.5,
-    z: 3.5,
+    x: 26.3 + 3.5,
+    z: -2.4 + 3.5,
     vx: 0,
     vz: 0,
     radius: PLAYER_FOOT_CAPSULE_RADIUS,
@@ -408,7 +408,7 @@ test('all SE beachfront & stilt stairs allow multi-step ascents while Plaza/Park
     ['Tennis floodlight NW', -99.54, 38.9],
     ['Vintage Cafe front bench', 12.83, 2.75],
     ['Bites & Sips A-frame sign', 39.91, -6.78],
-    ['Pergola corner plinth 0', 32.65, -14.61],
+    ['Pergola corner plinth 0', -1.0 + Math.cos(-0.06) * 3.16, -30.0 - Math.sin(-0.06) * 3.16],
   ];
   for (const [label, px, pz] of propProbes) {
     const hit = resolveGroundMoverAuditedCollisions2D({

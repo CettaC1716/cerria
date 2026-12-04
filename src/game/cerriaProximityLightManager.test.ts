@@ -52,6 +52,10 @@ test('audited PointLight & SpotLight specs enforce downward cap clearance, zero 
   assert.ok(manifest.some((a) => a.id === 'arcade_storefront_scooter'));
   assert.ok(manifest.some((a) => a.id === 'municipal_hall_portico'));
   assert.ok(manifest.some((a) => a.id === 'glasshouse_cafe_exterior_porch'));
+  assert.ok(manifest.some((a) => a.id === 'tennis_club_floodlight_nw'));
+  assert.ok(manifest.some((a) => a.id === 'tennis_club_floodlight_ne'));
+  assert.ok(manifest.some((a) => a.id === 'tennis_club_floodlight_sw'));
+  assert.ok(manifest.some((a) => a.id === 'tennis_club_floodlight_se'));
 });
 
 function withMockDocumentCanvas<T>(fn: () => T): T {

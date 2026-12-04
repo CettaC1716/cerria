@@ -3457,7 +3457,7 @@ export function createElectricScooterBike3D(
   // the lit lamp corona above plus the ground light pools below only.)
 
   // Forward Asphalt Headlight Illumination Pool (+Z ahead of front wheel)
-  const frontPoolGeo = new THREE.PlaneGeometry(0.9, 1.1);
+  const frontPoolGeo = new THREE.PlaneGeometry(1.15, 1.75);
   frontPoolGeo.rotateX(-Math.PI / 2);
   const frontPoolMat = new THREE.MeshBasicMaterial({
     map: getScooterHeadlightGroundPoolTexture(),
@@ -3472,7 +3472,10 @@ export function createElectricScooterBike3D(
     toneMapped: false,
   });
   const frontPoolMesh = new THREE.Mesh(frontPoolGeo, frontPoolMat);
-  frontPoolMesh.position.set(0, 0.022, 0.45);
+  frontPoolMesh.name = 'ElectricScooterFrontHeadlightPool';
+  // Collapsed at origin while night lights are off so Box3.setFromObject(root) measures only the physical scooter body
+  frontPoolMesh.position.set(0, 0.022, 0);
+  frontPoolMesh.scale.set(0, 0, 0);
   frontPoolMesh.renderOrder = 2;
   nightLightGroup.add(frontPoolMesh);
 
@@ -3492,6 +3495,7 @@ export function createElectricScooterBike3D(
     toneMapped: false,
   });
   const rearPoolMesh = new THREE.Mesh(rearPoolGeo, rearPoolMat);
+  rearPoolMesh.name = 'ElectricScooterRearTaillightPool';
   rearPoolMesh.position.set(0, 0.02, -0.62);
   rearPoolMesh.renderOrder = 2;
   nightLightGroup.add(rearPoolMesh);
@@ -3521,9 +3525,15 @@ export function createElectricScooterBike3D(
     const active = s > 0.02;
     nightLightGroup.visible = active;
     if (active) {
+      // Project forward ground pool ahead of the front tire (z = 0.895m leading edge -> pool spans z = 0.805m .. 2.555m)
+      frontPoolMesh.position.set(0, 0.022, 1.68);
+      frontPoolMesh.scale.set(1, 1, 1);
       coronaMat.opacity = 0.92 * s;
       frontPoolMat.opacity = 0.76 * s;
       rearPoolMat.opacity = (currentBraking ? 0.64 : 0.36) * s;
+    } else {
+      frontPoolMesh.position.set(0, 0.022, 0);
+      frontPoolMesh.scale.set(0, 0, 0);
     }
     const hlMat = headlampLensMesh.material as THREE.MeshStandardMaterial;
     if (hlMat && 'emissiveIntensity' in hlMat) {

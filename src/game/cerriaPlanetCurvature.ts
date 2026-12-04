@@ -1194,18 +1194,18 @@ export function evaluateHarborSeabedDrop(worldX: number, worldZ: number): number
   const box1End = 97.2 + (97.6 - 97.2) * kaiBlend;
   let box1Drop = -1.0 * smoothstep(box1Start, box1End, worldX);
 
-  // Extra subsurface basin clearance beneath the built Beach Club terraces & pools (x in [93.5..121.4], z in [-96.8..45.4])
+  // Extra subsurface basin clearance beneath the built Beach Club terraces & pools (x in [93.5..120.4], z in [-96.8..45.2])
   // Matches GLSL evalHarborSeabedDrop 1:1 so underlying sand/slope triangles never poke through terrace decks or pool basins.
   const clubPoolPit =
     smoothstep(93.5, 97.2, worldX) *
-    (1.0 - smoothstep(118.8, 121.4, worldX)) *
+    (1.0 - smoothstep(117.0, 120.4, worldX)) *
     smoothstep(-96.8, -94.5, worldZ) *
-    (1.0 - smoothstep(44.2, 45.4, worldZ));
+    (1.0 - smoothstep(45.2, 46.2, worldZ));
   box1Drop -= 0.85 * clubPoolPit;
 
-  // Box 2 (-2.00m golden beach sand drop): reaches -2.00m at x = 121.4 along Beach Club and x = 122.2 on Kai's Beach
-  const box2Start = 118.8 + (119.8 - 118.8) * kaiBlend;
-  const box2End = 121.4 + (122.2 - 121.4) * kaiBlend;
+  // Box 2 (-2.00m golden beach sand drop): reaches -2.00m at x = 120.4 along Beach Club and x = 122.2 on Kai's Beach
+  const box2Start = 117.0 + (119.8 - 117.0) * kaiBlend;
+  const box2End = 120.4 + (122.2 - 120.4) * kaiBlend;
   const box2Drop = -1.0 * smoothstep(box2Start, box2End, worldX);
 
   // Ocean seabed slope below -2.00m down to -3.65m

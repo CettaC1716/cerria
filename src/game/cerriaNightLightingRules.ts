@@ -56,9 +56,9 @@ const STOREFRONT_NIGHT_RIM_HEX = '#ffe3b3';
 const CONSERVATORY_NIGHT_WARM_HEX = '#ffdba0';
 
 const WINDOW_NAME_REGEX =
-  /(?:^|[^a-z])(window|pane|glass|skylight|dormer|fanlight|transom|shoji|storefront|glazing)(?:[^a-z]|$)/i;
+  /(?:^|[^a-z])(window|pane|glass|skylight|dormer|fanlight|transom|shoji|glazing)(?:[^a-z]|$)/i;
 const EXCLUDED_NAME_REGEX =
-  /(_Outline|glasses|eyeglasses|hourglass|sunglass|glassTable|wineglass|cocktail|pitcher|carafe|coaster|jar|bottle|mug|cup)/i;
+  /(_Outline|^Col_|_Collider|glasses|eyeglasses|hourglass|sunglass|glassTable|wineglass|cocktail|pitcher|carafe|coaster|jar|bottle|mug|cup|(?:^|[^a-z])(?:frame|frames|mullion|mullions|trim|molding|sill|jamb|lintel|casing|fascia|parapet|cornice|plinth|wall|walls)(?:[^a-z]|$))/i;
 
 const SCRATCH_COLOR_A = new THREE.Color();
 const SCRATCH_COLOR_B = new THREE.Color();
@@ -655,6 +655,10 @@ function inferCityWindowSpecFromMesh(mesh: THREE.Mesh, fallbackIndex: number): C
     };
   }
 
+  if (userData?.plazaGlbOptimized === true) {
+    return null;
+  }
+
   const name = mesh.name || '';
   if (!name || EXCLUDED_NAME_REGEX.test(name) || !WINDOW_NAME_REGEX.test(name)) {
     return null;
@@ -1096,11 +1100,15 @@ function applySlotToMaterial(
 
     if (isLit) {
       if (uEmissive) {
-        if (uEmissiveIntensity) {
+        // upgradeMeshToBlitzWorldMaterial declares `uHasEmissiveMap` alongside `uEmissiveIntensity`,
+        // but adds `uEmissive` unscaled in GLSL (`emissiveTerm = uEmissive + map * uEmissiveIntensity`).
+        // Pre-multiply `uEmissive` unless a custom ShaderMaterial uses `uEmissive * uEmissiveIntensity`.
+        const shaderMultipliesUEmissiveByIntensity =
+          Boolean(uEmissiveIntensity) && !shaderMat.uniforms.uHasEmissiveMap;
+        if (shaderMultipliesUEmissiveByIntensity && uEmissiveIntensity) {
           uEmissive.set(emissiveHex);
           uEmissiveIntensity.value = emissiveIntensity;
         } else {
-          // upgradeMeshToBlitzWorldMaterial adds `uEmissive` directly in fragment shader.
           uEmissive.set(emissiveHex).multiplyScalar(emissiveIntensity);
         }
       }

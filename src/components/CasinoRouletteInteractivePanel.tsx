@@ -4,6 +4,8 @@ import { soundEngine } from '../game/audio';
 export interface CasinoRouletteInteractivePanelProps {
   isActive: boolean;
   cerbuckBalance: number;
+  viewMode?: 'side' | 'focus';
+  onViewModeChange?: (mode: 'side' | 'focus') => void;
   onClose?: () => void;
   onDebitStake: (stakeCerbuck: number) => { ok: boolean; message: string };
   onSettleTableGame: (payoutCerbuck: number, xpGained: number, announceHeadline?: string) => void;
@@ -321,6 +323,8 @@ const FeltStackedChipSvg: React.FC<{ amount: number; compact?: boolean }> = ({
 export const CasinoRouletteInteractivePanel: React.FC<CasinoRouletteInteractivePanelProps> = ({
   isActive,
   cerbuckBalance,
+  viewMode = 'focus',
+  onViewModeChange,
   onClose,
   onDebitStake,
   onSettleTableGame,
@@ -896,8 +900,9 @@ export const CasinoRouletteInteractivePanel: React.FC<CasinoRouletteInteractiveP
       winningPocket,
       committedBets,
     };
+    onViewModeChange?.('focus');
     setIsSpinning(true);
-  }, [isSpinning, totalStagedWager, onDebitStake, activeBets]);
+  }, [isSpinning, totalStagedWager, onDebitStake, activeBets, onViewModeChange]);
 
   const renderSpotChip = (spotId: string, compact = false) => {
     const amount = activeBets[spotId] ?? 0;
@@ -905,15 +910,424 @@ export const CasinoRouletteInteractivePanel: React.FC<CasinoRouletteInteractiveP
     return <FeltStackedChipSvg amount={amount} compact={compact} />;
   };
 
+  const paytableModalEl = showPaytableModal ? (
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={() => setShowPaytableModal(false)}
+    >
+      <div
+        className="rounded-2xl casino-artdeco-panel max-w-xl w-full p-5 flex flex-col gap-4 text-white"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-[#c9a84c]/25">
+          <span className="font-cinzel text-[#f4d782] text-base font-bold tracking-wider uppercase">
+            AMERICAN ROULETTE ODDS &amp; PAYOUTS
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowPaytableModal(false)}
+            className="w-8 h-8 rounded-full bg-black/40 hover:bg-black/65 border border-[#c9a84c]/40 text-[#f4d782] font-bold cursor-pointer flex items-center justify-center transition-colors"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-mono-tabular">
+          {[
+            { title: 'STRAIGHT UP (1 NUMBER)', desc: '0, 00, or 1–36', odds: '35 to 1' },
+            { title: 'SPLIT (2 NUMBERS)', desc: '0/00 or 2 adjacent numbers', odds: '17 to 1' },
+            { title: 'CORNER (4 NUMBERS)', desc: 'Intersection of 4 numbers', odds: '8 to 1' },
+            { title: 'DOZENS (1ST, 2ND, 3RD 12)', desc: '1–12, 13–24, or 25–36', odds: '2 to 1' },
+            { title: 'COLUMNS (2:1)', desc: '12 numbers per column row', odds: '2 to 1' },
+            { title: 'RED / BLACK / EVEN / ODD / 1-18 / 19-36', desc: '18-number outside bet', odds: '1 to 1' },
+          ].map((item) => (
+            <div key={item.title} className="casino-artdeco-well p-3 rounded-xl">
+              <div className="text-[#f4d782] font-bold text-[11px]">{item.title}</div>
+              <div className="flex items-center justify-between mt-1 text-[#bfd6cb] text-[11px]">
+                <span>{item.desc}</span>
+                <span className="text-emerald-300 font-bold">{item.odds}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="pt-1 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setShowPaytableModal(false)}
+            className="px-5 py-2 rounded-lg casino-artdeco-cta-gold font-mono-tabular font-bold text-xs uppercase tracking-wider cursor-pointer transition-colors"
+          >
+            RETURN TO TABLE
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  if (viewMode === 'side') {
+    const outsideBetsSpec: ReadonlyArray<{
+      id: string;
+      label: string;
+      payout: string;
+      tintCls: string;
+    }> = [
+      { id: 'even_money:red', label: 'RED', payout: '1:1', tintCls: 'bg-[#7a1622]/75 hover:bg-[#931c2b]/85 border-[#d96b78]/45' },
+      { id: 'even_money:black', label: 'BLACK', payout: '1:1', tintCls: 'bg-[#12161c]/90 hover:bg-[#1d242e] border-slate-400/30' },
+      { id: 'even_money:even', label: 'EVEN', payout: '1:1', tintCls: 'bg-black/35 hover:bg-black/55 border-[#c9a84c]/25' },
+      { id: 'even_money:odd', label: 'ODD', payout: '1:1', tintCls: 'bg-black/35 hover:bg-black/55 border-[#c9a84c]/25' },
+      { id: 'even_money:low', label: '1 – 18', payout: '1:1', tintCls: 'bg-black/35 hover:bg-black/55 border-[#c9a84c]/25' },
+      { id: 'even_money:high', label: '19 – 36', payout: '1:1', tintCls: 'bg-black/35 hover:bg-black/55 border-[#c9a84c]/25' },
+    ];
+
+    const dozensSpec: ReadonlyArray<{ id: string; label: string }> = [
+      { id: 'dozen:1st12', label: '1ST 12' },
+      { id: 'dozen:2nd12', label: '2ND 12' },
+      { id: 'dozen:3rd12', label: '3RD 12' },
+    ];
+
+    return (
+      <>
+        <div
+          onContextMenu={(e) => e.preventDefault()}
+          className="relative w-full max-h-[calc(100vh-28px)] flex flex-col rounded-2xl casino-artdeco-panel text-white overflow-hidden select-none"
+        >
+          {/* Art Deco Emerald & Matte Gold Sunburst Header */}
+          <div className="casino-artdeco-sunburst px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-full casino-artdeco-well flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9.5" fill="none" stroke="#e7c564" strokeWidth="1.6" />
+                  <circle cx="12" cy="12" r="5" fill="#0d4a34" stroke="#e7c564" strokeWidth="1.1" />
+                  <circle cx="12" cy="12" r="1.8" fill="#f4d782" />
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <div className="font-cinzel text-sm font-bold uppercase tracking-[0.12em] text-[#f4d782] truncate">
+                  ROULETTE TABLE
+                </div>
+                <div className="text-[11px] text-[#9ebfb2] truncate">
+                  American Dual-Zero · Quick Controls
+                </div>
+              </div>
+            </div>
+
+            {onClose && (
+              <button
+                type="button"
+                data-grand-casino-close-btn="true"
+                onClick={() => {
+                  soundEngine.playUiCancel();
+                  onClose();
+                }}
+                aria-label="Close Roulette Table"
+                className="w-8 h-8 rounded-full bg-black/40 hover:bg-black/65 border border-[#c9a84c]/40 text-[#f4d782] font-bold text-xs flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
+          {/* 2-Tab Mode Strip (Side Quick Bet vs Full Board Focus) */}
+          <div className="grid grid-cols-2 border-b border-[#c9a84c]/25 bg-black/25 text-[11px] font-bold uppercase tracking-[0.12em] shrink-0">
+            <button
+              type="button"
+              className="py-2 text-[#f5dd94] border-b-2 border-[#e7c564] bg-[#c9a84c]/10 cursor-default"
+            >
+              QUICK BET
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playUiClick();
+                onViewModeChange?.('focus');
+              }}
+              className="py-2 text-[#9bb8ac] hover:text-[#f4d782] transition-colors cursor-pointer"
+            >
+              FULL BOARD
+            </button>
+          </div>
+
+          {/* Scrollable Quick Side Body */}
+          <div className="p-3.5 space-y-3 overflow-y-auto no-scrollbar">
+            {/* Compact Table Summary Card */}
+            <div className="casino-artdeco-well rounded-xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <svg viewBox="0 0 40 40" className="w-9 h-9 shrink-0" aria-hidden="true">
+                    <circle cx="20" cy="20" r="18" fill="#3a160c" stroke="#c9a84c" strokeWidth="1.6" />
+                    <circle cx="20" cy="20" r="13" fill="#0b3b28" stroke="#e7c564" strokeWidth="1" />
+                    <circle cx="20" cy="20" r="5" fill="#e7c564" />
+                  </svg>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-white truncate">Dual-Zero Wheel</div>
+                    <div className="text-[10.5px] text-[#9ebfb2] font-mono-tabular">
+                      Balance: <span className="text-emerald-300 font-bold">{availableVaultAfterStage.toLocaleString()} CB</span>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    setShowPaytableModal(true);
+                  }}
+                  className="text-[10px] font-mono-tabular font-bold uppercase tracking-wider px-2.5 py-1 rounded bg-black/40 hover:bg-black/60 border border-[#c9a84c]/30 text-[#f4d782] cursor-pointer shrink-0"
+                >
+                  Odds
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#c9a84c]/15 text-center font-mono-tabular">
+                <div>
+                  <div className="text-[13px] font-extrabold text-[#f4d782]">35:1</div>
+                  <div className="text-[9px] text-[#9ebfb2] uppercase tracking-wider">MAX PAY</div>
+                </div>
+                <div>
+                  <div className="text-[13px] font-extrabold text-white">{activeSpotsCount}</div>
+                  <div className="text-[9px] text-[#9ebfb2] uppercase tracking-wider">SPOTS</div>
+                </div>
+                <div>
+                  <div className="text-[13px] font-extrabold text-emerald-300">
+                    {totalStagedWager.toLocaleString()}
+                  </div>
+                  <div className="text-[9px] text-[#9ebfb2] uppercase tracking-wider">WAGER CB</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Settled Outcome Readout (if returning from spin) + Recent Pockets */}
+            {settledBanner && (
+              <div className="px-3 py-2 rounded-lg bg-black/45 border border-[#c9a84c]/35 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-7 h-7 rounded-md border flex items-center justify-center font-mono-tabular font-black text-xs shrink-0 ${getPocketBadgeBgClass(
+                      settledBanner.pocket,
+                    )}`}
+                  >
+                    {settledBanner.pocket}
+                  </span>
+                  <span className="truncate font-semibold text-white">{settledBanner.headline}</span>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular">
+              <span className="text-[#c9a84c] uppercase tracking-wider font-bold shrink-0">RECENT</span>
+              <div className="flex items-center gap-1 overflow-hidden">
+                {recentHistory.slice(0, 6).map((num, idx) => (
+                  <span
+                    key={`side-hist-${idx}-${num}`}
+                    className={`w-6 h-5 rounded border text-white font-bold flex items-center justify-center ${getPocketBadgeBgClass(
+                      num,
+                    )} ${idx === 0 ? 'ring-1 ring-[#e7c564]' : ''}`}
+                  >
+                    {num}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Chip Selector Rack */}
+            <div className="casino-artdeco-well rounded-xl px-2 py-2">
+              <div className="flex items-center justify-between text-[10px] font-mono-tabular uppercase tracking-wider text-[#c9a84c] font-bold mb-1.5 px-1">
+                <span>SELECT CHIP</span>
+                <span className="text-[#9ebfb2]">{selectedChip.toLocaleString()} CB</span>
+              </div>
+              <div className="grid grid-cols-6 gap-1">
+                {AURA_CHIP_RACK.map((chip) => {
+                  const isSelected = selectedChip === chip.value;
+                  return (
+                    <button
+                      key={`side-chip-${chip.value}`}
+                      type="button"
+                      title={`Select ${chip.value.toLocaleString()} CerBucks Chip`}
+                      onClick={() => {
+                        soundEngine.playUiClick();
+                        setSelectedChip(chip.value);
+                      }}
+                      className={`flex items-center justify-center py-0.5 rounded-lg transition-transform cursor-pointer ${
+                        isSelected ? 'scale-110 -translate-y-0.5' : 'opacity-85 hover:opacity-100'
+                      }`}
+                    >
+                      <RackPokerChipSvg chip={chip} selected={isSelected} />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Quick Outside Bets */}
+            <div className="space-y-1.5 font-mono-tabular">
+              <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-[#c9a84c] font-bold">
+                <span>QUICK OUTSIDE BETS</span>
+                <span className="text-[#9ebfb2]">Right-click removes</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                {outsideBetsSpec.map((spot) => {
+                  const staged = activeBets[spot.id] ?? 0;
+                  return (
+                    <button
+                      key={spot.id}
+                      type="button"
+                      onClick={() => placeChipOnSpot(spot.id)}
+                      onContextMenu={(e) => removeSpotBetOnRightClick(e, spot.id)}
+                      className={`px-2.5 py-2 rounded-lg border text-left flex items-center justify-between transition-all cursor-pointer active:scale-[0.98] ${
+                        spot.tintCls
+                      } ${staged > 0 ? 'ring-1 ring-[#e7c564]' : ''}`}
+                    >
+                      <span className="text-xs font-bold text-white">{spot.label}</span>
+                      {staged > 0 ? (
+                        <span className="text-[11px] font-extrabold text-[#f4d782]">
+                          {formatCompactChipAmount(staged)}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-[#a5c0b5]">{spot.payout}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Dozens (2:1) */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {dozensSpec.map((doz) => {
+                  const staged = activeBets[doz.id] ?? 0;
+                  return (
+                    <button
+                      key={doz.id}
+                      type="button"
+                      onClick={() => placeChipOnSpot(doz.id)}
+                      onContextMenu={(e) => removeSpotBetOnRightClick(e, doz.id)}
+                      className={`py-2 px-1.5 rounded-lg border bg-black/35 hover:bg-black/55 border-[#c9a84c]/25 text-center transition-all cursor-pointer ${
+                        staged > 0 ? 'ring-1 ring-[#e7c564]' : ''
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold text-white">{doz.label}</div>
+                      <div className="text-[10px] text-[#f4d782] font-bold">
+                        {staged > 0 ? `${formatCompactChipAmount(staged)} CB` : '2:1'}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Quick 0 / 00 + Inside Numbers Launcher */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['0', '00'] as const).map((zPocket) => {
+                  const spotId = `straight:${zPocket}`;
+                  const staged = activeBets[spotId] ?? 0;
+                  return (
+                    <button
+                      key={`side-${zPocket}`}
+                      type="button"
+                      onClick={() => placeChipOnSpot(spotId)}
+                      onContextMenu={(e) => removeSpotBetOnRightClick(e, spotId)}
+                      className={`py-1.5 px-2 rounded-lg border bg-[#0b4b32]/90 hover:bg-[#0f6041] border-emerald-400/40 flex items-center justify-between cursor-pointer ${
+                        staged > 0 ? 'ring-1 ring-[#e7c564]' : ''
+                      }`}
+                    >
+                      <span className="text-xs font-black text-white">{zPocket}</span>
+                      <span className="text-[10px] font-bold text-[#f4d782]">
+                        {staged > 0 ? formatCompactChipAmount(staged) : '35:1'}
+                      </span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onViewModeChange?.('focus');
+                  }}
+                  className="py-1.5 px-2 rounded-lg border border-[#c9a84c]/35 bg-[#c9a84c]/12 hover:bg-[#c9a84c]/22 text-[10.5px] font-bold text-[#f4d782] uppercase tracking-wide cursor-pointer truncate"
+                >
+                  Inside # →
+                </button>
+              </div>
+            </div>
+
+            {/* Utility Adjust Row */}
+            <div className="grid grid-cols-4 gap-1.5 font-mono-tabular text-[10.5px]">
+              <button
+                type="button"
+                disabled={isSpinning || betHistoryStack.length === 0}
+                onClick={handleUndoBet}
+                className="py-1.5 rounded-lg bg-black/35 hover:bg-black/55 border border-[#c9a84c]/25 disabled:opacity-35 text-slate-200 font-bold uppercase cursor-pointer disabled:cursor-not-allowed"
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                disabled={isSpinning || totalStagedWager === 0}
+                onClick={handleClearBets}
+                className="py-1.5 rounded-lg bg-black/35 hover:bg-black/55 border border-[#c9a84c]/25 disabled:opacity-35 text-slate-200 font-bold uppercase cursor-pointer disabled:cursor-not-allowed"
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                disabled={isSpinning || totalStagedWager === 0}
+                onClick={handleDoubleBets}
+                className="py-1.5 rounded-lg bg-black/35 hover:bg-black/55 border border-[#c9a84c]/25 disabled:opacity-35 text-slate-200 font-bold uppercase cursor-pointer disabled:cursor-not-allowed"
+              >
+                2x
+              </button>
+              <button
+                type="button"
+                disabled={isSpinning}
+                onClick={handleRebet}
+                className="py-1.5 rounded-lg bg-black/35 hover:bg-black/55 border border-[#c9a84c]/25 disabled:opacity-35 text-slate-200 font-bold uppercase cursor-pointer disabled:cursor-not-allowed"
+              >
+                Rebet
+              </button>
+            </div>
+
+            {/* Primary Spin CTA (Switches Automatically into Focus Mode) */}
+            <div className="pt-0.5 space-y-1.5">
+              <div className="text-[10.5px] font-mono-tabular text-[#b7d1c6] text-center truncate">
+                {ballStatusText}
+              </div>
+              <button
+                type="button"
+                data-casino-spin-roulette-btn="true"
+                disabled={isSpinning}
+                onClick={handleSpinWheel}
+                className="w-full py-2.5 rounded-lg casino-artdeco-cta-gold disabled:opacity-50 font-cinzel text-sm font-black uppercase tracking-[0.14em] flex items-center justify-center gap-2 transition-all cursor-pointer disabled:cursor-not-allowed"
+              >
+                <span>▶</span>
+                <span>{isSpinning ? 'SPINNING...' : 'SPIN WHEEL'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        {paytableModalEl}
+      </>
+    );
+  }
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="relative w-full max-w-[1320px] mx-auto select-none my-auto rounded-[26px] bg-[#0e121b]/88 backdrop-blur-2xl border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.62)] text-white overflow-hidden"
+      className="relative w-full max-w-[1320px] mx-auto select-none my-auto rounded-2xl casino-artdeco-panel text-white overflow-hidden"
     >
       {/* TOP HEADER BAR */}
-      <div className="flex items-center justify-between gap-3 px-5 py-3.5 bg-white/[0.03] border-b border-white/10">
+      <div className="casino-artdeco-sunburst flex items-center justify-between gap-3 px-5 py-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex items-center gap-2 text-amber-300 min-w-0">
+          {onViewModeChange && (
+            <button
+              type="button"
+              disabled={isSpinning}
+              onClick={() => {
+                soundEngine.playUiClick();
+                onViewModeChange('side');
+              }}
+              className="px-3 py-1 rounded-lg bg-black/40 hover:bg-black/65 border border-[#c9a84c]/40 disabled:opacity-40 text-[#f4d782] font-mono-tabular text-[11px] font-bold uppercase tracking-wider cursor-pointer disabled:cursor-not-allowed shrink-0 transition-colors"
+            >
+              ← Side Controls
+            </button>
+          )}
+          <div className="flex items-center gap-2 text-[#f4d782] min-w-0">
             <svg viewBox="0 0 20 20" className="w-4 h-4 shrink-0" aria-hidden="true">
               <rect
                 x="2.5"
@@ -922,36 +1336,35 @@ export const CasinoRouletteInteractivePanel: React.FC<CasinoRouletteInteractiveP
                 height="15"
                 rx="3"
                 fill="none"
-                stroke="#fcd34d"
+                stroke="#f4d782"
                 strokeWidth="1.7"
               />
-              <circle cx="6.5" cy="6.5" r="1.2" fill="#fcd34d" />
-              <circle cx="13.5" cy="6.5" r="1.2" fill="#fcd34d" />
-              <circle cx="10" cy="10" r="1.3" fill="#fcd34d" />
-              <circle cx="6.5" cy="13.5" r="1.2" fill="#fcd34d" />
-              <circle cx="13.5" cy="13.5" r="1.2" fill="#fcd34d" />
+              <circle cx="6.5" cy="6.5" r="1.2" fill="#f4d782" />
+              <circle cx="13.5" cy="6.5" r="1.2" fill="#f4d782" />
+              <circle cx="10" cy="10" r="1.3" fill="#f4d782" />
+              <circle cx="6.5" cy="13.5" r="1.2" fill="#f4d782" />
+              <circle cx="13.5" cy="13.5" r="1.2" fill="#f4d782" />
             </svg>
-            <span className="font-mono-tabular text-[11px] sm:text-xs tracking-[0.15em] font-bold uppercase text-amber-300 truncate">
-              AURA LUXURY TABLE · AMERICAN DUAL-ZERO
+            <span className="font-cinzel text-xs sm:text-sm tracking-[0.14em] font-bold uppercase text-[#f4d782] truncate">
+              ROULETTE TABLE · FOCUS VIEW
             </span>
           </div>
         </div>
 
         {/* Integrated Limits, Vault & Close Button */}
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 font-mono-tabular text-xs">
-          <div className="hidden sm:flex items-center gap-1.5 text-slate-300">
-            <span className="text-amber-300/80 text-[10px] uppercase">LIMITS:</span>
+          <div className="hidden sm:flex items-center gap-1.5 text-[#bfd6cb]">
+            <span className="text-[#c9a84c] text-[10px] uppercase">LIMITS:</span>
             <span className="text-white font-bold">1 - 5,000</span>
           </div>
 
-          <div className="hidden sm:block h-3.5 w-px bg-white/15" />
+          <div className="hidden sm:block h-3.5 w-px bg-[#c9a84c]/30" />
 
-
-          <div className="flex items-center gap-1.5 bg-emerald-400/10 px-3 py-1 rounded-full border border-emerald-400/30">
-            <span className="text-[10px] text-emerald-300 uppercase tracking-wider font-bold">
+          <div className="flex items-center gap-1.5 bg-black/40 px-3 py-1 rounded-lg border border-[#c9a84c]/35">
+            <span className="text-[10px] text-[#c9a84c] uppercase tracking-wider font-bold">
               VAULT
             </span>
-            <span className="text-emerald-400 font-bold text-xs sm:text-sm tracking-wide">
+            <span className="text-emerald-300 font-bold text-xs sm:text-sm tracking-wide">
               {availableVaultAfterStage.toLocaleString()} CerBucks
             </span>
           </div>
@@ -966,7 +1379,7 @@ export const CasinoRouletteInteractivePanel: React.FC<CasinoRouletteInteractiveP
               }}
               aria-label="Close Roulette Table"
               title="Close Roulette Table"
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white font-bold text-xs flex items-center justify-center active:scale-95 transition-all cursor-pointer"
+              className="w-8 h-8 rounded-full bg-black/40 hover:bg-black/65 border border-[#c9a84c]/40 text-[#f4d782] font-bold text-xs flex items-center justify-center active:scale-95 transition-all cursor-pointer"
             >
               ✕
             </button>
@@ -1685,62 +2098,7 @@ export const CasinoRouletteInteractivePanel: React.FC<CasinoRouletteInteractiveP
       </div>
 
       {/* PAYTABLE & ODDS MODAL */}
-      {showPaytableModal && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setShowPaytableModal(false)}
-        >
-          <div
-            className="rounded-[26px] bg-[#0e121b]/95 backdrop-blur-2xl border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.62)] max-w-xl w-full p-5 flex flex-col gap-4 text-white"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <span className="font-cinzel text-amber-300 text-base font-bold tracking-wider uppercase">
-                AMERICAN ROULETTE ODDS &amp; PAYOUTS
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowPaytableModal(false)}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 font-bold cursor-pointer flex items-center justify-center transition-colors"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-mono-tabular">
-              {[
-                { title: 'STRAIGHT UP (1 NUMBER)', desc: '0, 00, or 1–36', odds: '35 to 1' },
-                { title: 'SPLIT (2 NUMBERS)', desc: '0/00 or 2 adjacent numbers', odds: '17 to 1' },
-                { title: 'CORNER (4 NUMBERS)', desc: 'Intersection of 4 numbers', odds: '8 to 1' },
-                { title: 'DOZENS (1ST, 2ND, 3RD 12)', desc: '1–12, 13–24, or 25–36', odds: '2 to 1' },
-                { title: 'COLUMNS (2:1)', desc: '12 numbers per column row', odds: '2 to 1' },
-                { title: 'RED / BLACK / EVEN / ODD / 1-18 / 19-36', desc: '18-number outside bet', odds: '1 to 1' },
-              ].map((item) => (
-                <div
-                  key={item.title}
-                  className="bg-white/[0.05] p-3 rounded-2xl border border-white/10"
-                >
-                  <div className="text-amber-300 font-bold text-[11px]">{item.title}</div>
-                  <div className="flex items-center justify-between mt-1 text-slate-300 text-[11px]">
-                    <span>{item.desc}</span>
-                    <span className="text-emerald-400 font-bold">{item.odds}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-1 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowPaytableModal(false)}
-                className="px-5 py-2 rounded-full bg-amber-300 hover:bg-amber-200 text-slate-950 font-mono-tabular font-bold text-xs uppercase tracking-wider cursor-pointer transition-colors"
-              >
-                RETURN TO TABLE
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {paytableModalEl}
     </div>
   );
 };
